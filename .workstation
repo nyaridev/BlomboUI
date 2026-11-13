@@ -1,0 +1,10 @@
+{
+  "name": "BlomboUI",
+  "kind": "app",
+  "stack": ["Tauri", "React", "Hono"],
+  "owner": "nyaridev",
+  "status": "in-development",
+  "description": "Profile-based studio for ComfyUI that runs in the browser or a Tauri window.",
+  "tags": ["public", "ai", "image-generation", "comfyui", "desktop"],
+  "notes": "GitHub repo `nyaridev/BlomboUI` is shared with the legacy Python version still in the old projects folder."
+}

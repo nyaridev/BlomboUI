@@ -77,11 +77,15 @@ export function usePageFileDrop(onFiles: (files: File[]) => void, enabled = true
   return over;
 }
 
+/** What File Info reads, for its drop zone and overlay. */
+export const FILE_INFO_TAKES =
+  "Images, GIFs, MP4 and MOV videos, audio · .safetensors models, looked up on Civitai by their hash";
+
 export function PageDropOverlay({
   show,
   icon = "file-info",
   title = "Drop to see what's inside",
-  text = "PNG, WebP and JPEG images · .safetensors models, looked up on Civitai by their hash",
+  text = FILE_INFO_TAKES,
 }: {
   show: boolean;
   icon?: IconName;

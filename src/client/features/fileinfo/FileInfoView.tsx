@@ -30,6 +30,7 @@ import {
 } from "@client/ui";
 import type { CivitaiImage } from "@shared/civitai";
 import type { FileInfo, ImageFileInfo } from "@shared/fileinfo";
+import { playTime } from "@shared/gallery";
 import { headerLength, MAX_HEADER_BYTES } from "@shared/safetensors";
 import { GLOBAL_KEY } from "@shared/scopes";
 import { useQuery } from "@tanstack/react-query";
@@ -49,14 +50,15 @@ import {
   ImageSettings,
   useFileCivitai,
 } from "./CivitaiMatch";
-import { PageDropOverlay, usePageFileDrop } from "./PageDrop";
+import { FILE_INFO_TAKES, PageDropOverlay, usePageFileDrop } from "./PageDrop";
 import { Facts, Section, TextBlock } from "./parts";
 import { SafetensorsSections } from "./Safetensors";
 import { useFileInfoTarget } from "./state";
 import { UsedModels } from "./UsedModels";
 
-const ACCEPT = ".png,.webp,.jpg,.jpeg,.safetensors,.sft,image/png,image/webp,image/jpeg";
-const MAX_IMAGE_UPLOAD = 200 * 1024 * 1024;
+const ACCEPT =
+  ".png,.webp,.jpg,.jpeg,.gif,.mp4,.mov,.flac,.wav,.mp3,.ogg,.safetensors,.sft,image/*,video/mp4,video/quicktime,audio/*";
+const MAX_UPLOAD = 200 * 1024 * 1024;
 
 /** Read a dropped file into FileInfo, sending only what the server needs. */
 async function inspectFile(file: File): Promise<FileInfo> {
@@ -77,8 +79,8 @@ async function inspectFile(file: File): Promise<FileInfo> {
     const info = await api.fileInfo(file.slice(0, 8 + n), file.name);
     return { ...info, size: file.size, modified: file.lastModified };
   }
-  if (file.size > MAX_IMAGE_UPLOAD)
-    throw new Error("That file is too large to inspect (200 MB max for images).");
+  if (file.size > MAX_UPLOAD)
+    throw new Error("That file is too large to inspect here (200 MB max).");
   return { ...(await api.fileInfo(file, file.name)), modified: file.lastModified };
 }
 
@@ -149,7 +151,7 @@ export function FileInfoView() {
             onFile={pick}
             accept={ACCEPT}
             title="Drop or paste a file anywhere, or click to pick one"
-            hint="PNG, WebP and JPEG images · .safetensors models, looked up on Civitai by their hash"
+            hint={FILE_INFO_TAKES}
             icon="file-info"
           />
         ) : info.isLoading ? (
@@ -201,11 +203,28 @@ function Result({
         />
       ) : civitai ? (
         <CivitaiStatus civitai={civitai} />
-      ) : info.kind === "image" && imageSrc ? (
+      ) : info.image && imageSrc ? (
         <div className="checker grid max-h-[34rem] place-items-center overflow-hidden rounded-xl border border-line">
           {/* The picture's own box, so Add to gallery sits on its corner, not the frame's. */}
           <div className="relative">
-            <img src={imageSrc} alt="" className="block max-h-[34rem] max-w-full object-contain" />
+            {info.image.media === "video" ? (
+              // biome-ignore lint/a11y/useMediaCaption: generated videos have no captions
+              <video
+                src={imageSrc}
+                controls
+                loop
+                className="block max-h-[34rem] max-w-full object-contain"
+              />
+            ) : info.image.media === "audio" ? (
+              // biome-ignore lint/a11y/useMediaCaption: generated audio has no captions
+              <audio src={imageSrc} controls className="m-6 block w-[28rem] max-w-full" />
+            ) : (
+              <img
+                src={imageSrc}
+                alt=""
+                className="block max-h-[34rem] max-w-full object-contain"
+              />
+            )}
             {dropped ? (
               <span className="absolute top-2 right-2">
                 <AddImageFile file={dropped} />
@@ -261,7 +280,17 @@ function FileFacts({ info, civitai }: { info: FileInfo; civitai: FileCivitai | n
     <Panel className="flex flex-col gap-4 p-5">
       <div className="flex items-start gap-2">
         <Icon
-          name={info.kind === "image" ? "image" : info.kind === "safetensors" ? "models" : "file"}
+          name={
+            info.image?.media === "video"
+              ? "play"
+              : info.image?.media === "audio"
+                ? "wave"
+                : info.kind === "image"
+                  ? "image"
+                  : info.kind === "safetensors"
+                    ? "models"
+                    : "file"
+          }
           size={16}
           className="mt-0.5 shrink-0 text-accent-ink"
         />
@@ -274,6 +303,10 @@ function FileFacts({ info, civitai }: { info: FileInfo; civitai: FileCivitai | n
           {
             label: "Pixels",
             value: info.image?.width ? `${info.image.width}×${info.image.height}` : null,
+          },
+          {
+            label: "Length",
+            value: info.image?.duration != null ? playTime(info.image.duration) : null,
           },
           {
             label: "Modified",
@@ -385,7 +418,8 @@ function ImageActions({
 
   return (
     <>
-      {image.hasWorkflow ? (
+      {/* Workflow import reads PNG and WebP files only. */}
+      {image.hasWorkflow && (image.format === "png" || image.format === "webp") ? (
         <Button icon="import" loading={importWorkflow.isPending} onClick={() => void importIt()}>
           Import as workflow
         </Button>

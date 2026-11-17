@@ -4,6 +4,7 @@
  * file is (the browser slices a dropped file, the server reads a model from disk).
  */
 import { z } from "zod";
+import { MEDIA_KINDS } from "./gallery.ts";
 import { ImageSettings, ImageSummary } from "./imageinfo.ts";
 import { SafetensorsInfo } from "./safetensors.ts";
 
@@ -17,7 +18,12 @@ export const ComfyNodeInfo = z.object({
 export type ComfyNodeInfo = z.infer<typeof ComfyNodeInfo>;
 
 export const ImageFileInfo = z.object({
-  format: z.enum(["png", "webp", "jpeg", "other"]),
+  /** The file type: png, webp, jpeg, gif, or a video's or audio file's extension (mp4, mov, flac…). */
+  format: z.string(),
+  /** A still image, an animation, a video or audio (shown with a player). */
+  media: z.enum(MEDIA_KINDS),
+  /** A video's or audio file's length in seconds, when its header gives it. */
+  duration: z.number().nullable(),
   width: z.number().nullable(),
   height: z.number().nullable(),
   summary: ImageSummary,

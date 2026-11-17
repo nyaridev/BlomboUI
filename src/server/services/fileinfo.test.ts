@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { realPng } from "../lib/test-images.ts";
 import { fileInfoRoutes } from "../routes/fileinfo.ts";
@@ -63,7 +64,59 @@ describe("File Info", () => {
   it("explains files it can't read", async () => {
     const info = await inspectBytes(new TextEncoder().encode("hello"), "notes.txt");
     expect(info.kind).toBe("unknown");
-    expect(info.error).toMatch(/PNG, WebP and JPEG/);
+    expect(info.error).toMatch(/MP4 and MOV videos/);
+  });
+
+  it("reads a video's settings from its header, and a GIF's size", async () => {
+    const enc = new TextEncoder();
+    const u32 = (n: number) => {
+      const b = new Uint8Array(4);
+      new DataView(b.buffer).setUint32(0, n);
+      return b;
+    };
+    const box = (type: string, ...body: Uint8Array[]): Uint8Array => {
+      const size = 8 + body.reduce((n, b) => n + b.byteLength, 0);
+      const out = new Uint8Array(size);
+      out.set(u32(size));
+      out.set(
+        Uint8Array.from(type, (c) => c.charCodeAt(0)),
+        4,
+      );
+      let at = 8;
+      for (const b of body) {
+        out.set(b, at);
+        at += b.byteLength;
+      }
+      return out;
+    };
+    const comment = JSON.stringify({ prompt: graph });
+    const ilst = box("ilst", box("©cmt", box("data", u32(1), u32(0), enc.encode(comment))));
+    const meta = box("meta", new Uint8Array(4), box("hdlr", new Uint8Array(24)), ilst);
+    const mvhd = box("mvhd", new Uint8Array(4), u32(0), u32(0), u32(1000), u32(3000));
+    const tkhd = box("tkhd", new Uint8Array(76), u32(832 * 65536), u32(480 * 65536));
+    const mp4 = box("ftyp", enc.encode("isom"), u32(0));
+    const moov = box("moov", mvhd, box("trak", tkhd), box("udta", meta));
+    const video = new Uint8Array(mp4.byteLength + moov.byteLength);
+    video.set(mp4);
+    video.set(moov, mp4.byteLength);
+    const info = await inspectBytes(video, "swap.mp4");
+    expect(info.kind).toBe("image");
+    expect(info.image).toMatchObject({
+      format: "mp4",
+      media: "video",
+      duration: 3,
+      width: 832,
+      height: 480,
+    });
+    expect(info.image?.summary).toMatchObject({ source: "comfy", model: "dreamshaper_8" });
+
+    const gif = await sharp({
+      create: { width: 6, height: 4, channels: 3, background: "#ff0000" },
+    })
+      .gif()
+      .toBuffer();
+    const g = await inspectBytes(new Uint8Array(gif), "loop.gif");
+    expect(g.image).toMatchObject({ format: "gif", media: "image", width: 6, height: 4 });
   });
 
   it("finds LoRAs in loader nodes and rgthree stacks", () => {

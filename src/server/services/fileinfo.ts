@@ -1,21 +1,28 @@
 /**
  * File Info: readable sections for an image's embedded metadata (A1111 parameters, ComfyUI
- * prompt and workflow chunks, Blombo's own chunk) and a safetensors file's header. Works on
- * uploaded bytes and on files Blombo already knows (gallery images, local models). Read-only.
+ * prompt and workflow chunks, Blombo's own chunk), the same text in a video or audio file
+ * (headers only, `lib/mediameta.ts`) and a safetensors file's header. Works on uploaded bytes and
+ * on files Blombo already knows (gallery images, local models). Read-only.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 import type { ComfyNodeInfo, FileInfo, ImageFileInfo } from "../../shared/fileinfo.ts";
+import { mediaOf } from "../../shared/gallery.ts";
 import { parseA1111 } from "../../shared/imageinfo.ts";
 import { headerLength, parseSafetensorsHeader } from "../../shared/safetensors.ts";
 import { isApiLink } from "../../shared/workflow/graph.ts";
 import { type ImageHead, readImageHead, readImageHeadBytes } from "../lib/imagemeta.ts";
+import { type MediaHead, readMediaBytes, readMediaHead } from "../lib/mediameta.ts";
 import { parseMeta, promptGraph } from "./gallery/meta.ts";
 import { readSafetensorsHeader } from "./models.ts";
 
 const CHUNK_PREVIEW = 4000;
 
-function imageInfo(head: ImageHead): ImageFileInfo {
+const TAKES =
+  "File Info reads PNG, WebP, JPEG and GIF images, MP4 and MOV videos, FLAC, WAV, MP3 and OGG audio, and .safetensors models.";
+
+function imageInfo(head: Omit<ImageHead, "format">, format: string): ImageFileInfo {
   const meta = parseMeta(head.text);
   const graph = promptGraph(head.text);
   const comfy: ComfyNodeInfo[] | null = graph
@@ -30,7 +37,9 @@ function imageInfo(head: ImageHead): ImageFileInfo {
     : null;
   const a1111 = head.text.parameters ? parseA1111(head.text.parameters) : null;
   return {
-    format: head.format,
+    format,
+    media: "image",
+    duration: null,
     width: head.width,
     height: head.height,
     summary: meta.summary,
@@ -60,6 +69,25 @@ function base(name: string, size: number): FileInfo {
   };
 }
 
+/** Videos and audio by extension (a ProRes .mov is a video too, though the gallery skips it). */
+function mediaKind(name: string) {
+  return /\.mov$/i.test(name) ? "video" : mediaOf(name);
+}
+
+/** A video's or audio file's header, shown like an image's metadata. */
+function mediaInfo(head: MediaHead, name: string, media: "video" | "audio"): ImageFileInfo {
+  const format = path.extname(name).slice(1).toLowerCase();
+  return { ...imageInfo(head, format), media, duration: head.duration };
+}
+
+/** A GIF has no text Blombo reads: its size and whether it moves (sharp reads the header). */
+async function gifInfo(input: string | Uint8Array): Promise<ImageFileInfo> {
+  const meta = await sharp(input, { failOn: "none", animated: true }).metadata();
+  const height = meta.pageHeight ?? meta.height ?? null;
+  const info = imageInfo({ width: meta.width ?? null, height, text: {} }, "gif");
+  return { ...info, media: (meta.pages ?? 1) > 1 ? "animated" : "image" };
+}
+
 /** Inspect an uploaded file's bytes. */
 export async function inspectBytes(bytes: Uint8Array, name: string): Promise<FileInfo> {
   const info = base(name, bytes.byteLength);
@@ -77,13 +105,24 @@ export async function inspectBytes(bytes: Uint8Array, name: string): Promise<Fil
     }
     return info;
   }
+  const media = mediaKind(name);
+  if (media === "video" || media === "audio") {
+    const at = async (pos: number, length: number) =>
+      bytes.subarray(pos, Math.min(bytes.byteLength, pos + length));
+    info.kind = "image";
+    info.image = mediaInfo(await readMediaBytes(at, bytes.byteLength), name, media);
+    return info;
+  }
   const head = await readImageHeadBytes(bytes);
   if (head.format === "other") {
-    info.error = "File Info reads PNG, WebP and JPEG images and .safetensors models.";
+    if (/\.gif$/i.test(name)) {
+      info.kind = "image";
+      info.image = await gifInfo(bytes);
+    } else info.error = TAKES;
     return info;
   }
   info.kind = "image";
-  info.image = imageInfo(head);
+  info.image = imageInfo(head, head.format);
   return info;
 }
 
@@ -103,12 +142,21 @@ export async function inspectPath(
     }
     return info;
   }
+  const media = mediaKind(file);
+  if (media === "video" || media === "audio") {
+    info.kind = "image";
+    info.image = mediaInfo(await readMediaHead(file), file, media);
+    return info;
+  }
   const head = await readImageHead(file);
   if (head.format === "other") {
-    info.error = "This kind of file has no readable metadata.";
+    if (/\.gif$/i.test(file)) {
+      info.kind = "image";
+      info.image = await gifInfo(file);
+    } else info.error = "This kind of file has no readable metadata.";
     return info;
   }
   info.kind = "image";
-  info.image = imageInfo(head);
+  info.image = imageInfo(head, head.format);
   return info;
 }

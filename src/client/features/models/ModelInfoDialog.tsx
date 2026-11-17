@@ -424,7 +424,7 @@ function InfoBody({ model, onClose }: { model: LocalModel; onClose: () => void }
               <GenerationFields value={generation} onChange={setGeneration} />
             </Group>
           ) : null}
-          <Field label="Notes" hint="Only for you: what it's good at, settings that work.">
+          <Field label="Notes">
             {(fieldId) => (
               <TextArea
                 id={fieldId}

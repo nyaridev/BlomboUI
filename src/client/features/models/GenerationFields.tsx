@@ -43,7 +43,7 @@ export function GenerationFields({
   const sized = value.width !== undefined || value.height !== undefined;
   return (
     <>
-      <Field label="Prompt" hint="Replaces the prompt.">
+      <Field label="Prompt">
         <PromptEditor
           label="Default prompt"
           value={value.positive ?? ""}
@@ -52,7 +52,7 @@ export function GenerationFields({
           placeholder="masterpiece, best quality"
         />
       </Field>
-      <Field label="Negative prompt" hint="Replaces the negative prompt.">
+      <Field label="Negative prompt">
         <PromptEditor
           label="Default negative prompt"
           value={value.negative ?? ""}

@@ -197,12 +197,13 @@
       "id": "n4.seed",
       "node": "4",
       "input": "seed",
-      "type": "int",
-      "label": "Qwen-VL · Seed",
+      "type": "seed",
+      "label": "Seed",
       "hidden": false,
       "min": 1,
       "max": 4294967295,
-      "group": "Qwen-VL"
+      "group": "Qwen-VL",
+      "role": "sampler.seed"
     }
   ],
   "values": {

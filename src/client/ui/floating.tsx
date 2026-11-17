@@ -444,11 +444,16 @@ export function ContextMenuHost() {
     useListNavigation(context, { listRef, activeIndex, onNavigate: setActiveIndex, loop: true }),
     useTypeahead(context, { listRef: labelsRef, activeIndex, onMatch: setActiveIndex }),
   ]);
+  // The portal exists only while a menu is open. One made earlier, before a Dialog opened, is
+  // one of the "others" the Dialog hides from its focus trap and dismisses on, so pressing an
+  // item would close the Dialog first and its action would land on a closed one. A right-click
+  // while a menu is open swaps the panel inside the same portal (keyed panel, no overlap): two
+  // panels at once would share the one floating ref, and the old one leaving would unplace the new.
   return (
-    <FloatingPortal>
-      <AnimatePresence>
-        {menu ? (
-          // Focus goes to the panel, so arrow keys and typeahead work right away.
+    <AnimatePresence>
+      {menu ? (
+        <FloatingPortal key="context-menu">
+          {/* Focus goes to the panel, so arrow keys and typeahead work right away. */}
           <FloatingFocusManager
             key={menu.key}
             context={context}
@@ -479,8 +484,8 @@ export function ContextMenuHost() {
               </motion.div>
             </div>
           </FloatingFocusManager>
-        ) : null}
-      </AnimatePresence>
-    </FloatingPortal>
+        </FloatingPortal>
+      ) : null}
+    </AnimatePresence>
   );
 }

@@ -187,7 +187,9 @@
             "dpmpp_2m",
             "dpmpp_2m_sde",
             "dpmpp_3m_sde",
-            "uni_pc"
+            "uni_pc",
+            "res_multistep",
+            "er_sde"
           ],
           {}
         ],
@@ -555,7 +557,9 @@
             "dpmpp_2m",
             "dpmpp_2m_sde",
             "dpmpp_3m_sde",
-            "uni_pc"
+            "uni_pc",
+            "res_multistep",
+            "er_sde"
           ],
           {}
         ]
@@ -1036,7 +1040,9 @@
             "dpmpp_2m",
             "dpmpp_2m_sde",
             "dpmpp_3m_sde",
-            "uni_pc"
+            "uni_pc",
+            "res_multistep",
+            "er_sde"
           ],
           {}
         ],
@@ -5399,7 +5405,7 @@
             "tooltip": "Random seed (only used with 'random' strategy).",
             "default": 0,
             "min": 0,
-            "max": 18446744073709551615
+            "max": 18446744073709552000
           }
         ]
       }
@@ -5427,5 +5433,79 @@
     "search_aliases": ["sample frames", "extract frames"],
     "essentials_category": null,
     "has_intermediate_output": false
+  },
+  "ModelSamplingAuraFlow": {
+    "input": {
+      "required": {
+        "model": ["MODEL"],
+        "shift": [
+          "FLOAT",
+          {
+            "default": 1.73,
+            "min": 0,
+            "max": 100,
+            "step": 0.01
+          }
+        ]
+      },
+      "optional": {
+        "sampling": [
+          ["flow", "img_to_img_velocity"],
+          {
+            "default": "flow",
+            "advanced": true
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["model", "shift"],
+      "optional": ["sampling"]
+    },
+    "output": ["MODEL"],
+    "output_name": ["MODEL"],
+    "output_node": false,
+    "display_name": "ModelSamplingAuraFlow",
+    "category": "model/patch"
+  },
+  "EmptyFlux2LatentImage": {
+    "input": {
+      "required": {
+        "width": [
+          "INT",
+          {
+            "default": 1024,
+            "min": 16,
+            "max": 16384,
+            "step": 16
+          }
+        ],
+        "height": [
+          "INT",
+          {
+            "default": 1024,
+            "min": 16,
+            "max": 16384,
+            "step": 16
+          }
+        ],
+        "batch_size": [
+          "INT",
+          {
+            "default": 1,
+            "min": 1,
+            "max": 4096
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["width", "height", "batch_size"]
+    },
+    "output": ["LATENT"],
+    "output_name": ["LATENT"],
+    "output_node": false,
+    "display_name": "Empty Flux 2 Latent",
+    "category": "model/latent/flux"
   }
 }

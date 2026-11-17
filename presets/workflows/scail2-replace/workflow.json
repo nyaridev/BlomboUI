@@ -66,7 +66,9 @@
         "dpmpp_2m",
         "dpmpp_2m_sde",
         "dpmpp_3m_sde",
-        "uni_pc"
+        "uni_pc",
+        "res_multistep",
+        "er_sde"
       ]
     },
     {

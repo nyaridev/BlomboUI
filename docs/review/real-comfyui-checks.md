@@ -16,6 +16,24 @@ slot in `runtime/check-real/`, production build of `main` (53ab7cb) on 127.0.0.1
 | 5 | Remove background | Passed. Inspyrenet installed; its 351 MB weights went to `runtime/cache/comfy/transparent-background/` (the final pass's cache redirect at work). RGBA PNGs, background transparent (76% of the garden shot), inputs unchanged |
 | 6 | blombo-bridge in the real frontend (1.55.18) | Passed. Edit in ComfyUI opened the workflow with Blombo's values and the bar ("Editing SD 1.5 from Blombo"), the token left the address. Steps changed + a Primitive node on the seed → Save to Blombo: "1 changed in ComfyUI". Then seed 555 set in Blombo, reopened: the Primitive showed 555 (the final-pass fix); a steps-only edit saved with the seed kept at 555. Save as copy and Send to Blombo (Workflow menu command) both added workflows. Generating the round-tripped workflow used seed 555. A fetch from ComfyUI's page to a non-bridge `/api` route was refused (403) |
 
+## New image models (2026-11-17)
+
+The Z-Image Turbo, MOSS-Image and Krea 2 Turbo presets, run through Blombo's queue (a throwaway
+profile on a throwaway instance) against a separate ComfyUI **0.44.0** started from the installed
+slot with only the Dev profile's models folder, on the RTX 5080. Graphs follow ComfyUI's own
+templates for each model.
+
+| Preset | Result |
+|---|---|
+| Z-Image Turbo | Passed. 1024², 8 steps, 29 s with the first model load (sampling 12 s). With Hires fix ×1.5 (resize only, no upscaler): 1536², progress split "Sampling" / "Hires fix", 32 s |
+| Krea 2 Turbo | Passed. 1024², 8 steps, 17 s (sampling 14 s) |
+| MOSS-Image | Passed. 1024², 25 steps, 60 s (sampling 52 s); it drew a sign's word exactly as prompted |
+| Z-Image (base) | Not run: `z_image_bf16.safetensors` isn't downloaded. The graph is Turbo's with a negative prompt, 25 steps and CFG 4 |
+
+Not checked on these models: ADetailer and ControlNet (the stages splice in, tests only). The usual
+ControlNet models don't fit them: Z-Image's ControlNet is a model patch (Fun Union), not a
+ControlNet the stage loads.
+
 ## Outside BlomboUI's folder
 
 Directory snapshots of `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` (and `.cache`) and every folder

@@ -14,7 +14,8 @@ Civitai**; on 2026-10-21 the parts that need a real ComfyUI were run on one too 
 | Gallery with 20,000 images, startup bundle | Measured, see [`performance.md`](performance.md): first index 5.2 s, search about 10 ms, smooth virtual scrolling, first screen 236 KiB gzip |
 | Keyboard and screen-reader basics | Every main view: no unnamed controls, visible focus on every stop, modal layers keep focus; text contrast tested for every theme and accent |
 | Installing a managed ComfyUI slot; Hires fix, ADetailer and ControlNet with their custom node packs installed from the notices; the upscale, caption, dataset-prep and remove-background batches; blombo-bridge in the real ComfyUI frontend | Yes, on real models in a throwaway folder: all six checks passed, nothing written outside BlomboUI's folder except four empty uv lock files in %TEMP%. Results: [`review/real-comfyui-checks.md`](review/real-comfyui-checks.md) |
-| Civitai with a real account and key, SDXL / Illustrious and diffusion-model (Flux-style) workflows, the external-ComfyUI bridge install | Not yet (fake Civitai and fixture tests only) |
+| Diffusion-model image presets (Z-Image Turbo, MOSS-Image, Krea 2 Turbo) on a real ComfyUI | Yes, 2026-11-17 on ComfyUI 0.44.0 with the Dev profile's models, Hires fix included: [`review/real-comfyui-checks.md`](review/real-comfyui-checks.md) → New image models. Z-Image (base) only in tests: its model isn't downloaded |
+| Civitai with a real account and key, SDXL / Illustrious workflows, the external-ComfyUI bridge install | Not yet (fake Civitai and fixture tests only) |
 | The Tauri desktop window | Built in Phase 0, not re-checked in the final pass |
 
 ## What it does

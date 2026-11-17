@@ -1152,6 +1152,31 @@ describe("controlnet", () => {
   });
 });
 
+describe("newer image models (Z-Image, MOSS-Image, Krea 2)", () => {
+  const unit = {
+    id: "pose",
+    name: "Pose",
+    image: IMAGE,
+    preprocessor: "DWPreprocessor",
+    model: "controlnet-openpose-sdxl.safetensors",
+  };
+  const face = { id: "face", name: "Face", detector: "bbox/face_yolov8m.pt" };
+  for (const id of ["zimage-turbo", "zimage", "moss-image", "krea2-turbo"])
+    it(`${id}: Hires fix, ADetailer and ControlNet splice into it`, () => {
+      const out = run(`preset:${id}`, {
+        hires: { enabled: true, scale: 1.5 },
+        adetailer: { enabled: true, units: [face] },
+        controlnet: { enabled: true, units: [unit] },
+      });
+      expectValidGraph(out.prompt);
+      expect(out.segments.map((s) => s.id)).toEqual(["base", "hires", "adetailer-face"]);
+      // The second pass samples the same model the first did (Z-Image's after its shift node).
+      const base = load(`preset:${id}`)["8"]?.inputs.model;
+      const guider = byClass(out.prompt, "BasicGuider")[0]?.[1];
+      expect(guider?.inputs.model).toEqual(base);
+    });
+});
+
 describe("problems", () => {
   const status = (name: string, stages: unknown, objectInfo: ObjectInfo | null = info) => {
     const s = setup(name, stages);

@@ -20,6 +20,7 @@ import {
   type BatchCheck,
   type BatchItem,
   type BatchRun,
+  type BatchSide,
   type BatchSnapshot,
   MAX_BATCH_FILES,
   type StagedFile,
@@ -31,6 +32,7 @@ import { bindingFor } from "../../shared/workflow/manifest.ts";
 import type { StageProblem } from "../../shared/workflow/stages.ts";
 import { exists, movePath, resolveInside, writeFileAtomic, writeFileIfAbsent } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
+import { ThumbCache } from "../lib/thumbs.ts";
 import type { ComfySupervisor } from "./comfy/supervisor.ts";
 import type { JobQueue } from "./jobs.ts";
 import type { ProfileService } from "./profiles.ts";
@@ -106,7 +108,8 @@ export function captionText(prefix: string, texts: string[]): string {
 export class BatchService {
   private readonly deps: BatchDeps;
   private active: Active | null = null;
-  private last: BatchRun | null = null;
+  /** The finished batch, with its files, so its pictures still show. */
+  private last: Active | null = null;
 
   constructor(deps: BatchDeps) {
     this.deps = deps;
@@ -115,7 +118,7 @@ export class BatchService {
   }
 
   snapshot(): BatchSnapshot {
-    return { run: this.active?.run ?? this.last };
+    return { run: this.active?.run ?? this.last?.run ?? null };
   }
 
   private publishRun(): void {
@@ -218,7 +221,9 @@ export class BatchService {
       throw new HttpError(400, "This workflow has no input image to feed files into.", "no_input");
     const prompt = await this.deps.workflows.prompt(manifest.id);
     const info = await this.deps.supervisor.objectInfo().catch(() => null);
-    const makesImages = outputRoles(prompt, info).has("output.image");
+    const roles = outputRoles(prompt, info);
+    const makesImages = roles.has("output.image");
+    const makesText = roles.has("output.text");
 
     // The files.
     let sources: Source[];
@@ -268,6 +273,7 @@ export class BatchService {
 
     const run: BatchRun = {
       id: randomUUID(),
+      profileId,
       workflowId: manifest.id,
       workflowName: manifest.name,
       state: "running",
@@ -287,6 +293,7 @@ export class BatchService {
         state: "queued",
         progress: 0,
         outputs: [],
+        text: null,
         error: null,
       };
       const target = path.join(output, `${src.stem}${makesImages ? ".png" : ".txt"}`);
@@ -296,6 +303,7 @@ export class BatchService {
       } else if (body.skipExisting && !samePath(target, src.file) && (await exists(target))) {
         item.state = "skipped";
         item.outputs = [path.relative(output, target)];
+        if (makesText) item.text = await readCaption(path.join(output, `${src.stem}.txt`));
       } else todo.push(index);
       run.items.push(item);
     }
@@ -334,6 +342,41 @@ export class BatchService {
     return run;
   }
 
+  /**
+   * An item's picture in the current or last batch: its input, or the first image it made. Only
+   * files of that batch are served (the page names the item, never a path); `size` asks for a
+   * cached WebP thumbnail that wide.
+   */
+  async itemFile(
+    runId: string,
+    index: number,
+    side: BatchSide,
+    size: number | null,
+  ): Promise<string> {
+    const b = [this.active, this.last].find((x) => x?.run.id === runId);
+    const item = b?.run.items[index];
+    const src = b?.sources[index];
+    if (!b || !item || !src) throw new HttpError(404, "That batch is over.", "gone");
+    const made = item.outputs.find(isImage);
+    if (side === "output" && !made)
+      throw new HttpError(404, "That file has no result picture yet.", "no_output");
+    const file = side === "input" ? src.file : resolveInside(b.output, made as string);
+    if (size === null) return file;
+    const stat = await fs.stat(file).catch(() => null);
+    if (!stat) throw new HttpError(404, "That file isn't there anymore.", "file_missing");
+    const cache = new ThumbCache(
+      path.join(this.deps.runtimeDir, "cache", b.profileId, "thumbs", "batch"),
+    );
+    return cache.get(file, `${stat.size}-${stat.mtimeMs}`, size);
+  }
+
+  /** The current or last batch's output folder, to show it in the file manager. */
+  outputFolder(runId: string): string {
+    const b = [this.active, this.last].find((x) => x?.run.id === runId);
+    if (!b) throw new HttpError(404, "That batch is over.", "gone");
+    return b.output;
+  }
+
   async cancel(): Promise<void> {
     const a = this.active;
     if (!a) return;
@@ -353,7 +396,7 @@ export class BatchService {
     a.run.state = state;
     a.run.error = error;
     a.run.finishedAt = new Date().toISOString();
-    this.last = a.run;
+    this.last = a;
     this.active = null;
     this.publishRun();
   }
@@ -376,6 +419,7 @@ export class BatchService {
     try {
       if (job.state === "done") {
         item.outputs = await this.writeOutputs(a, src, job);
+        item.text = job.texts.length ? captionText(a.captionPrefix, job.texts) : null;
         item.state = "done";
         if (!item.outputs.length) {
           item.state = "error";
@@ -448,6 +492,16 @@ export class BatchService {
       written.push(await this.put(a, src, path.join(a.output, `${src.stem}.txt`), `${text}\n`));
     }
     return written;
+  }
+}
+
+/** A caption found beside a skipped image (a few KB; a huge file isn't a caption). */
+async function readCaption(file: string): Promise<string | null> {
+  try {
+    const stat = await fs.stat(file);
+    return stat.size <= 64 * 1024 ? (await fs.readFile(file, "utf8")).trim() : null;
+  } catch {
+    return null;
   }
 }
 

@@ -275,6 +275,18 @@ describe("batch runner", () => {
     expect(await fs.readFile(path.join(out, "a.txt"), "utf8")).toMatch(/^mychar, 1girl, solo/);
     expect(await fs.readFile(path.join(out, "b.txt"), "utf8")).toBe("done before");
     expect(await fs.readFile(path.join(out, "sub", "c.txt"), "utf8")).toMatch(/^mychar, /);
+    // Each item carries its caption for the page, a skipped one the caption it already had.
+    expect(done.profileId).toBe(profileId);
+    expect(done.items.map((i) => i.text?.split(",")[0])).toEqual([
+      "mychar",
+      "done before",
+      "mychar",
+    ]);
+    // The page shows a file's original; a caption made no picture to show.
+    expect(await batch.itemFile(run.id, 0, "input", null)).toBe(path.join(input, "a.png"));
+    await expect(batch.itemFile(run.id, 0, "output", null)).rejects.toThrow(/no result picture/);
+    await expect(batch.itemFile(run.id, 9, "input", null)).rejects.toThrow(/batch is over/);
+    await expect(batch.itemFile("someone-else", 0, "input", null)).rejects.toThrow(/batch is over/);
     // Each file went to ComfyUI's input folder before its run.
     expect(fake.uploads.filter((u) => u.startsWith("blombo/batch/")).length).toBeGreaterThanOrEqual(
       2,
@@ -299,6 +311,12 @@ describe("batch runner", () => {
     expect(
       (await sharp(await fs.readFile(path.join(out, "portrait 01.png"))).metadata()).format,
     ).toBe("png");
+    expect(done.items[0]?.text).toMatch(/1girl/);
+    // Its result picture, whole or as a cached thumbnail.
+    expect(await batch.itemFile(run.id, 0, "output", null)).toBe(path.join(out, "portrait 01.png"));
+    const thumb = await batch.itemFile(run.id, 0, "output", 256);
+    expect(thumb.startsWith(path.join(tmp, "runtime", "cache", profileId))).toBe(true);
+    expect((await sharp(await fs.readFile(thumb)).metadata()).format).toBe("webp");
 
     // Again without skipping: the previous results move to the profile's trash.
     await batch.start({

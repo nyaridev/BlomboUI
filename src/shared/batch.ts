@@ -63,12 +63,22 @@ export const BatchItem = z.object({
   progress: z.number(),
   /** File names written into the output folder. */
   outputs: z.array(z.string()),
+  /** The caption or tags written for it (`<name>.txt`), or found there when it was skipped. */
+  text: z.string().nullable(),
   error: z.string().nullable(),
 });
 export type BatchItem = z.infer<typeof BatchItem>;
 
+/** An item's picture: its input, or the first image it made (`output`). */
+export const BATCH_SIDES = ["input", "output"] as const;
+export type BatchSide = (typeof BATCH_SIDES)[number];
+/** Widths the page asks for: the strip's tiles and the stage (the viewer takes the file). */
+export const BATCH_THUMB_SIZES = [256, 1280] as const;
+
 export const BatchRun = z.object({
   id: z.string(),
+  /** The profile it runs in: another profile's workflow can have the same id. */
+  profileId: z.string(),
   workflowId: z.string(),
   workflowName: z.string(),
   state: z.enum(["running", "done", "cancelled", "error"]),
@@ -95,6 +105,17 @@ export function batchCounts(run: BatchRun): Record<BatchItem["state"], number> {
   const out = { queued: 0, running: 0, done: 0, skipped: 0, error: 0, cancelled: 0 };
   for (const item of run.items) out[item.state]++;
   return out;
+}
+
+/** The file the batch screen shows when none is picked: the running one, else the last one done. */
+export function followedItem(run: BatchRun): number {
+  const running = run.items.findIndex((i) => i.state === "running");
+  if (running >= 0) return running;
+  for (let i = run.items.length - 1; i >= 0; i--) {
+    const state = run.items[i]?.state;
+    if (state === "done" || state === "error" || state === "skipped") return i;
+  }
+  return 0;
 }
 
 /** GET /api/batch/check/:workflowId: what a batch workflow is missing before it can run. */

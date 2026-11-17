@@ -1,7 +1,9 @@
 import { Hono } from "hono";
-import { StartBatchBody } from "../../shared/batch.ts";
+import { BATCH_SIDES, BATCH_THUMB_SIZES, StartBatchBody } from "../../shared/batch.ts";
 import { HttpError, readBody, readJson } from "../lib/http.ts";
+import { sendFile } from "../lib/send.ts";
 import type { BatchService } from "../services/batch.ts";
+import { revealInFileManager } from "../services/system.ts";
 
 const MAX_UPLOAD = 200 * 1024 * 1024;
 
@@ -26,6 +28,28 @@ export function batchRoutes(batch: BatchService) {
   r.post("/clear", (c) => {
     batch.clear();
     return c.json(batch.snapshot());
+  });
+
+  /** An item's input or result picture (?size= for a thumbnail that wide). */
+  r.get("/:runId/items/:index/:side", async (c) => {
+    const side = BATCH_SIDES.find((s) => s === c.req.param("side"));
+    const index = Number(c.req.param("index"));
+    const size = c.req.query("size") ? Number(c.req.query("size")) : null;
+    if (!side || !Number.isInteger(index) || index < 0)
+      throw new HttpError(400, "Ask for an item's input or output.", "bad_item");
+    if (size !== null && !BATCH_THUMB_SIZES.some((s) => s === size))
+      throw new HttpError(
+        400,
+        `Thumbnails come in ${BATCH_THUMB_SIZES.join(" or ")} px.`,
+        "bad_size",
+      );
+    const file = await batch.itemFile(c.req.param("runId"), index, side, size);
+    return sendFile(file, { range: c.req.header("range") ?? null });
+  });
+
+  r.post("/:runId/reveal", async (c) => {
+    await revealInFileManager(batch.outputFolder(c.req.param("runId")));
+    return c.json({ ok: true });
   });
 
   /** A dropped image (raw body, ?filename=): kept on the server so the batch can read it. */

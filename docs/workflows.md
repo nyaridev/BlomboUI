@@ -249,7 +249,7 @@ A script queues at most 100 runs; the block shows the count and what's wrong bef
 - the images it made as `<name>.png` (`<name>_2.png`… for more than one), copied from ComfyUI (built-in batch presets end in Preview Image, so ComfyUI's outputs folder stays clean)
 - the text it showed (a tagger's tags, a caption) as `<name>.txt`, with an optional prefix such as a trigger word
 
-**Skip existing** leaves out files whose result is already there, so a stopped batch resumes. A result never replaces the image you picked (it gets `-out`), and a file it would replace moves to the profile's trash first. Progress per file, outputs and errors are on the live bus (`batch` topic); a failing file doesn't stop the others.
+**Skip existing** leaves out files whose result is already there, so a stopped batch resumes. A result never replaces the image you picked (it gets `-out`), and a file it would replace moves to the profile's trash first. Progress per file, outputs, the caption each file got (`BatchItem.text`, also read back for a skipped one) and errors are on the live bus (`batch` topic); a failing file doesn't stop the others. The screen shows the batch like Generate's image stage: `GET /api/batch/:run/items/:index/input|output[?size=256|1280]` serves a file of that batch only (its original, or the first picture it made; a size gives a cached WebP thumbnail), and `POST /api/batch/:run/reveal` opens the output folder. A run records its `profileId`, so another profile's workflow with the same id never shows it.
 
 The built-in batch presets (`presets/workflows/`):
 

@@ -3,7 +3,7 @@
  * Rule (ADR-0007): a control or variant isn't finished until it's shown here.
  */
 import { useTheme } from "@client/app/theme";
-import { BatchRunView } from "@client/features/generate/batch/BatchView";
+import { BatchStage } from "@client/features/generate/batch/BatchStage";
 import { PromptEditor } from "@client/features/generate/PromptEditor";
 import { SyntaxText } from "@client/features/help/SyntaxText";
 import { MOCK_PROMPT } from "@client/features/preview/mock";
@@ -121,6 +121,7 @@ const PALETTE_SAMPLE = [
 /** A finished-looking batch for the Batch section (Lab only). */
 const SAMPLE_BATCH: BatchRun = {
   id: "lab",
+  profileId: "lab",
   workflowId: "caption",
   workflowName: "Caption images",
   state: "running",
@@ -148,6 +149,7 @@ const SAMPLE_BATCH: BatchRun = {
     state: state as BatchRun["items"][number]["state"],
     progress: 0,
     outputs: outputs as string[],
+    text: index < 2 ? "1girl, solo, long hair, looking at viewer, smile, outdoors" : null,
     error: error as string | null,
   })),
 };
@@ -1874,10 +1876,13 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
         <Section
           id="batch"
           title="Batch"
-          text="The batch runner's run: overall progress, the output folder and every file (virtualized), with its state as an icon and a word."
+          text="A batch workflow's stage: the picked file in Generate's square box (Result, Original or Compare once it made a picture; the batch's bar on top while it runs), a strip of every file (virtualized) with its state, and tiles for its caption, what was saved and where. The sample's pictures don't exist, so they show the placeholder."
         >
-          <div className="max-w-xl">
-            <BatchRunView run={SAMPLE_BATCH} />
+          <div className="max-w-md">
+            <BatchStage
+              run={SAMPLE_BATCH}
+              manifest={{ name: "Caption images", description: "Captions each image." }}
+            />
           </div>
         </Section>
 

@@ -12,7 +12,8 @@ import { Button, toast } from "@client/ui";
 import type { Role } from "@shared/workflow/roles";
 import type { ReactNode } from "react";
 
-function Tile({
+/** One labeled value under a result (the batch stage uses it too). */
+export function Tile({
   label,
   children,
   wide,

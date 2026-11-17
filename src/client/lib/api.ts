@@ -20,8 +20,10 @@ import type {
   TagSourceInfo,
 } from "@shared/autocomplete";
 import type {
+  BATCH_THUMB_SIZES,
   BatchCheck,
   BatchRun,
+  BatchSide,
   BatchSnapshot,
   StagedFile,
   StartBatchBody,
@@ -254,6 +256,8 @@ export const api = {
   batchCheck: (workflowId: string) =>
     request<BatchCheck>("GET", `/batch/check/${encodeURIComponent(workflowId)}`),
   startBatch: (body: StartBatchBody) => request<BatchRun>("POST", "/batch", body),
+  revealBatch: (runId: string) =>
+    request<{ ok: true }>("POST", `/batch/${encodeURIComponent(runId)}/reveal`),
   cancelBatch: () => request<BatchSnapshot>("POST", "/batch/cancel"),
   clearBatch: () => request<BatchSnapshot>("POST", "/batch/clear"),
   stageBatchFile: (file: File) =>
@@ -594,6 +598,17 @@ export function profileExportUrl(id: string): string {
 /** The .blombo download of a workflow. */
 export function workflowExportUrl(id: string): string {
   return `/api/workflows/${encodeURIComponent(id)}/export`;
+}
+
+/** A batch item's input or result picture; `size` asks for a thumbnail that wide. */
+export function batchItemUrl(
+  runId: string,
+  index: number,
+  side: BatchSide,
+  size?: (typeof BATCH_THUMB_SIZES)[number],
+): string {
+  const base = `/api/batch/${encodeURIComponent(runId)}/items/${index}/${side}`;
+  return size ? `${base}?size=${size}` : base;
 }
 
 /** A stage's control image (named by its content, so it's cached for good). */

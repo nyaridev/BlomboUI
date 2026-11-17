@@ -223,6 +223,42 @@ describe("local models", () => {
     expect(await fs.readFile(path.join(root, "checkpoints", "base.json"), "utf8")).toBe("{oops");
   });
 
+  it("keeps a main model's generation settings in its .json, salvaging hand edits", async () => {
+    const id = "unet/flux.gguf";
+    const json = path.join(root, "unet", "flux.json");
+    const d = await models.saveInfo({
+      id,
+      generation: {
+        positive: "masterpiece",
+        sampler: "euler",
+        steps: 20,
+        width: 832,
+        height: 1216,
+      },
+    });
+    expect(d.generation).toEqual({
+      positive: "masterpiece",
+      sampler: "euler",
+      steps: 20,
+      width: 832,
+      height: 1216,
+    });
+    // A bad value is dropped or clamped on its own; the rest stays.
+    await fs.writeFile(
+      json,
+      JSON.stringify({ "generation settings": { cfg: 500, steps: "lots", sampler: "euler" } }),
+    );
+    await models.list(true);
+    expect((await models.details(id)).generation).toEqual({ cfg: 100, sampler: "euler" });
+    // None set removes the key.
+    expect((await models.saveInfo({ id, generation: {} })).generation).toBeNull();
+    expect(JSON.parse(await fs.readFile(json, "utf8"))).not.toHaveProperty("generation settings");
+    // LoRAs don't take them.
+    await expect(
+      models.saveInfo({ id: "loras/plain.safetensors", generation: { steps: 20 } }),
+    ).rejects.toThrow(/Only checkpoints/);
+  });
+
   it("replaces and removes a model's picture, keeping the old ones in the trash", async () => {
     const id = "checkpoints/base.ckpt";
     await models.setPicture(id, await realPng(40, 60));

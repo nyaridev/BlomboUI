@@ -57,6 +57,54 @@ export const StrengthRange = z
   .tuple([z.number().min(-10).max(10), z.number().min(-10).max(10)])
   .refine(([min, max]) => min < max, "Make the lowest strength smaller than the highest.");
 
+/** The kinds that are a workflow's main model, so they can carry generation settings. */
+export const MAIN_MODEL_KINDS: readonly ModelKind[] = ["checkpoints", "diffusion_models"];
+
+/**
+ * A main model's generation settings (Blombo's "generation settings" in the A1111 .json), set in
+ * the model info dialog. They're applied only when you ask (the model's right-click menu → Use
+ * generation settings); every field is optional, and only the set ones are applied.
+ */
+export const ModelGeneration = z.object({
+  positive: z.string().max(20_000).optional(),
+  negative: z.string().max(20_000).optional(),
+  sampler: z.string().min(1).max(120).optional(),
+  scheduler: z.string().min(1).max(120).optional(),
+  steps: z.number().int().min(1).max(1000).optional(),
+  cfg: z.number().min(0).max(100).optional(),
+  width: z.number().int().min(16).max(16384).optional(),
+  height: z.number().int().min(16).max(16384).optional(),
+});
+export type ModelGeneration = z.infer<typeof ModelGeneration>;
+
+/**
+ * A main model's settings keyed by role, for "Use generation settings": the model itself plus
+ * every setting it has. Prompts left empty aren't applied.
+ */
+export function generationRoles(model: {
+  kind: ModelKind;
+  folder: string;
+  file: string;
+  generation: ModelGeneration | null;
+}): Record<string, unknown> {
+  const g = model.generation ?? {};
+  const roles: Record<string, unknown> = {
+    [model.kind === "checkpoints" ? "model.checkpoint" : "model.unet"]: comfyNameOf(model),
+  };
+  const put = (role: string, v: unknown) => {
+    if (v !== undefined && v !== "") roles[role] = v;
+  };
+  put("prompt.positive", g.positive?.trim());
+  put("prompt.negative", g.negative?.trim());
+  put("sampler.name", g.sampler);
+  put("sampler.scheduler", g.scheduler);
+  put("sampler.steps", g.steps);
+  put("sampler.cfg", g.cfg);
+  put("latent.width", g.width);
+  put("latent.height", g.height);
+  return roles;
+}
+
 /** One of a model's pictures for scopes (`<model>_data/thumbs/<key>.*`). */
 export const ModelPicture = z.object({
   /** Sorted scope ids joined by "+" (shared/scopes.ts → pictureKey). */
@@ -103,6 +151,8 @@ export const LocalModel = z.object({
   instant: z.boolean().default(true),
   /** Where an instant LoRA's trigger words go in the prompt. */
   triggerAt: z.enum(TRIGGER_AT).default("start"),
+  /** A checkpoint's or diffusion model's generation settings; null when none are set. */
+  generation: ModelGeneration.nullable().default(null),
   hasInfo: z.boolean(),
   /**
    * The Civitai model and version this file is, from its .civitai.info file or, without one,
@@ -226,7 +276,8 @@ export const RenameModelFolderBody = z.object({
 
 /**
  * What the model info dialog saves into the model's A1111 .json (activation text, preferred
- * weight, notes, and Blombo's own "instant lora", "trigger position" and "strength range"). Fields left out stay as they are; the file's other keys are kept.
+ * weight, notes, and Blombo's own "instant lora", "trigger position", "strength range" and
+ * "generation settings"). Fields left out stay as they are; the file's other keys are kept.
  */
 export const SaveModelInfoBody = z.object({
   id: z.string().min(1),
@@ -238,6 +289,8 @@ export const SaveModelInfoBody = z.object({
   triggerAt: z.enum(TRIGGER_AT).optional(),
   /** Null goes back to the default range. */
   strengthRange: StrengthRange.nullable().optional(),
+  /** Replaces the generation settings; null (or none set) removes them. */
+  generation: ModelGeneration.nullable().optional(),
 });
 export type SaveModelInfoBody = z.infer<typeof SaveModelInfoBody>;
 

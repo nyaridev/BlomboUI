@@ -7,6 +7,9 @@
  *    model…) into the active workflow's matching parameters. Choices the workflow can't take
  *    (a checkpoint you don't have) are skipped and named.
  *
+ * A checkpoint's or diffusion model's generation settings (its right-click menu → Use generation
+ * settings) go the second way: the model and its settings by role, into the active workflow.
+ *
  * Values go through `setValue`, so they save into the workflow like any edit.
  */
 import { api } from "@client/lib/api";
@@ -14,6 +17,7 @@ import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { toast } from "@client/ui";
 import type { ImageSettings } from "@shared/imageinfo";
+import { generationRoles, type LocalModel } from "@shared/models";
 import type { Binding, WorkflowManifest } from "@shared/workflow/manifest";
 import { useValues } from "./state";
 import { pickWorkflow, useActiveChoice } from "./workflow";
@@ -71,6 +75,8 @@ async function manifest(profileId: string, id: string): Promise<WorkflowManifest
 export async function applyImageSettings(
   settings: ImageSettings,
   seed: number | null,
+  /** What the settings come from, for the messages. */
+  source = "this image",
 ): Promise<boolean> {
   const profileId = useSession.getState().profileId;
   if (!profileId) return false;
@@ -118,7 +124,7 @@ export async function applyImageSettings(
     }
 
     if (!applied.length) {
-      toast(`"${m.name}" has no settings this image can fill.`, "warning");
+      toast(`"${m.name}" has no settings ${source} can fill.`, "warning");
       return false;
     }
     const where = own ? `"${m.name}" (the workflow that made it)` : `"${m.name}"`;
@@ -134,4 +140,13 @@ export async function applyImageSettings(
     toast(error instanceof Error ? error.message : String(error), "error");
     return false;
   }
+}
+
+/** Apply a main model's generation settings (and the model) to the active workflow. */
+export function applyModelSettings(model: LocalModel): Promise<boolean> {
+  return applyImageSettings(
+    { workflowId: null, values: null, roles: generationRoles(model) },
+    null,
+    `"${model.name}"`,
+  );
 }

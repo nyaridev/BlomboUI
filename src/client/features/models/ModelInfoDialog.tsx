@@ -2,8 +2,9 @@
  * The model info dialog (the old app's "model settings", rebuilt in its layout): the picture as
  * tall as the dialog on the left, the file (fields to read and copy) and its hashes in the
  * middle, and what you can change on the right: trigger words, a Strength box (strength, slider
- * range), an Automatic LoRA box (instant, where its trigger words go) and your notes, saved into
- * the model's A1111 .json. Under the columns, one wide button each: Cancel, Replace picture (from
+ * range), an Automatic LoRA box (instant, where its trigger words go), a checkpoint's or
+ * diffusion model's Generation settings box (`GenerationFields`) and your notes, saved into the
+ * model's A1111 .json. Under the columns, one wide button each: Cancel, Replace picture (from
  * a file, the latest Generate result, or none) and Save. The dialog is one size for every model
  * (each column scrolls on its own) and the picture is always 2:3, sized from its height. Below
  * 1024 px the settings and the file share one column beside the picture (settings first);
@@ -47,7 +48,13 @@ import {
 } from "@client/ui";
 import { comfyViewUrl } from "@shared/comfy";
 import type { Job } from "@shared/jobs";
-import { DEFAULT_STRENGTH_RANGE, type LocalModel, type ModelDetails } from "@shared/models";
+import {
+  DEFAULT_STRENGTH_RANGE,
+  type LocalModel,
+  MAIN_MODEL_KINDS,
+  type ModelDetails,
+  type ModelGeneration,
+} from "@shared/models";
 import { GLOBAL_KEY, keyIds, keyLabel, MAX_COMBO, pictureKey, type ScopeDef } from "@shared/scopes";
 import {
   type CSSProperties,
@@ -61,6 +68,7 @@ import {
 import { PromptEditor } from "../generate/PromptEditor";
 import { useScopePick } from "../scopes/pick";
 import { useModelActions, useModelInfo } from "./actions";
+import { cleanGeneration, GenerationFields } from "./GenerationFields";
 
 export function ModelInfoDialog() {
   const id = useModelInfo((s) => s.id);
@@ -105,6 +113,7 @@ function InfoBody({ model, onClose }: { model: LocalModel; onClose: () => void }
   const d = details.data;
   const style = KIND_STYLE[model.kind];
   const lora = model.kind === "loras";
+  const main = MAIN_MODEL_KINDS.includes(model.kind);
   const showWords = lora || model.kind === "embeddings" || model.triggerWords.length > 0;
   const actions = useModelActions();
   const save = useSaveModelInfo();
@@ -115,6 +124,7 @@ function InfoBody({ model, onClose }: { model: LocalModel; onClose: () => void }
   const [range, setRange] = useState<[number, number]>(model.strengthRange);
   const [instant, setInstant] = useState(model.instant);
   const [triggerAt, setTriggerAt] = useState(model.triggerAt);
+  const [generation, setGeneration] = useState<ModelGeneration>(model.generation ?? {});
   const [notes, setNotes] = useState<string | null>(null);
   const startNotes = d?.notes ?? "";
   const notesValue = notes ?? startNotes;
@@ -146,13 +156,17 @@ function InfoBody({ model, onClose }: { model: LocalModel; onClose: () => void }
   const instantChanged = instant !== model.instant;
   const triggerAtChanged = triggerAt !== model.triggerAt;
   const notesChanged = notes !== null && notes.trim() !== startNotes.trim();
+  const generationChanged =
+    JSON.stringify(cleanGeneration(generation)) !==
+    JSON.stringify(cleanGeneration(model.generation ?? {}));
   const infoChanged =
     wordsChanged ||
     weightChanged ||
     rangeChanged ||
     instantChanged ||
     triggerAtChanged ||
-    notesChanged;
+    notesChanged ||
+    generationChanged;
   const dirty = infoChanged || picture !== null;
 
   const fromLatest = async () => {
@@ -179,6 +193,7 @@ function InfoBody({ model, onClose }: { model: LocalModel; onClose: () => void }
             : {}),
           ...(triggerAtChanged ? { triggerAt } : {}),
           ...(notesChanged ? { notes: notesValue } : {}),
+          ...(generationChanged ? { generation: cleanGeneration(generation) } : {}),
         }
       : null;
     save.mutate(
@@ -401,6 +416,11 @@ function InfoBody({ model, onClose }: { model: LocalModel; onClose: () => void }
               ) : null}
             </Group>
           ) : null}
+          {main ? (
+            <Group title="Generation settings">
+              <GenerationFields value={generation} onChange={setGeneration} />
+            </Group>
+          ) : null}
           <Field label="Notes" hint="Only for you: what it's good at, settings that work.">
             {(fieldId) => (
               <TextArea
@@ -544,7 +564,7 @@ function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-/** A titled box inside a column (Hashes, Strength, Automatic LoRA). */
+/** A titled box inside a column (Hashes, Strength, Automatic LoRA, Generation settings). */
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line p-3">

@@ -28,10 +28,12 @@ import {
   DEFAULT_STRENGTH_RANGE,
   type LocalModel,
   type LookupInfo,
+  MAIN_MODEL_KINDS,
   MODEL_EXTENSIONS,
   MODEL_FOLDERS,
   type ModelDetails,
   ModelFileStem,
+  ModelGeneration,
   type ModelList,
   type ModelPicture,
   type SaveModelInfoBody,
@@ -40,6 +42,7 @@ import {
 } from "../../shared/models.ts";
 import type { ProfileFolder } from "../../shared/profile.ts";
 import { headerLength, parseSafetensorsHeader } from "../../shared/safetensors.ts";
+import { salvage } from "../../shared/salvage.ts";
 import { GLOBAL_KEY, keyIds } from "../../shared/scopes.ts";
 import type { PictureSettings } from "../../shared/settings.ts";
 import { exists, movePath, resolveInside, writeJsonAtomic } from "../lib/fsx.ts";
@@ -123,6 +126,8 @@ interface A1111Info {
   "trigger position"?: unknown;
   /** Blombo's own: [lowest, highest] for the strength slider. */
   "strength range"?: unknown;
+  /** Blombo's own: a main model's prompts, sampler, steps, CFG and size (ModelGeneration). */
+  "generation settings"?: unknown;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -131,6 +136,13 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
 function readRange(v: unknown): [number, number] {
   const r = StrengthRange.safeParse(v);
   return r.success ? r.data : DEFAULT_STRENGTH_RANGE;
+}
+
+/** Saved generation settings, keeping every valid one (the file is hand-editable); null for none. */
+function readGeneration(v: unknown): ModelGeneration | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const g = salvage(ModelGeneration, v).data;
+  return Object.keys(g).length ? g : null;
 }
 
 async function readJson<T>(file: string | null): Promise<T | null> {
@@ -397,6 +409,9 @@ export class ModelService {
           strengthRange: readRange(a1111?.["strength range"]),
           instant: a1111?.["instant lora"] !== false,
           triggerAt: a1111?.["trigger position"] === "end" ? "end" : "start",
+          generation: MAIN_MODEL_KINDS.includes(kind)
+            ? readGeneration(a1111?.["generation settings"])
+            : null,
           hasInfo: Boolean(civitai || a1111),
           civitai: ids
             ? { ...ids, lookup: false }
@@ -557,7 +572,8 @@ export class ModelService {
   }
 
   /**
-   * Save trigger words, strength, notes and the instant LoRA settings into the model's A1111 .json ("foo.json", made when
+   * Save trigger words, strength, notes, the instant LoRA settings and a main model's generation
+   * settings into the model's A1111 .json ("foo.json", made when
    * missing). Other keys in it are kept; a file that isn't valid JSON is left alone.
    */
   async saveInfo(body: SaveModelInfoBody): Promise<ModelDetails> {
@@ -582,6 +598,13 @@ export class ModelService {
     if (body.triggerAt !== undefined) info["trigger position"] = body.triggerAt;
     if (body.strengthRange === null) delete info["strength range"];
     else if (body.strengthRange) info["strength range"] = body.strengthRange;
+    if (body.generation !== undefined) {
+      if (!MAIN_MODEL_KINDS.includes(entry.model.kind))
+        throw new HttpError(400, "Only checkpoints and diffusion models keep generation settings.");
+      const g = body.generation;
+      if (g && Object.keys(g).length) info["generation settings"] = g;
+      else delete info["generation settings"];
+    }
     await writeJsonAtomic(file, info);
     this.changed();
     return this.details(body.id);

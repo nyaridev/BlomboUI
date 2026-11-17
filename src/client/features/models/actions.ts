@@ -1,15 +1,16 @@
 /**
  * What you can do with a local model from anywhere: the model info dialog, favorites, Explorer,
- * File Info and its Civitai page, and the right-click menu built from them (`useModelMenu`),
- * shared by Models → Local and the Generate pickers.
+ * File Info and its Civitai page, a main model's generation settings, and the right-click menu
+ * built from them (`useModelMenu`), shared by Models → Local and the Generate pickers.
  */
 import { api } from "@client/lib/api";
 import { useGoToView } from "@client/lib/hooks";
 import { useModelMarks, useSetModelFavorite } from "@client/lib/queries";
 import { type MenuEntry, toast } from "@client/ui";
-import { comfyNameOf, type LocalModel, modelKey } from "@shared/models";
+import { comfyNameOf, type LocalModel, MAIN_MODEL_KINDS, modelKey } from "@shared/models";
 import { create } from "zustand";
 import { useFileInfoTarget } from "../fileinfo/state";
+import { applyModelSettings } from "../generate/applySettings";
 import { useCivitaiOpener } from "./civitai/open";
 
 /** Which model the info dialog shows (ModelInfoDialog, mounted in Shell). */
@@ -40,6 +41,8 @@ export function useModelActions() {
     },
     favorite: (m: LocalModel, favorite: boolean) =>
       setFavorite.mutate({ kind: m.kind, name: comfyNameOf(m), favorite }),
+    /** Put the model and its generation settings into Generate's workflow, then show it. */
+    applySettings: (m: LocalModel) => void applyModelSettings(m).then((ok) => ok && go("generate")),
   };
 }
 
@@ -55,6 +58,24 @@ export function useModelMenu() {
     return [
       ...(extra.first ?? []),
       { id: "info", label: "Model info…", icon: "info", onSelect: () => openModelInfo(m.id) },
+      ...(MAIN_MODEL_KINDS.includes(m.kind)
+        ? [
+            // Without any yet, the entry leads to where they're set.
+            m.generation
+              ? ({
+                  id: "generation",
+                  label: "Use generation settings",
+                  icon: "generate",
+                  onSelect: () => actions.applySettings(m),
+                } satisfies MenuEntry)
+              : ({
+                  id: "generation",
+                  label: "Set generation settings…",
+                  icon: "generate",
+                  onSelect: () => openModelInfo(m.id),
+                } satisfies MenuEntry),
+          ]
+        : []),
       {
         id: "favorite",
         label: favorite ? "Remove from favorites" : "Add to favorites",

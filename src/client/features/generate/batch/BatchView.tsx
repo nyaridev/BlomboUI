@@ -12,6 +12,7 @@ import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
 import { bouncy } from "@client/lib/motion";
 import {
+  qk,
   useBatchCheck,
   useBatchSnapshot,
   useSettings,
@@ -121,10 +122,12 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
   const start = async () => {
     setStarting(true);
     takePendingSave();
+    const { values, run, merge } = useValues.getState();
     try {
-      await api.startBatch({
+      const res = await api.startBatch({
         workflowId: manifest.id,
-        values: useValues.getState().values,
+        values,
+        seedMode: run.seedMode,
         source:
           source === "folder"
             ? { type: "folder", folder: folder.trim(), recursive }
@@ -133,6 +136,18 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
         skipExisting,
         captionPrefix: prefix,
       });
+      if (Object.keys(res.values).length) merge(res.values);
+      // The request carried the values (the queued save was dropped): keep the cached workflow
+      // in step, or switching away and back would show the values from before.
+      qc.setQueryData<WorkflowDetail>(qk.workflow(profileId, manifest.id), (old) =>
+        old
+          ? {
+              ...old,
+              values: { ...old.values, ...values, ...res.values },
+              run: { ...old.run, seedMode: run.seedMode },
+            }
+          : old,
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), "error");
     } finally {

@@ -22,11 +22,11 @@ import type {
 import type {
   BATCH_THUMB_SIZES,
   BatchCheck,
-  BatchRun,
   BatchSide,
   BatchSnapshot,
   StagedFile,
   StartBatchBody,
+  StartBatchResponse,
 } from "@shared/batch";
 import type { BridgeStatus, EditSession, ViewRunBody } from "@shared/bridge";
 import {
@@ -255,7 +255,7 @@ export const api = {
   batch: () => request<BatchSnapshot>("GET", "/batch"),
   batchCheck: (workflowId: string) =>
     request<BatchCheck>("GET", `/batch/check/${encodeURIComponent(workflowId)}`),
-  startBatch: (body: StartBatchBody) => request<BatchRun>("POST", "/batch", body),
+  startBatch: (body: StartBatchBody) => request<StartBatchResponse>("POST", "/batch", body),
   revealBatch: (runId: string) =>
     request<{ ok: true }>("POST", `/batch/${encodeURIComponent(runId)}/reveal`),
   cancelBatch: () => request<BatchSnapshot>("POST", "/batch/cancel"),

@@ -70,6 +70,35 @@
       "group": "More from this workflow"
     },
     {
+      "id": "n6.resize_type.crop",
+      "node": "6",
+      "input": "resize_type.crop",
+      "type": "enum",
+      "label": "Fit to the size · Crop",
+      "hidden": false,
+      "options": [
+        "disabled",
+        "center"
+      ],
+      "group": "Fit to the size"
+    },
+    {
+      "id": "n6.scale_method",
+      "node": "6",
+      "input": "scale_method",
+      "type": "enum",
+      "label": "Fit to the size · Scale method",
+      "hidden": false,
+      "options": [
+        "nearest-exact",
+        "bilinear",
+        "area",
+        "bicubic",
+        "lanczos"
+      ],
+      "group": "Fit to the size"
+    },
+    {
       "id": "n7.model",
       "node": "7",
       "input": "model",
@@ -157,13 +186,14 @@
       "id": "n11.seed",
       "node": "11",
       "input": "seed",
-      "type": "int",
-      "label": "SeedVR2 · Seed",
+      "type": "seed",
+      "label": "Seed",
       "hidden": false,
       "min": 0,
       "max": 4294967295,
       "step": 1,
-      "group": "SeedVR2"
+      "group": "SeedVR2",
+      "role": "sampler.seed"
     },
     {
       "id": "n11.max_resolution",
@@ -302,6 +332,8 @@
     "n3.resize_type.multiplier": 2,
     "n3.scale_method": "lanczos",
     "n4.model_name": "4x-UltraSharp.pth",
+    "n6.resize_type.crop": "disabled",
+    "n6.scale_method": "lanczos",
     "n7.model": "seedvr2_ema_7b_sharp_fp16.safetensors",
     "n7.device": "cuda:0",
     "n7.blocks_to_swap": 36,

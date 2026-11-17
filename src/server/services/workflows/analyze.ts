@@ -780,6 +780,13 @@ export function analyze(prompt: ApiPrompt, objectInfo: ObjectInfo | null): Analy
     }
   }
 
+  // No sampler seed: a $-titled node's seed (SeedVR2's, Qwen-VL's) is the run's, so the Seed
+  // block and its After generation mode work for it.
+  if (!bindings.some((b) => b.role === "sampler.seed")) {
+    const seed = bindings.find((b) => b.input === "seed" && b.type === "int");
+    if (seed) Object.assign(seed, { role: "sampler.seed", type: "seed", label: "Seed" });
+  }
+
   // Values come straight from the graph.
   const values: Record<string, unknown> = {};
   for (const b of bindings) {

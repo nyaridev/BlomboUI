@@ -25,6 +25,7 @@ import {
   MAX_BATCH_FILES,
   type StagedFile,
   type StartBatchBody,
+  type StartBatchResponse,
 } from "../../shared/batch.ts";
 import type { Job, JobImage } from "../../shared/jobs.ts";
 import type { LiveTopic, ServerMessage } from "../../shared/live.ts";
@@ -34,7 +35,7 @@ import { exists, movePath, resolveInside, writeFileAtomic, writeFileIfAbsent } f
 import { HttpError } from "../lib/http.ts";
 import { ThumbCache } from "../lib/thumbs.ts";
 import type { ComfySupervisor } from "./comfy/supervisor.ts";
-import type { JobQueue } from "./jobs.ts";
+import { type JobQueue, nextSeed } from "./jobs.ts";
 import type { ProfileService } from "./profiles.ts";
 import { outputRoles } from "./workflows/analyze.ts";
 import { withValues } from "./workflows/compile.ts";
@@ -198,7 +199,7 @@ export class BatchService {
     return { checked: true, problems, makesImages, makesText };
   }
 
-  async start(body: StartBatchBody): Promise<BatchRun> {
+  async start(body: StartBatchBody): Promise<StartBatchResponse> {
     const profileId = this.deps.profiles.active;
     if (!profileId) throw new HttpError(409, "Open a profile first.", "no_profile");
     if (this.active)
@@ -209,6 +210,7 @@ export class BatchService {
       );
     const manifest = await this.deps.workflows.patchValues(body.workflowId, {
       values: body.values,
+      ...(body.seedMode ? { run: { seedMode: body.seedMode } } : {}),
     });
     if (manifest.kind !== "batch")
       throw new HttpError(
@@ -316,11 +318,13 @@ export class BatchService {
       captionPrefix: body.captionPrefix,
       remaining: todo.length,
     };
-    const seed = this.deps.queue.baseSeed(manifest);
+    // Each file's seed follows After generation, as a Generate click's images do.
+    const mode = manifest.run.seedMode;
+    const base = this.deps.queue.baseSeed(manifest);
     const jobs = this.deps.queue.addRuns(
       manifest,
-      todo.map((index) => ({
-        seed,
+      todo.map((index, i) => ({
+        seed: nextSeed(mode, base, i),
         values: { ...manifest.values },
         inputs: [{ binding: input.id, file: (sources[index] as Source).file }],
         group: {
@@ -339,7 +343,14 @@ export class BatchService {
     }
     if (todo.length === 0) this.finish("done");
     else this.publishRun();
-    return run;
+    // Increment and Decrement go on from where this batch stopped.
+    const values: Record<string, unknown> = {};
+    const seedBinding = bindingFor(manifest.bindings, "sampler.seed");
+    if (seedBinding && (mode === "increment" || mode === "decrement")) {
+      values[seedBinding.id] = nextSeed(mode, base, todo.length);
+      await this.deps.workflows.patchValues(manifest.id, { values });
+    }
+    return { run, values };
   }
 
   /**

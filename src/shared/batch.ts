@@ -5,6 +5,7 @@
  * (captions, tags) as sidecar .txt files named after the input.
  */
 import { z } from "zod";
+import { SeedMode } from "./workflow/manifest.ts";
 import { StageProblem } from "./workflow/stages.ts";
 
 /** Input files the runner picks up from a folder. */
@@ -40,6 +41,8 @@ export const StartBatchBody = z.object({
   skipExisting: z.boolean().default(true),
   /** Put in front of every text output ("my_trigger, …"). */
   captionPrefix: z.string().max(200).default(""),
+  /** After generation, saved like Generate's: each file's seed follows it. */
+  seedMode: SeedMode.optional(),
 });
 export type StartBatchBody = z.infer<typeof StartBatchBody>;
 
@@ -92,6 +95,13 @@ export const BatchRun = z.object({
   error: z.string().nullable(),
 });
 export type BatchRun = z.infer<typeof BatchRun>;
+
+/** POST /api/batch: the batch, and values that changed (the seed after Increment or Decrement). */
+export const StartBatchResponse = z.object({
+  run: BatchRun,
+  values: z.record(z.string(), z.unknown()),
+});
+export type StartBatchResponse = z.infer<typeof StartBatchResponse>;
 
 /** GET /api/batch: the current (or last) batch. */
 export const BatchSnapshot = z.object({ run: BatchRun.nullable() });

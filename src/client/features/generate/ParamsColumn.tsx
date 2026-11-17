@@ -124,8 +124,7 @@ interface RenderContext {
 function generateOnly(block: Block): boolean {
   return (
     block.type === "stage" ||
-    (block.type === "feature" &&
-      ["scripts", "resolution", "seed", "source"].includes(block.feature))
+    (block.type === "feature" && ["scripts", "resolution", "source"].includes(block.feature))
   );
 }
 

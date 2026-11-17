@@ -54,7 +54,7 @@ beforeAll(async () => {
   });
   profileId = p.id;
   await profiles.open(p.id);
-  for (const id of ["sd15", "caption", "dataset-prep"])
+  for (const id of ["sd15", "caption", "dataset-prep", "upscale"])
     await installPreset(config.presetsDir, workflows, id, p.id);
   supervisor = new ComfySupervisor({ runtimeDir: path.join(tmp, "runtime"), keepAlive: false });
   const stages = new StageService({
@@ -255,7 +255,7 @@ describe("batch runner", () => {
     const out = path.join(tmp, "captions");
     await fs.mkdir(out, { recursive: true });
     await fs.writeFile(path.join(out, "b.txt"), "done before");
-    const run = await batch.start({
+    const { run } = await batch.start({
       workflowId: "caption",
       values: {},
       source: { type: "folder", folder: input, recursive: true },
@@ -297,7 +297,7 @@ describe("batch runner", () => {
     const staged = await batch.stage(await realPng(8, 8), "portrait 01.png");
     expect(staged.name).toBe("portrait 01.png");
     const out = path.join(tmp, "dataset");
-    const run = await batch.start({
+    const { run } = await batch.start({
       workflowId: "dataset-prep",
       values: {},
       source: { type: "files", files: [staged] },
@@ -347,6 +347,30 @@ describe("batch runner", () => {
     const stopped = await batchDone();
     expect(stopped.state).toBe("cancelled");
     expect(stopped.items.filter((i) => i.state === "cancelled").length).toBeGreaterThan(0);
+  });
+
+  it("gives each file its seed by After generation, and carries Increment on", async () => {
+    const files = await Promise.all(
+      [0, 1].map(async (i) => batch.stage(await realPng(6 + i, 6), `s${i}.png`)),
+    );
+    const before = fake.prompts.length;
+    const { values } = await batch.start({
+      workflowId: "upscale",
+      // SeedVR2: its seed is the run's (the graph has no sampler).
+      values: { "n2.switch": true, "n11.seed": 100 },
+      source: { type: "files", files },
+      output: path.join(tmp, "seeded"),
+      skipExisting: false,
+      captionPrefix: "",
+      seedMode: "increment",
+    });
+    expect(values).toEqual({ "n11.seed": 102 });
+    await batchDone();
+    const seeds = fake.prompts
+      .slice(before)
+      .map((p) => Object.values(p.prompt).find((n) => n.class_type === "SeedVR2VideoUpscaler"))
+      .map((n) => n?.inputs.seed);
+    expect(seeds).toEqual([100, 101]);
   });
 
   it("refuses a generate workflow and a folder without images", async () => {

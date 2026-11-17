@@ -60,6 +60,16 @@
           },
           {
             "type": "param",
+            "id": "p-scale-method",
+            "bind": "id:n6.scale_method",
+            "title": "Scale method",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
             "id": "p-seedvr2-model",
             "bind": "id:n7.model",
             "title": "Model",
@@ -80,36 +90,78 @@
           },
           {
             "type": "param",
-            "id": "p-keep",
-            "bind": "id:n12.value",
-            "title": "Keep the model loaded between images",
-            "when": {
-              "bind": "id:n2.switch",
-              "is": true
-            }
-          },
-          {
-            "type": "param",
-            "id": "p-seed",
-            "bind": "id:n11.seed",
-            "hidden": true
-          },
-          {
-            "type": "param",
-            "id": "p-resize-method",
+            "id": "p-size-method",
             "bind": "id:n3.scale_method",
             "hidden": true
           },
           {
             "type": "param",
-            "id": "p-dit-device",
-            "bind": "id:n7.device",
+            "id": "p-fit-crop",
+            "bind": "id:n6.resize_type.crop",
             "hidden": true
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "id": "card-seedvr2",
+        "title": "SeedVR2",
+        "icon": "sliders",
+        "when": {
+          "bind": "id:n2.switch",
+          "is": true
+        },
+        "children": [
+          {
+            "type": "feature",
+            "feature": "seed",
+            "id": "seed"
           },
           {
             "type": "param",
-            "id": "p-dit-blocks-to-swap",
+            "id": "p-input-noise",
+            "bind": "id:n11.input_noise_scale",
+            "title": "Input noise",
+            "span": 6
+          },
+          {
+            "type": "param",
+            "id": "p-latent-noise",
+            "bind": "id:n11.latent_noise_scale",
+            "title": "Latent noise",
+            "span": 6
+          },
+          {
+            "type": "param",
+            "id": "p-max-resolution",
+            "bind": "id:n11.max_resolution",
+            "title": "Max resolution",
+            "control": "number",
+            "span": 6
+          },
+          {
+            "type": "param",
+            "id": "p-attention",
+            "bind": "id:n7.attention_mode",
+            "title": "Attention",
+            "span": 6
+          },
+          {
+            "type": "param",
+            "id": "p-blocks-to-swap",
             "bind": "id:n7.blocks_to_swap",
+            "title": "Blocks to swap"
+          },
+          {
+            "type": "param",
+            "id": "p-keep",
+            "bind": "id:n12.value",
+            "title": "Keep the model loaded between images"
+          },
+          {
+            "type": "param",
+            "id": "p-dit-device",
+            "bind": "id:n7.device",
             "hidden": true
           },
           {
@@ -122,18 +174,6 @@
             "type": "param",
             "id": "p-dit-offload-device",
             "bind": "id:n7.offload_device",
-            "hidden": true
-          },
-          {
-            "type": "param",
-            "id": "p-dit-attention-mode",
-            "bind": "id:n7.attention_mode",
-            "hidden": true
-          },
-          {
-            "type": "param",
-            "id": "p-up-max-resolution",
-            "bind": "id:n11.max_resolution",
             "hidden": true
           },
           {
@@ -158,18 +198,6 @@
             "type": "param",
             "id": "p-up-prepend-frames",
             "bind": "id:n11.prepend_frames",
-            "hidden": true
-          },
-          {
-            "type": "param",
-            "id": "p-up-input-noise-scale",
-            "bind": "id:n11.input_noise_scale",
-            "hidden": true
-          },
-          {
-            "type": "param",
-            "id": "p-up-latent-noise-scale",
-            "bind": "id:n11.latent_noise_scale",
             "hidden": true
           },
           {

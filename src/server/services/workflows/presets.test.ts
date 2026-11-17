@@ -145,6 +145,8 @@ describe("built-in presets", async () => {
     const upscaler = nodes.find((n) => n.class_type === "SeedVR2VideoUpscaler");
     const link = upscaler?.inputs.resolution as [string, number] | undefined;
     expect(run(true)[link?.[0] ?? ""]?.inputs.expression).toBe("int(min(a, b) / 2) * 2");
+    // With no sampler, SeedVR2's seed is the run's, so After generation works for it.
+    expect(manifest.bindings.find((b) => b.role === "sampler.seed")?.id).toBe("n11.seed");
     // One switch keeps both SeedVR2 models loaded between images.
     const cached = nodes.filter((n) => n.class_type.startsWith("SeedVR2Load"));
     expect(new Set(cached.map((n) => JSON.stringify(n.inputs.cache_model))).size).toBe(1);

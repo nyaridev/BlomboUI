@@ -23,6 +23,7 @@ Built-in presets ship in `presets/workflows/<id>/` with the same files and are c
   "name": "Illustrious · Portrait",
   "kind": "generate",                 // or "batch" (runs over files / folders)
   "family": "Illustrious",
+  "category": null,                   // your own group in the workflows window; null: its family
   "description": "…",                 // shown in pickers (presets)
   "parentId": "illustrious",          // set by Duplicate
   "preset": { "id": "illustrious", "version": 3 },
@@ -46,6 +47,7 @@ Built-in presets ship in `presets/workflows/<id>/` with the same files and are c
 - **Choices** (`options`) are saved at import time and refreshed from ComfyUI's `/object_info` whenever the workflow is opened, so new models and samplers appear without re-importing.
 - **Roles** (`src/shared/workflow/roles.ts`) mark what a binding *means*, so smart features attach to any graph: the prompt editor, LoRA tags, wildcards, resolution picker, seed modes, model galleries and stages. Video workflows add `latent.length` (frames, the `length` of the video latent; a node on a coarser grid than a role's keeps its own min and step, without the role's presets: MiniMax H3's 17k + 5 frames and sizes by 32), `video.fps` (the frame rate the video is saved at) and the `output.video` output, which makes the workflow a video one. A workflow's own video input adds `video.input` (a `LoadVideo` file), `video.start` and `video.seconds` (the window of the file it reads: a `Video Slice` right after the `LoadVideo`, or a primitive that feeds its duration, cut before ComfyUI decodes it, so a long file never fills the memory), `video.offset` (the frame its slice of the video starts at; a one-frame slice is only a look at the video and isn't one; hidden when there's a window), `video.frames` (hidden: that slice's length, the most frames one run takes; a longer window runs in parts, `shared/videoparts.ts`) and `video.megapixels` (the `megapixels` of a node that scales the video's frames with their shape kept, `ImageScaleToTotalPixels`: the swap presets size their run from it, and Generate shows the size it makes from the video's). MiniMax H3 reads a reference video as 24 fps, so the H3 swap resamples its window to 24 fps (`VideoFrameSample`, evenly spaced frames) before it reaches the model, and a 60 fps video keeps its speed; SCAIL makes its video at the input's own rate.
 - **Values** hold the current settings. Every change saves into the workflow (debounced). There are no templates: to keep a variant, **Duplicate** the workflow.
+- **Where it's listed:** the workflows window groups your workflows by `category` (right-click → Category…; a copy keeps it), else by `family`, and the built-ins to add by kind and then family. Favorites (right-click → Add to favorites) are the profile's `settings.ui.favoriteWorkflows`, at the top of its sidebar.
 
 ## Importing
 

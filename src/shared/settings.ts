@@ -83,6 +83,8 @@ export const UiSettings = z.object({
   /** Cards in Models (Local, Civitai, Wildcards). */
   modelsCardScale: CardScale,
   startView: z.enum(START_VIEWS).default("generate"),
+  /** Workflow ids pinned at the top of the workflows window, in the order they were added. */
+  favoriteWorkflows: z.array(z.string().max(80)).max(100).default([]),
 });
 export type UiSettings = z.infer<typeof UiSettings>;
 

@@ -138,6 +138,18 @@ describe("workflow store", () => {
     expect(await workflows.prompt(copy.id)).toEqual(await workflows.prompt("original"));
   });
 
+  it("files a workflow in a category and back under its family, without counting it as an edit", async () => {
+    const { workflow } = await importWorkflow(
+      { bytes: bytes(API), filename: "filed.json" },
+      workflows,
+      null,
+    );
+    const filed = await workflows.update("filed", { category: "My tools" });
+    expect(filed).toMatchObject({ category: "My tools", updatedAt: workflow.updatedAt });
+    expect((await workflows.list()).find((w) => w.id === "filed")?.category).toBe("My tools");
+    expect((await workflows.update("filed", { category: null })).category).toBeNull();
+  });
+
   it("renames, and deletes into the profile's trash", async () => {
     await importWorkflow({ bytes: bytes(API), filename: "doomed.json" }, workflows, null);
     expect((await workflows.update("doomed", { name: "Renamed" })).name).toBe("Renamed");

@@ -21,7 +21,7 @@ import type { LocalModel, ModelList, SaveModelInfoBody } from "@shared/models";
 import type { CreateProfileBody, Profile, UpdateProfileBody } from "@shared/profile";
 import type { SaveScopeBody, ScopesFile, ScopesPatch } from "@shared/scopes";
 import { deepMerge, type Settings, type SettingsPatch } from "@shared/settings";
-import type { WorkflowManifest } from "@shared/workflow/manifest";
+import type { UpdateWorkflowBody, WorkflowManifest } from "@shared/workflow/manifest";
 import {
   type InfiniteData,
   keepPreviousData,
@@ -260,6 +260,16 @@ export function useDuplicateWorkflow() {
   const changed = useWorkflowsChanged();
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name?: string }) => api.duplicateWorkflow(id, name),
+    onSuccess: changed,
+  });
+}
+
+/** Changes a workflow's name, tags, layout or category (the workflows window's Category…). */
+export function useUpdateWorkflow() {
+  const changed = useWorkflowsChanged();
+  return useMutation({
+    mutationFn: ({ id, ...body }: UpdateWorkflowBody & { id: string }) =>
+      api.updateWorkflow(id, body),
     onSuccess: changed,
   });
 }

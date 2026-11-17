@@ -1,15 +1,17 @@
 /**
  * The workflows window, opened from the header's workflow button: a dialog in the middle of the
  * screen (like ComfyUI's workflow browser) with sections on the left, search and Import on top
- * and the profile's workflows as cards. The sidebar keeps the profile's own workflows apart from
- * the built-in ones to add, which are listed by category (image, video, character swap,
- * utilities: `PresetSummary.category`). A click switches to one; its ⋯ button or a right-click
- * has the preview (from the image Generate shows, from a file, clear), Edit in ComfyUI,
- * Duplicate, Export and Delete. A card shows its preview filling the picture, else its art.
- * Built-in presets the profile doesn't have are cards with Add; All shows them too, under their
- * categories, so narrow screens (no sidebar) still reach them. Adding one and deleting one each
- * ask first in a dialog over this one (Dialog nests, so its Escape closes only the question). ComfyUI workflows and .blombo files dropped anywhere on it are imported
- * (ADR-0003, ADR-0009).
+ * and workflows as cards. The sidebar starts with your favorites (`settings.ui.favoriteWorkflows`,
+ * a click switches to one), then the profile's own workflows (All, then one entry per group: the
+ * category you gave a workflow, else its family, `workflowGroups.ts`), then the built-in ones to
+ * add (All, and by kind: image, video, character swap, utilities: `PresetSummary.category`),
+ * grouped by family. A click switches to a workflow; its ⋯ button or a right-click has the
+ * favorite toggle, Category…, the preview (from the image Generate shows, from a file, clear),
+ * Edit in ComfyUI, Duplicate, Export and Delete. A card shows its preview filling the picture,
+ * else its art. Narrow screens (no sidebar) pick the section from a list instead. Adding one,
+ * deleting one and naming a category each ask in a dialog over this one (Dialog nests, so its
+ * Escape closes only the question). ComfyUI workflows and .blombo files dropped anywhere on it
+ * are imported (ADR-0003, ADR-0009).
  */
 import { editInComfy, exportWorkflow, showRunInComfy } from "@client/features/generate/bridge";
 import { useImportFlow } from "@client/features/generate/importFlow";
@@ -22,43 +24,37 @@ import {
   useDuplicateWorkflow,
   useInstallPreset,
   usePresets,
+  useSettings,
+  useUpdateSettings,
+  useUpdateWorkflow,
   useWorkflows,
   useWorkflowThumb,
 } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { Art, Button, Dialog, type MenuEntry, openContextMenu, TextField, toast } from "@client/ui";
+import {
+  Art,
+  Button,
+  Chip,
+  Dialog,
+  type MenuEntry,
+  openContextMenu,
+  Select,
+  type SelectOption,
+  TextField,
+  toast,
+} from "@client/ui";
 import type { PresetCategory, PresetSummary, WorkflowSummary } from "@shared/workflow/manifest";
-import { type MouseEvent, useMemo, useState } from "react";
+import { type MouseEvent, type ReactNode, useMemo, useState } from "react";
+import { favoritesOf, type Group, groupBy, groupOf, toggleFavorite } from "./workflowGroups";
 
-type Section = "all" | "gen" | "imp" | "util" | `add-${PresetCategory}`;
+type Section = "all" | `group:${string}` | "add-all" | `add-${PresetCategory}`;
 
-/** The built-in categories, in sidebar order. */
+/** The built-in kinds, in sidebar order. */
 const CATEGORIES: Array<{ id: PresetCategory; label: string; icon: IconName }> = [
   { id: "image", label: "Image", icon: "image" },
   { id: "video", label: "Video", icon: "play" },
   { id: "swap", label: "Character swap", icon: "face-scan" },
   { id: "utility", label: "Utilities", icon: "stack" },
-];
-
-const GROUPS: Array<{
-  id: "gen" | "imp" | "util";
-  label: string;
-  icon: IconName;
-  match: (w: WorkflowSummary) => boolean;
-}> = [
-  {
-    id: "gen",
-    label: "Generate",
-    icon: "generate",
-    match: (w) => w.kind === "generate" && !w.tags.includes("imported"),
-  },
-  {
-    id: "imp",
-    label: "Imported",
-    icon: "import",
-    match: (w) => w.kind === "generate" && w.tags.includes("imported"),
-  },
-  { id: "util", label: "Utilities", icon: "stack", match: (w) => w.kind === "batch" },
 ];
 
 function ago(iso: string): string {
@@ -69,6 +65,9 @@ function ago(iso: string): string {
   if (hours < 24) return `${hours}h ago`;
   return `${Math.round(hours / 24)}d ago`;
 }
+
+const matches = (p: PresetSummary, q: string) =>
+  `${p.name} ${p.family} ${p.description}`.toLowerCase().includes(q);
 
 export function WorkflowBrowser({
   open,
@@ -88,10 +87,13 @@ function Browser({ close }: { close: () => void }) {
   const current = useActiveWorkflow().manifest;
   const workflows = useWorkflows();
   const presets = usePresets();
+  const settings = useSettings();
+  const updateSettings = useUpdateSettings();
   const profileId = useSession((s) => s.profileId);
   const choose = useActiveChoice((s) => s.choose);
   const install = useInstallPreset();
   const duplicate = useDuplicateWorkflow();
+  const update = useUpdateWorkflow();
   const remove = useDeleteWorkflow();
   const thumb = useWorkflowThumb();
   const shownUrl = useShownImage((s) => s.url);
@@ -108,26 +110,40 @@ function Browser({ close }: { close: () => void }) {
 
   const all = workflows.data ?? [];
   const available = (presets.data ?? []).filter((p) => !p.installed);
+  const favoriteIds = settings.data?.ui.favoriteWorkflows ?? [];
+  const favorites = favoritesOf(favoriteIds, all);
+  const groups = useMemo(() => groupBy(workflows.data ?? [], groupOf), [workflows.data]);
   const q = query.trim().toLowerCase();
-  const groups = useMemo(() => {
-    if (q) {
-      const list = all.filter((w) => `${w.name} ${w.family}`.toLowerCase().includes(q));
-      return [{ id: "results", label: "", items: list }];
-    }
-    return GROUPS.filter((g) => section === "all" || section === g.id)
-      .map((g) => ({
-        id: g.id,
-        label: section === "all" ? g.label : "",
-        items: all.filter(g.match),
-      }))
-      .filter((g) => g.items.length);
-  }, [all, q, section]);
-  // Built-ins to add: one category's in its section, every category's under All.
-  const builtin = q
-    ? []
-    : CATEGORIES.filter((c) => section === "all" || section === `add-${c.id}`)
-        .map((c) => ({ ...c, items: available.filter((p) => p.category === c.id) }))
-        .filter((c) => c.items.length || section !== "all");
+  const adding = section.startsWith("add-");
+
+  // Your workflows: every group under All, one group in its section, one list of matches.
+  const yours: Group<WorkflowSummary>[] = q
+    ? [
+        {
+          name: "",
+          items: all.filter((w) =>
+            `${w.name} ${w.family} ${w.category ?? ""}`.toLowerCase().includes(q),
+          ),
+        },
+      ].filter((g) => g.items.length)
+    : adding
+      ? []
+      : section === "all"
+        ? groups
+        : groups.filter((g) => section === `group:${g.name}`);
+  // Built-ins to add, by kind and then family: all kinds, one kind, or the ones that match.
+  const builtin = (
+    q
+      ? [{ id: "found", label: "Built-in to add", items: available.filter((p) => matches(p, q)) }]
+      : CATEGORIES.filter((c) => section === "add-all" || section === `add-${c.id}`).map((c) => ({
+          id: c.id,
+          label: c.label,
+          items: available.filter((p) => p.category === c.id),
+        }))
+  )
+    .map((k) => ({ ...k, families: groupBy(k.items, (p) => p.family) }))
+    .filter((k) => k.items.length || (!q && section !== "add-all"));
+
   const add = (p: PresetSummary) =>
     install.mutate(p.id, {
       onSuccess: (m) => {
@@ -145,6 +161,25 @@ function Browser({ close }: { close: () => void }) {
       },
       onError: (e) => toast(e.message, "error"),
     });
+  const setCategory = (w: WorkflowSummary, category: string | null) =>
+    update.mutate(
+      { id: w.id, category },
+      {
+        onSuccess: () => {
+          setAskOpen(false);
+          toast(
+            category ? `"${w.name}" is in ${category}` : `"${w.name}" is back under ${w.family}`,
+            "success",
+          );
+        },
+        onError: (e) => toast(e.message, "error"),
+      },
+    );
+  const favorite = (w: WorkflowSummary) =>
+    updateSettings.mutate(
+      { ui: { favoriteWorkflows: toggleFavorite(favoriteIds, w.id, all) } },
+      { onError: (e) => toast(e.message, "error") },
+    );
 
   const select = (id: string) => {
     if (profileId) choose(profileId, id);
@@ -187,6 +222,19 @@ function Browser({ close }: { close: () => void }) {
   const menu = (e: MouseEvent<HTMLElement>, w: WorkflowSummary) => {
     const items: MenuEntry[] = [
       { id: "use", label: "Use this workflow", icon: "check", onSelect: () => select(w.id) },
+      {
+        id: "favorite",
+        label: favoriteIds.includes(w.id) ? "Remove from favorites" : "Add to favorites",
+        icon: "star",
+        onSelect: () => favorite(w),
+      },
+      {
+        id: "category",
+        label: "Category…",
+        icon: "move-to-folder",
+        hint: groupOf(w),
+        onSelect: () => askFor({ type: "category", workflow: w }),
+      },
       { type: "separator", id: "s0" },
       {
         id: "preview-shown",
@@ -263,49 +311,87 @@ function Browser({ close }: { close: () => void }) {
     openContextMenu(e, items);
   };
 
-  const counts: Record<string, number> = {
-    all: all.length,
-    ...Object.fromEntries(GROUPS.map((g) => [g.id, all.filter(g.match).length])),
-    ...Object.fromEntries(
-      CATEGORIES.map((c) => [`add-${c.id}`, available.filter((p) => p.category === c.id).length]),
-    ),
-  };
   const sidebar: Array<{
     title: string;
-    items: Array<{ id: Section; label: string; icon: IconName }>;
+    items: Array<{ id: Section; label: string; icon: IconName; count: number }>;
   }> = [
     {
       title: "In this profile",
       items: [
-        { id: "all", label: "All workflows", icon: "workflow" },
-        ...GROUPS.map((g) => ({ id: g.id, label: g.label, icon: g.icon })),
+        { id: "all", label: "All workflows", icon: "workflow", count: all.length },
+        ...groups.map((g) => ({
+          id: `group:${g.name}` as const,
+          label: g.name,
+          icon: "folder" as const,
+          count: g.items.length,
+        })),
       ],
     },
     {
       title: "Built-in to add",
-      items: CATEGORIES.map((c) => ({ id: `add-${c.id}` as const, label: c.label, icon: c.icon })),
+      items: [
+        { id: "add-all", label: "All built-in", icon: "plus", count: available.length },
+        ...CATEGORIES.map((c) => ({
+          id: `add-${c.id}` as const,
+          label: c.label,
+          icon: c.icon,
+          count: available.filter((p) => p.category === c.id).length,
+        })),
+      ],
     },
   ];
-  const adding = section.startsWith("add-");
+  // Narrow screens have no sidebar: the same sections, and the favorites, in a list.
+  const options: SelectOption<string>[] = [
+    ...favorites.map((w) => ({
+      value: `fav:${w.id}`,
+      label: w.name,
+      icon: "star" as const,
+      group: "Favorites",
+    })),
+    ...sidebar.flatMap((g) =>
+      g.items.map((s) => ({ value: s.id, label: s.label, icon: s.icon, group: g.title })),
+    ),
+  ];
+  const go = (s: Section) => {
+    setSection(s);
+    setQuery("");
+  };
 
   return (
     <div className="relative flex h-[min(72vh,680px)] min-h-0" {...dropProps}>
       <nav
         aria-label="Workflow sections"
-        className="flex w-52 shrink-0 flex-col gap-3 border-r border-line bg-surface p-2 max-md:hidden"
+        className="scroll-quiet flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-surface p-2 max-md:hidden"
       >
+        {favorites.length ? (
+          <SidebarGroup title="Favorites">
+            {favorites.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                title={`Use ${w.name}`}
+                aria-current={w.id === current?.id ? "true" : undefined}
+                onClick={() => select(w.id)}
+                onContextMenu={(e) => menu(e, w)}
+                className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-fg-2 transition-colors hover:bg-field/60 hover:text-fg focus-ring"
+              >
+                <Icon name="star" size={15} className="shrink-0 text-fg-3" />
+                <span className="flex-1 truncate">{w.name}</span>
+                {w.id === current?.id ? (
+                  <Icon name="check" size={13} className="shrink-0 text-accent-ink" />
+                ) : null}
+              </button>
+            ))}
+          </SidebarGroup>
+        ) : null}
         {sidebar.map((group) => (
-          <div key={group.title} className="flex flex-col gap-0.5">
-            <h3 className="label-caps px-2.5 pt-1 pb-1.5 text-[10px]">{group.title}</h3>
+          <SidebarGroup key={group.title} title={group.title}>
             {group.items.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 aria-current={section === s.id && !q ? "true" : undefined}
-                onClick={() => {
-                  setSection(s.id);
-                  setQuery("");
-                }}
+                onClick={() => go(s.id)}
                 className={cn(
                   "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors focus-ring",
                   section === s.id && !q
@@ -315,15 +401,15 @@ function Browser({ close }: { close: () => void }) {
               >
                 <Icon name={s.icon} size={15} className="shrink-0 text-fg-3" />
                 <span className="flex-1 truncate">{s.label}</span>
-                <span className="text-2xs text-fg-3 tabular">{counts[s.id]}</span>
+                <span className="text-2xs text-fg-3 tabular">{s.count}</span>
               </button>
             ))}
-          </div>
+          </SidebarGroup>
         ))}
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 border-b border-line p-3">
+        <div className="flex items-center gap-2 border-b border-line p-3 max-md:flex-wrap">
           <TextField
             autoFocus
             icon="search"
@@ -332,7 +418,7 @@ function Browser({ close }: { close: () => void }) {
             onChange={(e) => setQuery(e.target.value)}
             onClear={() => setQuery("")}
             onKeyDown={(e) => {
-              const first = groups[0]?.items[0];
+              const first = yours[0]?.items[0];
               if (e.key === "Enter" && first) select(first.id);
             }}
             className="flex-1"
@@ -340,6 +426,15 @@ function Browser({ close }: { close: () => void }) {
           <Button variant="secondary" icon="import" loading={busy} onClick={pickFile}>
             Import
           </Button>
+          <div className="w-full md:hidden">
+            <Select
+              label="Section"
+              className="w-full"
+              options={options}
+              value={section}
+              onChange={(v) => (v.startsWith("fav:") ? select(v.slice(4)) : go(v as Section))}
+            />
+          </div>
         </div>
 
         <div className="scroll-quiet min-h-0 flex-1 overflow-auto p-3">
@@ -348,54 +443,57 @@ function Browser({ close }: { close: () => void }) {
               No workflows in this profile yet. Add a built-in one, or drop a ComfyUI workflow here.
             </p>
           ) : null}
-          {q && !groups[0]?.items.length ? (
+          {q && !yours.length && !builtin.length ? (
             <p className="px-3 py-6 text-center text-sm text-fg-3">
               No workflow matches "{query.trim()}".
             </p>
           ) : null}
-          {groups.map((g) => (
-            <section key={g.id} className="mb-4 last:mb-0">
-              {g.label ? <h3 className="label-caps px-0.5 pb-2 text-[10px]">{g.label}</h3> : null}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
-                {g.items.map((w) => (
-                  <WorkflowCard
-                    key={w.id}
-                    workflow={w}
-                    active={w.id === current?.id}
-                    onSelect={() => select(w.id)}
-                    onMenu={(e) => menu(e, w)}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-          {section === "all" && builtin.length ? (
-            <h3 className="mt-6 mb-3 border-t border-line pt-4 text-sm font-semibold text-fg">
-              Built-in to add
-            </h3>
+          {yours.length ? (
+            <Packed
+              groups={yours}
+              titles={!q && section === "all"}
+              render={(w) => (
+                <WorkflowCard
+                  workflow={w}
+                  active={w.id === current?.id}
+                  favorite={favoriteIds.includes(w.id)}
+                  onSelect={() => select(w.id)}
+                  onMenu={(e) => menu(e, w)}
+                />
+              )}
+            />
           ) : null}
-          {builtin.map((c) => (
-            <section key={c.id} className="mb-4 last:mb-0">
-              {section === "all" ? (
-                <h3 className="label-caps px-0.5 pb-2 text-[10px]">{c.label}</h3>
+          {builtin.map((k) => (
+            <section key={k.id} className="mb-6 last:mb-0">
+              {q || section === "add-all" ? (
+                <h3
+                  className={cn(
+                    "mb-3 text-sm font-semibold text-fg",
+                    q && yours.length > 0 && "mt-6 border-t border-line pt-4",
+                  )}
+                >
+                  {k.label}
+                </h3>
               ) : null}
-              {c.items.length ? (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
-                  {c.items.map((p) => (
-                    <PresetCard
-                      key={p.id}
-                      preset={p}
-                      onAdd={() => askFor({ type: "add", preset: p })}
-                    />
-                  ))}
-                </div>
-              ) : (
+              <Packed
+                groups={k.families}
+                titles
+                render={(p) => (
+                  <PresetCard preset={p} onAdd={() => askFor({ type: "add", preset: p })} />
+                )}
+              />
+              {k.items.length ? null : (
                 <p className="px-3 py-6 text-center text-sm text-fg-3">
-                  Every built-in {c.label.toLowerCase()} workflow is already in this profile.
+                  Every built-in {k.label.toLowerCase()} workflow is already in this profile.
                 </p>
               )}
             </section>
           ))}
+          {section === "add-all" && !q && !available.length ? (
+            <p className="px-3 py-6 text-center text-sm text-fg-3">
+              Every built-in workflow is already in this profile.
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -415,32 +513,95 @@ function Browser({ close }: { close: () => void }) {
         ask={ask}
         open={askOpen}
         onClose={() => setAskOpen(false)}
-        busy={install.isPending || remove.isPending}
+        busy={install.isPending || remove.isPending || update.isPending}
+        groups={groups.map((g) => g.name)}
         onAdd={add}
         onDelete={trash}
+        onCategory={setCategory}
       />
     </div>
   );
 }
 
-type Ask = { type: "add"; preset: PresetSummary } | { type: "delete"; workflow: WorkflowSummary };
+function SidebarGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <h3 className="label-caps px-2.5 pt-1 pb-1.5 text-[10px]">{title}</h3>
+      {children}
+    </div>
+  );
+}
 
-/** Add a built-in, or move a workflow to the trash: asked in the middle of the screen. */
+/**
+ * Groups packed side by side, each with its title over its own cards, so small groups (one
+ * workflow of a family) share a row instead of taking one each.
+ */
+function Packed<T extends { id: string }>({
+  groups,
+  titles,
+  render,
+}: {
+  groups: Group<T>[];
+  titles: boolean;
+  render: (item: T) => ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-start gap-x-5 gap-y-5">
+      {groups.map((g) => (
+        <section key={g.name || "found"} className="flex max-w-full flex-col">
+          {titles && g.name ? (
+            <h4 className="label-caps truncate px-0.5 pb-2 text-[10px]">{g.name}</h4>
+          ) : null}
+          <div className="flex flex-wrap gap-3 max-md:gap-2">
+            {g.items.map((item) => (
+              <div key={item.id} className="flex w-[200px] max-md:w-[calc(50vw-28px)]">
+                {render(item)}
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+type Ask =
+  | { type: "add"; preset: PresetSummary }
+  | { type: "delete"; workflow: WorkflowSummary }
+  | { type: "category"; workflow: WorkflowSummary };
+
+/** Add a built-in, move a workflow to the trash or name its category: asked over the window. */
 function AskDialog({
   ask,
   open,
   onClose,
   busy,
+  groups,
   onAdd,
   onDelete,
+  onCategory,
 }: {
   ask: Ask | null;
   open: boolean;
   onClose: () => void;
   busy: boolean;
+  groups: string[];
   onAdd: (p: PresetSummary) => void;
   onDelete: (w: WorkflowSummary) => void;
+  onCategory: (w: WorkflowSummary, category: string | null) => void;
 }) {
+  if (ask?.type === "category")
+    return (
+      <CategoryDialog
+        key={ask.workflow.id}
+        workflow={ask.workflow}
+        open={open}
+        onClose={onClose}
+        busy={busy}
+        groups={groups}
+        onSave={(category) => onCategory(ask.workflow, category)}
+      />
+    );
   const adding = ask?.type === "add";
   const name = ask ? (ask.type === "add" ? ask.preset.name : ask.workflow.name) : "";
   return (
@@ -458,7 +619,7 @@ function AskDialog({
             <Button variant="primary" icon="plus" loading={busy} onClick={() => onAdd(ask.preset)}>
               Add workflow
             </Button>
-          ) : ask ? (
+          ) : ask?.type === "delete" ? (
             <Button
               variant="danger"
               icon="trash"
@@ -483,10 +644,82 @@ function AskDialog({
   );
 }
 
+/** Name the group a workflow is listed in: a new name, one in use, or back under its family. */
+function CategoryDialog({
+  workflow: w,
+  open,
+  onClose,
+  busy,
+  groups,
+  onSave,
+}: {
+  workflow: WorkflowSummary;
+  open: boolean;
+  onClose: () => void;
+  busy: boolean;
+  groups: string[];
+  onSave: (category: string | null) => void;
+}) {
+  const [name, setName] = useState(w.category ?? "");
+  const value = name.trim().slice(0, 40);
+  // Its own family's name means no category of its own.
+  const save = () => onSave(value && value !== w.family ? value : null);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      width={460}
+      title={`Category for "${w.name}"`}
+      footer={
+        <>
+          {w.category ? (
+            <Button variant="ghost" icon="undo" onClick={() => onSave(null)} className="mr-auto">
+              Back under {w.family}
+            </Button>
+          ) : null}
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" icon="check" loading={busy} onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-sm">
+        <p className="text-fg-3">
+          The workflows window lists it under this name. Without one, it's under its family,{" "}
+          {w.family}.
+        </p>
+        <TextField
+          autoFocus
+          aria-label="Category"
+          placeholder={w.family}
+          maxLength={40}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+          }}
+        />
+        {groups.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {groups.map((g) => (
+              <Chip key={g} size="sm" selected={g === value} onClick={() => setName(g)}>
+                {g}
+              </Chip>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
 /** A built-in preset the profile doesn't have yet, with Add. */
 function PresetCard({ preset: p, onAdd }: { preset: PresetSummary; onAdd: () => void }) {
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface">
+    <div className="flex w-full flex-col overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface">
       <Art seed={p.id} className="grid aspect-[4/3] place-items-center">
         <span className="grid h-9 w-9 place-items-center rounded-md bg-black/60 text-white">
           <Icon name="plus" size={18} />
@@ -514,11 +747,13 @@ function PresetCard({ preset: p, onAdd }: { preset: PresetSummary; onAdd: () => 
 function WorkflowCard({
   workflow: w,
   active,
+  favorite,
   onSelect,
   onMenu,
 }: {
   workflow: WorkflowSummary;
   active: boolean;
+  favorite: boolean;
   onSelect: () => void;
   onMenu: (e: MouseEvent<HTMLElement>) => void;
 }) {
@@ -526,7 +761,7 @@ function WorkflowCard({
     <div
       onContextMenu={onMenu}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-lg border bg-surface transition-[border-color,box-shadow]",
+        "group relative flex w-full flex-col overflow-hidden rounded-lg border bg-surface transition-[border-color,box-shadow]",
         active ? "border-transparent ring-2 ring-accent" : "border-line hover:border-line-strong",
       )}
     >
@@ -552,7 +787,18 @@ function WorkflowCard({
             In use
           </span>
         ) : null}
-        {[w.preset && "preset", w.parentId && "copy", w.kind === "batch" && "batch"]
+        {favorite ? (
+          <span className="flex items-center rounded-xs bg-black/75 px-1">
+            <Icon name="star" size={11} />
+            <span className="sr-only">Favorite</span>
+          </span>
+        ) : null}
+        {[
+          w.preset && "preset",
+          w.parentId && "copy",
+          w.tags.includes("imported") && "imported",
+          w.kind === "batch" && "batch",
+        ]
           .filter(Boolean)
           .map((t) => (
             <span key={String(t)} className="rounded-xs bg-black/75 px-1.5">

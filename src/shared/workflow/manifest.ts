@@ -80,6 +80,8 @@ export const WorkflowManifest = z.object({
   name: z.string().min(1).max(80),
   kind: WorkflowKind,
   family: z.string().default("Custom"),
+  /** Your own group for it in the workflows window; null: listed under its family. */
+  category: z.string().trim().min(1).max(40).nullable().default(null),
   description: z.string().max(300).optional(),
   icon: z.string().optional(),
   tags: z.array(z.string()).default([]),
@@ -125,6 +127,7 @@ export const WorkflowSummary = WorkflowManifest.pick({
   name: true,
   kind: true,
   family: true,
+  category: true,
   tags: true,
   parentId: true,
   preset: true,
@@ -179,6 +182,8 @@ export const UpdateWorkflowBody = z.object({
   tags: z.array(z.string().max(40)).max(20).optional(),
   /** Link a layout (its id) or go back to the profile's default (null). */
   layout: z.string().min(1).max(80).nullable().optional(),
+  /** Put it in your own category, or back under its family (null). */
+  category: WorkflowManifest.shape.category.optional(),
 });
 export type UpdateWorkflowBody = z.infer<typeof UpdateWorkflowBody>;
 

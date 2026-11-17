@@ -194,7 +194,7 @@ workflow's node at a port, in `stage.json`, `sourceModes()` in `services/workflo
 1. Edit `presets/workflows/<id>/prompt.json` (a ComfyUI API graph; values in it are the defaults) and the name, family, description and `preset.version` in `workflow.json`.
 2. Run `node tools/build-presets.ts` to regenerate bindings, values and `graph.json`. The preset test fails if you forget.
 3. Bump `preset.version` when changing a shipped preset so profiles can be offered the update later.
-4. Its category in the workflows window's Built-in to add (image, video, character swap, utilities) is worked out from what it makes (`presetCategory` in `services/workflows/presets.ts`); add the new preset to that test's list.
+4. Its category in the workflows window's Built-in to add (image, video, character swap, utilities) is worked out from what it makes (`presetCategory` in `services/workflows/presets.ts`), and inside it it's listed under its `family`; add the new preset to that test's list.
 
 ### Add or change a stage package
 1. Edit `presets/stages/<id>/prompt.json` (an API graph with `PORT:<PORT>` stubs, `OUT:<PORT>` republishers and `_meta.blombo` `when` / `else` / `inputsWhen`) and `stage.json` (stage, family, ports, packs, fields, defaults). Format: `docs/workflows.md` → Stages.

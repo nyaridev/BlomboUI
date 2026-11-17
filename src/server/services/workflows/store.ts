@@ -38,9 +38,10 @@ sharp.cache(false);
 
 export type NewWorkflow = Omit<
   WorkflowManifest,
-  "format" | "id" | "createdAt" | "updatedAt" | "packs"
+  "format" | "id" | "createdAt" | "updatedAt" | "packs" | "category"
 > & {
   packs?: WorkflowManifest["packs"];
+  category?: WorkflowManifest["category"];
   prompt: ApiPrompt;
   graph: unknown | null;
   /** thumb.webp bytes (a .blombo bundle's). */
@@ -110,6 +111,7 @@ export class WorkflowService {
           name: m.name,
           kind: m.kind,
           family: m.family,
+          category: m.category,
           tags: m.tags,
           parentId: m.parentId,
           preset: m.preset,
@@ -310,7 +312,12 @@ export class WorkflowService {
       ...(body.name ? { name: body.name } : {}),
       ...(body.tags ? { tags: body.tags } : {}),
       ...(body.layout !== undefined ? { layout: body.layout } : {}),
-      updatedAt: new Date().toISOString(),
+      ...(body.category !== undefined ? { category: body.category } : {}),
+      // Filing it in a category isn't an edit: "edited 3h ago" stays.
+      updatedAt:
+        body.name || body.tags || body.layout !== undefined
+          ? new Date().toISOString()
+          : current.updatedAt,
     });
     await this.writeNow(this.manifestFile(id), next);
     return next;

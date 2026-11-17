@@ -43,10 +43,6 @@ export function GenerationFields({
   const sized = value.width !== undefined || value.height !== undefined;
   return (
     <>
-      <p className="text-xs text-fg-3">
-        Applied only when you pick <span className="text-fg-2">Use generation settings</span> in the
-        model's right-click menu. What's left empty keeps Generate's.
-      </p>
       <Field label="Prompt" hint="Replaces the prompt.">
         <PromptEditor
           label="Default prompt"

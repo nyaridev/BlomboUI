@@ -68,7 +68,18 @@ export const app = {
       for (const ext of extensions)
         for (const c of ext.commands ?? []) if (c.id === "Blombo.SendToBlombo") await c.function();
     };
+    // Like ComfyUI: setup runs under the startup spinner, then the saved tabs are restored (here
+    // a blank workflow), and only then the spinner goes away.
+    app.extensionManager.spinner = true;
     for (const ext of extensions) await ext.setup?.(app);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await app.loadGraphData(
+      { last_node_id: 0, last_link_id: 0, nodes: [], links: [], groups: [], version: 0.4 },
+      true,
+      true,
+      "Unsaved Workflow",
+    );
+    app.extensionManager.spinner = false;
   },
   async loadGraphData(data, _clean, _restoreView, workflowName) {
     graph = structuredClone(data);
@@ -86,6 +97,7 @@ export const app = {
     return { workflow: structuredClone(graph), output };
   },
   extensionManager: {
+    spinner: false,
     toast: { add: showToast },
     workflow: { activeWorkflow: { filename: name } },
   },

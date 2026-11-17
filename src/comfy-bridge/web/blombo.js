@@ -147,6 +147,17 @@ function showBar(state, client) {
   document.body.append(bar);
 }
 
+/**
+ * ComfyUI calls extensions' setup, then restores its saved tabs (or opens a blank workflow) while
+ * its spinner shows; a graph loaded before that ends up behind the restored one. setup can't wait
+ * here itself, since ComfyUI's startup waits for setup first. Gives up waiting after 20 s.
+ */
+async function afterStartup() {
+  const workspace = app.extensionManager;
+  for (let waited = 0; workspace?.spinner && waited < 20000; waited += 50)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
 async function openSession(params) {
   const api = pickApi(params.api, await configuredApi(fetch, here));
   if (!api) throw new Error("This ComfyUI doesn't know where BlomboUI is. Open the workflow from Blombo again.");
@@ -154,6 +165,7 @@ async function openSession(params) {
   // Drop the token from the address so a reload doesn't try to reuse it.
   history.replaceState(history.state, "", cleanUrl(location.href));
   const session = await client.session(params.token);
+  await afterStartup();
   if (session.view) {
     await app.loadGraphData(session.graph, true, true, `${session.name} (what runs)`);
     const problems = Array.isArray(session.problems) ? session.problems : [];
@@ -192,10 +204,9 @@ app.registerExtension({
   async setup() {
     const params = readParams(location.search);
     if (!params) return;
-    try {
-      await openSession(params);
-    } catch (error) {
-      toast("error", "Couldn't open the Blombo workflow", error instanceof Error ? error.message : String(error));
-    }
+    // Not awaited: the session opens once ComfyUI's own startup is done (afterStartup).
+    openSession(params).catch((error) =>
+      toast("error", "Couldn't open the Blombo workflow", error instanceof Error ? error.message : String(error)),
+    );
   },
 });

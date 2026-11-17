@@ -216,10 +216,15 @@ describe("managed slot", () => {
       .toBe(true);
     await first.shutdown();
 
-    const second = await supervisor();
+    // prepareSlot added a pack (ComfyUI-GGUF) the running ComfyUI hasn't loaded: say restart.
+    const second = await supervisor({ prepareSlot: async () => "ComfyUI-GGUF installed." });
     await second.applyProfile(profile({ mode: "managed", slot: "kept" }));
     await until(second, "running");
     expect(second.status().pid).toBe(pid);
+    expect(second.status().restartNeeded).toBe(true);
+    // Applying the same profile again doesn't hide it.
+    await second.applyProfile(profile({ mode: "managed", slot: "kept" }));
+    expect(second.status().restartNeeded).toBe(true);
     await second.stop();
     expect(second.status().state).toBe("stopped");
   });

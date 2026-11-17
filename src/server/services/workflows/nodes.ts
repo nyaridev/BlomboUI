@@ -22,6 +22,18 @@ export const MODEL_INPUTS: Record<string, ModelKind> = {
   embedding_name: "embeddings",
 };
 
+/**
+ * Core loaders and the ComfyUI-GGUF loader that reads the same inputs from .gguf files
+ * (`gguf.ts` picks one by the file a run uses).
+ */
+export const GGUF_LOADERS: Record<string, string> = {
+  UNETLoader: "UnetLoaderGGUF",
+  CLIPLoader: "CLIPLoaderGGUF",
+  DualCLIPLoader: "DualCLIPLoaderGGUF",
+  TripleCLIPLoader: "TripleCLIPLoaderGGUF",
+  QuadrupleCLIPLoader: "QuadrupleCLIPLoaderGGUF",
+};
+
 /** Inputs that hold a seed. */
 export const SEED_INPUTS = ["seed", "noise_seed"];
 

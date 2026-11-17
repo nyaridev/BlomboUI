@@ -1,0 +1,213 @@
+{
+  "format": "blombo.workflow/1",
+  "id": "ltx25",
+  "name": "LTX-2.5",
+  "kind": "generate",
+  "family": "LTX-2.5",
+  "description": "LTX-2.5 video with sound. Starts from text or frames.",
+  "tags": [],
+  "parentId": null,
+  "preset": {
+    "id": "ltx25",
+    "version": 1
+  },
+  "bindings": [
+    {
+      "id": "prompt.positive",
+      "node": "4",
+      "input": "text",
+      "type": "prompt",
+      "label": "Prompt",
+      "hidden": false,
+      "role": "prompt.positive"
+    },
+    {
+      "id": "prompt.negative",
+      "node": "5",
+      "input": "text",
+      "type": "prompt",
+      "label": "Negative prompt",
+      "hidden": false,
+      "role": "prompt.negative"
+    },
+    {
+      "id": "model.unet",
+      "node": "1",
+      "input": "unet_name",
+      "type": "model",
+      "label": "Diffusion model",
+      "hidden": false,
+      "role": "model.unet",
+      "modelKind": "diffusion_models"
+    },
+    {
+      "id": "model.clip",
+      "node": "3",
+      "input": "clip_name",
+      "type": "model",
+      "label": "Text encoder",
+      "hidden": false,
+      "role": "model.clip",
+      "modelKind": "text_encoders"
+    },
+    {
+      "id": "sampler.cfg",
+      "node": "12",
+      "input": "cfg",
+      "type": "float",
+      "label": "CFG scale",
+      "hidden": false,
+      "role": "sampler.cfg",
+      "min": 1,
+      "max": 20,
+      "step": 0.5,
+      "presets": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "sampler.seed",
+      "node": "15",
+      "input": "noise_seed",
+      "type": "seed",
+      "label": "Seed",
+      "hidden": false,
+      "role": "sampler.seed"
+    },
+    {
+      "id": "latent.width",
+      "node": "9",
+      "input": "width",
+      "type": "int",
+      "label": "Width",
+      "hidden": false,
+      "role": "latent.width",
+      "min": 64,
+      "max": 4096,
+      "step": 32
+    },
+    {
+      "id": "latent.height",
+      "node": "9",
+      "input": "height",
+      "type": "int",
+      "label": "Height",
+      "hidden": false,
+      "role": "latent.height",
+      "min": 64,
+      "max": 4096,
+      "step": 32
+    },
+    {
+      "id": "latent.batch",
+      "node": "9",
+      "input": "batch_size",
+      "type": "int",
+      "label": "Batch size",
+      "hidden": false,
+      "role": "latent.batch",
+      "min": 1,
+      "max": 16,
+      "step": 1,
+      "presets": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "id": "latent.length",
+      "node": "6",
+      "input": "value",
+      "type": "int",
+      "label": "Frames",
+      "hidden": false,
+      "role": "latent.length",
+      "min": 1,
+      "max": 241,
+      "step": 8,
+      "presets": [
+        33,
+        49,
+        81,
+        97,
+        121
+      ]
+    },
+    {
+      "id": "video.fps",
+      "node": "7",
+      "input": "value",
+      "type": "float",
+      "label": "Frame rate",
+      "hidden": false,
+      "role": "video.fps",
+      "min": 1,
+      "max": 60,
+      "step": 1,
+      "presets": [
+        16,
+        24,
+        25,
+        30
+      ]
+    },
+    {
+      "id": "model.vae",
+      "node": "18",
+      "input": "vae_name",
+      "type": "model",
+      "label": "VAE",
+      "hidden": false,
+      "role": "model.vae",
+      "modelKind": "vae"
+    },
+    {
+      "id": "output.image",
+      "node": "22",
+      "input": "filename_prefix",
+      "type": "string",
+      "label": "Filename prefix",
+      "hidden": true,
+      "role": "output.image"
+    },
+    {
+      "id": "n2.vae_name",
+      "node": "2",
+      "input": "vae_name",
+      "type": "model",
+      "label": "Audio VAE",
+      "hidden": false,
+      "modelKind": "vae",
+      "group": "More from this workflow"
+    }
+  ],
+  "values": {
+    "prompt.positive": "A red fox walks through a snowy forest at golden hour, snow falling softly, the camera slowly tracks beside it. Sound: crunching snow and a gentle wind.",
+    "prompt.negative": "blurry, out of focus, overexposed, underexposed, low contrast, washed out colors, excessive noise, grainy texture, poor lighting, flickering, motion blur, distorted",
+    "model.unet": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "model.clip": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+    "sampler.cfg": 1,
+    "sampler.seed": 0,
+    "latent.width": 768,
+    "latent.height": 512,
+    "latent.batch": 1,
+    "latent.length": 97,
+    "video.fps": 25,
+    "model.vae": "ltx-2.5-video-vae-bf16.safetensors",
+    "output.image": "ComfyUI",
+    "n2.vae_name": "ltx-2.5-audio-vae-bf16.safetensors"
+  },
+  "run": {
+    "seedMode": "random",
+    "count": 1
+  },
+  "stages": {},
+  "layout": null,
+  "packs": [],
+  "createdAt": "2026-11-17T00:00:00.000Z",
+  "updatedAt": "2026-11-17T00:00:00.000Z"
+}

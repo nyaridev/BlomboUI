@@ -29,6 +29,10 @@ templates for each model.
 | Krea 2 Turbo | Passed. 1024², 8 steps, 17 s (sampling 14 s) |
 | MOSS-Image | Passed. 1024², 25 steps, 60 s (sampling 52 s); it drew a sign's word exactly as prompted |
 | Z-Image (base) | Not run: `z_image_bf16.safetensors` isn't downloaded. The graph is Turbo's with a negative prompt, 25 steps and CFG 4 |
+| Chroma | Passed. Chroma1-HD fp8, T5 fp8: 1024², 26 steps, 51 s (sampling 44 s) |
+| NoobAI, Pony | Passed on Illustrious XL 2.0 (the same SDXL architecture; neither checkpoint downloaded): 14 s and 6 s |
+| LTX-2.5 on GGUF | Passed. unsloth's `ltx-2.5-22b-distilled-Q4_K_M.gguf` on the core loader (Blombo swapped in `UnetLoaderGGUF`), the bf16 Gemma 4 encoder, 768×512, 97 frames with sound: 178 s (8 steps at about 20 s each, heavy offloading), peak VRAM **15.8 GB** of 16.3 |
+| ComfyUI-GGUF install | Passed on the existing 0.44.0 slot: `prepareSlot` downloaded it at the pinned commit and uv added `gguf` 0.19.0; ComfyUI started from that slot lists `UnetLoaderGGUF`, and the core loader's list offered the `.gguf` file through Blombo |
 
 Not checked on these models: ADetailer and ControlNet (the stages splice in, tests only). The usual
 ControlNet models don't fit them: Z-Image's ControlNet is a model patch (Fun Union), not a

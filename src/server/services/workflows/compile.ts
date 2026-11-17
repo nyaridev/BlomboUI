@@ -17,6 +17,7 @@ import { rng } from "../../../shared/random.ts";
 import type { ApiPrompt, ObjectInfo } from "../../../shared/workflow/graph.ts";
 import type { Binding, WorkflowManifest } from "../../../shared/workflow/manifest.ts";
 import type { RunSegment, StageSettings, StageStatus } from "../../../shared/workflow/stages.ts";
+import { pickLoaders } from "./gguf.ts";
 import {
   applyLoras,
   CompileError,
@@ -185,6 +186,14 @@ export function compile(input: CompileInput): CompileResult {
     const current = prompt[out.node]?.inputs[out.input];
     if (current === undefined || current === "" || current === "ComfyUI")
       set(out, input.filenamePrefix);
+  }
+
+  // 7. .gguf model files load through ComfyUI-GGUF's loaders (gguf.ts).
+  if (pickLoaders(prompt, input.objectInfo ?? null).length) {
+    const message =
+      "A .gguf model needs ComfyUI-GGUF, which this ComfyUI doesn't have. Blombo's own ComfyUI gets it when it starts again; in a ComfyUI you run yourself, install ComfyUI-GGUF (github.com/city96/ComfyUI-GGUF).";
+    if (!input.report) throw new CompileError(message);
+    input.report(message);
   }
 
   return { prompt, texts, shown, loras, segments, stages };

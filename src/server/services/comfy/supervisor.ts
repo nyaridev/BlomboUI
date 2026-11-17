@@ -34,6 +34,7 @@ import { stripAnsi } from "../../lib/ansi.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import { writeFileAtomic, writeJsonAtomic } from "../../lib/fsx.ts";
 import { modelRoots } from "../profiles.ts";
+import { withGgufChoices } from "../workflows/gguf.ts";
 import { ComfyClient, type ComfyPreview, type ComfyWsMessage } from "./client.ts";
 import { extraModelPathsYaml } from "./paths.ts";
 import { findLocal, findSlot, type SlotLayout } from "./slots.ts";
@@ -116,6 +117,8 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
   private unbind: Array<() => void> = [];
   private child: ChildProcess | null = null;
   private layout: SlotLayout | null = null;
+  /** The running ComfyUI was adopted after prepareSlot added nodes it hasn't loaded. */
+  private staleNodes = false;
   private port: number | null = null;
   private current: ComfyStatus;
   private readonly lines: ComfyLogLine[] = [];
@@ -172,7 +175,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     const next = targetFromProfile(profile);
     if (sameTarget(this.target, next) && this.current.state !== "stopped") {
       if (this.current.restartNeeded && sameTarget(this.runningTarget, next))
-        this.setStatus({ restartNeeded: false });
+        this.setStatus({ restartNeeded: this.staleNodes });
       return;
     }
     const prev = this.target;
@@ -206,7 +209,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       const changed = !sameTarget(this.runningTarget, next);
       if (changed && onChange === "flag") this.setStatus({ restartNeeded: true });
       else if (changed) await this.restart();
-      else this.setStatus({ restartNeeded: false });
+      else this.setStatus({ restartNeeded: this.staleNodes });
       return;
     }
     if (prev?.mode === "managed") await this.stopManaged();
@@ -248,10 +251,12 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     }
     const layout = lookup.layout;
     this.layout = layout;
+    let prepared = false;
     if (this.opts.prepareSlot)
       try {
         const note = await this.opts.prepareSlot(layout);
         if (note) this.log("sys", note);
+        prepared = Boolean(note);
       } catch (error) {
         this.log(
           "sys",
@@ -260,7 +265,15 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       }
     if (gen !== this.generation) return this.current;
 
-    if (await this.adopt(layout, target, gen)) return this.current;
+    if (await this.adopt(layout, target, gen)) {
+      // A ComfyUI that kept running (dev keep-alive) loads what prepareSlot added only on restart.
+      if (prepared) {
+        this.staleNodes = true;
+        this.setStatus({ restartNeeded: true });
+      }
+      return this.current;
+    }
+    this.staleNodes = false;
     if (gen !== this.generation) return this.current;
 
     const port = await findFreePort(this.opts.preferredPort ?? PORTS.comfy);
@@ -650,7 +663,8 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
           const parsed = NodeDef.safeParse(def);
           if (parsed.success) out[name] = parsed.data;
         }
-        return out;
+        // Core loaders also list .gguf files (and GGUF loaders .safetensors): runs swap them.
+        return withGgufChoices(out);
       });
       this.objectInfoCache = request;
       request.catch(() => {

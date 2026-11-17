@@ -14,6 +14,7 @@ import type { RenameChange } from "../shared/prompt/renames.ts";
 import { loraWeights } from "../shared/scripts.ts";
 import { ModelSettings, type Settings } from "../shared/settings.ts";
 import { SAGE_PACK } from "../shared/speed.ts";
+import { GGUF_PACK } from "../shared/workflow/packs.ts";
 import type { ServerConfig } from "./config.ts";
 import { ProfileDbs } from "./db/profileDb.ts";
 import { AutocompleteService } from "./services/autocomplete.ts";
@@ -110,13 +111,17 @@ export function createServices(config: ServerConfig): Services {
   const supervisor = new ComfySupervisor({
     runtimeDir: config.runtimeDir,
     keepAlive: config.dev,
-    // Every managed slot gets the current blombo-bridge before ComfyUI starts (ADR-0009).
+    // Every managed slot gets the current blombo-bridge before ComfyUI starts (ADR-0009), and
+    // Blombo's own slots ComfyUI-GGUF (a ComfyUI folder of the user's is left as it is).
     prepareSlot: async (layout) => {
       const result = await installBridge(path.join(layout.comfyDir, "custom_nodes"), {
         source: bridgeSource,
         api: apiOrigin,
       });
-      return result === "current" ? null : `Blombo bridge ${result} in custom_nodes/.`;
+      const gguf =
+        layout.slot === OWN_SLOT ? null : await nodePacks.ensureBase(layout, [GGUF_PACK]);
+      const bridgeNote = result === "current" ? null : `Blombo bridge ${result} in custom_nodes/.`;
+      return [bridgeNote, gguf].filter(Boolean).join(" ") || null;
     },
     // --fake-comfy (dev checks): the fake ComfyUI stands in for the slot's main.py and only
     // shows the stage packs that are in the slot's custom_nodes/.
@@ -347,6 +352,7 @@ export function createServices(config: ServerConfig): Services {
   // (Settings → ComfyUI → Attention).
   const knownPacks = async () => [
     SAGE_PACK,
+    GGUF_PACK,
     ...(await stages.packages()).flatMap((s) => s.pkg.packs),
     ...(await listPresets(config.presetsDir)).flatMap((p) => p.manifest.packs),
   ];

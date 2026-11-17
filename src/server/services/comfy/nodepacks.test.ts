@@ -209,6 +209,40 @@ describe("NodePackInstaller", () => {
     expect(await fs.readdir(path.join(runtime, "tools", "downloads"))).toEqual([]);
   });
 
+  it("installs the packs every slot gets before it starts, once, without stopping anything", async () => {
+    const { runtime, comfyDir } = await makeRuntime("base");
+    const { ops, calls } = fakeOps();
+    const { comfy, events } = fakeComfy(comfyDir, { running: false });
+    const installer = make(runtime, comfy, ops);
+    const slot = path.dirname(comfyDir);
+    const layout = {
+      slot: "s1",
+      dir: slot,
+      comfyDir,
+      main: path.join(comfyDir, "main.py"),
+      python: path.join(slot, ".venv", "Scripts", "python.exe"),
+      stateDir: path.join(slot, "blombo"),
+      torch: "cuda" as const,
+    };
+    expect(await installer.ensureBase(layout, [IMPACT])).toBe(
+      "ComfyUI Impact Pack installed in custom_nodes/.",
+    );
+    const state = installer.state();
+    expect(state.state).toBe("done");
+    // ComfyUI starts right after: no "loads next time" note, and nothing was stopped or started.
+    expect(state.note).toBeNull();
+    expect(events).toEqual([]);
+    expect(state.steps.map((s) => s.id)).toEqual([
+      "download:ComfyUI-Impact-Pack",
+      "packages:ComfyUI-Impact-Pack",
+    ]);
+    expect(await fs.stat(path.join(comfyDir, "custom_nodes", "ComfyUI-Impact-Pack"))).toBeTruthy();
+    // The next start finds it there and does nothing.
+    const before = calls.length;
+    expect(await installer.ensureBase(layout, [IMPACT])).toBeNull();
+    expect(calls.length).toBe(before);
+  });
+
   it("installs a pip-only pack (SageAttention) from its pinned lines, without downloading", async () => {
     const { runtime, comfyDir } = await makeRuntime("pip");
     const { ops, calls } = fakeOps();

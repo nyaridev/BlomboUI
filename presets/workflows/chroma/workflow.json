@@ -1,0 +1,241 @@
+{
+  "format": "blombo.workflow/1",
+  "id": "chroma",
+  "name": "Chroma",
+  "kind": "generate",
+  "family": "Chroma",
+  "description": "Chroma1-HD text to image at 1024 px, with a negative prompt.",
+  "tags": [],
+  "parentId": null,
+  "preset": {
+    "id": "chroma",
+    "version": 1
+  },
+  "bindings": [
+    {
+      "id": "prompt.positive",
+      "node": "6",
+      "input": "text",
+      "type": "prompt",
+      "label": "Prompt",
+      "hidden": false,
+      "role": "prompt.positive"
+    },
+    {
+      "id": "prompt.negative",
+      "node": "7",
+      "input": "text",
+      "type": "prompt",
+      "label": "Negative prompt",
+      "hidden": false,
+      "role": "prompt.negative"
+    },
+    {
+      "id": "model.unet",
+      "node": "1",
+      "input": "unet_name",
+      "type": "model",
+      "label": "Diffusion model",
+      "hidden": false,
+      "role": "model.unet",
+      "modelKind": "diffusion_models"
+    },
+    {
+      "id": "model.clip",
+      "node": "2",
+      "input": "clip_name",
+      "type": "model",
+      "label": "Text encoder",
+      "hidden": false,
+      "role": "model.clip",
+      "modelKind": "text_encoders"
+    },
+    {
+      "id": "sampler.name",
+      "node": "10",
+      "input": "sampler_name",
+      "type": "enum",
+      "label": "Sampler",
+      "hidden": false,
+      "role": "sampler.name",
+      "options": [
+        "euler",
+        "euler_ancestral",
+        "heun",
+        "dpm_2",
+        "dpmpp_2m",
+        "dpmpp_2m_sde",
+        "dpmpp_3m_sde",
+        "uni_pc",
+        "res_multistep",
+        "er_sde"
+      ]
+    },
+    {
+      "id": "sampler.scheduler",
+      "node": "11",
+      "input": "scheduler",
+      "type": "enum",
+      "label": "Scheduler",
+      "hidden": false,
+      "role": "sampler.scheduler",
+      "options": [
+        "normal",
+        "karras",
+        "exponential",
+        "sgm_uniform",
+        "simple",
+        "beta"
+      ]
+    },
+    {
+      "id": "sampler.steps",
+      "node": "11",
+      "input": "steps",
+      "type": "int",
+      "label": "Steps",
+      "hidden": false,
+      "role": "sampler.steps",
+      "min": 1,
+      "max": 150,
+      "step": 1,
+      "presets": [
+        20,
+        25,
+        30,
+        40
+      ]
+    },
+    {
+      "id": "sampler.cfg",
+      "node": "9",
+      "input": "cfg",
+      "type": "float",
+      "label": "CFG scale",
+      "hidden": false,
+      "role": "sampler.cfg",
+      "min": 1,
+      "max": 20,
+      "step": 0.5,
+      "presets": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "sampler.seed",
+      "node": "12",
+      "input": "noise_seed",
+      "type": "seed",
+      "label": "Seed",
+      "hidden": false,
+      "role": "sampler.seed"
+    },
+    {
+      "id": "latent.width",
+      "node": "8",
+      "input": "width",
+      "type": "int",
+      "label": "Width",
+      "hidden": false,
+      "role": "latent.width",
+      "min": 16,
+      "max": 4096,
+      "step": 16
+    },
+    {
+      "id": "latent.height",
+      "node": "8",
+      "input": "height",
+      "type": "int",
+      "label": "Height",
+      "hidden": false,
+      "role": "latent.height",
+      "min": 16,
+      "max": 4096,
+      "step": 16
+    },
+    {
+      "id": "latent.batch",
+      "node": "8",
+      "input": "batch_size",
+      "type": "int",
+      "label": "Batch size",
+      "hidden": false,
+      "role": "latent.batch",
+      "min": 1,
+      "max": 16,
+      "step": 1,
+      "presets": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "id": "sampler.denoise",
+      "node": "11",
+      "input": "denoise",
+      "type": "float",
+      "label": "Denoise",
+      "hidden": true,
+      "role": "sampler.denoise",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "presets": [
+        0.3,
+        0.5,
+        0.75,
+        1
+      ]
+    },
+    {
+      "id": "model.vae",
+      "node": "3",
+      "input": "vae_name",
+      "type": "model",
+      "label": "VAE",
+      "hidden": false,
+      "role": "model.vae",
+      "modelKind": "vae"
+    },
+    {
+      "id": "output.image",
+      "node": "15",
+      "input": "filename_prefix",
+      "type": "string",
+      "label": "Filename prefix",
+      "hidden": true,
+      "role": "output.image"
+    }
+  ],
+  "values": {
+    "prompt.positive": "a nature documentary close-up photograph of a tiger's face, its detailed speckled eye surrounded by intricate fur",
+    "prompt.negative": "low quality, greyscale, unfinished sketch, blurry, lacks detail, chromatic aberration, artifacts, oversaturated",
+    "model.unet": "Chroma1-HD-fp8mixed.safetensors",
+    "model.clip": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+    "sampler.name": "euler",
+    "sampler.scheduler": "beta",
+    "sampler.steps": 26,
+    "sampler.cfg": 3.5,
+    "sampler.seed": 0,
+    "latent.width": 1024,
+    "latent.height": 1024,
+    "latent.batch": 1,
+    "sampler.denoise": 1,
+    "model.vae": "ae.safetensors",
+    "output.image": "ComfyUI"
+  },
+  "run": {
+    "seedMode": "random",
+    "count": 1
+  },
+  "stages": {},
+  "layout": null,
+  "packs": [],
+  "createdAt": "2026-11-17T00:00:00.000Z",
+  "updatedAt": "2026-11-17T00:00:00.000Z"
+}

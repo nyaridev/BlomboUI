@@ -5507,5 +5507,159 @@
     "output_node": false,
     "display_name": "Empty Flux 2 Latent",
     "category": "model/latent/flux"
+  },
+  "UnetLoaderGGUF": {
+    "input": {
+      "required": {
+        "unet_name": [["flux1-dev-Q4_K_S.gguf", "ltx-2.5-22b-distilled-Q4_K_M.gguf"], {}]
+      }
+    },
+    "input_order": {
+      "required": ["unet_name"]
+    },
+    "output": ["MODEL"],
+    "output_name": ["MODEL"],
+    "output_node": false,
+    "display_name": "Unet Loader (GGUF)",
+    "category": "bootleg",
+    "python_module": "custom_nodes.ComfyUI-GGUF"
+  },
+  "CLIPLoaderGGUF": {
+    "input": {
+      "required": {
+        "clip_name": [["t5xxl_q8.gguf", "qwen_3_4b-Q8_0.gguf"], {}],
+        "type": [
+          [
+            "stable_diffusion",
+            "stable_cascade",
+            "sd3",
+            "stable_audio",
+            "mochi",
+            "ltxv",
+            "pixart",
+            "cosmos",
+            "lumina2",
+            "wan",
+            "hidream",
+            "chroma",
+            "ace",
+            "omnigen2",
+            "qwen_image",
+            "hunyuan_image",
+            "flux2",
+            "ovis",
+            "longcat_image",
+            "cogvideox",
+            "lens",
+            "pixeldit",
+            "ideogram4",
+            "boogu",
+            "krea2",
+            "joyimage",
+            "mage",
+            "minimax",
+            "yue2",
+            "flux3",
+            "moss_image",
+            "fibo2"
+          ]
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["clip_name", "type"]
+    },
+    "output": ["CLIP"],
+    "output_name": ["CLIP"],
+    "output_node": false,
+    "display_name": "CLIPLoader (GGUF)",
+    "category": "bootleg",
+    "python_module": "custom_nodes.ComfyUI-GGUF"
+  },
+  "DualCLIPLoaderGGUF": {
+    "input": {
+      "required": {
+        "clip_name1": [["t5xxl_q8.gguf", "qwen_3_4b-Q8_0.gguf"], {}],
+        "clip_name2": [["t5xxl_q8.gguf", "qwen_3_4b-Q8_0.gguf"], {}],
+        "type": [
+          [
+            "stable_diffusion",
+            "stable_cascade",
+            "sd3",
+            "stable_audio",
+            "mochi",
+            "ltxv",
+            "pixart",
+            "cosmos",
+            "lumina2",
+            "wan",
+            "hidream",
+            "chroma",
+            "ace",
+            "omnigen2",
+            "qwen_image",
+            "hunyuan_image",
+            "flux2",
+            "ovis",
+            "longcat_image",
+            "cogvideox",
+            "lens",
+            "pixeldit",
+            "ideogram4",
+            "boogu",
+            "krea2",
+            "joyimage",
+            "mage",
+            "minimax",
+            "yue2",
+            "flux3",
+            "moss_image",
+            "fibo2"
+          ]
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["clip_name1", "clip_name2", "type"]
+    },
+    "output": ["CLIP"],
+    "output_name": ["CLIP"],
+    "output_node": false,
+    "display_name": "DualCLIPLoader (GGUF)",
+    "category": "bootleg",
+    "python_module": "custom_nodes.ComfyUI-GGUF"
+  },
+  "T5TokenizerOptions": {
+    "input": {
+      "required": {
+        "clip": ["CLIP"],
+        "min_padding": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 10000,
+            "step": 1
+          }
+        ],
+        "min_length": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 10000,
+            "step": 1
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["clip", "min_padding", "min_length"]
+    },
+    "output": ["CLIP"],
+    "output_name": ["CLIP"],
+    "output_node": false,
+    "display_name": "T5TokenizerOptions",
+    "category": "_for_testing/conditioning"
   }
 }

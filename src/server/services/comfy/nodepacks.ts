@@ -37,7 +37,7 @@ import { Emitter } from "../../lib/emitter.ts";
 import { exists, movePath, readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
 import { defaultOps, type InstallOps, type RunOptions } from "./installer.ts";
-import { findLocal, findSlot } from "./slots.ts";
+import { findLocal, findSlot, type SlotLayout } from "./slots.ts";
 import {
   ensureUv,
   extractTopFolder,
@@ -169,16 +169,7 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
     if (this.running) throw new HttpError(409, "Custom nodes are already being installed.", "busy");
 
     const wasRunning = this.deps.comfy.running();
-    const steps: NodeInstallStep[] = [
-      ...packs
-        .filter((p) => !p.pack.pip?.length)
-        .map((p) => step(`download:${p.folder}`, `Download ${p.pack.name}`)),
-      ...(wasRunning ? [step("stop", "Stop ComfyUI")] : []),
-      ...packs.map((p) => step(`packages:${p.folder}`, `Install ${p.pack.name}'s packages`)),
-      ...(wasRunning
-        ? [step("restart", "Start ComfyUI again"), step("verify", "Check the nodes loaded")]
-        : []),
-    ];
+    const steps = plannedSteps(packs, wasRunning);
     const abort = new AbortController();
     this.abort = abort;
     this.current = {
@@ -199,6 +190,48 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
       wasRunning,
       abort.signal,
     );
+  }
+
+  /**
+   * Before one of Blombo's own slots starts: installs the packs every slot gets (ComfyUI-GGUF)
+   * that aren't in its custom_nodes/ yet, with the usual progress. ComfyUI isn't running, so
+   * nothing stops or restarts. A failure is shown and the slot starts anyway; the next start
+   * tries again. Returns a line for ComfyUI's log, or null when there was nothing to do.
+   */
+  async ensureBase(layout: SlotLayout, base: NodePack[]): Promise<string | null> {
+    if (this.running) return null;
+    const customNodes = path.join(layout.comfyDir, "custom_nodes");
+    const packs: Planned[] = [];
+    for (const pack of base)
+      if (!(await findPackDir(customNodes, packFolder(pack))))
+        packs.push({ pack, folder: packFolder(pack), dir: null });
+    if (!packs.length) return null;
+    const abort = new AbortController();
+    this.abort = abort;
+    this.current = {
+      ...idleNodeInstall(),
+      state: "running",
+      slot: layout.slot,
+      packs: packs.map((p) => p.pack.url),
+      steps: plannedSteps(packs, false),
+      startedAt: Date.now(),
+    };
+    this.emitNow();
+    await this.install(
+      layout.slot,
+      layout.dir,
+      layout.comfyDir,
+      layout.python,
+      packs,
+      false,
+      abort.signal,
+    );
+    const names = packs.map((p) => p.pack.name).join(", ");
+    if (this.current.state !== "done") return `Couldn't install ${names}: ${this.current.error}`;
+    // ComfyUI starts right after this, so it loads them now.
+    this.current = { ...this.current, note: null };
+    this.emitNow();
+    return `${names} installed in custom_nodes/.`;
   }
 
   cancel(): void {
@@ -441,6 +474,19 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
     await writeFileAtomic(file, `${pins.join("\n")}\n`);
     return file;
   }
+}
+
+function plannedSteps(packs: Planned[], wasRunning: boolean): NodeInstallStep[] {
+  return [
+    ...packs
+      .filter((p) => !p.pack.pip?.length)
+      .map((p) => step(`download:${p.folder}`, `Download ${p.pack.name}`)),
+    ...(wasRunning ? [step("stop", "Stop ComfyUI")] : []),
+    ...packs.map((p) => step(`packages:${p.folder}`, `Install ${p.pack.name}'s packages`)),
+    ...(wasRunning
+      ? [step("restart", "Start ComfyUI again"), step("verify", "Check the nodes loaded")]
+      : []),
+  ];
 }
 
 function step(id: string, label: string): NodeInstallStep {

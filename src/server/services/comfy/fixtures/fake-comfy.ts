@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ObjectInfo, UiGraph } from "../../../../shared/workflow/graph.ts";
+import { GGUF_PACK } from "../../../../shared/workflow/packs.ts";
 import { uiToApi } from "../../workflows/convert.ts";
 
 export interface FakeComfy {
@@ -58,6 +59,8 @@ const FAKE_MODELS: Record<string, string[]> = {
 /** Node class → the custom_nodes folder of the pack that provides it (stages and batch presets). */
 function packClasses(): Map<string, string> {
   const out = new Map<string, string>();
+  // ComfyUI-GGUF isn't listed by a package: every Blombo slot gets it (context.ts).
+  for (const cls of GGUF_PACK.nodes) out.set(cls, "ComfyUI-GGUF");
   const files = [
     ...fs
       .readdirSync(path.join(presetsDir, "stages"))

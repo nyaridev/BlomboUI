@@ -12,7 +12,7 @@ data/profiles/<profile>/workflows/<id>/
 └── thumb.webp      preview picture (cards, the header button); set from the workflows window
 ```
 
-Built-in presets ship in `presets/workflows/<id>/` with the same files and are copied into a profile when installed (during profile creation, from the workflow picker, or from the empty Generate screen). Today: **SD 1.5**, **SDXL** and **Illustrious** text-to-image, and the diffusion-model ones **Z-Image Turbo**, **Z-Image** (the base model, with a negative prompt), **MOSS-Image** and **Krea 2 Turbo** (each a model, text encoder and VAE loader, as ComfyUI's own templates load them, without the templates' optional LLM prompt rewriting); the video workflows **Wan 2.2 5B**, **Wan 2.2 14B**, **LTX-2.3** and **MiniMax H3**; the character swaps **SCAIL 2 character swap** (`scail2-replace`) and **MiniMax H3 character swap** (`minimax-h3-swap`); and the batch tools **Remove background**, **Upscale images**, **Caption images** and **Dataset prep** (Batch workflows, below). Deleting a workflow moves its folder to `data/profiles/<profile>/trash/workflows/`.
+Built-in presets ship in `presets/workflows/<id>/` with the same files and are copied into a profile when installed (during profile creation, from the workflow picker, or from the empty Generate screen). Today: **SD 1.5**, **SDXL**, **Illustrious**, **NoobAI** and **Pony** (V6 XL: score tags) text-to-image, and the diffusion-model ones **Z-Image Turbo**, **Z-Image** (the base model, with a negative prompt), **MOSS-Image**, **Krea 2 Turbo** and **Chroma** (each a model, text encoder and VAE loader, as ComfyUI's own templates load them, without the templates' optional LLM prompt rewriting); the video workflows **Wan 2.2 5B**, **Wan 2.2 14B**, **LTX-2.3**, **LTX-2.5** (its own model, Gemma 4 text encoder, video and audio VAE; the LTX source packages fit it) and **MiniMax H3**; the character swaps **SCAIL 2 character swap** (`scail2-replace`) and **MiniMax H3 character swap** (`minimax-h3-swap`); and the batch tools **Remove background**, **Upscale images**, **Caption images** and **Dataset prep** (Batch workflows, below). Deleting a workflow moves its folder to `data/profiles/<profile>/trash/workflows/`.
 
 ## The manifest
 
@@ -269,3 +269,10 @@ Params blocks: `param` (one binding in a control style), `feature` (Size, Seed, 
 **Preview:** a workflow's right-click menu in the workflows window sets `thumb.webp` from the image Generate shows or from a file (`PUT /api/workflows/:id/thumb`: WebP, its own shape, at most 768 px) or clears it (`DELETE`); the old picture moves to the profile's trash. The list gives each workflow's versioned picture URL (`WorkflowSummary.thumb`).
 
 **Export** (a workflow's right-click menu in the workflows window) downloads `<name>.blombo`, a zip (`services/workflows/bundle.ts`): `blombo.json` (`format: "blombo.bundle/1"`), `workflow.json` (with its values, stages and run settings), `prompt.json`, `graph.json`, the linked layout (`layout.json`) and `thumb.webp`. Import it on any machine or profile by dropping it on the workflows window (or Import): a name that's taken becomes "<name> copy", and a layout that's already in the profile is reused instead of added again.
+
+## GGUF models
+
+Any workflow that loads with ComfyUI's core loaders (Load Diffusion Model, Load CLIP and its dual,
+triple and quadruple versions) takes `.gguf` files too: pick one, and the run uses ComfyUI-GGUF's
+loader for it (`services/workflows/gguf.ts`, ADR-0022). Blombo's own ComfyUI gets ComfyUI-GGUF
+before it starts; a ComfyUI you run yourself needs it installed there.

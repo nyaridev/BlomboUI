@@ -396,6 +396,31 @@ describe("video first pass (source packages for Wan and LTX)", () => {
     expect(p["18"]?.inputs.samples).toEqual([cropId, 2]);
   });
 
+  it("LTX-2.5 (its own model, text encoder and two VAEs) gets the LTX modes", () => {
+    const prompt = load("preset:ltx25");
+    expect(sourceModes(prompt, packages, analyze(prompt, info).bindings, "video")).toEqual([
+      "txt2img",
+      "first",
+      "firstLast",
+      "extend",
+    ]);
+    // The video VAE decodes and encodes the frames; the audio VAE stays with the sound.
+    expect(findPorts(prompt)).toMatchObject({ VAE: ["18", 0], VIDEO: ["9", 0], IMAGE: ["19", 0] });
+    const first = run("preset:ltx25", { source: { mode: "first", image: IMAGE } }).prompt;
+    expectValidGraph(first);
+    expect(one(first, "LTXVImgToVideoInplace")[1].inputs).toMatchObject({
+      latent: ["9", 0],
+      vae: ["18", 0],
+    });
+    const both = run(
+      "preset:ltx25",
+      { source: { mode: "firstLast", image: IMAGE, last: LAST } },
+      { stageImages: images },
+    ).prompt;
+    expectValidGraph(both);
+    expect(byClass(both, "LTXVAddGuide").map(([, n]) => n.inputs.frame_idx)).toEqual([0, -1]);
+  });
+
   it("stops without the frames a mode needs, and checks Text to video as First frame", () => {
     expect(() => run("preset:wan22-5b", { source: { mode: "first" } })).toThrow(
       "First frame has no first frame.",
@@ -681,6 +706,13 @@ describe("continue a video (extend)", () => {
     const [concatId, concat] = one(p, "AudioConcat");
     expect(concat.inputs).toMatchObject({ audio1: [partsId, 1], audio2: [trimId, 0] });
     expect(p["20"]?.inputs.audio).toEqual([concatId, 0]);
+  });
+
+  it("LTX-2.5: the same as LTX-2.3, with its separate VAEs", () => {
+    const p = run("preset:ltx25", extend, { stageImages }).prompt;
+    expectValidGraph(p);
+    expectStitched(p, "19", "21", 9);
+    expect(one(p, "TrimAudioDuration")[1].inputs.audio).toEqual(["20", 0]);
   });
 
   it("MiniMax H3: the last frames and their sound anchored at the start", () => {
@@ -1161,7 +1193,15 @@ describe("newer image models (Z-Image, MOSS-Image, Krea 2)", () => {
     model: "controlnet-openpose-sdxl.safetensors",
   };
   const face = { id: "face", name: "Face", detector: "bbox/face_yolov8m.pt" };
-  for (const id of ["zimage-turbo", "zimage", "moss-image", "krea2-turbo"])
+  for (const id of [
+    "zimage-turbo",
+    "zimage",
+    "moss-image",
+    "krea2-turbo",
+    "chroma",
+    "noobai",
+    "pony",
+  ])
     it(`${id}: Hires fix, ADetailer and ControlNet splice into it`, () => {
       const out = run(`preset:${id}`, {
         hires: { enabled: true, scale: 1.5 },
@@ -1170,10 +1210,12 @@ describe("newer image models (Z-Image, MOSS-Image, Krea 2)", () => {
       });
       expectValidGraph(out.prompt);
       expect(out.segments.map((s) => s.id)).toEqual(["base", "hires", "adetailer-face"]);
-      // The second pass samples the same model the first did (Z-Image's after its shift node).
-      const base = load(`preset:${id}`)["8"]?.inputs.model;
-      const guider = byClass(out.prompt, "BasicGuider")[0]?.[1];
-      expect(guider?.inputs.model).toEqual(base);
+      // The stages sample the model the first pass does (Z-Image's after its shift node).
+      const base = load(`preset:${id}`);
+      const added = Object.entries(out.prompt).filter(([nid]) => !(nid in base));
+      const models = added.map(([, n]) => n.inputs.model).filter(isApiLink);
+      expect(models.length).toBeGreaterThan(0);
+      for (const m of models) expect(m).toEqual(findPorts(base).MODEL);
     });
 });
 

@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0021, all accepted and built)
+- `docs/adr/`: decisions and why (0001–0022, all accepted and built)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them
@@ -85,6 +85,7 @@ src/
 │   │   │                 files for the index: images, animations, videos, audio)
 │   │   └── workflows/    store · analyze (roles, ports) · convert · flatten (subgraphs) · import · compile · loras · health
 │   │                     stages (the splicer) · presets · nodes · summary · resync · bundle (.blombo)
+│   │                     gguf (.gguf files through ComfyUI-GGUF's loaders, ADR-0022)
 │   ├── db/           profileDb (node:sqlite, migrations, FTS5 trigram) · ProfileDbs (shared connections)
 │   └── lib/          fsx (atomic, queued writes; movePath; resolveInside; part files) · saveformat
 │                     (PNG / JPEG / WebP with the generation data as EXIF strings) · http (readJson,
@@ -115,7 +116,8 @@ src/
 src-tauri/        Desktop shell: native window on --url, capability for localhost IPC; app-icon.svg is
                   the icon source (node tools/make-icons.ts)
 assets/brand/     README banners (light, dark) with the drawn wordmark
-presets/          workflows/ (sd15, sdxl, illustrious, zimage-turbo, zimage, moss-image, krea2-turbo; video: wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
+presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turbo, zimage, moss-image, krea2-turbo,
+                  chroma; video: ltx25, wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
                   scail2-replace, minimax-h3-swap; batch: remove-background,
                   upscale, caption, dataset-prep) · stages/ (hires, adetailer, controlnet ×
                   checkpoint/diffusion; source, and source-wan22(-fun), source-wan22-14b(-flf), source-ltx2(-flf),

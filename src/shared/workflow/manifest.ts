@@ -39,6 +39,9 @@ export const Binding = z.object({
   max: z.number().optional(),
   step: z.number().optional(),
   options: z.array(z.string()).optional(),
+  /** Choices the workflow links for download that ComfyUI doesn't have yet (listed after the
+   * ones it has); picking one makes the workflow check offer its download. */
+  downloadable: z.array(z.string()).optional(),
   modelKind: z.enum(MODEL_KINDS).optional(),
   /** Suggested quick values for the `chips` control style. */
   presets: z.array(z.union([z.number(), z.string()])).optional(),

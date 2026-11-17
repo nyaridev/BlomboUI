@@ -1,55 +1,98 @@
 {
   "1": {
     "class_type": "LoadImage",
-    "inputs": { "image": "example.png" },
-    "_meta": { "title": "Input image" }
+    "inputs": {
+      "image": "example.png"
+    },
+    "_meta": {
+      "title": "Input image"
+    }
   },
   "2": {
     "class_type": "ComfySwitchNode",
-    "inputs": { "switch": false, "on_false": ["6", 0], "on_true": ["14", 0] },
-    "_meta": { "title": "$SeedVR2 instead of an upscale model" }
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "6",
+        0
+      ],
+      "on_true": [
+        "14",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "$SeedVR2 instead of an upscale model"
+    }
   },
   "3": {
     "class_type": "ResizeImageMaskNode",
     "inputs": {
-      "input": ["15", 0],
+      "input": [
+        "15",
+        0
+      ],
       "resize_type": "scale by multiplier",
       "resize_type.multiplier": 2,
       "scale_method": "lanczos"
     },
-    "_meta": { "title": "$Size" }
+    "_meta": {
+      "title": "$Size"
+    }
   },
   "4": {
     "class_type": "UpscaleModelLoader",
-    "inputs": { "model_name": "4x-UltraSharp.pth" },
-    "_meta": { "title": "$Upscale model" }
+    "inputs": {
+      "model_name": "4x-UltraSharp.pth"
+    },
+    "_meta": {
+      "title": "$Upscale model"
+    }
   },
   "5": {
     "class_type": "ImageUpscaleWithModel",
-    "inputs": { "upscale_model": ["4", 0], "image": ["1", 0] }
+    "inputs": {
+      "upscale_model": [
+        "4",
+        0
+      ],
+      "image": [
+        "1",
+        0
+      ]
+    }
   },
   "6": {
     "class_type": "ResizeImageMaskNode",
     "inputs": {
-      "input": ["5", 0],
+      "input": [
+        "5",
+        0
+      ],
       "resize_type": "match size",
-      "resize_type.match": ["3", 0],
+      "resize_type.match": [
+        "3",
+        0
+      ],
       "resize_type.crop": "disabled",
       "scale_method": "lanczos"
     },
-    "_meta": { "title": "Fit to the size" }
+    "_meta": {
+      "title": "Fit to the size"
+    }
   },
   "7": {
     "class_type": "UNETLoader",
-    "inputs": { "unet_name": "seedvr2_7b_int8_convrot.safetensors", "weight_dtype": "default" },
+    "inputs": {
+      "unet_name": "seedvr2_7b_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
     "_meta": {
       "title": "SeedVR2 model",
+      "blombo": {
+        "only": "seedvr2"
+      },
       "models": [
-        {
-          "name": "seedvr2_3b_int8_convrot.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
-          "directory": "diffusion_models"
-        },
         {
           "name": "seedvr2_7b_int8_convrot.safetensors",
           "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors",
@@ -59,13 +102,80 @@
           "name": "seedvr2_7b_sharp_int8_convrot.safetensors",
           "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_int8_convrot.safetensors",
           "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_3b_int8_convrot.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_fp8_e4m3fn.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_fp8_e4m3fn.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_sharp_fp8_e4m3fn.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_fp8_e4m3fn.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_3b_fp8_e4m3fn.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_nvfp4.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_nvfp4.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_sharp_nvfp4.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_nvfp4.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_3b_nvfp4.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_nvfp4.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_mxfp8.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_mxfp8.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_sharp_mxfp8.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_mxfp8.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_3b_mxfp8.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_mxfp8.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_fp16.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_fp16.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_7b_sharp_fp16.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_fp16.safetensors",
+          "directory": "diffusion_models"
+        },
+        {
+          "name": "seedvr2_3b_fp16.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_fp16.safetensors",
+          "directory": "diffusion_models"
         }
       ]
     }
   },
   "8": {
     "class_type": "VAELoader",
-    "inputs": { "vae_name": "seedvr2_ema_vae_fp16.safetensors" },
+    "inputs": {
+      "vae_name": "seedvr2_ema_vae_fp16.safetensors"
+    },
     "_meta": {
       "title": "SeedVR2 VAE",
       "models": [
@@ -79,13 +189,24 @@
   },
   "9": {
     "class_type": "SeedVR2Preprocess",
-    "inputs": { "resized_images": ["3", 0] }
+    "inputs": {
+      "resized_images": [
+        "3",
+        0
+      ]
+    }
   },
   "10": {
     "class_type": "VAEEncodeTiled",
     "inputs": {
-      "pixels": ["9", 0],
-      "vae": ["8", 0],
+      "pixels": [
+        "9",
+        0
+      ],
+      "vae": [
+        "8",
+        0
+      ],
       "tile_size": 512,
       "overlap": 128,
       "temporal_size": 4096,
@@ -94,15 +215,36 @@
   },
   "11": {
     "class_type": "SeedVR2Conditioning",
-    "inputs": { "model": ["7", 0], "vae_conditioning": ["10", 0] }
+    "inputs": {
+      "model": [
+        "7",
+        0
+      ],
+      "vae_conditioning": [
+        "10",
+        0
+      ]
+    }
   },
   "12": {
     "class_type": "KSampler",
     "inputs": {
-      "model": ["7", 0],
-      "positive": ["11", 0],
-      "negative": ["11", 1],
-      "latent_image": ["10", 0],
+      "model": [
+        "7",
+        0
+      ],
+      "positive": [
+        "11",
+        0
+      ],
+      "negative": [
+        "11",
+        1
+      ],
+      "latent_image": [
+        "10",
+        0
+      ],
       "seed": 42,
       "steps": 1,
       "cfg": 1,
@@ -110,13 +252,21 @@
       "scheduler": "simple",
       "denoise": 1
     },
-    "_meta": { "title": "SeedVR2 pass" }
+    "_meta": {
+      "title": "SeedVR2 pass"
+    }
   },
   "13": {
     "class_type": "VAEDecodeTiled",
     "inputs": {
-      "samples": ["12", 0],
-      "vae": ["8", 0],
+      "samples": [
+        "12",
+        0
+      ],
+      "vae": [
+        "8",
+        0
+      ],
       "tile_size": 512,
       "overlap": 128,
       "temporal_size": 4096,
@@ -126,19 +276,43 @@
   "14": {
     "class_type": "SeedVR2PostProcessing",
     "inputs": {
-      "images": ["13", 0],
-      "original_resized_images": ["3", 0],
+      "images": [
+        "13",
+        0
+      ],
+      "original_resized_images": [
+        "3",
+        0
+      ],
       "color_correction_method": "lab"
     },
-    "_meta": { "title": "$Color match" }
+    "_meta": {
+      "title": "$Color match"
+    }
   },
   "15": {
     "class_type": "JoinImageWithAlpha",
-    "inputs": { "image": ["1", 0], "alpha": ["1", 1] }
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "alpha": [
+        "1",
+        1
+      ]
+    }
   },
   "16": {
     "class_type": "PreviewImage",
-    "inputs": { "images": ["2", 0] },
-    "_meta": { "title": "Result" }
+    "inputs": {
+      "images": [
+        "2",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Result"
+    }
   }
 }

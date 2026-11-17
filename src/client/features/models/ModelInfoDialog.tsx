@@ -28,6 +28,7 @@ import {
 } from "@client/lib/queries";
 import {
   Button,
+  Collapsible,
   CopyButton,
   Dialog,
   FallbackFace,
@@ -775,14 +776,16 @@ function Hashes({ model }: { model: LocalModel }) {
 
 /**
  * The Civitai description from the model's .civitai.info, as formatted text (headings, lists,
- * links, code). Its images are left out: they'd load straight from Civitai, not through Blombo.
+ * links, code), collapsed at first. Its images are left out: they'd load straight from Civitai,
+ * not through Blombo.
  */
 function Description({ html }: { html: string }) {
   const blocks = useMemo(() => htmlToBlocks(html).filter((b) => b.t !== "img"), [html]);
   if (!blocksToText(blocks).trim()) return null;
   return (
-    <Group title="From Civitai">
+    // Closed until asked for, as in File info: it's long and the settings come first.
+    <Collapsible title="From Civitai" icon="file-text" tone="civitai" className="shrink-0">
       <RichText blocks={blocks} />
-    </Group>
+    </Collapsible>
   );
 }

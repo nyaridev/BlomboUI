@@ -25,9 +25,10 @@ import {
   useRole,
   useTypeahead,
 } from "@floating-ui/react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import {
   Children,
+  type ComponentProps,
   cloneElement,
   type MouseEvent,
   type MutableRefObject,
@@ -156,7 +157,7 @@ export function Popover({
         <AnimatePresence>
           {open ? (
             <FloatingFocusManager context={context} modal={modal} initialFocus={-1}>
-              <div
+              <Leaving
                 ref={refs.setFloating}
                 style={floatingStyles}
                 className="z-[350]"
@@ -172,7 +173,7 @@ export function Popover({
                 >
                   {typeof children === "function" ? children(close) : children}
                 </motion.div>
-              </div>
+              </Leaving>
             </FloatingFocusManager>
           ) : null}
         </AnimatePresence>
@@ -257,7 +258,7 @@ export function Menu({
         <AnimatePresence>
           {open ? (
             <FloatingFocusManager context={context} modal={false} initialFocus={-1}>
-              <div
+              <Leaving
                 ref={refs.setFloating}
                 style={floatingStyles}
                 className="z-[350]"
@@ -280,7 +281,7 @@ export function Menu({
                     onDone={() => setOpen(false)}
                   />
                 </motion.div>
-              </div>
+              </Leaving>
             </FloatingFocusManager>
           ) : null}
         </AnimatePresence>
@@ -381,6 +382,15 @@ export function openContextMenu(e: MouseEvent<HTMLElement>, items: MenuEntry[]):
   useContextMenu.setState((s) => ({ menu: { x, y, items, key: (s.menu?.key ?? 0) + 1 } }));
 }
 
+/**
+ * A floating panel's positioned wrapper. While it fades out it takes no clicks, so a quick next
+ * click (on the dialog an item just opened) lands there, not on a row of the leaving menu.
+ */
+function Leaving({ className, ...rest }: ComponentProps<"div">) {
+  const present = useIsPresent();
+  return <div className={cn(className, !present && "pointer-events-none")} {...rest} />;
+}
+
 /** Renders the open right-click menu. Mounted once, next to the Toaster. */
 export function ContextMenuHost() {
   const menu = useContextMenu((s) => s.menu);
@@ -460,7 +470,7 @@ export function ContextMenuHost() {
             modal={false}
             initialFocus={refs.floating}
           >
-            <div
+            <Leaving
               ref={refs.setFloating}
               style={floatingStyles}
               className="z-[350] outline-none"
@@ -482,7 +492,7 @@ export function ContextMenuHost() {
                   onDone={closeContextMenu}
                 />
               </motion.div>
-            </div>
+            </Leaving>
           </FloatingFocusManager>
         </FloatingPortal>
       ) : null}

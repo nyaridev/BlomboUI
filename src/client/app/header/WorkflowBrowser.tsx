@@ -7,7 +7,8 @@
  * has the preview (from the image Generate shows, from a file, clear), Edit in ComfyUI,
  * Duplicate, Export and Delete. A card shows its preview filling the picture, else its art.
  * Built-in presets the profile doesn't have are cards with Add; All shows them too, under their
- * categories, so narrow screens (no sidebar) still reach them. ComfyUI workflows and .blombo files dropped anywhere on it are imported
+ * categories, so narrow screens (no sidebar) still reach them. Adding one and deleting one each
+ * ask first in a dialog over this one (Dialog nests, so its Escape closes only the question). ComfyUI workflows and .blombo files dropped anywhere on it are imported
  * (ADR-0003, ADR-0009).
  */
 import { editInComfy, exportWorkflow } from "@client/features/generate/bridge";
@@ -96,8 +97,13 @@ function Browser({ close }: { close: () => void }) {
   const shownUrl = useShownImage((s) => s.url);
   const [section, setSection] = useState<Section>("all");
   const [query, setQuery] = useState("");
-  // Asked in the bottom bar: a second dialog's Escape would close this one too.
-  const [toDelete, setToDelete] = useState<WorkflowSummary | null>(null);
+  // The question being asked (kept while its dialog closes, so the text doesn't blank out).
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
+  const askFor = (a: Ask) => {
+    setAsk(a);
+    setAskOpen(true);
+  };
   const { pickFile, dropProps, dragging, busy } = useImportFlow(() => close());
 
   const all = workflows.data ?? [];
@@ -122,12 +128,20 @@ function Browser({ close }: { close: () => void }) {
     : CATEGORIES.filter((c) => section === "all" || section === `add-${c.id}`)
         .map((c) => ({ ...c, items: available.filter((p) => p.category === c.id) }))
         .filter((c) => c.items.length || section !== "all");
-  const installing = (id: string) => install.isPending && install.variables === id;
   const add = (p: PresetSummary) =>
     install.mutate(p.id, {
       onSuccess: (m) => {
+        setAskOpen(false);
         toast(`Added "${m.name}"`, "success");
         select(m.id);
+      },
+      onError: (e) => toast(e.message, "error"),
+    });
+  const trash = (w: WorkflowSummary) =>
+    remove.mutate(w.id, {
+      onSuccess: () => {
+        setAskOpen(false);
+        toast(`Moved "${w.name}" to the profile's trash`, "info");
       },
       onError: (e) => toast(e.message, "error"),
     });
@@ -234,7 +248,7 @@ function Browser({ close }: { close: () => void }) {
         label: "Delete…",
         icon: "trash",
         tone: "danger",
-        onSelect: () => setToDelete(w),
+        onSelect: () => askFor({ type: "delete", workflow: w }),
       },
     ];
     openContextMenu(e, items);
@@ -362,8 +376,7 @@ function Browser({ close }: { close: () => void }) {
                     <PresetCard
                       key={p.id}
                       preset={p}
-                      loading={installing(p.id)}
-                      onAdd={() => add(p)}
+                      onAdd={() => askFor({ type: "add", preset: p })}
                     />
                   ))}
                 </div>
@@ -376,37 +389,11 @@ function Browser({ close }: { close: () => void }) {
           ))}
         </div>
 
-        {toDelete ? (
-          <div className="flex items-center gap-2 border-t border-line bg-red/10 px-3 py-1.5 text-sm">
-            <Icon name="trash" size={14} className="shrink-0 text-red-ink" />
-            <span className="min-w-0 flex-1 truncate text-fg">
-              Move "{toDelete.name}" to the profile's trash folder?
-            </span>
-            <Button size="sm" variant="ghost" autoFocus onClick={() => setToDelete(null)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => {
-                const w = toDelete;
-                setToDelete(null);
-                remove.mutate(w.id, {
-                  onSuccess: () => toast(`Moved "${w.name}" to the profile's trash`, "info"),
-                  onError: (e) => toast(e.message, "error"),
-                });
-              }}
-            >
-              Move to trash
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 border-t border-line px-3 py-2 text-2xs text-fg-3">
-            <Icon name="import" size={12} />
-            Drop a ComfyUI .json, PNG, WebP or a .blombo file here to import it. Right-click a
-            workflow for more.
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 border-t border-line px-3 py-2 text-2xs text-fg-3">
+          <Icon name="import" size={12} />
+          Drop a ComfyUI .json, PNG, WebP or a .blombo file here to import it. Right-click a
+          workflow for more.
+        </div>
       </div>
 
       {dragging ? (
@@ -420,20 +407,81 @@ function Browser({ close }: { close: () => void }) {
           </div>
         </div>
       ) : null}
+
+      <AskDialog
+        ask={ask}
+        open={askOpen}
+        onClose={() => setAskOpen(false)}
+        busy={install.isPending || remove.isPending}
+        onAdd={add}
+        onDelete={trash}
+      />
     </div>
   );
 }
 
-/** A built-in preset the profile doesn't have yet, with Add. */
-function PresetCard({
-  preset: p,
-  loading,
+type Ask = { type: "add"; preset: PresetSummary } | { type: "delete"; workflow: WorkflowSummary };
+
+/** Add a built-in, or move a workflow to the trash: asked in the middle of the screen. */
+function AskDialog({
+  ask,
+  open,
+  onClose,
+  busy,
   onAdd,
+  onDelete,
 }: {
-  preset: PresetSummary;
-  loading: boolean;
-  onAdd: () => void;
+  ask: Ask | null;
+  open: boolean;
+  onClose: () => void;
+  busy: boolean;
+  onAdd: (p: PresetSummary) => void;
+  onDelete: (w: WorkflowSummary) => void;
 }) {
+  const adding = ask?.type === "add";
+  const name = ask ? (ask.type === "add" ? ask.preset.name : ask.workflow.name) : "";
+  return (
+    <Dialog
+      open={open && ask !== null}
+      onOpenChange={(o) => !o && onClose()}
+      width={440}
+      title={adding ? `Add "${name}"?` : `Delete "${name}"?`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          {ask?.type === "add" ? (
+            <Button variant="primary" icon="plus" loading={busy} onClick={() => onAdd(ask.preset)}>
+              Add workflow
+            </Button>
+          ) : ask ? (
+            <Button
+              variant="danger"
+              icon="trash"
+              loading={busy}
+              onClick={() => onDelete(ask.workflow)}
+            >
+              Move to trash
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      {ask?.type === "add" ? (
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="text-fg-2">{ask.preset.description}</p>
+          <p className="text-fg-3">It's copied into this profile, where you can change it.</p>
+        </div>
+      ) : (
+        <p className="text-sm text-fg-2">It moves to this profile's trash folder.</p>
+      )}
+    </Dialog>
+  );
+}
+
+/** A built-in preset the profile doesn't have yet, with Add. */
+function PresetCard({ preset: p, onAdd }: { preset: PresetSummary; onAdd: () => void }) {
   return (
     <div className="flex flex-col overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface">
       <Art seed={p.id} className="grid aspect-[4/3] place-items-center">
@@ -451,7 +499,6 @@ function PresetCard({
           variant="secondary"
           icon="plus"
           className="mt-auto self-start"
-          loading={loading}
           onClick={onAdd}
         >
           Add

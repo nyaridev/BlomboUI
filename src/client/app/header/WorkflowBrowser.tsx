@@ -5,7 +5,7 @@
  * a click switches to one), then the profile's own workflows (All, then one entry per group: the
  * category you gave a workflow, else its family, `workflowGroups.ts`), then the built-in ones to
  * add (All, and by kind: image, video, character swap, utilities: `PresetSummary.category`),
- * grouped by family. A click switches to a workflow; its ⋯ button or a right-click has the
+ * one family per row. A click switches to a workflow; its ⋯ button or a right-click has the
  * favorite toggle, Category…, the preview (from the image Generate shows, from a file, clear),
  * Edit in ComfyUI, Duplicate, Export and Delete. A card shows its preview filling the picture,
  * else its art. Narrow screens (no sidebar) pick the section from a list instead. Adding one,
@@ -449,7 +449,7 @@ function Browser({ close }: { close: () => void }) {
             </p>
           ) : null}
           {yours.length ? (
-            <Packed
+            <Grouped
               groups={yours}
               titles={!q && section === "all"}
               render={(w) => (
@@ -475,7 +475,7 @@ function Browser({ close }: { close: () => void }) {
                   {k.label}
                 </h3>
               ) : null}
-              <Packed
+              <Grouped
                 groups={k.families}
                 titles
                 render={(p) => (
@@ -532,11 +532,8 @@ function SidebarGroup({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-/**
- * Groups packed side by side, each with its title over its own cards, so small groups (one
- * workflow of a family) share a row instead of taking one each.
- */
-function Packed<T extends { id: string }>({
+/** Groups one under another, each a row (or more) of its own with its title over its cards. */
+function Grouped<T extends { id: string }>({
   groups,
   titles,
   render,
@@ -546,15 +543,15 @@ function Packed<T extends { id: string }>({
   render: (item: T) => ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-x-5 gap-y-5">
+    <div className="flex flex-col gap-5">
       {groups.map((g) => (
-        <section key={g.name || "found"} className="flex max-w-full flex-col">
+        <section key={g.name || "found"}>
           {titles && g.name ? (
             <h4 className="label-caps truncate px-0.5 pb-2 text-[10px]">{g.name}</h4>
           ) : null}
-          <div className="flex flex-wrap gap-3 max-md:gap-2">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
             {g.items.map((item) => (
-              <div key={item.id} className="flex w-[200px] max-md:w-[calc(50vw-28px)]">
+              <div key={item.id} className="flex">
                 {render(item)}
               </div>
             ))}

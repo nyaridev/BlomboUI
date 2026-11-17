@@ -784,7 +784,7 @@ function Description({ html }: { html: string }) {
   if (!blocksToText(blocks).trim()) return null;
   return (
     // Closed until asked for, as in File info: it's long and the settings come first.
-    <Collapsible title="From Civitai" icon="file-text" tone="civitai" className="shrink-0">
+    <Collapsible title="From Civitai" icon="file-text" className="shrink-0">
       <RichText blocks={blocks} />
     </Collapsible>
   );

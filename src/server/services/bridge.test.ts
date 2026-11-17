@@ -170,6 +170,55 @@ describe("an edit session", () => {
     expect(copied.values["sampler.steps"]).toBe(37);
   });
 
+  it("a view of what runs opens read-only and never saves back", async () => {
+    const wf = await workflows.get("sd15");
+    const ran: ApiPrompt = {
+      ...structuredClone(await workflows.prompt(wf.id)),
+      "90": { class_type: "UpscaleModelLoader", inputs: { model_name: "4x.pth" } },
+    };
+    const calls: unknown[] = [];
+    const viewing = new BridgeService({
+      workflows,
+      profiles,
+      supervisor: {
+        status: () => ({ url: fake.url, mode: "external" }) as ComfyStatus,
+        objectInfo: async () => info,
+        api: { fetchRaw: (p: string) => fetch(`${fake.url}${p}`) } as unknown as ComfyClient,
+      },
+      publish: () => undefined,
+      apiOrigin: "http://blombo.test",
+      source,
+      compileView: async (id, values, stages) => {
+        calls.push({ id, values, stages });
+        return { prompt: ran, name: "SD 1.5" };
+      },
+    });
+    const view = await viewing.createViewSession(wf.id, {
+      values: { "sampler.steps": 9 },
+      stages: { hires: { enabled: true } },
+    });
+    expect(calls).toEqual([
+      { id: wf.id, values: { "sampler.steps": 9 }, stages: { hires: { enabled: true } } },
+    ]);
+    const loaded = await viewing.session(view.token);
+    expect(loaded.view).toBe(true);
+    // The canvas is the compiled graph, stage nodes included.
+    const types = (loaded.graph as { nodes: Array<{ type: string }> }).nodes.map((n) => n.type);
+    expect(types).toContain("UpscaleModelLoader");
+    // Saving it would put the stage's nodes into the workflow: refused, and the link still works.
+    await expect(
+      viewing.save(view.token, {
+        workflow: { nodes: [], links: [] },
+        output: ran,
+        mode: "overwrite",
+      }),
+    ).rejects.toThrow(/shows what runs/);
+    expect((await viewing.session(view.token)).view).toBe(true);
+    expect(await workflows.prompt(wf.id)).not.toHaveProperty("90");
+    // An edit session from the same service is still a normal one.
+    expect((await viewing.session((await viewing.createSession(wf.id)).token)).view).toBe(false);
+  });
+
   it("Send to Blombo adds the canvas as a new workflow", async () => {
     const client = createClient("http://blombo.test", fromComfy);
     const output = structuredClone(await workflows.prompt("sd15"));

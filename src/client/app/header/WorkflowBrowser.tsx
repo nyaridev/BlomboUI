@@ -11,7 +11,7 @@
  * ask first in a dialog over this one (Dialog nests, so its Escape closes only the question). ComfyUI workflows and .blombo files dropped anywhere on it are imported
  * (ADR-0003, ADR-0009).
  */
-import { editInComfy, exportWorkflow } from "@client/features/generate/bridge";
+import { editInComfy, exportWorkflow, showRunInComfy } from "@client/features/generate/bridge";
 import { useImportFlow } from "@client/features/generate/importFlow";
 import { useShownImage } from "@client/features/generate/preview";
 import { useActiveChoice, useActiveWorkflow } from "@client/features/generate/workflow";
@@ -217,6 +217,15 @@ function Browser({ close }: { close: () => void }) {
         onSelect: () => {
           close();
           void editInComfy(w.id);
+        },
+      },
+      {
+        id: "comfy-run",
+        label: "Show what runs in ComfyUI",
+        icon: "eye",
+        onSelect: () => {
+          close();
+          void showRunInComfy(w.id);
         },
       },
       {

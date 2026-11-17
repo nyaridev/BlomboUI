@@ -7,6 +7,10 @@
  *
  * Only the ComfyUI the open profile uses may call /api/bridge from a browser (routes/bridge.ts
  * checks the Origin with `allowedOrigins()`).
+ *
+ * "Show what runs in ComfyUI" opens a view session instead: the graph a click would send right
+ * now (stages spliced in), compiled by the queue and kept with the token. ComfyUI shows it with a
+ * read-only bar, and a save with that token is refused, so stage nodes never land in a workflow.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -20,9 +24,10 @@ import {
   type BridgeStatus,
   describeResync,
   type EditSession,
+  type ViewRunBody,
 } from "../../shared/bridge.ts";
 import type { ServerMessage } from "../../shared/live.ts";
-import { UiGraph } from "../../shared/workflow/graph.ts";
+import { type ApiPrompt, UiGraph } from "../../shared/workflow/graph.ts";
 import type { WorkflowManifest } from "../../shared/workflow/manifest.ts";
 import { HttpError } from "../lib/http.ts";
 import { findCustomNodes, installBridge } from "./comfy/bridge.ts";
@@ -38,6 +43,8 @@ interface Session {
   workflowId: string;
   profileId: string;
   expires: number;
+  /** A view of what runs: the compiled graph, shown read-only. */
+  view?: { prompt: ApiPrompt; name: string };
 }
 
 export interface BridgeDeps {
@@ -49,6 +56,12 @@ export interface BridgeDeps {
   apiOrigin: string;
   /** src/comfy-bridge. */
   source: string;
+  /** The graph a click would send now (JobQueue.compileView). */
+  compileView?: (
+    workflowId: string,
+    values: Record<string, unknown>,
+    stages?: WorkflowManifest["stages"],
+  ) => Promise<{ prompt: ApiPrompt; name: string }>;
   now?: () => number;
 }
 
@@ -171,24 +184,45 @@ export class BridgeService {
     return session;
   }
 
-  async createSession(workflowId: string): Promise<EditSession> {
+  /** The open profile, once ComfyUI runs with the bridge (`current`: one that knows views). */
+  private async ready(current: boolean): Promise<string> {
     const profileId = this.deps.profiles.active;
     if (!profileId) throw new HttpError(409, "Open a profile first.", "no_profile");
-    await this.deps.workflows.get(workflowId);
     const status = await this.status();
     if (status.state === "unknown")
       throw new HttpError(409, "Start ComfyUI first, then open the workflow in it.", "comfy_down");
     if (status.state === "missing") throw new HttpError(409, status.message, "bridge_missing");
+    if (current && status.state === "outdated")
+      throw new HttpError(409, status.message, "bridge_missing");
+    return profileId;
+  }
+
+  /** A token for the session and the ComfyUI address that opens it. */
+  private link(session: Omit<Session, "expires">): EditSession {
     const expires = this.now() + BRIDGE_SESSION_TTL_MS;
-    const token = this.newToken({ workflowId, profileId, expires });
+    const token = this.newToken({ ...session, expires });
     const comfy = this.deps.supervisor.status().url.replace(/\/+$/, "");
     const q = new URLSearchParams({ blombo: token, blombo_api: this.deps.apiOrigin });
     return { token, url: `${comfy}/?${q.toString()}`, expiresAt: new Date(expires).toISOString() };
   }
 
+  async createSession(workflowId: string): Promise<EditSession> {
+    await this.deps.workflows.get(workflowId);
+    const profileId = await this.ready(false);
+    return this.link({ workflowId, profileId });
+  }
+
+  /** Show what runs: the graph a click would send now, for ComfyUI to show read-only. */
+  async createViewSession(workflowId: string, body: ViewRunBody): Promise<EditSession> {
+    if (!this.deps.compileView) throw new HttpError(501, "Not available here.", "no_view");
+    await this.deps.workflows.get(workflowId);
+    const profileId = await this.ready(true);
+    const view = await this.deps.compileView(workflowId, body.values, body.stages);
+    return this.link({ workflowId, profileId, view });
+  }
+
   async session(token: string): Promise<BridgeSession> {
     const s = this.take(token, false);
-    const manifest = await this.deps.workflows.get(s.workflowId);
     const info = await this.deps.supervisor.objectInfo();
     if (!info)
       throw new HttpError(
@@ -196,6 +230,16 @@ export class BridgeService {
         "ComfyUI's node list isn't available. Try again in a moment.",
         "comfy_down",
       );
+    const profile = await this.deps.profiles.find(s.profileId);
+    if (s.view)
+      return {
+        workflowId: s.workflowId,
+        name: s.view.name,
+        graph: apiToUi(s.view.prompt, info),
+        profileName: profile?.name ?? "",
+        view: true,
+      };
+    const manifest = await this.deps.workflows.get(s.workflowId);
     let graph = await this.deps.workflows.graph(s.workflowId);
     if (!graph || !UiGraph.safeParse(graph).success)
       graph = apiToUi(await this.deps.workflows.prompt(s.workflowId), info);
@@ -207,12 +251,12 @@ export class BridgeService {
         .map((b) => ({ node: b.node, input: b.input, value: manifest.values[b.id] })),
       info,
     );
-    const profile = await this.deps.profiles.find(s.profileId);
     return {
       workflowId: manifest.id,
       name: manifest.name,
       graph,
       profileName: profile?.name ?? "",
+      view: false,
     };
   }
 
@@ -221,6 +265,13 @@ export class BridgeService {
   }
 
   async save(token: string, body: BridgeSaveBody): Promise<BridgeSaveResult> {
+    // A view of what runs has the stages' nodes in it: saving it would put them in the workflow.
+    if (this.take(token, false).view)
+      throw new HttpError(
+        400,
+        "This shows what runs and isn't saved to Blombo. To change the workflow, use Edit in ComfyUI.",
+        "view_only",
+      );
     const s = this.take(token, true);
     try {
       const current = await this.deps.workflows.get(s.workflowId);

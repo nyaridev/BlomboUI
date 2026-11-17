@@ -24,7 +24,7 @@ import { comfyNameOf, type LocalModel } from "../../shared/models.ts";
 import { INSTANT_LORAS, readInstantLoras } from "../../shared/prompt/instant.ts";
 import { randomSeed } from "../../shared/random.ts";
 import { type PathVars, timeVars } from "../../shared/savepaths.ts";
-import { nodeInputs } from "../../shared/workflow/graph.ts";
+import { type ApiPrompt, nodeInputs } from "../../shared/workflow/graph.ts";
 import {
   bindingFor,
   type SeedMode,
@@ -110,6 +110,16 @@ interface Run {
   seen?: Set<string>;
   /** Images being converted or copied, in order; the run finishes after them. */
   saving?: Promise<void>;
+}
+
+/** What a run is queued with besides its workflow and seed. */
+interface RunExtra {
+  values?: Record<string, unknown>;
+  group?: JobGroup;
+  inputs?: RunInput[];
+  stages?: WorkflowManifest["stages"];
+  preview?: boolean;
+  saveAs?: OutputType;
 }
 
 /** What a finished job ran with, for the job log ("Run again", usage stats). */
@@ -410,18 +420,14 @@ export class JobQueue extends Emitter<QueueEvents> {
 
   /* ── running ────────────────────────────────────────────────────────────── */
 
-  private add(
-    manifest: WorkflowManifest,
-    seed: number,
-    extra: {
-      values?: Record<string, unknown>;
-      group?: JobGroup;
-      inputs?: RunInput[];
-      stages?: WorkflowManifest["stages"];
-      preview?: boolean;
-      saveAs?: OutputType;
-    } = {},
-  ): Job {
+  private add(manifest: WorkflowManifest, seed: number, extra: RunExtra = {}): Job {
+    const run = this.makeRun(manifest, seed, extra);
+    this.queued.push(run);
+    return run.job;
+  }
+
+  /** A run with its job, not queued yet. */
+  private makeRun(manifest: WorkflowManifest, seed: number, extra: RunExtra = {}): Run {
     const values = extra.values ?? manifest.values;
     const width = bindingFor(manifest.bindings, "latent.width");
     const height = bindingFor(manifest.bindings, "latent.height");
@@ -456,7 +462,7 @@ export class JobQueue extends Emitter<QueueEvents> {
       file: null,
       timings: [],
     };
-    this.queued.push({
+    return {
       job,
       profileId: this.deps.profiles.active,
       manifest,
@@ -465,8 +471,7 @@ export class JobQueue extends Emitter<QueueEvents> {
       inputs: extra.inputs ?? [],
       ...(extra.preview ? { preview: true } : {}),
       ...(extra.saveAs ? { saveAs: extra.saveAs } : {}),
-    });
-    return job;
+    };
   }
 
   /** Upload a run's input files into ComfyUI and point their bindings at them. */
@@ -540,80 +545,9 @@ export class JobQueue extends Emitter<QueueEvents> {
     try {
       await this.uploadInputs(run);
       if (gone()) return;
-      const prompt = await this.deps.workflows.prompt(run.job.workflowId);
-      if (gone()) return;
-      const info = await this.deps.supervisor.objectInfo();
-      const loraFiles = info
-        ? (nodeInputs(info[LORA_LOADER]).find((i) => i.name === "lora_name")?.options ?? null)
-        : null;
-      const profile = this.deps.profiles.active
-        ? await this.deps.profiles.find(this.deps.profiles.active)
-        : null;
-      const texts = run.manifest.bindings
-        .filter((b) => b.type === "prompt")
-        .map((b) => String(run.values[b.id] ?? prompt[b.node]?.inputs[b.input] ?? ""));
-      const stages = readStages(run.stages);
-      // Stage prompts of their own may use wildcards too.
-      for (const s of [stages.hires, ...stages.adetailer.units])
-        for (const field of ["prompt", "negative"] as const)
-          if (s.unlinked.includes(field)) texts.push(s[field]);
-      const wildcards = await loadWildcards(
-        profile?.folders.wildcards.map((f) => f.path) ?? [],
-        texts,
-      );
-      const source = sourceOn(stages.source);
-      const anyStage =
-        source ||
-        stages.hires.enabled ||
-        stages.adetailer.enabled ||
-        stages.controlnet.enabled ||
-        stages.smooth.enabled;
-      const controlFiles = stageImageFiles(stages);
-      // The workflow's own picture and video inputs that are files kept with the stage files.
-      const inputFiles = run.manifest.bindings.flatMap((b) => {
-        const v = run.values[b.id];
-        return (b.type === "image" || b.type === "video") && isStageFile(v)
-          ? [{ id: b.id, file: v }]
-          : [];
-      });
-      const instant = readInstantLoras(run.values[INSTANT_LORAS]);
-      const local = this.deps.localModels ? await this.deps.localModels().catch(() => []) : [];
-      const byFile = new Map(
-        local.filter((m) => m.kind === "loras").map((m) => [loraKey(comfyNameOf(m)), m]),
-      );
-      run.vars = this.pathVars(run);
-      const folder = workflowFolder(run.job.workflowName, run.job.workflowId);
-      const filenamePrefix = run.saveAs
-        ? outputPrefix(folder, run.saveAs)
-        : this.deps.outputs && run.profileId
-          ? await this.deps.outputs.prefix(run.profileId, run.vars)
-          : outputPrefix(folder, "images");
-      const files = [...controlFiles, ...inputFiles.map((f) => f.file)];
-      const uploaded = files.length ? await this.deps.stages.upload(files) : {};
-      const values = { ...run.values };
-      for (const f of inputFiles) values[f.id] = uploaded[f.file] ?? f.file;
-      if (gone()) return;
-      const compiled = compile({
-        manifest: run.manifest,
-        prompt,
-        values,
-        seed: run.job.seed ?? randomSeed(),
-        wildcards,
-        loraFiles,
-        // <workflow>/images/<day>/blombo_00001_.png by default (Settings → Saving).
-        filenamePrefix,
-        preview: run.preview,
-        stages,
-        stagePackages: anyStage ? await this.deps.stages.packages() : [],
-        stageImages: uploaded,
-        objectInfo: info,
-        instant,
-        triggersFor: (file) => {
-          const m = byFile.get(loraKey(file));
-          return m ? { words: m.triggerWords, at: m.triggerAt } : null;
-        },
-      });
-      if (gone()) return;
+      const built = await this.compileRun(run, gone);
+      if (!built || gone()) return;
+      const { compiled, local } = built;
       run.job.segments = compiled.segments;
       run.shown = compiled.shown;
       const models = modelsInGraph(compiled.prompt, local);
@@ -758,6 +692,116 @@ export class JobQueue extends Emitter<QueueEvents> {
         take(saved);
         this.publishQueue();
       });
+  }
+
+  /**
+   * A run's graph as it goes to ComfyUI: values, wildcards, LoRAs, stages spliced in, uploaded
+   * stage images, seed and save path. Null when `gone()` turns true on the way (cancelled).
+   */
+  private async compileRun(
+    run: Run,
+    gone: () => boolean,
+  ): Promise<{ compiled: ReturnType<typeof compile>; local: LocalModel[] } | null> {
+    const prompt = await this.deps.workflows.prompt(run.job.workflowId);
+    if (gone()) return null;
+    const info = await this.deps.supervisor.objectInfo();
+    const loraFiles = info
+      ? (nodeInputs(info[LORA_LOADER]).find((i) => i.name === "lora_name")?.options ?? null)
+      : null;
+    const profile = this.deps.profiles.active
+      ? await this.deps.profiles.find(this.deps.profiles.active)
+      : null;
+    const texts = run.manifest.bindings
+      .filter((b) => b.type === "prompt")
+      .map((b) => String(run.values[b.id] ?? prompt[b.node]?.inputs[b.input] ?? ""));
+    const stages = readStages(run.stages);
+    // Stage prompts of their own may use wildcards too.
+    for (const s of [stages.hires, ...stages.adetailer.units])
+      for (const field of ["prompt", "negative"] as const)
+        if (s.unlinked.includes(field)) texts.push(s[field]);
+    const wildcards = await loadWildcards(
+      profile?.folders.wildcards.map((f) => f.path) ?? [],
+      texts,
+    );
+    const source = sourceOn(stages.source);
+    const anyStage =
+      source ||
+      stages.hires.enabled ||
+      stages.adetailer.enabled ||
+      stages.controlnet.enabled ||
+      stages.smooth.enabled;
+    const controlFiles = stageImageFiles(stages);
+    // The workflow's own picture and video inputs that are files kept with the stage files.
+    const inputFiles = run.manifest.bindings.flatMap((b) => {
+      const v = run.values[b.id];
+      return (b.type === "image" || b.type === "video") && isStageFile(v)
+        ? [{ id: b.id, file: v }]
+        : [];
+    });
+    const instant = readInstantLoras(run.values[INSTANT_LORAS]);
+    const local = this.deps.localModels ? await this.deps.localModels().catch(() => []) : [];
+    const byFile = new Map(
+      local.filter((m) => m.kind === "loras").map((m) => [loraKey(comfyNameOf(m)), m]),
+    );
+    run.vars = this.pathVars(run);
+    const folder = workflowFolder(run.job.workflowName, run.job.workflowId);
+    const filenamePrefix = run.saveAs
+      ? outputPrefix(folder, run.saveAs)
+      : this.deps.outputs && run.profileId
+        ? await this.deps.outputs.prefix(run.profileId, run.vars)
+        : outputPrefix(folder, "images");
+    const files = [...controlFiles, ...inputFiles.map((f) => f.file)];
+    const uploaded = files.length ? await this.deps.stages.upload(files) : {};
+    const values = { ...run.values };
+    for (const f of inputFiles) values[f.id] = uploaded[f.file] ?? f.file;
+    if (gone()) return null;
+    const compiled = compile({
+      manifest: run.manifest,
+      prompt,
+      values,
+      seed: run.job.seed ?? randomSeed(),
+      wildcards,
+      loraFiles,
+      // <workflow>/images/<day>/blombo_00001_.png by default (Settings → Saving).
+      filenamePrefix,
+      preview: run.preview,
+      stages,
+      stagePackages: anyStage ? await this.deps.stages.packages() : [],
+      stageImages: uploaded,
+      objectInfo: info,
+      instant,
+      triggersFor: (file) => {
+        const m = byFile.get(loraKey(file));
+        return m ? { words: m.triggerWords, at: m.triggerAt } : null;
+      },
+    });
+    return { compiled, local };
+  }
+
+  /**
+   * Show what runs (ADR-0009): the graph a click would send right now, with the given values and
+   * stage settings, compiled exactly like a run but not queued and not saved. Stage images are
+   * uploaded, so the graph also runs as is in ComfyUI.
+   */
+  async compileView(
+    workflowId: string,
+    values: Record<string, unknown>,
+    stages?: WorkflowManifest["stages"],
+  ): Promise<{ prompt: ApiPrompt; name: string }> {
+    const manifest = await this.deps.workflows.get(workflowId);
+    const merged = { ...manifest.values, ...values };
+    const run = this.makeRun(manifest, this.baseSeed({ ...manifest, values: merged }), {
+      values: merged,
+      ...(stages ? { stages } : {}),
+    });
+    try {
+      const built = await this.compileRun(run, () => false);
+      if (!built) throw new HttpError(409, "The workflow changed. Try again.", "gone");
+      return { prompt: built.compiled.prompt, name: manifest.name };
+    } catch (error) {
+      if (error instanceof CompileError) throw new HttpError(400, error.message, "compile");
+      throw error;
+    }
   }
 
   /** The placeholders of a run's save paths (shared/savepaths.ts), as of now. */

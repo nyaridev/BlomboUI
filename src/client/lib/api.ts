@@ -26,7 +26,7 @@ import type {
   StagedFile,
   StartBatchBody,
 } from "@shared/batch";
-import type { BridgeStatus, EditSession } from "@shared/bridge";
+import type { BridgeStatus, EditSession, ViewRunBody } from "@shared/bridge";
 import {
   type BrowseFilter,
   browseQuery,
@@ -244,6 +244,8 @@ export const api = {
   removeWorkflowThumb: (id: string) => request<{ ok: true }>("DELETE", `/workflows/${id}/thumb`),
   /** Edit in ComfyUI: a single-use token and the ComfyUI address that opens it. */
   editSession: (id: string) => request<EditSession>("POST", `/workflows/${id}/edit-session`),
+  viewSession: (id: string, body: ViewRunBody) =>
+    request<EditSession>("POST", `/workflows/${id}/view-session`, body),
   bridgeStatus: () => request<BridgeStatus>("GET", "/comfy/bridge"),
   installBridge: (folder: string) =>
     request<{ path: string; result: string }>("POST", "/comfy/bridge/install", { folder }),

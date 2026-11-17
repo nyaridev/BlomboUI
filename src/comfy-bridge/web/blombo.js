@@ -6,6 +6,8 @@
 // both graphs from app.graphToPrompt(), so ComfyUI's own frontend does the conversion.
 // Without a session, the Workflow menu gets "Send to Blombo", which adds the canvas to Blombo
 // as a new workflow (Blombo's address comes from config.json, written when Blombo installed this).
+// "Show what runs in ComfyUI" opens a view session: the graph a click sends, stages included, with
+// a read-only bar (Close only). Blombo refuses saves from it too.
 
 import { app } from "../../scripts/app.js";
 import { cleanUrl, configuredApi, createClient, pickApi, readParams, toGraphs } from "./blombo-core.js";
@@ -44,13 +46,13 @@ function button(label, primary, onClick) {
   return b;
 }
 
-/** The floating bar shown while a Blombo workflow is open here. */
-function showBar(state, client) {
+/** The bar's box, fixed at the top of the canvas. */
+function makeBar(label) {
   document.getElementById(BAR_ID)?.remove();
   const bar = document.createElement("div");
   bar.id = BAR_ID;
   bar.setAttribute("role", "region");
-  bar.setAttribute("aria-label", "Blombo edit session");
+  bar.setAttribute("aria-label", label);
   bar.style.cssText = [
     "position: fixed",
     "top: 56px",
@@ -69,6 +71,27 @@ function showBar(state, client) {
     "border: 1px solid var(--border-color, #444)",
     "box-shadow: 0 6px 24px rgb(0 0 0 / 0.35)",
   ].join(";");
+  return bar;
+}
+
+/** Read-only: what a click in Blombo sends, shown here. Nothing goes back. */
+function showViewBar(state) {
+  const bar = makeBar("What runs, from Blombo");
+  const label = document.createElement("span");
+  label.append("What runs for ");
+  const name = document.createElement("b");
+  name.textContent = state.name;
+  label.append(name);
+  const note = document.createElement("span");
+  note.textContent = "View only: changes here aren't saved to Blombo";
+  note.style.cssText = "opacity: 0.7; font-size: 12px";
+  bar.append(label, note, button("Close", false, () => bar.remove()));
+  document.body.append(bar);
+}
+
+/** The floating bar shown while a Blombo workflow is open here. */
+function showBar(state, client) {
+  const bar = makeBar("Blombo edit session");
 
   const label = document.createElement("span");
   label.append("Editing ");
@@ -128,6 +151,12 @@ async function openSession(params) {
   // Drop the token from the address so a reload doesn't try to reuse it.
   history.replaceState(history.state, "", cleanUrl(location.href));
   const session = await client.session(params.token);
+  if (session.view) {
+    await app.loadGraphData(session.graph, true, true, `${session.name} (what runs)`);
+    showViewBar({ name: session.name });
+    toast("info", "What runs, from Blombo", `"${session.name}" with its stages, as Generate sends it.`);
+    return;
+  }
   await app.loadGraphData(session.graph, true, true, session.name);
   showBar({ token: params.token, name: session.name }, client);
   toast("info", "Opened from Blombo", `Edit "${session.name}", then Save to Blombo.`);

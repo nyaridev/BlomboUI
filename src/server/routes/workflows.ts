@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { ViewRunBody } from "../../shared/bridge.ts";
 import { APP_NAME } from "../../shared/constants.ts";
 import {
   HealthCheckBody,
@@ -137,6 +138,12 @@ export function workflowRoutes(
   r.post("/:id/edit-session", async (c) =>
     c.json(await bridge.createSession(c.req.param("id")), 201),
   );
+
+  /** Show what runs in ComfyUI: the graph a click would send now, read-only there. */
+  r.post("/:id/view-session", async (c) => {
+    const body = await readJson(c, ViewRunBody);
+    return c.json(await bridge.createViewSession(c.req.param("id"), body), 201);
+  });
 
   /** The preview picture: GET serves it, an image in a PUT body replaces it, DELETE clears it. */
   r.get("/:id/thumb", async (c) =>

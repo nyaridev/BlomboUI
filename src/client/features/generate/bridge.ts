@@ -2,6 +2,7 @@
  * Round trips with ComfyUI (ADR-0009) from Blombo's side: "Edit in ComfyUI" asks the server for
  * an edit session and opens ComfyUI in a new window with it; workflows saved back from there
  * arrive over the live bus (`workflow.saved`) and are announced here with what changed.
+ * "Show what runs in ComfyUI" opens the graph a click would send (stages spliced in), read-only.
  * Export downloads the workflow as a .blombo file.
  */
 import { router } from "@client/app/router";
@@ -12,7 +13,7 @@ import { prepareWindow } from "@client/lib/platform";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { toast } from "@client/ui";
-import { describeResync } from "@shared/bridge";
+import { describeResync, type EditSession } from "@shared/bridge";
 import { useEffect } from "react";
 import { useLayout, useValues } from "./state";
 import { useActiveChoice } from "./workflow";
@@ -24,13 +25,32 @@ function openComfySettings(): void {
     void router.navigate({ to: "/p/$profileId/$view", params: { profileId, view: "settings" } });
 }
 
-export async function editInComfy(workflowId: string): Promise<void> {
+export function editInComfy(workflowId: string): Promise<void> {
+  return openInComfy(
+    () => api.editSession(workflowId),
+    "Opened in ComfyUI. Use Save to Blombo there to bring your changes back.",
+  );
+}
+
+/**
+ * The graph Generate would send now, read-only in ComfyUI: the values and stages on screen for
+ * the workflow in use, the saved ones for any other.
+ */
+export function showRunInComfy(workflowId: string): Promise<void> {
+  const { workflowId: onScreen, values, stages } = useValues.getState();
+  const body = onScreen === workflowId ? { values, stages } : { values: {} };
+  return openInComfy(
+    () => api.viewSession(workflowId, body),
+    "Opened what runs in ComfyUI, stages included. It's view only.",
+  );
+}
+
+async function openInComfy(session: () => Promise<EditSession>, done: string): Promise<void> {
   // The window opens inside the click; it's pointed at ComfyUI once the session exists.
   const win = prepareWindow("ComfyUI");
   try {
-    const session = await api.editSession(workflowId);
-    await win.go(session.url);
-    toast("Opened in ComfyUI. Use Save to Blombo there to bring your changes back.", "info");
+    await win.go((await session()).url);
+    toast(done, "info");
   } catch (error) {
     win.close();
     const message = error instanceof Error ? error.message : String(error);

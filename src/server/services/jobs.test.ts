@@ -229,6 +229,30 @@ describe("job queue against a ComfyUI", () => {
     expect(saved.stages.hires).toMatchObject({ enabled: true, scale: 2 });
   });
 
+  it("shows what a click would run without queuing or saving it", async () => {
+    const sentBefore = fake.prompts.length;
+    const savedSteps = (await workflows.get("sd15")).values["sampler.steps"];
+    const view = await queue.compileView(
+      "sd15",
+      { "sampler.steps": 9 },
+      {
+        hires: { enabled: true, scale: 2, upscaler: "4x-UltraSharp.pth" },
+      },
+    );
+    expect(view.name).toBe("SD 1.5");
+    const nodes = Object.values(view.prompt);
+    expect(nodes.map((n) => n.class_type)).toContain("ImageUpscaleWithModel");
+    // The values on screen, not the saved ones.
+    expect(nodes.find((n) => n.class_type === "KSampler")?.inputs.steps).toBe(9);
+    expect(fake.prompts.length).toBe(sentBefore);
+    expect(queue.snapshot().jobs.filter((j) => j.state === "queued")).toHaveLength(0);
+    expect((await workflows.get("sd15")).values["sampler.steps"]).toBe(savedSteps);
+    // A graph that can't be built says why, as a request error the user reads.
+    await expect(
+      queue.compileView("sd15", { "prompt.positive": "a __nowhere__ cat" }),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/No wildcard file/) });
+  });
+
   it("reports what a finished run ran with, and runs a logged run again", async () => {
     const seen: Array<{ job: Job; values: Record<string, unknown> | null }> = [];
     const off = queue.on("finished", (job, run) => seen.push({ job, values: run?.values ?? null }));

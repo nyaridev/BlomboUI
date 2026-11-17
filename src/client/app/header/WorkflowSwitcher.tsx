@@ -1,9 +1,9 @@
 /**
  * The header's workflow button: a split button. The main part shows the workflow on screen and
  * opens the workflows window (WorkflowBrowser) in the middle of the screen; the attached icon
- * button opens it in ComfyUI.
+ * buttons open it in ComfyUI to edit, or show what a click runs there (stages included, view only).
  */
-import { editInComfy } from "@client/features/generate/bridge";
+import { editInComfy, showRunInComfy } from "@client/features/generate/bridge";
 import { useActiveWorkflow } from "@client/features/generate/workflow";
 import { Icon } from "@client/icons/Icon";
 import { useWorkflows } from "@client/lib/queries";
@@ -43,6 +43,15 @@ export function WorkflowSwitcher() {
             className="shrink-0 text-fg-3 group-hover:text-fg-2"
           />
         </button>
+        <span className="w-px bg-line" />
+        <IconButton
+          icon="eye"
+          label="Show what runs in ComfyUI"
+          size="sm"
+          disabled={!current}
+          onClick={() => current && void showRunInComfy(current.id)}
+          className="h-auto rounded-none"
+        />
         <span className="w-px bg-line" />
         <IconButton
           icon="external"

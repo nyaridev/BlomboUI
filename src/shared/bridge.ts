@@ -5,12 +5,13 @@
  */
 import { z } from "zod";
 import { ApiPrompt } from "./workflow/graph.ts";
+import { StagesRecord } from "./workflow/manifest.ts";
 
 /**
  * The extension's version. Bump it when src/comfy-bridge changes: managed slots get the new copy
  * on their next start, and Settings → ComfyUI says an external install is out of date.
  */
-export const BRIDGE_VERSION = 2;
+export const BRIDGE_VERSION = 3;
 
 /** Folder name under ComfyUI's custom_nodes/ (also its /extensions/<name>/ URL). */
 export const BRIDGE_FOLDER = "blombo-bridge";
@@ -27,6 +28,16 @@ export const EditSession = z.object({
 });
 export type EditSession = z.infer<typeof EditSession>;
 
+/**
+ * POST /api/workflows/:id/view-session: Show what runs in ComfyUI. The values and stage settings
+ * on screen (left out: the saved ones), compiled like a click; the answer is an EditSession.
+ */
+export const ViewRunBody = z.object({
+  values: z.record(z.string(), z.unknown()).default({}),
+  stages: StagesRecord.optional(),
+});
+export type ViewRunBody = z.infer<typeof ViewRunBody>;
+
 /** GET /api/bridge/session/:token, what the extension loads. */
 export const BridgeSession = z.object({
   workflowId: z.string(),
@@ -34,6 +45,8 @@ export const BridgeSession = z.object({
   /** The UI graph for app.loadGraphData (generated from prompt.json when the package has none). */
   graph: z.unknown(),
   profileName: z.string(),
+  /** What runs (stages spliced in): shown read-only, nothing is saved back. */
+  view: z.boolean().default(false),
 });
 export type BridgeSession = z.infer<typeof BridgeSession>;
 

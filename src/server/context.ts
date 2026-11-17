@@ -397,6 +397,7 @@ export function createServices(config: ServerConfig): Services {
     publish: (msg) => bus.publish(null, msg),
     apiOrigin,
     source: bridgeSource,
+    compileView: (id, values, stages) => jobs.compileView(id, values, stages),
   });
   const scripts = new ScriptService({
     queue: jobs,

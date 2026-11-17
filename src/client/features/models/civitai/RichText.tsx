@@ -2,6 +2,7 @@
  * A Civitai description, from the server's parsed blocks (shared/richtext.ts). Everything is
  * rendered as React elements: no outside markup reaches the page, links open in the browser,
  * and images (already behind Blombo's proxy) are blurred on NSFW models until clicked while the Civitai view's blur is on.
+ * Long words, links and code wrap, so a narrow column never scrolls sideways.
  */
 import { SharpImage, Veil } from "@client/ui";
 import type { RichBlock, RichInline } from "@shared/richtext";
@@ -42,7 +43,7 @@ export function RichText({
 }) {
   if (!blocks.length) return <p className="text-sm text-fg-3">No description.</p>;
   return (
-    <div className="flex flex-col gap-3 text-sm leading-relaxed text-fg-2">
+    <div className="flex min-w-0 flex-col gap-3 text-sm leading-relaxed break-words text-fg-2">
       {blocks.map((b, i) => {
         const key = `${b.t}-${i}`;
         switch (b.t) {
@@ -90,7 +91,7 @@ export function RichText({
             return (
               <pre
                 key={key}
-                className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs text-fg-2"
+                className="rounded-md border border-line bg-sunken p-3 font-mono text-xs break-all whitespace-pre-wrap text-fg-2"
               >
                 {b.text}
               </pre>

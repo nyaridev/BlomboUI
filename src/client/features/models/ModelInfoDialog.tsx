@@ -55,6 +55,7 @@ import {
   type ModelDetails,
   type ModelGeneration,
 } from "@shared/models";
+import { blocksToText, htmlToBlocks } from "@shared/richtext";
 import { GLOBAL_KEY, keyIds, keyLabel, MAX_COMBO, pictureKey, type ScopeDef } from "@shared/scopes";
 import {
   type CSSProperties,
@@ -68,6 +69,7 @@ import {
 import { PromptEditor } from "../generate/PromptEditor";
 import { useScopePick } from "../scopes/pick";
 import { useModelActions, useModelInfo } from "./actions";
+import { RichText } from "./civitai/RichText";
 import { cleanGeneration, GenerationFields } from "./GenerationFields";
 
 export function ModelInfoDialog() {
@@ -771,18 +773,16 @@ function Hashes({ model }: { model: LocalModel }) {
   );
 }
 
+/**
+ * The Civitai description from the model's .civitai.info, as formatted text (headings, lists,
+ * links, code). Its images are left out: they'd load straight from Civitai, not through Blombo.
+ */
 function Description({ html }: { html: string }) {
-  const text = useMemo(() => {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
-  }, [html]);
-  if (!text) return null;
+  const blocks = useMemo(() => htmlToBlocks(html).filter((b) => b.t !== "img"), [html]);
+  if (!blocksToText(blocks).trim()) return null;
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="label-caps">From Civitai</span>
-      <p className="max-h-40 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap text-fg-3">
-        {text}
-      </p>
-    </div>
+    <Group title="From Civitai">
+      <RichText blocks={blocks} />
+    </Group>
   );
 }

@@ -701,6 +701,7 @@ export class JobQueue extends Emitter<QueueEvents> {
   private async compileRun(
     run: Run,
     gone: () => boolean,
+    report?: (message: string) => void,
   ): Promise<{ compiled: ReturnType<typeof compile>; local: LocalModel[] } | null> {
     const prompt = await this.deps.workflows.prompt(run.job.workflowId);
     if (gone()) return null;
@@ -774,6 +775,7 @@ export class JobQueue extends Emitter<QueueEvents> {
         const m = byFile.get(loraKey(file));
         return m ? { words: m.triggerWords, at: m.triggerAt } : null;
       },
+      ...(report ? { report } : {}),
     });
     return { compiled, local };
   }
@@ -781,13 +783,14 @@ export class JobQueue extends Emitter<QueueEvents> {
   /**
    * Show what runs (ADR-0009): the graph a click would send right now, with the given values and
    * stage settings, compiled exactly like a run but not queued and not saved. Stage images are
-   * uploaded, so the graph also runs as is in ComfyUI.
+   * uploaded, so the graph also runs as is in ComfyUI. What would stop a run (a missing image,
+   * model, LoRA or wildcard) doesn't stop the view: it comes back in `problems`.
    */
   async compileView(
     workflowId: string,
     values: Record<string, unknown>,
     stages?: WorkflowManifest["stages"],
-  ): Promise<{ prompt: ApiPrompt; name: string }> {
+  ): Promise<{ prompt: ApiPrompt; name: string; problems: string[] }> {
     const manifest = await this.deps.workflows.get(workflowId);
     const merged = { ...manifest.values, ...values };
     const run = this.makeRun(manifest, this.baseSeed({ ...manifest, values: merged }), {
@@ -795,9 +798,13 @@ export class JobQueue extends Emitter<QueueEvents> {
       ...(stages ? { stages } : {}),
     });
     try {
-      const built = await this.compileRun(run, () => false);
+      const problems: string[] = [];
+      const report = (message: string) => {
+        if (!problems.includes(message)) problems.push(message);
+      };
+      const built = await this.compileRun(run, () => false, report);
       if (!built) throw new HttpError(409, "The workflow changed. Try again.", "gone");
-      return { prompt: built.compiled.prompt, name: manifest.name };
+      return { prompt: built.compiled.prompt, name: manifest.name, problems };
     } catch (error) {
       if (error instanceof CompileError) throw new HttpError(400, error.message, "compile");
       throw error;

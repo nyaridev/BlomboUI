@@ -49,8 +49,16 @@ async function openInComfy(session: () => Promise<EditSession>, done: string): P
   // The window opens inside the click; it's pointed at ComfyUI once the session exists.
   const win = prepareWindow("ComfyUI");
   try {
-    await win.go((await session()).url);
-    toast(done, "info");
+    const opened = await session();
+    await win.go(opened.url);
+    // Shown anyway; a run would stop on these (the first one, and how many more).
+    const [first, ...more] = opened.problems;
+    if (first)
+      toast(
+        `Opened what runs in ComfyUI. A run would stop here: ${first}${more.length ? ` (and ${more.length} more)` : ""}`,
+        "warning",
+      );
+    else toast(done, "info");
   } catch (error) {
     win.close();
     const message = error instanceof Error ? error.message : String(error);

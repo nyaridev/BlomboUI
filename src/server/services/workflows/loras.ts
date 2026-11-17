@@ -33,15 +33,24 @@ export function resolveLoraFile(name: string, files: string[] | null): string | 
   );
 }
 
-/** Tags → files, first use of a file wins. Unknown names stop the run with the tag to fix. */
-export function resolveLoras(tags: LoraTag[], files: string[] | null): ResolvedLora[] {
+/**
+ * Tags → files, first use of a file wins. Unknown names stop the run with the tag to fix, or,
+ * with `report`, are reported and kept by name (Show what runs: the graph shows it missing).
+ */
+export function resolveLoras(
+  tags: LoraTag[],
+  files: string[] | null,
+  report?: (message: string) => void,
+): ResolvedLora[] {
   const out: ResolvedLora[] = [];
   for (const tag of tags) {
-    const file = resolveLoraFile(tag.name, files);
-    if (!file)
-      throw new CompileError(
-        `LoRA "${tag.name}" isn't in your loras folder. Check the name in ${formatLoraTag(tag.name, tag.strength)}.`,
-      );
+    let file = resolveLoraFile(tag.name, files);
+    if (!file) {
+      const message = `LoRA "${tag.name}" isn't in your loras folder. Check the name in ${formatLoraTag(tag.name, tag.strength)}.`;
+      if (!report) throw new CompileError(message);
+      report(message);
+      file = tag.name;
+    }
     if (out.some((l) => l.file === file)) continue;
     out.push({ file, strength: tag.strength, clipStrength: tag.clipStrength ?? tag.strength });
   }

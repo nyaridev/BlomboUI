@@ -83,7 +83,10 @@ function showViewBar(state) {
   name.textContent = state.name;
   label.append(name);
   const note = document.createElement("span");
-  note.textContent = "View only: changes here aren't saved to Blombo";
+  note.textContent = state.problems.length
+    ? `View only · ${state.problems.length === 1 ? "1 thing" : `${state.problems.length} things`} missing before it can run`
+    : "View only: changes here aren't saved to Blombo";
+  note.title = state.problems.join("\n");
   note.style.cssText = "opacity: 0.7; font-size: 12px";
   bar.append(label, note, button("Close", false, () => bar.remove()));
   document.body.append(bar);
@@ -153,8 +156,10 @@ async function openSession(params) {
   const session = await client.session(params.token);
   if (session.view) {
     await app.loadGraphData(session.graph, true, true, `${session.name} (what runs)`);
-    showViewBar({ name: session.name });
-    toast("info", "What runs, from Blombo", `"${session.name}" with its stages, as Generate sends it.`);
+    const problems = Array.isArray(session.problems) ? session.problems : [];
+    showViewBar({ name: session.name, problems });
+    if (problems.length) toast("warn", "Missing before it can run", problems.join(" "));
+    else toast("info", "What runs, from Blombo", `"${session.name}" with its stages, as Generate sends it.`);
     return;
   }
   await app.loadGraphData(session.graph, true, true, session.name);

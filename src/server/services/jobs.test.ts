@@ -247,10 +247,25 @@ describe("job queue against a ComfyUI", () => {
     expect(fake.prompts.length).toBe(sentBefore);
     expect(queue.snapshot().jobs.filter((j) => j.state === "queued")).toHaveLength(0);
     expect((await workflows.get("sd15")).values["sampler.steps"]).toBe(savedSteps);
-    // A graph that can't be built says why, as a request error the user reads.
-    await expect(
-      queue.compileView("sd15", { "prompt.positive": "a __nowhere__ cat" }),
-    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/No wildcard file/) });
+    expect(view.problems).toEqual([]);
+    // What would stop a run (no ControlNet image or model, a missing wildcard or LoRA) still
+    // shows, with the graph as it would be.
+    const broken = await queue.compileView(
+      "sd15",
+      { "prompt.positive": "a __nowhere__ cat <lora:gone:0.8>" },
+      { controlnet: { enabled: true } },
+    );
+    const types = Object.values(broken.prompt).map((n) => n.class_type);
+    expect(types).toContain("ControlNetApplyAdvanced");
+    expect(types).toContain("LoraLoader");
+    expect(broken.problems).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/No wildcard file for __nowhere__/),
+        expect.stringMatching(/LoRA "gone" isn't in your loras folder/),
+        expect.stringMatching(/ControlNet Unit 1 has no image/),
+      ]),
+    );
+    expect(fake.prompts.length).toBe(sentBefore);
   });
 
   it("reports what a finished run ran with, and runs a logged run again", async () => {

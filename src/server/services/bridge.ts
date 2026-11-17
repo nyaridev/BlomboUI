@@ -43,8 +43,8 @@ interface Session {
   workflowId: string;
   profileId: string;
   expires: number;
-  /** A view of what runs: the compiled graph, shown read-only. */
-  view?: { prompt: ApiPrompt; name: string };
+  /** A view of what runs: the compiled graph, shown read-only, and what would stop it. */
+  view?: { prompt: ApiPrompt; name: string; problems: string[] };
 }
 
 export interface BridgeDeps {
@@ -61,7 +61,7 @@ export interface BridgeDeps {
     workflowId: string,
     values: Record<string, unknown>,
     stages?: WorkflowManifest["stages"],
-  ) => Promise<{ prompt: ApiPrompt; name: string }>;
+  ) => Promise<{ prompt: ApiPrompt; name: string; problems: string[] }>;
   now?: () => number;
 }
 
@@ -203,7 +203,12 @@ export class BridgeService {
     const token = this.newToken({ ...session, expires });
     const comfy = this.deps.supervisor.status().url.replace(/\/+$/, "");
     const q = new URLSearchParams({ blombo: token, blombo_api: this.deps.apiOrigin });
-    return { token, url: `${comfy}/?${q.toString()}`, expiresAt: new Date(expires).toISOString() };
+    return {
+      token,
+      url: `${comfy}/?${q.toString()}`,
+      expiresAt: new Date(expires).toISOString(),
+      problems: session.view?.problems ?? [],
+    };
   }
 
   async createSession(workflowId: string): Promise<EditSession> {
@@ -238,6 +243,7 @@ export class BridgeService {
         graph: apiToUi(s.view.prompt, info),
         profileName: profile?.name ?? "",
         view: true,
+        problems: s.view.problems,
       };
     const manifest = await this.deps.workflows.get(s.workflowId);
     let graph = await this.deps.workflows.graph(s.workflowId);
@@ -257,6 +263,7 @@ export class BridgeService {
       graph,
       profileName: profile?.name ?? "",
       view: false,
+      problems: [],
     };
   }
 

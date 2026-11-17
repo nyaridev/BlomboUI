@@ -11,7 +11,7 @@ import { StagesRecord } from "./workflow/manifest.ts";
  * The extension's version. Bump it when src/comfy-bridge changes: managed slots get the new copy
  * on their next start, and Settings → ComfyUI says an external install is out of date.
  */
-export const BRIDGE_VERSION = 3;
+export const BRIDGE_VERSION = 4;
 
 /** Folder name under ComfyUI's custom_nodes/ (also its /extensions/<name>/ URL). */
 export const BRIDGE_FOLDER = "blombo-bridge";
@@ -25,6 +25,8 @@ export const EditSession = z.object({
   /** ComfyUI with ?blombo=<token>&blombo_api=<Blombo's origin>. */
   url: z.string(),
   expiresAt: z.string(),
+  /** Show what runs: what would stop a run as shown (missing images, models, LoRAs…). */
+  problems: z.array(z.string()).default([]),
 });
 export type EditSession = z.infer<typeof EditSession>;
 
@@ -47,6 +49,8 @@ export const BridgeSession = z.object({
   profileName: z.string(),
   /** What runs (stages spliced in): shown read-only, nothing is saved back. */
   view: z.boolean().default(false),
+  /** With a view: what would stop a run as shown. */
+  problems: z.array(z.string()).default([]),
 });
 export type BridgeSession = z.infer<typeof BridgeSession>;
 

@@ -190,7 +190,7 @@ describe("an edit session", () => {
       source,
       compileView: async (id, values, stages) => {
         calls.push({ id, values, stages });
-        return { prompt: ran, name: "SD 1.5" };
+        return { prompt: ran, name: "SD 1.5", problems: ["Hires fix needs an upscale model."] };
       },
     });
     const view = await viewing.createViewSession(wf.id, {
@@ -200,8 +200,11 @@ describe("an edit session", () => {
     expect(calls).toEqual([
       { id: wf.id, values: { "sampler.steps": 9 }, stages: { hires: { enabled: true } } },
     ]);
+    // What would stop a run reaches both Blombo's page and the extension.
+    expect(view.problems).toEqual(["Hires fix needs an upscale model."]);
     const loaded = await viewing.session(view.token);
     expect(loaded.view).toBe(true);
+    expect(loaded.problems).toEqual(["Hires fix needs an upscale model."]);
     // The canvas is the compiled graph, stage nodes included.
     const types = (loaded.graph as { nodes: Array<{ type: string }> }).nodes.map((n) => n.type);
     expect(types).toContain("UpscaleModelLoader");

@@ -52,6 +52,11 @@ export interface CompileInput {
   instant?: InstantLora[];
   /** A LoRA file's trigger words and where they go, from its model info. */
   triggersFor?: (file: string) => { words: string[]; at: TriggerAt } | null;
+  /**
+   * Show what runs: what would stop a run (a stage's missing image or model, a LoRA or wildcard
+   * that isn't there) is reported here and the graph is built anyway. Runs leave it out.
+   */
+  report?: (message: string) => void;
 }
 
 export interface CompileResult {
@@ -115,10 +120,11 @@ export function compile(input: CompileInput): CompileResult {
     const raw = prompt[b.node]?.inputs[b.input];
     if (typeof raw !== "string") continue;
     const expanded = expandPrompt(raw, random, input.wildcards);
-    if (expanded.missing.length)
-      throw new CompileError(
-        `No wildcard file for ${expanded.missing.map((m) => `__${m}__`).join(", ")}. Add ${expanded.missing[0]}.txt to the profile's wildcards folder, or fix the name.`,
-      );
+    if (expanded.missing.length) {
+      const message = `No wildcard file for ${expanded.missing.map((m) => `__${m}__`).join(", ")}. Add ${expanded.missing[0]}.txt to the profile's wildcards folder, or fix the name.`;
+      if (!input.report) throw new CompileError(message);
+      input.report(message);
+    }
     // 3. LoRA tags leave the text and go into the graph.
     tags.push(...findLoraTags(expanded.text));
     const clean = stripLoraTags(expanded.text);
@@ -127,7 +133,7 @@ export function compile(input: CompileInput): CompileResult {
     set(b, clean);
   }
 
-  const loras = resolveLoras(tags, input.loraFiles);
+  const loras = resolveLoras(tags, input.loraFiles, input.report);
   addInstant(input, loras, (start, end) => {
     const positive = input.manifest.bindings.find((b) => b.role === "prompt.positive");
     if (!positive || !(positive.id in texts)) return;
@@ -154,7 +160,9 @@ export function compile(input: CompileInput): CompileResult {
       info: input.objectInfo ?? null,
     });
     const problems = result.statuses.flatMap((s) => s.problems);
-    if (problems.length) throw new CompileError(problems.map((p) => p.message).join(" "));
+    if (problems.length && !input.report)
+      throw new CompileError(problems.map((p) => p.message).join(" "));
+    for (const p of problems) input.report?.(p.message);
     segments.push(...result.segments);
     Object.assign(texts, result.texts);
     stages = result.statuses;
@@ -194,11 +202,13 @@ function addInstant(
   const start: string[] = [];
   const end: string[] = [];
   for (const l of input.instant ?? []) {
-    const file = resolveLoraFile(l.name, input.loraFiles);
-    if (!file)
-      throw new CompileError(
-        `LoRA "${l.name}" isn't in your loras folder. Remove it from the LoRAs above the prompt, or put the file back.`,
-      );
+    let file = resolveLoraFile(l.name, input.loraFiles);
+    if (!file) {
+      const message = `LoRA "${l.name}" isn't in your loras folder. Remove it from the LoRAs above the prompt, or put the file back.`;
+      if (!input.report) throw new CompileError(message);
+      input.report(message);
+      file = l.name;
+    }
     if (loras.some((r) => r.file === file)) continue;
     loras.push({ file, strength: l.strength, clipStrength: l.strength });
     const info = input.triggersFor?.(file);

@@ -4,7 +4,7 @@
   "name": "MiniMax H3 character swap",
   "kind": "generate",
   "family": "MiniMax H3",
-  "description": "Swaps the person in a video for the character in a picture, keeping motion, camera and sound (MiniMax H3 + Character Swap LoRA v1.5), sized from the video's shape. 24 fps, 8 steps. In the prompt, <Video 1> is the video and <Picture 1> the character: describe their clothes.",
+  "description": "Swaps a person in a video for a picture's character, with sound.",
   "tags": [],
   "parentId": null,
   "preset": {

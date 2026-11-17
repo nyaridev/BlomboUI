@@ -4,7 +4,7 @@
   "name": "Illustrious",
   "kind": "generate",
   "family": "Illustrious",
-  "description": "Anime and illustration on Illustrious-family SDXL checkpoints, with CLIP skip 2 and tag-style prompts.",
+  "description": "Anime and illustration with tag-style prompts.",
   "tags": [],
   "parentId": null,
   "preset": {

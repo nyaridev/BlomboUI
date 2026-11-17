@@ -4,7 +4,7 @@
   "name": "Wan 2.2 14B",
   "kind": "generate",
   "family": "Wan 2.2",
-  "description": "Wan 2.2 14B text to video at 640×640, 16 fps, in 4 steps: a high noise pass, then a low noise one. First frame and First and last frame switch to the image to video models. Uses Wan 2.2 t2v and i2v 14B fp8 with their lightx2v 4-step LoRAs and wan_2.1_vae (Comfy-Org/Wan_2.2_ComfyUI_Repackaged).",
+  "description": "Fast 4-step video at 640×640, 16 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,
   "preset": {

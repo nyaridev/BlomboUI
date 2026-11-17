@@ -4,7 +4,7 @@
   "name": "Dataset prep",
   "kind": "batch",
   "family": "Utility",
-  "description": "Crops and resizes each image to a training size and writes WD14 tags next to it, ready for LoRA training.",
+  "description": "Crops, resizes and tags each image, ready for LoRA training.",
   "tags": [],
   "parentId": null,
   "preset": {

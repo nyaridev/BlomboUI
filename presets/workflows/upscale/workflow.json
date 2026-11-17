@@ -4,7 +4,7 @@
   "name": "Upscale images",
   "kind": "batch",
   "family": "Utility",
-  "description": "Enlarges each image with an upscale model (4x), then resizes to the final scale. Uses only ComfyUI's own nodes.",
+  "description": "Enlarges each image with a 4× upscale model.",
   "tags": [],
   "parentId": null,
   "preset": {

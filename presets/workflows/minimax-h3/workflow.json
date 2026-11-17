@@ -4,7 +4,7 @@
   "name": "MiniMax H3",
   "kind": "generate",
   "family": "MiniMax H3",
-  "description": "MiniMax H3 video with sound at 1024×576, 24 fps, in 4 steps (turbo LoRA). Starts from text, a first frame, or a first and a last frame. Uses minimax_h3_fl2va_pruned_fp8_scaled, qwen3vl_32b nvfp4, the video and audio VAEs (Comfy-Org/MiniMax-H3).",
+  "description": "Video with sound at 1024×576, 24 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,
   "preset": {

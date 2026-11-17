@@ -4,7 +4,7 @@
   "name": "Remove background",
   "kind": "batch",
   "family": "Utility",
-  "description": "Cuts out the subject and saves a transparent PNG for each image (InSPyReNet). Its model downloads on first use.",
+  "description": "Cuts out the subject into a transparent PNG for each image.",
   "tags": [],
   "parentId": null,
   "preset": {

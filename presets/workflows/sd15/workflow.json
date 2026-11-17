@@ -4,7 +4,7 @@
   "name": "SD 1.5",
   "kind": "generate",
   "family": "SD 1.5",
-  "description": "Classic Stable Diffusion 1.5 text-to-image. Fast, light on VRAM, huge model and LoRA ecosystem.",
+  "description": "Classic SD 1.5 text to image. Fast and light on VRAM.",
   "tags": [],
   "parentId": null,
   "preset": {

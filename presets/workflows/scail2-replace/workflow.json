@@ -4,7 +4,7 @@
   "name": "SCAIL 2 character swap",
   "kind": "generate",
   "family": "Wan 2.1",
-  "description": "Puts the character from a picture into a video in place of a person (SCAIL 2 replacement), sized from the video's shape. Relight matches light and shadows; SAM 3.1 finds who to replace. 81 frames per part, 6 steps. Longer videos: Scripts → Long video.",
+  "description": "Puts a picture's character into a video, relit to match the scene.",
   "tags": [],
   "parentId": null,
   "preset": {

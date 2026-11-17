@@ -4,7 +4,7 @@
   "name": "Wan 2.2 5B",
   "kind": "generate",
   "family": "Wan 2.2",
-  "description": "Wan 2.2 TI2V 5B text to video at 1280×704, 24 fps. Starts from a first frame too, and from a first and a last frame with Wan 2.2 Fun Inpaint 5B. Uses wan2.2_ti2v_5B_fp16, umt5_xxl_fp8_e4m3fn_scaled and wan2.2_vae (Comfy-Org/Wan_2.2_ComfyUI_Repackaged).",
+  "description": "Video at 1280×704, 24 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,
   "preset": {

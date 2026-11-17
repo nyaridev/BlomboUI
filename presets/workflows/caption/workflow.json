@@ -4,7 +4,7 @@
   "name": "Caption images",
   "kind": "batch",
   "family": "Utility",
-  "description": "Tags each image with WD14 and writes the tags to a .txt file with the same name. Its model downloads on first use.",
+  "description": "Tags each image (WD14) into a .txt file beside it.",
   "tags": [],
   "parentId": null,
   "preset": {

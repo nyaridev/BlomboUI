@@ -388,12 +388,6 @@ function Browser({ close }: { close: () => void }) {
             </section>
           ))}
         </div>
-
-        <div className="flex items-center gap-1.5 border-t border-line px-3 py-2 text-2xs text-fg-3">
-          <Icon name="import" size={12} />
-          Drop a ComfyUI .json, PNG, WebP or a .blombo file here to import it. Right-click a
-          workflow for more.
-        </div>
       </div>
 
       {dragging ? (

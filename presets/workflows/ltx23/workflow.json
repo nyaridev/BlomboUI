@@ -4,7 +4,7 @@
   "name": "LTX-2.3",
   "kind": "generate",
   "family": "LTX-2.3",
-  "description": "LTX-2.3 22B distilled text to video with sound at 768×512, 25 fps, in one 8-step pass. Starts from a first frame, or a first and a last frame, too. Uses ltx-2.3-22b-distilled-fp8 (Lightricks/LTX-2.3-fp8) and gemma_3_12B_it_fp4_mixed (Comfy-Org/ltx-2).",
+  "description": "Video with sound at 768×512, 25 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,
   "preset": {

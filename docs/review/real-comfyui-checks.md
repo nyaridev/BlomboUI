@@ -70,8 +70,12 @@ wired as its `utility_seedvr2_*_int8_upscale_image` templates do. Three images (
 | SeedVR2 7B int8 (8.3 GB) | Passed: 7–10 s an image. Faithful, with real detail added (fur, rock, spray): the default |
 | SeedVR2 7B sharp int8 (8.3 GB) | Passed: about 7 s an image. Crisper than 7B, with more grain |
 
-The old app used the numz/ComfyUI-SeedVR2_VideoUpscaler custom pack; ComfyUI's own nodes need no
-install. Outputs keep the input's alpha (RGBA PNGs, also for opaque images).
+The old app used the numz/ComfyUI-SeedVR2_VideoUpscaler custom pack (Load DiT Model, Load VAE
+Model, Video Upscaler nodes); ComfyUI's own nodes need no install. Its exact setup (7B sharp fp16,
+36 blocks swapped, tiled VAE, LAB color) on the same images at the same sizes: 44 s for the first,
+about 20 s each after, and pictures nearly identical to the built-in 7B sharp int8's (same model,
+other precision), which takes 7 s. Outputs keep the input's alpha (RGBA PNGs, also for opaque
+images).
 
 ## Long video quality (2026-11-17)
 

@@ -549,7 +549,7 @@ function Grouped<T extends { id: string }>({
           {titles && g.name ? (
             <h4 className="label-caps truncate px-0.5 pb-2 text-[10px]">{g.name}</h4>
           ) : null}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
+          <div className="grid grid-cols-[repeat(auto-fill,200px)] gap-3 max-md:grid-cols-2 max-md:gap-2">
             {g.items.map((item) => (
               <div key={item.id} className="flex">
                 {render(item)}

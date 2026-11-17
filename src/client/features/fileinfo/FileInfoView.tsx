@@ -85,7 +85,8 @@ async function inspectFile(file: File): Promise<FileInfo> {
 export function FileInfoView() {
   const target = useFileInfoTarget((s) => s.target);
   const setTarget = useFileInfoTarget((s) => s.set);
-  const [dropped, setDropped] = useState<File | null>(null);
+  const dropped = useFileInfoTarget((s) => s.dropped);
+  const pick = useFileInfoTarget((s) => s.drop);
   const picker = useRef<HTMLInputElement>(null);
   const preview = useMemo(
     () => (dropped && /^image\//.test(dropped.type) ? URL.createObjectURL(dropped) : null),
@@ -114,14 +115,7 @@ export function FileInfoView() {
     retry: false,
   });
 
-  const pick = (file: File) => {
-    setTarget(null);
-    setDropped(file);
-  };
-  const clear = () => {
-    setTarget(null);
-    setDropped(null);
-  };
+  const clear = () => setTarget(null);
   const dragging = usePageFileDrop((files) => files[0] && pick(files[0]));
   const open = Boolean(dropped || target);
   const imageSrc =

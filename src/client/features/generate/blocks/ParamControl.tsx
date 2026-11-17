@@ -37,6 +37,8 @@ export function defaultStyle(family: ControlFamily | null): string {
 /** A binding's style when its block doesn't pick one. */
 export function styleFor(binding: Binding): string {
   const family = bindingFamily(binding);
+  // A text ComfyUI shows as a box (a prompt for a captioner) keeps its lines.
+  if (family === "string" && binding.multiline) return "textarea";
   const step = binding.step ?? (binding.type === "int" ? 1 : 0.01);
   // ComfyUI's own limits (a primitive's ±2^53, a LoRA's ±100) make a slider useless: type it.
   const wide = family === "number" && ((binding.max ?? 100) - (binding.min ?? 0)) / step > 5000;

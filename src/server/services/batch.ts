@@ -35,6 +35,7 @@ import type { ComfySupervisor } from "./comfy/supervisor.ts";
 import type { JobQueue } from "./jobs.ts";
 import type { ProfileService } from "./profiles.ts";
 import { outputRoles, refreshBindings } from "./workflows/analyze.ts";
+import { withValues } from "./workflows/compile.ts";
 import { INSTALL_HERE, INSTALL_IN_COMFY } from "./workflows/stages.ts";
 import type { WorkflowService } from "./workflows/store.ts";
 
@@ -96,7 +97,8 @@ export async function listImages(folder: string, recursive: boolean): Promise<st
 
 /** Caption text: the prefix (a trigger word) first, then what the workflow said. */
 export function captionText(prefix: string, texts: string[]): string {
-  const body = texts.join("\n").trim();
+  // A tagger shows its tags and a text preview after it shows them again: write them once.
+  const body = [...new Set(texts.map((t) => t.trim()))].join("\n").trim();
   const p = prefix.trim().replace(/,\s*$/, "");
   return p ? (body ? `${p}, ${body}` : p) : body;
 }
@@ -155,7 +157,12 @@ export class BatchService {
    */
   async check(workflowId: string): Promise<BatchCheck> {
     const manifest = await this.deps.workflows.get(workflowId);
-    const prompt = await this.deps.workflows.prompt(workflowId);
+    // What a run would send: a captioner switched off needs nothing installed.
+    const prompt = withValues(
+      await this.deps.workflows.prompt(workflowId),
+      manifest.bindings,
+      manifest.values,
+    );
     const info = await this.deps.supervisor.objectInfo();
     const outputs = outputRoles(prompt, info);
     const makesImages = outputs.has("output.image");

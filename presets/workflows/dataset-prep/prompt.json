@@ -37,6 +37,23 @@
     }
   },
   "4": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "5",
+        0
+      ],
+      "on_true": [
+        "6",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "$Qwen-VL captions instead of WD14 tags"
+    }
+  },
+  "5": {
     "class_type": "WD14Tagger|pysssss",
     "inputs": {
       "image": [
@@ -52,6 +69,36 @@
     },
     "_meta": {
       "title": "$Tagger"
+    }
+  },
+  "6": {
+    "class_type": "AILab_QwenVL_GGUF",
+    "inputs": {
+      "image": [
+        "2",
+        0
+      ],
+      "model_name": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "preset_prompt": "🖼️ Detailed Description",
+      "custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
+      "max_tokens": 512,
+      "keep_model_loaded": true,
+      "seed": 1
+    },
+    "_meta": {
+      "title": "$Qwen-VL"
+    }
+  },
+  "7": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "4",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Caption"
     }
   }
 }

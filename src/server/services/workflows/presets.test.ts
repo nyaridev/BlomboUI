@@ -9,7 +9,7 @@ import { ObjectInfo } from "../../../shared/workflow/graph.ts";
 import { createConfig, parseFlags } from "../../config.ts";
 import { ProfileService } from "../profiles.ts";
 import { outputRoles } from "./analyze.ts";
-import { compile } from "./compile.ts";
+import { compile, withValues } from "./compile.ts";
 import { installPreset, listPresets, presetCategory, presetSummaries } from "./presets.ts";
 import { WorkflowService } from "./store.ts";
 
@@ -34,7 +34,6 @@ describe("built-in presets", async () => {
         "remove-background",
         "upscale",
         "caption",
-        "describe",
         "dataset-prep",
       ]),
     );
@@ -63,22 +62,47 @@ describe("built-in presets", async () => {
       "remove-background": "utility",
       upscale: "utility",
       caption: "utility",
-      describe: "utility",
       "dataset-prep": "utility",
     });
   });
 
-  it("Describe images picks a Qwen model from the node's own list, not a models folder", () => {
-    const describe = presets.find((p) => p.manifest.id === "describe")?.manifest;
-    const model = describe?.bindings.find((b) => b.id === "n3.model_name");
-    expect(model).toMatchObject({ type: "enum" });
-    expect(model?.options).toContain("Qwen3VL-4B-Instruct-Q8_0.gguf");
-    expect(model).not.toHaveProperty("modelKind");
-    // The vision wheel goes in with the node pack: both are listed for the node it needs.
-    expect(describe?.packs.map((p) => [p.name, p.nodes, Boolean(p.pip)])).toEqual([
-      ["ComfyUI-QwenVL", ["AILab_QwenVL_GGUF"], false],
-      ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF"], true],
-    ]);
+  it("Caption images and Dataset prep caption with WD14 tags, or Qwen-VL when switched", () => {
+    for (const id of ["caption", "dataset-prep"]) {
+      const preset = presets.find((p) => p.manifest.id === id);
+      if (!preset) throw new Error(`no ${id}`);
+      const { manifest } = preset;
+      const model = manifest.bindings.find((b) => b.label === "Qwen-VL · Model name");
+      // QwenVL's model list is its own (it downloads them), not the upscale models folder.
+      expect(model).toMatchObject({ type: "enum" });
+      expect(model?.options).toContain("Qwen3VL-4B-Instruct-Q8_0.gguf");
+      expect(model).not.toHaveProperty("modelKind");
+      const toggle = manifest.bindings.find((b) => b.label.startsWith("Qwen-VL captions"));
+      expect(toggle).toMatchObject({ type: "bool" });
+      const classes = (on: boolean) => {
+        const run = compile({
+          manifest,
+          prompt: preset.prompt,
+          values: { ...manifest.values, [toggle?.id ?? ""]: on },
+          seed: 7,
+          wildcards: () => undefined,
+          loraFiles: null,
+          filenamePrefix: "test",
+        });
+        return Object.values(run.prompt).map((n) => n.class_type);
+      };
+      // Off (the default): no QwenVL node, so its pack isn't needed; on: no tagger.
+      expect(classes(false)).toContain("WD14Tagger|pysssss");
+      expect(classes(false)).not.toContain("AILab_QwenVL_GGUF");
+      expect(classes(true)).toContain("AILab_QwenVL_GGUF");
+      expect(classes(true)).not.toContain("WD14Tagger|pysssss");
+      expect(classes(true)).not.toContain("ComfySwitchNode");
+      // The vision wheel installs with the node pack: both are listed for the node that needs it.
+      expect(manifest.packs.map((p) => [p.name, p.nodes, Boolean(p.pip)])).toEqual([
+        ["WD14 Tagger", ["WD14Tagger|pysssss"], false],
+        ["ComfyUI-QwenVL", ["AILab_QwenVL_GGUF"], false],
+        ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF"], true],
+      ]);
+    }
   });
 
   for (const preset of presets) {
@@ -132,7 +156,9 @@ describe("built-in presets", async () => {
           loraFiles: null,
           filenamePrefix: "test",
         });
-        expect(Object.keys(out.prompt).length).toBe(Object.keys(preset.prompt).length);
+        // Every node, except a switch decided by a value and the side it doesn't take.
+        const decided = withValues(preset.prompt, preset.manifest.bindings, preset.manifest.values);
+        expect(Object.keys(out.prompt).length).toBe(Object.keys(decided).length);
       });
     });
   }

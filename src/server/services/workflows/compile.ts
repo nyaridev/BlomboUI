@@ -27,6 +27,7 @@ import {
 } from "./loras.ts";
 import { CARRIED_FRAMES, CARRIED_VIDEO, CREATE_VIDEO, PREVIEW_IMAGE } from "./nodes.ts";
 import { applyStages, baseSegments, type LoadedStage } from "./stages.ts";
+import { foldSwitches } from "./switches.ts";
 
 export { CompileError, type ResolvedLora, resolveLoraFile } from "./loras.ts";
 
@@ -97,21 +98,39 @@ function coerce(b: Binding, value: unknown): unknown {
   }
 }
 
-export function compile(input: CompileInput): CompileResult {
-  const prompt = structuredClone(input.prompt);
-  const set = (b: Binding, v: unknown) => {
+/**
+ * A copy of the graph with the values on their bindings and its switches decided (`switches.ts`):
+ * what compiles, and what the batch check looks at.
+ */
+export function withValues(
+  graph: ApiPrompt,
+  bindings: Binding[],
+  values: Record<string, unknown>,
+): ApiPrompt {
+  const prompt = structuredClone(graph);
+  for (const b of bindings) {
+    if (!(b.id in values)) continue;
+    const v = coerce(b, values[b.id]);
+    if (v === undefined) continue;
     const node = prompt[b.node];
     if (!node)
       throw new CompileError(`The workflow lost node ${b.node} ("${b.label}"). Re-import it.`);
     node.inputs[b.input] = v;
-  };
-
-  // 1. Values onto bindings.
-  for (const b of input.manifest.bindings) {
-    if (!(b.id in input.values)) continue;
-    const v = coerce(b, input.values[b.id]);
-    if (v !== undefined) set(b, v);
   }
+  return foldSwitches(prompt);
+}
+
+export function compile(input: CompileInput): CompileResult {
+  // 1. Values onto bindings; a switch set by one keeps only the side it picks.
+  const prompt = withValues(input.prompt, input.manifest.bindings, input.values);
+  const set = (b: Binding, v: unknown) => {
+    const node = prompt[b.node];
+    // A node on a switch's other side is gone on purpose.
+    if (!node && input.prompt[b.node]) return;
+    if (!node)
+      throw new CompileError(`The workflow lost node ${b.node} ("${b.label}"). Re-import it.`);
+    node.inputs[b.input] = v;
+  };
 
   // 2. Wildcards and choices, seeded by the image seed so a seed reproduces its prompt.
   const random = rng(input.seed);

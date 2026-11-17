@@ -394,11 +394,36 @@ describe("batch runner", () => {
         "Caption images needs WD14 Tagger. Install adds them to this ComfyUI and restarts it.",
     });
     expect(report.problems[0]?.packs?.[0]?.ref).toMatch(/^[0-9a-f]{40}$/);
+
+    // Switched to Qwen-VL, the tagger isn't needed; QwenVL and its vision wheel are.
+    const { AILab_QwenVL_GGUF: _qwen, ...noQwen } = info;
+    const workflows = new WorkflowService(profiles);
+    const qwenless = new BatchService({
+      queue,
+      workflows,
+      profiles,
+      supervisor: {
+        api: null,
+        objectInfo: async () => noQwen,
+        status: () => ({ ...supervisor.status(), mode: "managed" }),
+      },
+      publish: () => undefined,
+      runtimeDir: path.join(tmp, "runtime"),
+      trustedPacks: async () => [],
+    });
+    expect((await qwenless.check("caption")).problems).toEqual([]);
+    await workflows.patchValues("caption", { values: { "n2.switch": true } });
+    expect((await qwenless.check("caption")).problems[0]?.packs?.map((p) => p.name)).toEqual([
+      "ComfyUI-QwenVL",
+      "llama-cpp-python (vision)",
+    ]);
   });
 
   it("puts the caption prefix first", () => {
     expect(captionText("trigger, ", ["1girl, smile"])).toBe("trigger, 1girl, smile");
     expect(captionText("", ["a", "b"])).toBe("a\nb");
+    // A tagger's tags and a preview of the same text are written once.
+    expect(captionText("", ["1girl, smile", "1girl, smile "])).toBe("1girl, smile");
     expect(captionText("only", [])).toBe("only");
   });
 });

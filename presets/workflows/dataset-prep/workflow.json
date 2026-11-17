@@ -5,12 +5,12 @@
   "kind": "batch",
   "family": "Utility",
   "category": null,
-  "description": "Crops, resizes and tags each image, ready for LoRA training.",
+  "description": "Crops, resizes and captions each image (WD14 tags or a Qwen-VL sentence), ready for LoRA training.",
   "tags": [],
   "parentId": null,
   "preset": {
     "id": "dataset-prep",
-    "version": 1
+    "version": 2
   },
   "bindings": [
     {
@@ -76,8 +76,17 @@
       "group": "Training size"
     },
     {
-      "id": "n4.model",
+      "id": "n4.switch",
       "node": "4",
+      "input": "switch",
+      "type": "bool",
+      "label": "Qwen-VL captions instead of WD14 tags",
+      "hidden": false,
+      "group": "More from this workflow"
+    },
+    {
+      "id": "n5.model",
+      "node": "5",
       "input": "model",
       "type": "enum",
       "label": "Tagger · Model",
@@ -98,8 +107,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n4.threshold",
-      "node": "4",
+      "id": "n5.threshold",
+      "node": "5",
       "input": "threshold",
       "type": "float",
       "label": "Tagger · Threshold",
@@ -110,8 +119,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n4.character_threshold",
-      "node": "4",
+      "id": "n5.character_threshold",
+      "node": "5",
       "input": "character_threshold",
       "type": "float",
       "label": "Tagger · Character threshold",
@@ -122,8 +131,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n4.replace_underscore",
-      "node": "4",
+      "id": "n5.replace_underscore",
+      "node": "5",
       "input": "replace_underscore",
       "type": "bool",
       "label": "Tagger · Replace underscore",
@@ -131,8 +140,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n4.trailing_comma",
-      "node": "4",
+      "id": "n5.trailing_comma",
+      "node": "5",
       "input": "trailing_comma",
       "type": "bool",
       "label": "Tagger · Trailing comma",
@@ -140,13 +149,113 @@
       "group": "Tagger"
     },
     {
-      "id": "n4.exclude_tags",
-      "node": "4",
+      "id": "n5.exclude_tags",
+      "node": "5",
       "input": "exclude_tags",
       "type": "string",
       "label": "Tagger · Exclude tags",
       "hidden": false,
       "group": "Tagger"
+    },
+    {
+      "id": "n6.model_name",
+      "node": "6",
+      "input": "model_name",
+      "type": "enum",
+      "label": "Qwen-VL · Model name",
+      "hidden": false,
+      "options": [
+        "Qwen3-4B-Q4_K_M.gguf",
+        "Qwen3-4B-Q5_0.gguf",
+        "Qwen3-4B-Q5_K_M.gguf",
+        "Qwen3-4B-Q6_K.gguf",
+        "Qwen3-4B-Q8_0.gguf",
+        "Qwen3-4B-abliterated-bf16.gguf",
+        "Qwen3-4B-abliterated-bf16_q8_0.gguf",
+        "Qwen3-4B-abliterated-f16_q8_0.gguf",
+        "Qwen3-4B-abliterated-q3_k_m.gguf",
+        "Qwen3-4B-abliterated-q4_k_m.gguf",
+        "Qwen3-4B-abliterated-q5_k_m.gguf",
+        "Qwen3-4B-abliterated-q6_k_m.gguf",
+        "Qwen3-4B-abliterated-q8_0.gguf",
+        "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+        "Qwen3.6-27B-UD-Q3_K_XL.gguf",
+        "Qwen3.8-27B-UD-Q3_K_XL.gguf",
+        "Qwen3VL-4B-Instruct-F16.gguf",
+        "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "Qwen3VL-4B-Instruct-Q8_0.gguf",
+        "Qwen3VL-4B-Thinking-F16.gguf",
+        "Qwen3VL-4B-Thinking-Q4_K_M.gguf",
+        "Qwen3VL-4B-Thinking-Q8_0.gguf",
+        "Qwen3VL-8B-Instruct-F16.gguf",
+        "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        "Qwen3VL-8B-Instruct-Q8_0.gguf",
+        "Qwen3VL-8B-Thinking-F16.gguf",
+        "Qwen3VL-8B-Thinking-Q4_K_M.gguf",
+        "Qwen3VL-8B-Thinking-Q8_0.gguf"
+      ],
+      "group": "Qwen-VL"
+    },
+    {
+      "id": "n6.preset_prompt",
+      "node": "6",
+      "input": "preset_prompt",
+      "type": "enum",
+      "label": "Qwen-VL · Preset prompt",
+      "hidden": false,
+      "options": [
+        "🖼️ Tags",
+        "🖼️ Simple Description",
+        "🖼️ Detailed Description",
+        "🖼️ Ultra Detailed Description",
+        "🎬 Cinematic Description",
+        "🖼️ Detailed Analysis",
+        "📹 Video Summary",
+        "📖 Short Story",
+        "🪄 Prompt Refine & Expand"
+      ],
+      "group": "Qwen-VL"
+    },
+    {
+      "id": "n6.custom_prompt",
+      "node": "6",
+      "input": "custom_prompt",
+      "type": "string",
+      "label": "Qwen-VL · Custom prompt",
+      "hidden": false,
+      "multiline": true,
+      "group": "Qwen-VL"
+    },
+    {
+      "id": "n6.max_tokens",
+      "node": "6",
+      "input": "max_tokens",
+      "type": "int",
+      "label": "Qwen-VL · Max tokens",
+      "hidden": false,
+      "min": 64,
+      "max": 2048,
+      "group": "Qwen-VL"
+    },
+    {
+      "id": "n6.keep_model_loaded",
+      "node": "6",
+      "input": "keep_model_loaded",
+      "type": "bool",
+      "label": "Qwen-VL · Keep model loaded",
+      "hidden": false,
+      "group": "Qwen-VL"
+    },
+    {
+      "id": "n6.seed",
+      "node": "6",
+      "input": "seed",
+      "type": "int",
+      "label": "Qwen-VL · Seed",
+      "hidden": false,
+      "min": 1,
+      "max": 4294967295,
+      "group": "Qwen-VL"
     }
   ],
   "values": {
@@ -155,12 +264,19 @@
     "n2.width": 1024,
     "n2.height": 1024,
     "n2.crop": "center",
-    "n4.model": "wd-v1-4-moat-tagger-v2",
-    "n4.threshold": 0.35,
-    "n4.character_threshold": 0.85,
-    "n4.replace_underscore": true,
-    "n4.trailing_comma": false,
-    "n4.exclude_tags": ""
+    "n4.switch": false,
+    "n5.model": "wd-v1-4-moat-tagger-v2",
+    "n5.threshold": 0.35,
+    "n5.character_threshold": 0.85,
+    "n5.replace_underscore": true,
+    "n5.trailing_comma": false,
+    "n5.exclude_tags": "",
+    "n6.model_name": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+    "n6.preset_prompt": "🖼️ Detailed Description",
+    "n6.custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
+    "n6.max_tokens": 512,
+    "n6.keep_model_loaded": true,
+    "n6.seed": 1
   },
   "run": {
     "seedMode": "fixed",
@@ -176,6 +292,26 @@
         "WD14Tagger|pysssss"
       ],
       "ref": "9e0a6e700299182fc05c58b62e7ad9f72182a78b"
+    },
+    {
+      "name": "ComfyUI-QwenVL",
+      "url": "https://github.com/1038lab/ComfyUI-QwenVL",
+      "nodes": [
+        "AILab_QwenVL_GGUF"
+      ],
+      "ref": "1b67b443918801f571714bab636edc1845b7002a"
+    },
+    {
+      "name": "llama-cpp-python (vision)",
+      "url": "https://github.com/JamePeng/llama-cpp-python",
+      "nodes": [
+        "AILab_QwenVL_GGUF"
+      ],
+      "ref": "34c1bfbce3ad485d31e67039fa9200e6ab49882e",
+      "folder": "llama-cpp-python",
+      "pip": [
+        "llama-cpp-python @ https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.49-cu128-win-20260831/llama_cpp_python-0.3.49%2Bcu128-cp312-cp312-win_amd64.whl --hash=sha256:8f8f41e7d735754a294dd9ec35412d60e596d497c95f8f13ae09935bd98b8205"
+      ]
     }
   ],
   "createdAt": "2026-10-20T00:00:00.000Z",

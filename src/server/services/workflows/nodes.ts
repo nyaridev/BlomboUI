@@ -22,6 +22,9 @@ export const MODEL_INPUTS: Record<string, ModelKind> = {
   embedding_name: "embeddings",
 };
 
+/** ComfyUI's If/Else Switch: one set to a value is decided before the run (`switches.ts`). */
+export const SWITCH_NODE = "ComfySwitchNode";
+
 /**
  * Nodes with an input named like a models folder's (`model_name`) whose choices are their own list
  * of models they download themselves (ComfyUI-QwenVL): a plain choice, not a file picker.

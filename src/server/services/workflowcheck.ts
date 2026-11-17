@@ -68,10 +68,18 @@ export class WorkflowCheck {
       if (node && b.type !== "loras" && ["string", "number", "boolean"].includes(typeof v))
         node.inputs[b.input] = v;
     }
+    // What a run sends: the side a switch doesn't pick needs no nodes or models, on the canvas
+    // either (its nodes share the prompt's ids).
+    const ids = Object.keys(prompt);
+    const folded = foldSwitches(prompt);
+    const dropped = new Set(ids.filter((n) => !folded[n]));
+    const graph = (await workflows.graph(id)) as { nodes?: { id?: unknown }[] } | null;
     return checkHealth({
-      // What a run sends: the side a switch doesn't pick needs no nodes or models.
-      prompt: foldSwitches(prompt),
-      graph: await workflows.graph(id),
+      prompt: folded,
+      graph:
+        dropped.size && Array.isArray(graph?.nodes)
+          ? { ...graph, nodes: graph.nodes.filter((n) => !dropped.has(String(n?.id))) }
+          : graph,
       info,
       known: await this.deps.known(),
       nodeMap: await this.deps.nodeMap.entries(),

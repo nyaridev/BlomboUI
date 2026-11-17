@@ -96,34 +96,25 @@ describe("WorkflowCheck", () => {
     expect((await unsaved.check.check("w")).models.map((m) => m.file)).toEqual(["linked.pth"]);
   });
 
-  it("checks only the side a switch picks, with the download links the canvas carries", async () => {
+  it("checks only the side a switch picks", async () => {
     const read = (file: string) =>
       JSON.parse(fs.readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8"));
     const manifest = read("presets/workflows/upscale/workflow.json");
+    // A ComfyUI without the SeedVR2 pack.
+    const seedvr2 = ["SeedVR2LoadDiTModel", "SeedVR2LoadVAEModel", "SeedVR2VideoUpscaler"];
+    const info = read("src/server/services/workflows/fixtures/object_info.json");
+    for (const name of seedvr2) delete info[name];
     const { check } = make(manifest, {
       prompt: read("presets/workflows/upscale/prompt.json"),
       graph: read("presets/workflows/upscale/graph.json"),
-      info: read("src/server/services/workflows/fixtures/object_info.json"),
+      info,
     });
-    // An upscale model (ComfyUI has 4x-UltraSharp): SeedVR2's files aren't needed.
-    expect((await check.check("w")).models).toEqual([]);
-    const seedvr2 = await check.check("w", { "n2.switch": true });
-    expect(seedvr2.models.map((m) => [m.file, m.kind, m.download])).toEqual([
-      [
-        "seedvr2_7b_int8_convrot.safetensors",
-        "diffusion_models",
-        expect.objectContaining({
-          url: "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors",
-        }),
-      ],
-      [
-        "seedvr2_ema_vae_fp16.safetensors",
-        "vae",
-        expect.objectContaining({
-          url: "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors",
-        }),
-      ],
-    ]);
+    // An upscale model (ComfyUI has 4x-UltraSharp): the pack isn't needed.
+    expect(await check.check("w")).toMatchObject({ packs: [], unknownNodes: [], models: [] });
+    const picked = await check.check("w", { "n2.switch": true });
+    expect([...picked.unknownNodes, ...picked.packs.flatMap((p) => p.nodes)].sort()).toEqual(
+      seedvr2,
+    );
   });
 
   it("downloads only a file the check offers, from the address it found", async () => {

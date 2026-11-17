@@ -449,34 +449,8 @@ export function refreshBindings(
   return bindings.map((b) => {
     if (b.type !== "enum" && b.type !== "model") return b;
     const options = g.inputInfo(b.node, b.input)?.options;
-    if (!options) return b;
-    const own = ownFiles(prompt[b.node]?._meta);
-    if (!own) return { ...b, options };
-    const have = options.filter(own.fits);
-    const downloadable = own.linked.filter((name) => !have.includes(name));
-    return {
-      ...b,
-      options: [...have, ...downloadable],
-      ...(downloadable.length ? { downloadable } : {}),
-    };
+    return options ? { ...b, options } : b;
   });
-}
-
-/**
- * A loader a preset keeps to its own files (`_meta.blombo.only`: a word their names have, such as
- * SeedVR2's in the list of every diffusion model), with the ones it links for download
- * (`_meta.models`), so they can be picked before they're downloaded. Null for any other node.
- */
-function ownFiles(meta: unknown): { fits: (name: string) => boolean; linked: string[] } | null {
-  const m = (meta ?? {}) as { blombo?: { only?: unknown }; models?: unknown };
-  const only = m.blombo?.only;
-  if (typeof only !== "string" || !only) return null;
-  // A plain word, not a pattern: workflows are imported from anywhere.
-  const fits = (name: string) => name.toLowerCase().includes(only.toLowerCase());
-  const linked = (Array.isArray(m.models) ? m.models : [])
-    .map((x: { name?: unknown }) => x?.name)
-    .filter((n): n is string => typeof n === "string" && fits(n));
-  return { fits, linked };
 }
 
 export type OutputRole = Extract<Role, "output.image" | "output.text" | "output.video">;

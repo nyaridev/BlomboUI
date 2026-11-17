@@ -5844,135 +5844,6 @@
     "essentials_category": null,
     "has_intermediate_output": false
   },
-  "SeedVR2Preprocess": {
-    "input": {
-      "required": {
-        "resized_images": [
-          "IMAGE",
-          {
-            "tooltip": "The resized image to process."
-          }
-        ]
-      }
-    },
-    "input_order": {
-      "required": ["resized_images"]
-    },
-    "is_input_list": false,
-    "output": ["IMAGE"],
-    "output_is_list": [false],
-    "output_name": ["images"],
-    "output_tooltips": ["The padded image for VAE encoding."],
-    "output_matchtypes": null,
-    "name": "SeedVR2Preprocess",
-    "display_name": "Pre-Process SeedVR2 Input",
-    "description": "Pad a resized image for SeedVR2 model. Alpha channel is dropped. The node Post-Process SeedVR2 Output re-applies it from the original resized image.",
-    "python_module": "comfy_extras.nodes_seedvr",
-    "category": "image/pre-processors",
-    "output_node": false,
-    "deprecated": false,
-    "experimental": false,
-    "dev_only": false,
-    "api_node": false,
-    "price_badge": null,
-    "search_aliases": ["seedvr2", "upscale", "video upscale", "pad", "preprocess"],
-    "essentials_category": null,
-    "has_intermediate_output": false
-  },
-  "SeedVR2PostProcessing": {
-    "input": {
-      "required": {
-        "images": [
-          "IMAGE",
-          {
-            "tooltip": "The generated image to process."
-          }
-        ],
-        "original_resized_images": [
-          "IMAGE",
-          {
-            "tooltip": "The original resized image before pre-processing, used as reference."
-          }
-        ],
-        "color_correction_method": [
-          "COMBO",
-          {
-            "tooltip": "Method to match the generated image colors to the original image. lab: transfer color in CIELAB space, preserving detail (most faithful). wavelet: transfer low-frequency color, keeping upscaled high-frequency detail. adain: match per-channel mean/std (fastest, global tint). none: skip color transfer (geometry alignment only).",
-            "default": "lab",
-            "multiselect": false,
-            "options": ["lab", "wavelet", "adain", "none"]
-          }
-        ]
-      }
-    },
-    "input_order": {
-      "required": ["images", "original_resized_images", "color_correction_method"]
-    },
-    "is_input_list": false,
-    "output": ["IMAGE"],
-    "output_is_list": [false],
-    "output_name": ["images"],
-    "output_tooltips": ["The aligned, color-corrected image."],
-    "output_matchtypes": null,
-    "name": "SeedVR2PostProcessing",
-    "display_name": "Post-Process SeedVR2 Output",
-    "description": "Align the generated image with the original resized image and apply color correction.",
-    "python_module": "comfy_extras.nodes_seedvr",
-    "category": "image/post-processors",
-    "output_node": false,
-    "deprecated": false,
-    "experimental": false,
-    "dev_only": false,
-    "api_node": false,
-    "price_badge": null,
-    "search_aliases": ["seedvr2", "upscale", "color correction", "color match", "postprocess"],
-    "essentials_category": null,
-    "has_intermediate_output": false
-  },
-  "SeedVR2Conditioning": {
-    "input": {
-      "required": {
-        "model": [
-          "MODEL",
-          {
-            "tooltip": "The SeedVR2 model."
-          }
-        ],
-        "vae_conditioning": [
-          "LATENT",
-          {
-            "display_name": "latent"
-          }
-        ]
-      }
-    },
-    "input_order": {
-      "required": ["model", "vae_conditioning"]
-    },
-    "is_input_list": false,
-    "output": ["CONDITIONING", "CONDITIONING"],
-    "output_is_list": [false, false],
-    "output_name": ["positive", "negative"],
-    "output_tooltips": [
-      "The positive conditioning for sampling.",
-      "The negative conditioning for sampling."
-    ],
-    "output_matchtypes": null,
-    "name": "SeedVR2Conditioning",
-    "display_name": "Apply SeedVR2 Conditioning",
-    "description": "Build SeedVR2 positive/negative conditioning from a VAE latent.",
-    "python_module": "comfy_extras.nodes_seedvr",
-    "category": "model/conditioning",
-    "output_node": false,
-    "deprecated": false,
-    "experimental": false,
-    "dev_only": false,
-    "api_node": false,
-    "price_badge": null,
-    "search_aliases": ["seedvr2", "upscale", "conditioning"],
-    "essentials_category": null,
-    "has_intermediate_output": false
-  },
   "JoinImageWithAlpha": {
     "input": {
       "required": {
@@ -6068,5 +5939,381 @@
     "output_node": false,
     "has_intermediate_output": false,
     "search_aliases": []
+  },
+  "SeedVR2LoadDiTModel": {
+    "input": {
+      "required": {
+        "model": [
+          "COMBO",
+          {
+            "default": "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+            "multiselect": false,
+            "options": [
+              "seedvr2_ema_3b-Q4_K_M.gguf",
+              "seedvr2_ema_3b-Q8_0.gguf",
+              "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+              "seedvr2_ema_3b_fp16.safetensors",
+              "seedvr2_ema_7b-Q4_K_M.gguf",
+              "seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+              "seedvr2_ema_7b_fp16.safetensors",
+              "seedvr2_ema_7b_sharp-Q4_K_M.gguf",
+              "seedvr2_ema_7b_sharp_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+              "seedvr2_ema_7b_sharp_fp16.safetensors"
+            ]
+          }
+        ],
+        "device": [
+          "COMBO",
+          {
+            "default": "cuda:0",
+            "multiselect": false,
+            "options": ["cuda:0"]
+          }
+        ]
+      },
+      "optional": {
+        "blocks_to_swap": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 36,
+            "step": 1
+          }
+        ],
+        "swap_io_components": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ],
+        "offload_device": [
+          "COMBO",
+          {
+            "default": "none",
+            "multiselect": false,
+            "options": ["none", "cpu", "cuda:0"]
+          }
+        ],
+        "cache_model": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ],
+        "attention_mode": [
+          "COMBO",
+          {
+            "default": "sdpa",
+            "multiselect": false,
+            "options": ["sdpa", "flash_attn_2", "flash_attn_3", "sageattn_2", "sageattn_3"]
+          }
+        ],
+        "torch_compile_args": ["TORCH_COMPILE_ARGS", {}]
+      }
+    },
+    "input_order": {
+      "required": ["model", "device"],
+      "optional": [
+        "blocks_to_swap",
+        "swap_io_components",
+        "offload_device",
+        "cache_model",
+        "attention_mode",
+        "torch_compile_args"
+      ]
+    },
+    "is_input_list": false,
+    "output": ["SEEDVR2_DIT"],
+    "output_is_list": [false],
+    "output_name": ["SEEDVR2_DIT"],
+    "output_matchtypes": null,
+    "name": "SeedVR2LoadDiTModel",
+    "display_name": "SeedVR2 (Down)Load DiT Model",
+    "python_module": "custom_nodes.seedvr2_videoupscaler",
+    "category": "SEEDVR2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "SeedVR2LoadVAEModel": {
+    "input": {
+      "required": {
+        "model": [
+          "COMBO",
+          {
+            "default": "ema_vae_fp16.safetensors",
+            "multiselect": false,
+            "options": ["ema_vae_fp16.safetensors"]
+          }
+        ],
+        "device": [
+          "COMBO",
+          {
+            "default": "cuda:0",
+            "multiselect": false,
+            "options": ["cuda:0"]
+          }
+        ]
+      },
+      "optional": {
+        "encode_tiled": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ],
+        "encode_tile_size": [
+          "INT",
+          {
+            "default": 1024,
+            "min": 64,
+            "step": 32
+          }
+        ],
+        "encode_tile_overlap": [
+          "INT",
+          {
+            "default": 128,
+            "min": 0,
+            "step": 32
+          }
+        ],
+        "decode_tiled": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ],
+        "decode_tile_size": [
+          "INT",
+          {
+            "default": 1024,
+            "min": 64,
+            "step": 32
+          }
+        ],
+        "decode_tile_overlap": [
+          "INT",
+          {
+            "default": 128,
+            "min": 0,
+            "step": 32
+          }
+        ],
+        "tile_debug": [
+          "COMBO",
+          {
+            "default": "false",
+            "multiselect": false,
+            "options": ["false", "encode", "decode"]
+          }
+        ],
+        "offload_device": [
+          "COMBO",
+          {
+            "default": "none",
+            "multiselect": false,
+            "options": ["none", "cpu", "cuda:0"]
+          }
+        ],
+        "cache_model": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ],
+        "torch_compile_args": ["TORCH_COMPILE_ARGS", {}]
+      }
+    },
+    "input_order": {
+      "required": ["model", "device"],
+      "optional": [
+        "encode_tiled",
+        "encode_tile_size",
+        "encode_tile_overlap",
+        "decode_tiled",
+        "decode_tile_size",
+        "decode_tile_overlap",
+        "tile_debug",
+        "offload_device",
+        "cache_model",
+        "torch_compile_args"
+      ]
+    },
+    "is_input_list": false,
+    "output": ["SEEDVR2_VAE"],
+    "output_is_list": [false],
+    "output_name": ["SEEDVR2_VAE"],
+    "output_matchtypes": null,
+    "name": "SeedVR2LoadVAEModel",
+    "display_name": "SeedVR2 (Down)Load VAE Model",
+    "python_module": "custom_nodes.seedvr2_videoupscaler",
+    "category": "SEEDVR2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "SeedVR2VideoUpscaler": {
+    "input": {
+      "required": {
+        "image": ["IMAGE", {}],
+        "dit": ["SEEDVR2_DIT", {}],
+        "vae": ["SEEDVR2_VAE", {}],
+        "seed": [
+          "INT",
+          {
+            "default": 42,
+            "min": 0,
+            "max": 4294967295,
+            "step": 1
+          }
+        ],
+        "resolution": [
+          "INT",
+          {
+            "default": 1080,
+            "min": 16,
+            "max": 16384,
+            "step": 2
+          }
+        ],
+        "max_resolution": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 16384,
+            "step": 2
+          }
+        ],
+        "batch_size": [
+          "INT",
+          {
+            "default": 5,
+            "min": 1,
+            "max": 16384,
+            "step": 4
+          }
+        ],
+        "uniform_batch_size": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ],
+        "color_correction": [
+          "COMBO",
+          {
+            "default": "lab",
+            "multiselect": false,
+            "options": ["lab", "wavelet", "wavelet_adaptive", "hsv", "adain", "none"]
+          }
+        ]
+      },
+      "optional": {
+        "temporal_overlap": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 16,
+            "step": 1
+          }
+        ],
+        "prepend_frames": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 32,
+            "step": 1
+          }
+        ],
+        "input_noise_scale": [
+          "FLOAT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 1,
+            "step": 0.001
+          }
+        ],
+        "latent_noise_scale": [
+          "FLOAT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 1,
+            "step": 0.001
+          }
+        ],
+        "offload_device": [
+          "COMBO",
+          {
+            "default": "cpu",
+            "multiselect": false,
+            "options": ["none", "cpu", "cuda:0"]
+          }
+        ],
+        "enable_debug": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": [
+        "image",
+        "dit",
+        "vae",
+        "seed",
+        "resolution",
+        "max_resolution",
+        "batch_size",
+        "uniform_batch_size",
+        "color_correction"
+      ],
+      "optional": [
+        "temporal_overlap",
+        "prepend_frames",
+        "input_noise_scale",
+        "latent_noise_scale",
+        "offload_device",
+        "enable_debug"
+      ]
+    },
+    "is_input_list": false,
+    "output": ["IMAGE"],
+    "output_is_list": [false],
+    "output_name": ["IMAGE"],
+    "output_matchtypes": null,
+    "name": "SeedVR2VideoUpscaler",
+    "display_name": "SeedVR2 Video Upscaler (v2.5.24)",
+    "python_module": "custom_nodes.seedvr2_videoupscaler",
+    "category": "SEEDVR2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
   }
 }

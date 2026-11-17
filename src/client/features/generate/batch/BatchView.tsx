@@ -7,7 +7,6 @@
  * queue; progress, outputs and errors come over the live bus (`batch`).
  */
 import { FolderField } from "@client/features/profiles/FolderField";
-import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
@@ -22,7 +21,6 @@ import { useSession } from "@client/lib/session";
 import {
   Button,
   DropZone,
-  Field,
   Notice,
   Segmented,
   Splitter,
@@ -37,7 +35,7 @@ import { GenerateSettings } from "@shared/settings";
 import type { WorkflowDetail } from "@shared/workflow/manifest";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ProblemNotice } from "../blocks/stages/common";
 import { ParamsColumn } from "../ParamsColumn";
 import { takePendingSave, useValues } from "../state";
@@ -62,6 +60,8 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
   const mine = run && run.profileId === profileId && run.workflowId === manifest.id ? run : null;
   const check = useBatchCheck(manifest.id);
   const textOnly = check.data ? !check.data.makesImages && check.data.makesText : false;
+  const makesText = check.data?.makesText ?? false;
+  const ids = useId();
 
   const [source, setSource] = useState<"folder" | "files">("folder");
   const [folder, setFolder] = useState("");
@@ -151,90 +151,105 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
   return (
     <div className="scroll-quiet flex h-full flex-col gap-3 overflow-y-auto p-3 max-lg:p-2">
       <div className="flex gap-3 max-lg:flex-col">
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-line bg-surface p-3 max-lg:grid-cols-1">
-          <Field label="Images">
-            <div className="flex flex-col gap-2">
-              <Segmented
-                size="sm"
-                label="Images from"
-                value={source}
-                onChange={setSource}
-                options={[
-                  { value: "folder", label: "A folder", icon: "folder" },
-                  { value: "files", label: "Files", icon: "image" },
-                ]}
-              />
-              {source === "folder" ? (
-                <>
-                  <FolderField
-                    value={folder}
-                    onChange={setFolder}
-                    pickTitle="Folder with the images"
-                    placeholder="D:\Pictures\to-process"
-                  />
-                  <Toggle checked={recursive} onChange={setRecursive}>
-                    Include subfolders
-                  </Toggle>
-                </>
-              ) : (
-                <>
-                  <DropZone
-                    compact
-                    multiple
-                    accept={ACCEPT}
-                    busy={staging > 0}
-                    onFiles={(list) => void addFiles(list)}
-                    icon="image"
-                    title={staging > 0 ? `Adding ${staging}…` : "Drop images here"}
-                    hint="PNG, JPEG, WebP or BMP · or click to pick"
-                  />
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" icon="folder-open" onClick={() => void chooseFiles()}>
-                      Choose files…
-                    </Button>
-                    <span className="text-xs text-fg-3 tabular">
-                      {files.length} file{files.length === 1 ? "" : "s"}
-                    </span>
-                    {files.length ? (
-                      <Button size="sm" variant="ghost" icon="x" onClick={() => setFiles([])}>
-                        Clear
-                      </Button>
-                    ) : null}
-                  </div>
-                </>
-              )}
-            </div>
-          </Field>
-
-          <Field label="Save to">
-            <div className="flex flex-col gap-2">
+        {/* Two columns on shared rows (filled down each column), so the folder fields and the
+            switches under them line up; one column on narrow screens. */}
+        <div
+          className={cn(
+            "grid min-w-0 flex-1 grid-flow-col grid-cols-2 items-center gap-x-5 gap-y-2 rounded-lg border border-line bg-surface p-3",
+            "max-lg:grid-flow-row max-lg:grid-cols-1 max-lg:grid-rows-none",
+            makesText ? "grid-rows-[repeat(4,auto)]" : "grid-rows-[repeat(3,auto)]",
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={`${ids}-in`} className="text-xs font-medium text-fg-2">
+              Images
+            </label>
+            <Segmented
+              size="sm"
+              label="Images from"
+              value={source}
+              onChange={setSource}
+              options={[
+                { value: "folder", label: "A folder", icon: "folder" },
+                { value: "files", label: "Files", icon: "image" },
+              ]}
+            />
+          </div>
+          {source === "folder" ? (
+            <>
               <FolderField
-                value={output}
-                onChange={(v) => {
-                  setOutput(v);
-                  setOutputTouched(true);
-                }}
-                pickTitle="Where the results go"
-                placeholder="D:\Pictures\processed"
+                id={`${ids}-in`}
+                value={folder}
+                onChange={setFolder}
+                pickTitle="Folder with the images"
+                placeholder="D:\Pictures\to-process"
               />
-              <Toggle checked={skipExisting} onChange={setSkipExisting}>
-                Skip images that already have a result
+              <Toggle checked={recursive} onChange={setRecursive}>
+                Include subfolders
               </Toggle>
-              {check.data?.makesText ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-fg-2">Caption prefix</span>
-                  <TextField
-                    size="sm"
-                    className="w-44"
-                    value={prefix}
-                    placeholder="my_trigger"
-                    onChange={(e) => setPrefix(e.target.value)}
-                    aria-label="Caption prefix"
-                  />
-                </div>
-              ) : null}
+            </>
+          ) : (
+            <>
+              <DropZone
+                compact
+                multiple
+                accept={ACCEPT}
+                busy={staging > 0}
+                onFiles={(list) => void addFiles(list)}
+                icon="image"
+                title={staging > 0 ? `Adding ${staging}…` : "Drop images here"}
+                hint="PNG, JPEG, WebP or BMP · or click to pick"
+              />
+              <div className="flex items-center gap-2">
+                <Button size="sm" icon="folder-open" onClick={() => void chooseFiles()}>
+                  Choose files…
+                </Button>
+                <span className="text-xs text-fg-3 tabular">
+                  {files.length} file{files.length === 1 ? "" : "s"}
+                </span>
+                {files.length ? (
+                  <Button size="sm" variant="ghost" icon="x" onClick={() => setFiles([])}>
+                    Clear
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          )}
+          {makesText ? <span className="max-lg:hidden" /> : null}
+
+          <div className="flex min-h-6 items-center max-lg:mt-2">
+            <label htmlFor={`${ids}-out`} className="text-xs font-medium text-fg-2">
+              Save to
+            </label>
+          </div>
+          <FolderField
+            id={`${ids}-out`}
+            value={output}
+            onChange={(v) => {
+              setOutput(v);
+              setOutputTouched(true);
+            }}
+            pickTitle="Where the results go"
+            placeholder="D:\Pictures\processed"
+          />
+          <Toggle checked={skipExisting} onChange={setSkipExisting}>
+            Skip images that already have a result
+          </Toggle>
+          {makesText ? (
+            <div className="flex items-center gap-2">
+              <label htmlFor={`${ids}-prefix`} className="text-xs text-fg-2">
+                Caption prefix
+              </label>
+              <TextField
+                id={`${ids}-prefix`}
+                size="sm"
+                className="w-44"
+                value={prefix}
+                placeholder="my_trigger"
+                onChange={(e) => setPrefix(e.target.value)}
+              />
             </div>
-          </Field>
+          ) : null}
         </div>
 
         <RunStack
@@ -332,8 +347,7 @@ function RunStack({
         )}
       >
         {run && running ? <RunFill run={run} /> : null}
-        <span className="relative flex items-center gap-2 text-xl font-semibold tracking-tight">
-          <Icon name="stack" size={20} strokeWidth={2} />
+        <span className="relative text-xl font-semibold tracking-tight">
           {running ? "Running" : "Run batch"}
         </span>
         {run || otherRunning ? (

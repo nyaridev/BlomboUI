@@ -207,34 +207,6 @@ describe("graph helpers", () => {
     expect(fresh.find((b) => b.id === "model.checkpoint")?.options).toHaveLength(3);
   });
 
-  it("keeps a preset's loader to its own files, listing the linked ones not downloaded", () => {
-    const prompt = preset("upscale");
-    const withSeedvr2 = structuredClone(info);
-    const unet = withSeedvr2.UNETLoader?.input.required?.unet_name;
-    if (!unet || !Array.isArray(unet[0])) throw new Error("no unet list");
-    unet[0] = ["flux1-dev.safetensors", "seedvr2_7b_int8_convrot.safetensors", "my_seedvr2.gguf"];
-    const model = refreshBindings(analyze(prompt, null).bindings, prompt, withSeedvr2).find(
-      (b) => b.role === "model.unet",
-    );
-    // Flux isn't SeedVR2; the 14 other files Comfy-Org publishes can be picked and downloaded.
-    expect(model?.options?.slice(0, 3)).toEqual([
-      "seedvr2_7b_int8_convrot.safetensors",
-      "my_seedvr2.gguf",
-      "seedvr2_7b_sharp_int8_convrot.safetensors",
-    ]);
-    expect(model?.downloadable).toHaveLength(14);
-    expect(model?.downloadable).not.toContain("seedvr2_7b_int8_convrot.safetensors");
-    // Other loaders list everything ComfyUI has.
-    expect(refreshBindings(analyze(prompt, null).bindings, prompt, info)).toContainEqual(
-      expect.objectContaining({ id: "n4.model_name", options: expect.any(Array) }),
-    );
-    expect(
-      refreshBindings(analyze(prompt, null).bindings, prompt, info).find(
-        (b) => b.id === "n4.model_name",
-      )?.downloadable,
-    ).toBeUndefined();
-  });
-
   it("tells which outputs a graph makes, as roles", () => {
     expect([...outputRoles(load("sd15-api"), info)]).toEqual(["output.image"]);
     expect([...outputRoles(preset("caption"), info)]).toEqual(["output.text"]);

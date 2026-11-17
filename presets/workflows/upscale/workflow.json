@@ -5,135 +5,14 @@
   "kind": "batch",
   "family": "Utility",
   "category": null,
-  "description": "Enlarges each image: with an upscale model (fast), or with SeedVR2, which redraws fine detail at the new size (slower; ComfyUI 0.4x has it built in).",
+  "description": "Enlarges each image with an upscale model or with SeedVR2.",
   "tags": [],
   "parentId": null,
   "preset": {
     "id": "upscale",
-    "version": 2
+    "version": 3
   },
   "bindings": [
-    {
-      "id": "model.unet",
-      "node": "7",
-      "input": "unet_name",
-      "type": "model",
-      "label": "Diffusion model",
-      "hidden": false,
-      "role": "model.unet",
-      "modelKind": "diffusion_models"
-    },
-    {
-      "id": "sampler.name",
-      "node": "12",
-      "input": "sampler_name",
-      "type": "enum",
-      "label": "Sampler",
-      "hidden": false,
-      "role": "sampler.name",
-      "options": [
-        "euler",
-        "euler_ancestral",
-        "heun",
-        "dpm_2",
-        "dpmpp_2m",
-        "dpmpp_2m_sde",
-        "dpmpp_3m_sde",
-        "uni_pc",
-        "res_multistep",
-        "er_sde"
-      ]
-    },
-    {
-      "id": "sampler.scheduler",
-      "node": "12",
-      "input": "scheduler",
-      "type": "enum",
-      "label": "Scheduler",
-      "hidden": false,
-      "role": "sampler.scheduler",
-      "options": [
-        "normal",
-        "karras",
-        "exponential",
-        "sgm_uniform",
-        "simple",
-        "beta"
-      ]
-    },
-    {
-      "id": "sampler.steps",
-      "node": "12",
-      "input": "steps",
-      "type": "int",
-      "label": "Steps",
-      "hidden": false,
-      "role": "sampler.steps",
-      "min": 1,
-      "max": 150,
-      "step": 1,
-      "presets": [
-        20,
-        25,
-        30,
-        40
-      ]
-    },
-    {
-      "id": "sampler.cfg",
-      "node": "12",
-      "input": "cfg",
-      "type": "float",
-      "label": "CFG scale",
-      "hidden": false,
-      "role": "sampler.cfg",
-      "min": 1,
-      "max": 20,
-      "step": 0.5,
-      "presets": [
-        4,
-        5,
-        6,
-        7
-      ]
-    },
-    {
-      "id": "sampler.seed",
-      "node": "12",
-      "input": "seed",
-      "type": "seed",
-      "label": "Seed",
-      "hidden": false,
-      "role": "sampler.seed"
-    },
-    {
-      "id": "sampler.denoise",
-      "node": "12",
-      "input": "denoise",
-      "type": "float",
-      "label": "Denoise",
-      "hidden": false,
-      "role": "sampler.denoise",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "presets": [
-        0.3,
-        0.5,
-        0.75,
-        1
-      ]
-    },
-    {
-      "id": "model.vae",
-      "node": "8",
-      "input": "vae_name",
-      "type": "model",
-      "label": "VAE",
-      "hidden": false,
-      "role": "model.vae",
-      "modelKind": "vae"
-    },
     {
       "id": "image.input",
       "node": "1",
@@ -191,36 +70,256 @@
       "group": "More from this workflow"
     },
     {
-      "id": "n14.color_correction_method",
-      "node": "14",
-      "input": "color_correction_method",
+      "id": "n7.model",
+      "node": "7",
+      "input": "model",
       "type": "enum",
-      "label": "Color match",
+      "label": "SeedVR2 model · Model",
+      "hidden": false,
+      "options": [
+        "seedvr2_ema_3b-Q4_K_M.gguf",
+        "seedvr2_ema_3b-Q8_0.gguf",
+        "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+        "seedvr2_ema_3b_fp16.safetensors",
+        "seedvr2_ema_7b-Q4_K_M.gguf",
+        "seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+        "seedvr2_ema_7b_fp16.safetensors",
+        "seedvr2_ema_7b_sharp-Q4_K_M.gguf",
+        "seedvr2_ema_7b_sharp_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+        "seedvr2_ema_7b_sharp_fp16.safetensors"
+      ],
+      "group": "SeedVR2 model"
+    },
+    {
+      "id": "n7.device",
+      "node": "7",
+      "input": "device",
+      "type": "enum",
+      "label": "SeedVR2 model · Device",
+      "hidden": false,
+      "options": [
+        "cuda:0"
+      ],
+      "group": "SeedVR2 model"
+    },
+    {
+      "id": "n7.blocks_to_swap",
+      "node": "7",
+      "input": "blocks_to_swap",
+      "type": "int",
+      "label": "SeedVR2 model · Blocks to swap",
+      "hidden": false,
+      "min": 0,
+      "max": 36,
+      "step": 1,
+      "group": "SeedVR2 model"
+    },
+    {
+      "id": "n7.swap_io_components",
+      "node": "7",
+      "input": "swap_io_components",
+      "type": "bool",
+      "label": "SeedVR2 model · Swap io components",
+      "hidden": false,
+      "group": "SeedVR2 model"
+    },
+    {
+      "id": "n7.offload_device",
+      "node": "7",
+      "input": "offload_device",
+      "type": "enum",
+      "label": "SeedVR2 model · Offload device",
+      "hidden": false,
+      "options": [
+        "none",
+        "cpu",
+        "cuda:0"
+      ],
+      "group": "SeedVR2 model"
+    },
+    {
+      "id": "n7.attention_mode",
+      "node": "7",
+      "input": "attention_mode",
+      "type": "enum",
+      "label": "SeedVR2 model · Attention mode",
+      "hidden": false,
+      "options": [
+        "sdpa",
+        "flash_attn_2",
+        "flash_attn_3",
+        "sageattn_2",
+        "sageattn_3"
+      ],
+      "group": "SeedVR2 model"
+    },
+    {
+      "id": "n11.seed",
+      "node": "11",
+      "input": "seed",
+      "type": "int",
+      "label": "SeedVR2 · Seed",
+      "hidden": false,
+      "min": 0,
+      "max": 4294967295,
+      "step": 1,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.max_resolution",
+      "node": "11",
+      "input": "max_resolution",
+      "type": "int",
+      "label": "SeedVR2 · Max resolution",
+      "hidden": false,
+      "min": 0,
+      "max": 16384,
+      "step": 2,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.batch_size",
+      "node": "11",
+      "input": "batch_size",
+      "type": "int",
+      "label": "SeedVR2 · Batch size",
+      "hidden": false,
+      "min": 1,
+      "max": 16384,
+      "step": 4,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.uniform_batch_size",
+      "node": "11",
+      "input": "uniform_batch_size",
+      "type": "bool",
+      "label": "SeedVR2 · Uniform batch size",
+      "hidden": false,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.temporal_overlap",
+      "node": "11",
+      "input": "temporal_overlap",
+      "type": "int",
+      "label": "SeedVR2 · Temporal overlap",
+      "hidden": false,
+      "min": 0,
+      "max": 16,
+      "step": 1,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.prepend_frames",
+      "node": "11",
+      "input": "prepend_frames",
+      "type": "int",
+      "label": "SeedVR2 · Prepend frames",
+      "hidden": false,
+      "min": 0,
+      "max": 32,
+      "step": 1,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.color_correction",
+      "node": "11",
+      "input": "color_correction",
+      "type": "enum",
+      "label": "SeedVR2 · Color correction",
       "hidden": false,
       "options": [
         "lab",
         "wavelet",
+        "wavelet_adaptive",
+        "hsv",
         "adain",
         "none"
       ],
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.input_noise_scale",
+      "node": "11",
+      "input": "input_noise_scale",
+      "type": "float",
+      "label": "SeedVR2 · Input noise scale",
+      "hidden": false,
+      "min": 0,
+      "max": 1,
+      "step": 0.001,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.latent_noise_scale",
+      "node": "11",
+      "input": "latent_noise_scale",
+      "type": "float",
+      "label": "SeedVR2 · Latent noise scale",
+      "hidden": false,
+      "min": 0,
+      "max": 1,
+      "step": 0.001,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.offload_device",
+      "node": "11",
+      "input": "offload_device",
+      "type": "enum",
+      "label": "SeedVR2 · Offload device",
+      "hidden": false,
+      "options": [
+        "none",
+        "cpu",
+        "cuda:0"
+      ],
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n11.enable_debug",
+      "node": "11",
+      "input": "enable_debug",
+      "type": "bool",
+      "label": "SeedVR2 · Enable debug",
+      "hidden": false,
+      "group": "SeedVR2"
+    },
+    {
+      "id": "n12.value",
+      "node": "12",
+      "input": "value",
+      "type": "bool",
+      "label": "Keep the model loaded between images",
+      "hidden": false,
       "group": "More from this workflow"
     }
   ],
   "values": {
-    "model.unet": "seedvr2_7b_int8_convrot.safetensors",
-    "sampler.name": "euler",
-    "sampler.scheduler": "simple",
-    "sampler.steps": 1,
-    "sampler.cfg": 1,
-    "sampler.seed": 42,
-    "sampler.denoise": 1,
-    "model.vae": "seedvr2_ema_vae_fp16.safetensors",
     "image.input": "example.png",
     "n2.switch": false,
     "n3.resize_type.multiplier": 2,
     "n3.scale_method": "lanczos",
     "n4.model_name": "4x-UltraSharp.pth",
-    "n14.color_correction_method": "lab"
+    "n7.model": "seedvr2_ema_7b_sharp_fp16.safetensors",
+    "n7.device": "cuda:0",
+    "n7.blocks_to_swap": 36,
+    "n7.swap_io_components": false,
+    "n7.offload_device": "cpu",
+    "n7.attention_mode": "sdpa",
+    "n11.seed": 42,
+    "n11.max_resolution": 0,
+    "n11.batch_size": 1,
+    "n11.uniform_batch_size": false,
+    "n11.temporal_overlap": 0,
+    "n11.prepend_frames": 0,
+    "n11.color_correction": "lab",
+    "n11.input_noise_scale": 0,
+    "n11.latent_noise_scale": 0,
+    "n11.offload_device": "cpu",
+    "n11.enable_debug": false,
+    "n12.value": true
   },
   "run": {
     "seedMode": "fixed",
@@ -228,7 +327,18 @@
   },
   "stages": {},
   "layout": "upscale",
-  "packs": [],
+  "packs": [
+    {
+      "name": "ComfyUI-SeedVR2_VideoUpscaler",
+      "url": "https://github.com/ainvfx/ComfyUI-SeedVR2_VideoUpscaler",
+      "nodes": [
+        "SeedVR2LoadDiTModel",
+        "SeedVR2LoadVAEModel",
+        "SeedVR2VideoUpscaler"
+      ],
+      "ref": "4490bd1f482e026674543386bb2a4d176da245b9"
+    }
+  ],
   "createdAt": "2026-10-20T00:00:00.000Z",
   "updatedAt": "2026-10-20T00:00:00.000Z"
 }

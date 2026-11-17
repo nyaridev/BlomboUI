@@ -17,7 +17,7 @@
         0
       ],
       "on_true": [
-        "14",
+        "11",
         0
       ]
     },
@@ -82,212 +82,116 @@
     }
   },
   "7": {
-    "class_type": "UNETLoader",
+    "class_type": "SeedVR2LoadDiTModel",
     "inputs": {
-      "unet_name": "seedvr2_7b_int8_convrot.safetensors",
-      "weight_dtype": "default"
-    },
-    "_meta": {
-      "title": "SeedVR2 model",
-      "blombo": {
-        "only": "seedvr2"
-      },
-      "models": [
-        {
-          "name": "seedvr2_7b_int8_convrot.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_sharp_int8_convrot.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_int8_convrot.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_3b_int8_convrot.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_fp8_e4m3fn.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_fp8_e4m3fn.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_sharp_fp8_e4m3fn.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_fp8_e4m3fn.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_3b_fp8_e4m3fn.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_nvfp4.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_nvfp4.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_sharp_nvfp4.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_nvfp4.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_3b_nvfp4.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_nvfp4.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_mxfp8.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_mxfp8.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_sharp_mxfp8.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_mxfp8.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_3b_mxfp8.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_mxfp8.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_fp16.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_fp16.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_7b_sharp_fp16.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_sharp_fp16.safetensors",
-          "directory": "diffusion_models"
-        },
-        {
-          "name": "seedvr2_3b_fp16.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_fp16.safetensors",
-          "directory": "diffusion_models"
-        }
-      ]
-    }
-  },
-  "8": {
-    "class_type": "VAELoader",
-    "inputs": {
-      "vae_name": "seedvr2_ema_vae_fp16.safetensors"
-    },
-    "_meta": {
-      "title": "SeedVR2 VAE",
-      "models": [
-        {
-          "name": "seedvr2_ema_vae_fp16.safetensors",
-          "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors",
-          "directory": "vae"
-        }
-      ]
-    }
-  },
-  "9": {
-    "class_type": "SeedVR2Preprocess",
-    "inputs": {
-      "resized_images": [
-        "3",
-        0
-      ]
-    }
-  },
-  "10": {
-    "class_type": "VAEEncodeTiled",
-    "inputs": {
-      "pixels": [
-        "9",
-        0
-      ],
-      "vae": [
-        "8",
-        0
-      ],
-      "tile_size": 512,
-      "overlap": 128,
-      "temporal_size": 4096,
-      "temporal_overlap": 8
-    }
-  },
-  "11": {
-    "class_type": "SeedVR2Conditioning",
-    "inputs": {
-      "model": [
-        "7",
-        0
-      ],
-      "vae_conditioning": [
-        "10",
-        0
-      ]
-    }
-  },
-  "12": {
-    "class_type": "KSampler",
-    "inputs": {
-      "model": [
-        "7",
-        0
-      ],
-      "positive": [
-        "11",
-        0
-      ],
-      "negative": [
-        "11",
-        1
-      ],
-      "latent_image": [
-        "10",
-        0
-      ],
-      "seed": 42,
-      "steps": 1,
-      "cfg": 1,
-      "sampler_name": "euler",
-      "scheduler": "simple",
-      "denoise": 1
-    },
-    "_meta": {
-      "title": "SeedVR2 pass"
-    }
-  },
-  "13": {
-    "class_type": "VAEDecodeTiled",
-    "inputs": {
-      "samples": [
+      "model": "seedvr2_ema_7b_sharp_fp16.safetensors",
+      "device": "cuda:0",
+      "blocks_to_swap": 36,
+      "swap_io_components": false,
+      "offload_device": "cpu",
+      "cache_model": [
         "12",
         0
       ],
+      "attention_mode": "sdpa"
+    },
+    "_meta": {
+      "title": "$SeedVR2 model"
+    }
+  },
+  "8": {
+    "class_type": "SeedVR2LoadVAEModel",
+    "inputs": {
+      "model": "ema_vae_fp16.safetensors",
+      "device": "cuda:0",
+      "encode_tiled": true,
+      "encode_tile_size": 1024,
+      "encode_tile_overlap": 128,
+      "decode_tiled": true,
+      "decode_tile_size": 1024,
+      "decode_tile_overlap": 128,
+      "tile_debug": "false",
+      "offload_device": "cpu",
+      "cache_model": [
+        "12",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SeedVR2 VAE"
+    }
+  },
+  "9": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "3",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Target size"
+    }
+  },
+  "10": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "int(min(a, b) / 2) * 2",
+      "values.a": [
+        "9",
+        0
+      ],
+      "values.b": [
+        "9",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "Short edge"
+    }
+  },
+  "11": {
+    "class_type": "SeedVR2VideoUpscaler",
+    "inputs": {
+      "image": [
+        "15",
+        0
+      ],
+      "dit": [
+        "7",
+        0
+      ],
       "vae": [
         "8",
         0
       ],
-      "tile_size": 512,
-      "overlap": 128,
-      "temporal_size": 4096,
-      "temporal_overlap": 8
-    }
-  },
-  "14": {
-    "class_type": "SeedVR2PostProcessing",
-    "inputs": {
-      "images": [
-        "13",
-        0
+      "seed": 42,
+      "resolution": [
+        "10",
+        1
       ],
-      "original_resized_images": [
-        "3",
-        0
-      ],
-      "color_correction_method": "lab"
+      "max_resolution": 0,
+      "batch_size": 1,
+      "uniform_batch_size": false,
+      "temporal_overlap": 0,
+      "prepend_frames": 0,
+      "color_correction": "lab",
+      "input_noise_scale": 0,
+      "latent_noise_scale": 0,
+      "offload_device": "cpu",
+      "enable_debug": false
     },
     "_meta": {
-      "title": "$Color match"
+      "title": "$SeedVR2"
+    }
+  },
+  "12": {
+    "class_type": "PrimitiveBoolean",
+    "inputs": {
+      "value": true
+    },
+    "_meta": {
+      "title": "$Keep the model loaded between images"
     }
   },
   "15": {

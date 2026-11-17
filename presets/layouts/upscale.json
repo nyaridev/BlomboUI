@@ -3,9 +3,27 @@
   "id": "upscale",
   "name": "Upscale",
   "regions": {
-    "models": [{ "type": "feature", "feature": "loaded-models", "id": "models" }],
-    "prompt": [{ "type": "feature", "feature": "prompts", "id": "prompts" }],
-    "actions": [{ "type": "feature", "feature": "generate-actions", "id": "actions" }],
+    "models": [
+      {
+        "type": "feature",
+        "feature": "loaded-models",
+        "id": "models"
+      }
+    ],
+    "prompt": [
+      {
+        "type": "feature",
+        "feature": "prompts",
+        "id": "prompts"
+      }
+    ],
+    "actions": [
+      {
+        "type": "feature",
+        "feature": "generate-actions",
+        "id": "actions"
+      }
+    ],
     "params": [
       {
         "type": "card",
@@ -18,7 +36,10 @@
             "id": "p-engine",
             "bind": "id:n2.switch",
             "control": "segmented",
-            "choices": ["Upscale model", "SeedVR2"],
+            "choices": [
+              "Upscale model",
+              "SeedVR2"
+            ],
             "label": "hidden"
           },
           {
@@ -32,46 +53,150 @@
             "id": "p-upscale-model",
             "bind": "id:n4.model_name",
             "title": "Upscale model",
-            "when": { "bind": "id:n2.switch", "is": false }
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
           },
           {
             "type": "param",
             "id": "p-seedvr2-model",
-            "bind": "role:model.unet",
+            "bind": "id:n7.model",
             "title": "Model",
-            "when": { "bind": "id:n2.switch", "is": true }
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
           },
           {
             "type": "param",
-            "id": "p-color-match",
-            "bind": "id:n14.color_correction_method",
-            "title": "Match the original's colors",
-            "when": { "bind": "id:n2.switch", "is": true }
+            "id": "p-color",
+            "bind": "id:n11.color_correction",
+            "title": "Color correction",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-keep",
+            "bind": "id:n12.value",
+            "title": "Keep the model loaded between images",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
           },
           {
             "type": "param",
             "id": "p-seed",
-            "bind": "role:sampler.seed",
-            "title": "Seed",
-            "hidden": true,
-            "when": { "bind": "id:n2.switch", "is": true }
+            "bind": "id:n11.seed",
+            "hidden": true
           },
           {
             "type": "param",
-            "id": "p-vae",
-            "bind": "role:model.vae",
+            "id": "p-resize-method",
+            "bind": "id:n3.scale_method",
             "hidden": true
           },
-          { "type": "param", "id": "p-steps", "bind": "role:sampler.steps", "hidden": true },
-          { "type": "param", "id": "p-cfg", "bind": "role:sampler.cfg", "hidden": true },
-          { "type": "param", "id": "p-sampler", "bind": "role:sampler.name", "hidden": true },
-          { "type": "param", "id": "p-scheduler", "bind": "role:sampler.scheduler", "hidden": true },
-          { "type": "param", "id": "p-denoise", "bind": "role:sampler.denoise", "hidden": true },
-          { "type": "param", "id": "p-resize-method", "bind": "id:n3.scale_method", "hidden": true }
+          {
+            "type": "param",
+            "id": "p-dit-device",
+            "bind": "id:n7.device",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-dit-blocks-to-swap",
+            "bind": "id:n7.blocks_to_swap",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-dit-swap-io-components",
+            "bind": "id:n7.swap_io_components",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-dit-offload-device",
+            "bind": "id:n7.offload_device",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-dit-attention-mode",
+            "bind": "id:n7.attention_mode",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-max-resolution",
+            "bind": "id:n11.max_resolution",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-batch-size",
+            "bind": "id:n11.batch_size",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-uniform-batch-size",
+            "bind": "id:n11.uniform_batch_size",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-temporal-overlap",
+            "bind": "id:n11.temporal_overlap",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-prepend-frames",
+            "bind": "id:n11.prepend_frames",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-input-noise-scale",
+            "bind": "id:n11.input_noise_scale",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-latent-noise-scale",
+            "bind": "id:n11.latent_noise_scale",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-offload-device",
+            "bind": "id:n11.offload_device",
+            "hidden": true
+          },
+          {
+            "type": "param",
+            "id": "p-up-enable-debug",
+            "bind": "id:n11.enable_debug",
+            "hidden": true
+          }
         ]
       },
-      { "type": "params-rest", "id": "rest" }
+      {
+        "type": "params-rest",
+        "id": "rest"
+      }
     ],
-    "stage": [{ "type": "feature", "feature": "image-stage", "id": "stage" }]
+    "stage": [
+      {
+        "type": "feature",
+        "feature": "image-stage",
+        "id": "stage"
+      }
+    ]
   }
 }

@@ -230,14 +230,7 @@ function ValueControl({ binding, block }: { binding: Binding; block: ParamBlock 
           options={options.map((o) => ({
             value: o,
             label: optionLabel(binding, o),
-            group:
-              binding.role === "sampler.name"
-                ? samplerGroup(o)
-                : binding.downloadable
-                  ? binding.downloadable.includes(o)
-                    ? "Not downloaded yet"
-                    : "In your models folder"
-                  : undefined,
+            group: binding.role === "sampler.name" ? samplerGroup(o) : undefined,
           }))}
         />
       );

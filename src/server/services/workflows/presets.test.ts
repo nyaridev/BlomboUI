@@ -107,30 +107,47 @@ describe("built-in presets", async () => {
     }
   });
 
-  it("Upscale images uses an upscale model, or SeedVR2 (core nodes) when switched", () => {
+  it("Upscale images uses an upscale model, or the SeedVR2 pack when switched", () => {
     const preset = presets.find((p) => p.manifest.id === "upscale");
     if (!preset) throw new Error("no upscale");
     const { manifest } = preset;
     expect(manifest.kind).toBe("batch");
-    expect(manifest.packs).toEqual([]);
-    const classes = (on: boolean) =>
-      Object.values(
-        compile({
-          manifest,
-          prompt: preset.prompt,
-          values: { ...manifest.values, "n2.switch": on },
-          seed: 7,
-          wildcards: () => undefined,
-          loraFiles: null,
-          filenamePrefix: "test",
-        }).prompt,
-      ).map((n) => n.class_type);
+    expect(manifest.packs).toEqual([
+      expect.objectContaining({
+        url: "https://github.com/ainvfx/ComfyUI-SeedVR2_VideoUpscaler",
+        nodes: ["SeedVR2LoadDiTModel", "SeedVR2LoadVAEModel", "SeedVR2VideoUpscaler"],
+        ref: expect.stringMatching(/^[0-9a-f]{40}$/),
+      }),
+    ]);
+    const run = (on: boolean) =>
+      compile({
+        manifest,
+        prompt: preset.prompt,
+        values: { ...manifest.values, "n2.switch": on },
+        seed: 7,
+        wildcards: () => undefined,
+        loraFiles: null,
+        filenamePrefix: "test",
+      }).prompt;
+    const classes = (on: boolean) => Object.values(run(on)).map((n) => n.class_type);
     expect(classes(false)).toContain("UpscaleModelLoader");
-    expect(classes(false)).not.toContain("KSampler");
+    expect(classes(false)).not.toContain("SeedVR2VideoUpscaler");
     expect(classes(true)).toEqual(
-      expect.arrayContaining(["SeedVR2Preprocess", "SeedVR2Conditioning", "SeedVR2PostProcessing"]),
+      expect.arrayContaining([
+        "SeedVR2LoadDiTModel",
+        "SeedVR2LoadVAEModel",
+        "SeedVR2VideoUpscaler",
+      ]),
     );
     expect(classes(true)).not.toContain("UpscaleModelLoader");
+    // SeedVR2 sizes by the short edge: the Scale-sized target's, kept even.
+    const nodes = Object.values(run(true));
+    const upscaler = nodes.find((n) => n.class_type === "SeedVR2VideoUpscaler");
+    const link = upscaler?.inputs.resolution as [string, number] | undefined;
+    expect(run(true)[link?.[0] ?? ""]?.inputs.expression).toBe("int(min(a, b) / 2) * 2");
+    // One switch keeps both SeedVR2 models loaded between images.
+    const cached = nodes.filter((n) => n.class_type.startsWith("SeedVR2Load"));
+    expect(new Set(cached.map((n) => JSON.stringify(n.inputs.cache_model))).size).toBe(1);
     // One Scale for both: the size SeedVR2 works at and the one the upscale model's output fits.
     expect(manifest.bindings.find((b) => b.id === "n3.resize_type.multiplier")).toMatchObject({
       type: "float",

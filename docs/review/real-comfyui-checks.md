@@ -77,6 +77,20 @@ about 20 s each after, and pictures nearly identical to the built-in 7B sharp in
 other precision), which takes 7 s. Outputs keep the input's alpha (RGBA PNGs, also for opaque
 images).
 
+**Update, the same day: Upscale images now uses that pack.** ComfyUI's own nodes gave nearly the
+same pictures 2–3× faster, but the owner wants the setup the old app ran: ainvfx's
+ComfyUI-SeedVR2_VideoUpscaler pinned at `4490bd1` (v2.5.24). That's the commit the old app's clone
+of numz's repository is at, and its files are identical to the copy this check ran. The preset uses
+the old app's settings (7B sharp fp16, 36 blocks swapped to the CPU, tiled VAE, Lab), with the
+models kept loaded between images. The same three images at Scale 2:
+
+| | Result |
+|---|---|
+| Sizes | Exact 2× (1664×2432, 2048×2048), the resolution worked out from the Scale-sized target's short edge |
+| Time | 29 s for the first image (loading), then 15 s and 14 s (the model stays loaded) |
+| Pictures | Pixel-identical to the old app's setup run above (mean and max difference 0) |
+| The batch screen | Model lists the pack's 10 SeedVR2 models; Color correction is the pack's own setting (Lab by default) |
+
 ## Long video quality (2026-11-17)
 
 The Dev profile's 5-part MiniMax H3 character swap from 2026-11-07 (3 s parts, 864×480, 345

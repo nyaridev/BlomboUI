@@ -163,7 +163,7 @@
             "type": "param",
             "id": "p-qwen-preset",
             "bind": "id:n4.preset_prompt",
-            "title": "Preset, used when Prompt is empty",
+            "title": "Preset",
             "when": {
               "bind": "id:n2.switch",
               "is": true

@@ -1879,10 +1879,7 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
           text="A batch workflow's stage: the picked file in Generate's square box (Result, Original or Compare once it made a picture; the batch's bar on top while it runs), a strip of every file (virtualized) with its state, and tiles for its caption, what was saved and where. The sample's pictures don't exist, so they show the placeholder."
         >
           <div className="max-w-md">
-            <BatchStage
-              run={SAMPLE_BATCH}
-              manifest={{ name: "Caption images", description: "Captions each image." }}
-            />
+            <BatchStage run={SAMPLE_BATCH} />
           </div>
         </Section>
 

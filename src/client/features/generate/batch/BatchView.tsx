@@ -206,14 +206,7 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
             </div>
           </Field>
 
-          <Field
-            label="Save to"
-            hint={
-              textOnly
-                ? "Captions are written as <image name>.txt; put them next to the images to train on them."
-                : "Results are named after their image. Blombo never writes over an image you picked."
-            }
-          >
+          <Field label="Save to">
             <div className="flex flex-col gap-2">
               <FolderField
                 value={output}
@@ -229,6 +222,7 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
               </Toggle>
               {check.data?.makesText ? (
                 <div className="flex items-center gap-2">
+                  <span className="text-xs text-fg-2">Caption prefix</span>
                   <TextField
                     size="sm"
                     className="w-44"
@@ -237,7 +231,6 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
                     onChange={(e) => setPrefix(e.target.value)}
                     aria-label="Caption prefix"
                   />
-                  <span className="text-xs text-fg-3">Put in front of every caption</span>
                 </div>
               ) : null}
             </div>
@@ -249,7 +242,6 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
           otherRunning={running && !mine ? (run?.workflowName ?? null) : null}
           ready={ready}
           starting={starting}
-          comfyDown={useLive((s) => s.comfy?.state ?? null) !== "running"}
           onRun={() => void start()}
         />
       </div>
@@ -259,9 +251,7 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
         <ProblemNotice key={p.message} problem={p} />
       ))}
       {check.data && !check.data.checked ? (
-        <Notice tone="info">
-          Start ComfyUI to check what this workflow needs. Batches wait for it.
-        </Notice>
+        <Notice tone="info">Start ComfyUI to check what this workflow needs.</Notice>
       ) : null}
       {mine?.error ? <Notice tone="danger">{mine.error}</Notice> : null}
 
@@ -287,7 +277,7 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
             className="max-lg:hidden"
           />
           <div className="min-w-0 flex-1">
-            <BatchStage run={mine} manifest={manifest} />
+            <BatchStage run={mine} />
           </div>
         </div>
       </div>
@@ -318,14 +308,12 @@ function RunStack({
   otherRunning,
   ready,
   starting,
-  comfyDown,
   onRun,
 }: {
   run: BatchRun | null;
   otherRunning: string | null;
   ready: boolean;
   starting: boolean;
-  comfyDown: boolean;
   onRun: () => void;
 }) {
   const running = run?.state === "running";
@@ -348,17 +336,11 @@ function RunStack({
           <Icon name="stack" size={20} strokeWidth={2} />
           {running ? "Running" : "Run batch"}
         </span>
-        <span className="relative text-xs text-white/80 tabular">
-          {run ? (
-            <RunLine run={run} />
-          ) : otherRunning ? (
-            `"${otherRunning}" is running`
-          ) : comfyDown ? (
-            "ComfyUI starts with the batch"
-          ) : (
-            "Each image is one run"
-          )}
-        </span>
+        {run || otherRunning ? (
+          <span className="relative text-xs text-white/80 tabular">
+            {run ? <RunLine run={run} /> : `"${otherRunning}" is running`}
+          </span>
+        ) : null}
       </motion.button>
       <div className="grid grid-cols-2 gap-1.5">
         <Tooltip content="Stop after the image that's running">

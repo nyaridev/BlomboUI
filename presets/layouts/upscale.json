@@ -25,7 +25,7 @@
             "type": "param",
             "id": "p-scale",
             "bind": "id:n3.resize_type.multiplier",
-            "title": "Scale (× the original size)"
+            "title": "Scale"
           },
           {
             "type": "param",
@@ -38,7 +38,7 @@
             "type": "param",
             "id": "p-seedvr2-model",
             "bind": "role:model.unet",
-            "title": "Model (7B looks best, 3B is faster)",
+            "title": "Model",
             "when": { "bind": "id:n2.switch", "is": true }
           },
           {

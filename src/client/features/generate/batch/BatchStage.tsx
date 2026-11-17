@@ -20,7 +20,6 @@ import {
   Spinner,
 } from "@client/ui";
 import { type BatchItem, type BatchRun, batchCounts, followedItem } from "@shared/batch";
-import type { WorkflowManifest } from "@shared/workflow/manifest";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
 import { Tile } from "../blocks/RunInfo";
@@ -50,13 +49,7 @@ export function useBatchProgress(run: BatchRun): { value: number; finished: numb
   return { value: run.items.length ? (finished + live) / run.items.length : 1, finished, live };
 }
 
-export function BatchStage({
-  run,
-  manifest,
-}: {
-  run: BatchRun | null;
-  manifest: Pick<WorkflowManifest, "name" | "description">;
-}) {
+export function BatchStage({ run }: { run: BatchRun | null }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [view, setView] = useState<View>("result");
   const [viewing, setViewing] = useState(false);
@@ -65,10 +58,10 @@ export function BatchStage({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the batch changes
   useEffect(() => setPicked(null), [runId]);
 
-  if (!run) return <EmptyStage manifest={manifest} />;
+  if (!run) return <EmptyStage />;
   const index = Math.min(picked ?? followedItem(run), run.items.length - 1);
   const item = run.items[index];
-  if (!item) return <EmptyStage manifest={manifest} />;
+  if (!item) return <EmptyStage />;
   const step = (dir: 1 | -1) => setPicked((index + dir + run.items.length) % run.items.length);
   const made = hasPicture(item);
   const shown: View = made ? view : "original";
@@ -331,22 +324,12 @@ function ItemTiles({ run, item }: { run: BatchRun; item: BatchItem }) {
   );
 }
 
-function EmptyStage({ manifest }: { manifest: Pick<WorkflowManifest, "name" | "description"> }) {
+function EmptyStage() {
   return (
-    <div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-sunken p-6">
-      <div className="flex max-w-xs flex-col items-center gap-2 text-center">
-        <span className="grid h-12 w-12 place-items-center rounded-xl bg-field text-fg-3">
-          <Icon name="stack" size={22} />
-        </span>
-        <span className="text-sm font-medium text-fg-2">{manifest.name}</span>
-        <span className="text-xs text-fg-3">
-          {manifest.description ?? "Runs this workflow once for every image."}
-        </span>
-        <span className="text-xs text-fg-4">
-          Pick the images and where the results go, then Run batch. Each file shows here as it's
-          done.
-        </span>
-      </div>
+    <div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-sunken">
+      <span className="grid h-12 w-12 place-items-center rounded-xl bg-field text-fg-3">
+        <Icon name="stack" size={22} />
+      </span>
     </div>
   );
 }

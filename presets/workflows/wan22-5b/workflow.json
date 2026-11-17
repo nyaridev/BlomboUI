@@ -4,6 +4,7 @@
   "name": "Wan 2.2 5B",
   "kind": "generate",
   "family": "Wan 2.2",
+  "category": null,
   "description": "Video at 1280×704, 24 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,

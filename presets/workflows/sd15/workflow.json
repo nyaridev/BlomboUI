@@ -4,6 +4,7 @@
   "name": "SD 1.5",
   "kind": "generate",
   "family": "SD 1.5",
+  "category": null,
   "description": "Classic SD 1.5 text to image. Fast and light on VRAM.",
   "tags": [],
   "parentId": null,

@@ -4,6 +4,7 @@
   "name": "Chroma",
   "kind": "generate",
   "family": "Chroma",
+  "category": null,
   "description": "Chroma1-HD text to image at 1024 px, with a negative prompt.",
   "tags": [],
   "parentId": null,

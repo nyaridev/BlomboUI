@@ -38,6 +38,21 @@ Not checked on these models: ADetailer and ControlNet (the stages splice in, tes
 ControlNet models don't fit them: Z-Image's ControlNet is a model patch (Fun Union), not a
 ControlNet the stage loads.
 
+## Describe images (2026-11-17)
+
+The **Describe images** batch preset through Blombo's batch runner (the throwaway instance) on
+ComfyUI 0.44.0 started from a copy of the 0.44.0 slot's venv (Python 3.12.15, PyTorch 2.11 cu128),
+with ComfyUI-QwenVL and the vision wheel installed the way the installer does (the node's
+`requirements.txt` with PyTorch held, then the pinned wheel by hash):
+
+| | Result |
+|---|---|
+| llama-cpp-python 0.3.49 cu128 (JamePeng) | Installs and loads; `Qwen3VLChatHandler` imports. It caps numpy at 2.3.2, so uv moved numpy 2.5.4 → 2.3.2 |
+| The batch check | Nothing missing; text output found |
+| 3 images, Qwen3-VL 4B Instruct Q8_0 | Passed. The node downloaded the model and its vision projector on first use; 60 s for the first image (load included), about 1 s for each next one. Captions match the pictures |
+
+The old app's prompt makes the model open with a "Subject." line before the caption.
+
 ## Long video quality (2026-11-17)
 
 The Dev profile's 5-part MiniMax H3 character swap from 2026-11-07 (3 s parts, 864×480, 345

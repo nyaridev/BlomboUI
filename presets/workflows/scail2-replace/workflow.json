@@ -4,6 +4,7 @@
   "name": "SCAIL 2 character swap",
   "kind": "generate",
   "family": "Wan 2.1",
+  "category": null,
   "description": "Puts a picture's character into a video, relit to match the scene.",
   "tags": [],
   "parentId": null,

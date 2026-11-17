@@ -4,6 +4,7 @@
   "name": "Pony",
   "kind": "generate",
   "family": "Pony",
+  "category": null,
   "description": "Pony Diffusion V6 XL text to image with score tags.",
   "tags": [],
   "parentId": null,

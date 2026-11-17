@@ -4,6 +4,7 @@
   "name": "Z-Image",
   "kind": "generate",
   "family": "Z-Image",
+  "category": null,
   "description": "Z-Image base text to image at 1024 px, with a negative prompt.",
   "tags": [],
   "parentId": null,

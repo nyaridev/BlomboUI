@@ -4,6 +4,7 @@
   "name": "Upscale images",
   "kind": "batch",
   "family": "Utility",
+  "category": null,
   "description": "Enlarges each image with a 4× upscale model.",
   "tags": [],
   "parentId": null,

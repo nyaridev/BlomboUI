@@ -4,6 +4,7 @@
   "name": "MiniMax H3 character swap",
   "kind": "generate",
   "family": "MiniMax H3",
+  "category": null,
   "description": "Swaps a person in a video for a picture's character, with sound.",
   "tags": [],
   "parentId": null,

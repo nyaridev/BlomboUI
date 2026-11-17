@@ -4,6 +4,7 @@
   "name": "LTX-2.5",
   "kind": "generate",
   "family": "LTX-2.5",
+  "category": null,
   "description": "LTX-2.5 video with sound. Starts from text or frames.",
   "tags": [],
   "parentId": null,

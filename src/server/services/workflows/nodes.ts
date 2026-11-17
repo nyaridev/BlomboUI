@@ -23,6 +23,12 @@ export const MODEL_INPUTS: Record<string, ModelKind> = {
 };
 
 /**
+ * Nodes with an input named like a models folder's (`model_name`) whose choices are their own list
+ * of models they download themselves (ComfyUI-QwenVL): a plain choice, not a file picker.
+ */
+export const OWN_MODEL_LIST_CLASSES = new Set(["AILab_QwenVL_GGUF", "AILab_QwenVL"]);
+
+/**
  * Core loaders and the ComfyUI-GGUF loader that reads the same inputs from .gguf files
  * (`gguf.ts` picks one by the file a run uses).
  */

@@ -4,6 +4,7 @@
   "name": "Z-Image Turbo",
   "kind": "generate",
   "family": "Z-Image",
+  "category": null,
   "description": "Z-Image Turbo text to image at 1024 px, 8 steps.",
   "tags": [],
   "parentId": null,

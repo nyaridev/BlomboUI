@@ -5661,5 +5661,134 @@
     "output_node": false,
     "display_name": "T5TokenizerOptions",
     "category": "_for_testing/conditioning"
+  },
+  "AILab_QwenVL_GGUF": {
+    "input": {
+      "required": {
+        "model_name": [
+          [
+            "Qwen3-4B-Q4_K_M.gguf",
+            "Qwen3-4B-Q5_0.gguf",
+            "Qwen3-4B-Q5_K_M.gguf",
+            "Qwen3-4B-Q6_K.gguf",
+            "Qwen3-4B-Q8_0.gguf",
+            "Qwen3-4B-abliterated-bf16.gguf",
+            "Qwen3-4B-abliterated-bf16_q8_0.gguf",
+            "Qwen3-4B-abliterated-f16_q8_0.gguf",
+            "Qwen3-4B-abliterated-q3_k_m.gguf",
+            "Qwen3-4B-abliterated-q4_k_m.gguf",
+            "Qwen3-4B-abliterated-q5_k_m.gguf",
+            "Qwen3-4B-abliterated-q6_k_m.gguf",
+            "Qwen3-4B-abliterated-q8_0.gguf",
+            "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+            "Qwen3.6-27B-UD-Q3_K_XL.gguf",
+            "Qwen3.8-27B-UD-Q3_K_XL.gguf",
+            "Qwen3VL-4B-Instruct-F16.gguf",
+            "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+            "Qwen3VL-4B-Instruct-Q8_0.gguf",
+            "Qwen3VL-4B-Thinking-F16.gguf",
+            "Qwen3VL-4B-Thinking-Q4_K_M.gguf",
+            "Qwen3VL-4B-Thinking-Q8_0.gguf",
+            "Qwen3VL-8B-Instruct-F16.gguf",
+            "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+            "Qwen3VL-8B-Instruct-Q8_0.gguf",
+            "Qwen3VL-8B-Thinking-F16.gguf",
+            "Qwen3VL-8B-Thinking-Q4_K_M.gguf",
+            "Qwen3VL-8B-Thinking-Q8_0.gguf"
+          ],
+          {
+            "default": "Qwen3-4B-Q4_K_M.gguf"
+          }
+        ],
+        "preset_prompt": [
+          [
+            "🖼️ Tags",
+            "🖼️ Simple Description",
+            "🖼️ Detailed Description",
+            "🖼️ Ultra Detailed Description",
+            "🎬 Cinematic Description",
+            "🖼️ Detailed Analysis",
+            "📹 Video Summary",
+            "📖 Short Story",
+            "🪄 Prompt Refine & Expand"
+          ],
+          {
+            "default": "🖼️ Detailed Description"
+          }
+        ],
+        "custom_prompt": [
+          "STRING",
+          {
+            "default": "",
+            "multiline": true
+          }
+        ],
+        "max_tokens": [
+          "INT",
+          {
+            "default": 512,
+            "min": 64,
+            "max": 2048
+          }
+        ],
+        "keep_model_loaded": [
+          "BOOLEAN",
+          {
+            "default": true
+          }
+        ],
+        "seed": [
+          "INT",
+          {
+            "default": 1,
+            "min": 1,
+            "max": 4294967295
+          }
+        ]
+      },
+      "optional": {
+        "image": ["IMAGE", {}],
+        "video": ["IMAGE", {}]
+      }
+    },
+    "input_order": {
+      "required": [
+        "model_name",
+        "preset_prompt",
+        "custom_prompt",
+        "max_tokens",
+        "keep_model_loaded",
+        "seed"
+      ],
+      "optional": ["image", "video"]
+    },
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["RESPONSE"],
+    "name": "AILab_QwenVL_GGUF",
+    "display_name": "QwenVL (GGUF)",
+    "description": "",
+    "python_module": "custom_nodes.ComfyUI-QwenVL",
+    "category": "🧪AILab/QwenVL",
+    "output_node": false
+  },
+  "PreviewAny": {
+    "input": {
+      "required": {
+        "source": ["*", {}]
+      }
+    },
+    "input_order": {
+      "required": ["source"]
+    },
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["STRING"],
+    "name": "PreviewAny",
+    "display_name": "Preview as Text",
+    "description": "Preview any input value as text.",
+    "python_module": "comfy_extras.nodes_preview_any",
+    "category": "utilities",
+    "output_node": true
   }
 }

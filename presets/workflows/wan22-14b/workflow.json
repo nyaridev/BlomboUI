@@ -4,6 +4,7 @@
   "name": "Wan 2.2 14B",
   "kind": "generate",
   "family": "Wan 2.2",
+  "category": null,
   "description": "Fast 4-step video at 640×640, 16 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,

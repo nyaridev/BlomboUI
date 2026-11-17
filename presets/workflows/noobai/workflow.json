@@ -4,6 +4,7 @@
   "name": "NoobAI",
   "kind": "generate",
   "family": "NoobAI",
+  "category": null,
   "description": "NoobAI XL text to image: anime tags, eps or v-pred models.",
   "tags": [],
   "parentId": null,

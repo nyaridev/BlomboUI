@@ -4,6 +4,7 @@
   "name": "LTX-2.3",
   "kind": "generate",
   "family": "LTX-2.3",
+  "category": null,
   "description": "Video with sound at 768×512, 25 fps. Starts from text or frames.",
   "tags": [],
   "parentId": null,

@@ -119,7 +119,7 @@ assets/brand/     README banners (light, dark) with the drawn wordmark
 presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turbo, zimage, moss-image, krea2-turbo,
                   chroma; video: ltx25, wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
                   scail2-replace, minimax-h3-swap; batch: remove-background,
-                  upscale, caption, dataset-prep) · stages/ (hires, adetailer, controlnet ×
+                  upscale, caption, describe (Qwen3-VL GGUF captions), dataset-prep) · stages/ (hires, adetailer, controlnet ×
                   checkpoint/diffusion; source, and source-wan22(-fun), source-wan22-14b(-flf), source-ltx2(-flf),
                   source-minimax-h3(-flf), source-*-extend and source-scail2-extend for video;
                   smooth (frame interpolation))

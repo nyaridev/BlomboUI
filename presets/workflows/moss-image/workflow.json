@@ -4,6 +4,7 @@
   "name": "MOSS-Image",
   "kind": "generate",
   "family": "MOSS-Image",
+  "category": null,
   "description": "MOSS-Image text to image at 1024 px. Good with text in images.",
   "tags": [],
   "parentId": null,

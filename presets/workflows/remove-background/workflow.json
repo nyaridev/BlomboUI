@@ -4,6 +4,7 @@
   "name": "Remove background",
   "kind": "batch",
   "family": "Utility",
+  "category": null,
   "description": "Cuts out the subject into a transparent PNG for each image.",
   "tags": [],
   "parentId": null,

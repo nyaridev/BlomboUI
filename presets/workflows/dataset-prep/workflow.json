@@ -4,6 +4,7 @@
   "name": "Dataset prep",
   "kind": "batch",
   "family": "Utility",
+  "category": null,
   "description": "Crops, resizes and tags each image, ready for LoRA training.",
   "tags": [],
   "parentId": null,

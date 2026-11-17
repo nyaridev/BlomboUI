@@ -34,6 +34,7 @@ describe("built-in presets", async () => {
         "remove-background",
         "upscale",
         "caption",
+        "describe",
         "dataset-prep",
       ]),
     );
@@ -62,8 +63,22 @@ describe("built-in presets", async () => {
       "remove-background": "utility",
       upscale: "utility",
       caption: "utility",
+      describe: "utility",
       "dataset-prep": "utility",
     });
+  });
+
+  it("Describe images picks a Qwen model from the node's own list, not a models folder", () => {
+    const describe = presets.find((p) => p.manifest.id === "describe")?.manifest;
+    const model = describe?.bindings.find((b) => b.id === "n3.model_name");
+    expect(model).toMatchObject({ type: "enum" });
+    expect(model?.options).toContain("Qwen3VL-4B-Instruct-Q8_0.gguf");
+    expect(model).not.toHaveProperty("modelKind");
+    // The vision wheel goes in with the node pack: both are listed for the node it needs.
+    expect(describe?.packs.map((p) => [p.name, p.nodes, Boolean(p.pip)])).toEqual([
+      ["ComfyUI-QwenVL", ["AILab_QwenVL_GGUF"], false],
+      ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF"], true],
+    ]);
   });
 
   for (const preset of presets) {

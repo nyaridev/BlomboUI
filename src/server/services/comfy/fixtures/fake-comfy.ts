@@ -72,9 +72,10 @@ function packClasses(): Map<string, string> {
   for (const file of files) {
     if (!fs.existsSync(file)) continue;
     const pkg = JSON.parse(fs.readFileSync(file, "utf8")) as {
-      packs?: Array<{ url: string; folder?: string; nodes: string[] }>;
+      packs?: Array<{ url: string; folder?: string; nodes: string[]; pip?: string[] }>;
     };
-    for (const pack of pkg.packs ?? [])
+    // A pip-only pack (a wheel the nodes need) has no folder in custom_nodes.
+    for (const pack of (pkg.packs ?? []).filter((p) => !p.pip?.length))
       for (const cls of pack.nodes) out.set(cls, pack.folder ?? pack.url.split("/").pop() ?? "");
   }
   return out;

@@ -4,6 +4,7 @@
   "name": "Illustrious",
   "kind": "generate",
   "family": "Illustrious",
+  "category": null,
   "description": "Anime and illustration with tag-style prompts.",
   "tags": [],
   "parentId": null,

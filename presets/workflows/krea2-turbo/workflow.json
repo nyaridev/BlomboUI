@@ -4,6 +4,7 @@
   "name": "Krea 2 Turbo",
   "kind": "generate",
   "family": "Krea 2",
+  "category": null,
   "description": "Krea 2 Turbo text to image at 1024 px, 8 steps.",
   "tags": [],
   "parentId": null,

@@ -4,6 +4,7 @@
   "name": "SDXL",
   "kind": "generate",
   "family": "SDXL",
+  "category": null,
   "description": "SDXL text to image at 1024 px. Works with most checkpoints.",
   "tags": [],
   "parentId": null,

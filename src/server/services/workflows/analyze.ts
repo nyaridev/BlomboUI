@@ -34,6 +34,7 @@ import {
   LATENT_PASS,
   LORA_STACK_CLASSES,
   MODEL_INPUTS,
+  OWN_MODEL_LIST_CLASSES,
   PASS_INPUTS,
   ROLE_RANGES,
   SEED_INPUTS,
@@ -488,7 +489,12 @@ function bindingType(
   if (role === "sampler.seed") return "seed";
   if (role === "image.input") return "image";
   if (role === "video.input") return "video";
-  if (MODEL_INPUTS[ref.input] && (!info || info.type === "COMBO")) return "model";
+  if (
+    MODEL_INPUTS[ref.input] &&
+    !OWN_MODEL_LIST_CLASSES.has(g.classOf(ref.node)) &&
+    (!info || info.type === "COMBO")
+  )
+    return "model";
   if (info) {
     if (info.type === "INT") return "int";
     if (info.type === "FLOAT") return "float";

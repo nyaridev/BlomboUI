@@ -1,0 +1,207 @@
+{
+  "format": "blombo.workflow/1",
+  "id": "describe",
+  "name": "Describe images",
+  "kind": "batch",
+  "family": "Utility",
+  "category": null,
+  "description": "Writes a caption for each image (Qwen3-VL as a GGUF model, run by llama.cpp) into a .txt file beside it.",
+  "tags": [],
+  "parentId": null,
+  "preset": {
+    "id": "describe",
+    "version": 1
+  },
+  "bindings": [
+    {
+      "id": "image.input",
+      "node": "1",
+      "input": "image",
+      "type": "image",
+      "label": "Input image",
+      "hidden": false,
+      "role": "image.input"
+    },
+    {
+      "id": "n2.upscale_method",
+      "node": "2",
+      "input": "upscale_method",
+      "type": "enum",
+      "label": "Image size · Upscale method",
+      "hidden": false,
+      "options": [
+        "nearest-exact",
+        "bilinear",
+        "area",
+        "bicubic",
+        "lanczos"
+      ],
+      "group": "Image size"
+    },
+    {
+      "id": "n2.megapixels",
+      "node": "2",
+      "input": "megapixels",
+      "type": "float",
+      "label": "Image size · Megapixels",
+      "hidden": false,
+      "min": 0.01,
+      "max": 16,
+      "step": 0.01,
+      "group": "Image size"
+    },
+    {
+      "id": "n2.resolution_steps",
+      "node": "2",
+      "input": "resolution_steps",
+      "type": "int",
+      "label": "Image size · Resolution steps",
+      "hidden": false,
+      "min": 1,
+      "max": 256,
+      "group": "Image size"
+    },
+    {
+      "id": "n3.model_name",
+      "node": "3",
+      "input": "model_name",
+      "type": "enum",
+      "label": "Captioner · Model name",
+      "hidden": false,
+      "options": [
+        "Qwen3-4B-Q4_K_M.gguf",
+        "Qwen3-4B-Q5_0.gguf",
+        "Qwen3-4B-Q5_K_M.gguf",
+        "Qwen3-4B-Q6_K.gguf",
+        "Qwen3-4B-Q8_0.gguf",
+        "Qwen3-4B-abliterated-bf16.gguf",
+        "Qwen3-4B-abliterated-bf16_q8_0.gguf",
+        "Qwen3-4B-abliterated-f16_q8_0.gguf",
+        "Qwen3-4B-abliterated-q3_k_m.gguf",
+        "Qwen3-4B-abliterated-q4_k_m.gguf",
+        "Qwen3-4B-abliterated-q5_k_m.gguf",
+        "Qwen3-4B-abliterated-q6_k_m.gguf",
+        "Qwen3-4B-abliterated-q8_0.gguf",
+        "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+        "Qwen3.6-27B-UD-Q3_K_XL.gguf",
+        "Qwen3.8-27B-UD-Q3_K_XL.gguf",
+        "Qwen3VL-4B-Instruct-F16.gguf",
+        "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "Qwen3VL-4B-Instruct-Q8_0.gguf",
+        "Qwen3VL-4B-Thinking-F16.gguf",
+        "Qwen3VL-4B-Thinking-Q4_K_M.gguf",
+        "Qwen3VL-4B-Thinking-Q8_0.gguf",
+        "Qwen3VL-8B-Instruct-F16.gguf",
+        "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        "Qwen3VL-8B-Instruct-Q8_0.gguf",
+        "Qwen3VL-8B-Thinking-F16.gguf",
+        "Qwen3VL-8B-Thinking-Q4_K_M.gguf",
+        "Qwen3VL-8B-Thinking-Q8_0.gguf"
+      ],
+      "group": "Captioner"
+    },
+    {
+      "id": "n3.preset_prompt",
+      "node": "3",
+      "input": "preset_prompt",
+      "type": "enum",
+      "label": "Captioner · Preset prompt",
+      "hidden": false,
+      "options": [
+        "🖼️ Tags",
+        "🖼️ Simple Description",
+        "🖼️ Detailed Description",
+        "🖼️ Ultra Detailed Description",
+        "🎬 Cinematic Description",
+        "🖼️ Detailed Analysis",
+        "📹 Video Summary",
+        "📖 Short Story",
+        "🪄 Prompt Refine & Expand"
+      ],
+      "group": "Captioner"
+    },
+    {
+      "id": "n3.custom_prompt",
+      "node": "3",
+      "input": "custom_prompt",
+      "type": "string",
+      "label": "Captioner · Custom prompt",
+      "hidden": false,
+      "multiline": true,
+      "group": "Captioner"
+    },
+    {
+      "id": "n3.max_tokens",
+      "node": "3",
+      "input": "max_tokens",
+      "type": "int",
+      "label": "Captioner · Max tokens",
+      "hidden": false,
+      "min": 64,
+      "max": 2048,
+      "group": "Captioner"
+    },
+    {
+      "id": "n3.keep_model_loaded",
+      "node": "3",
+      "input": "keep_model_loaded",
+      "type": "bool",
+      "label": "Captioner · Keep model loaded",
+      "hidden": false,
+      "group": "Captioner"
+    },
+    {
+      "id": "n3.seed",
+      "node": "3",
+      "input": "seed",
+      "type": "int",
+      "label": "Captioner · Seed",
+      "hidden": false,
+      "min": 1,
+      "max": 4294967295,
+      "group": "Captioner"
+    }
+  ],
+  "values": {
+    "image.input": "example.png",
+    "n2.upscale_method": "lanczos",
+    "n2.megapixels": 1,
+    "n2.resolution_steps": 1,
+    "n3.model_name": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+    "n3.preset_prompt": "🖼️ Detailed Description",
+    "n3.custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
+    "n3.max_tokens": 512,
+    "n3.keep_model_loaded": true,
+    "n3.seed": 1
+  },
+  "run": {
+    "seedMode": "fixed",
+    "count": 1
+  },
+  "stages": {},
+  "layout": null,
+  "packs": [
+    {
+      "name": "ComfyUI-QwenVL",
+      "url": "https://github.com/1038lab/ComfyUI-QwenVL",
+      "nodes": [
+        "AILab_QwenVL_GGUF"
+      ],
+      "ref": "1b67b443918801f571714bab636edc1845b7002a"
+    },
+    {
+      "name": "llama-cpp-python (vision)",
+      "url": "https://github.com/JamePeng/llama-cpp-python",
+      "nodes": [
+        "AILab_QwenVL_GGUF"
+      ],
+      "ref": "34c1bfbce3ad485d31e67039fa9200e6ab49882e",
+      "folder": "llama-cpp-python",
+      "pip": [
+        "llama-cpp-python @ https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.49-cu128-win-20260831/llama_cpp_python-0.3.49%2Bcu128-cp312-cp312-win_amd64.whl --hash=sha256:8f8f41e7d735754a294dd9ec35412d60e596d497c95f8f13ae09935bd98b8205"
+      ]
+    }
+  ],
+  "createdAt": "2026-11-17T00:00:00.000Z",
+  "updatedAt": "2026-11-17T00:00:00.000Z"
+}

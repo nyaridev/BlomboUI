@@ -107,18 +107,58 @@ describe("built-in presets", async () => {
     }
   });
 
-  it("share the Captions layout, whose parameters are in both (training size in dataset prep)", () => {
-    const doc = LayoutDocument.parse(
-      JSON.parse(fs.readFileSync(path.join(config.presetsDir, "layouts", "captions.json"), "utf8")),
+  it("Upscale images uses an upscale model, or SeedVR2 (core nodes) when switched", () => {
+    const preset = presets.find((p) => p.manifest.id === "upscale");
+    if (!preset) throw new Error("no upscale");
+    const { manifest } = preset;
+    expect(manifest.kind).toBe("batch");
+    expect(manifest.packs).toEqual([]);
+    const classes = (on: boolean) =>
+      Object.values(
+        compile({
+          manifest,
+          prompt: preset.prompt,
+          values: { ...manifest.values, "n2.switch": on },
+          seed: 7,
+          wildcards: () => undefined,
+          loraFiles: null,
+          filenamePrefix: "test",
+        }).prompt,
+      ).map((n) => n.class_type);
+    expect(classes(false)).toContain("UpscaleModelLoader");
+    expect(classes(false)).not.toContain("KSampler");
+    expect(classes(true)).toEqual(
+      expect.arrayContaining(["SeedVR2Preprocess", "SeedVR2Conditioning", "SeedVR2PostProcessing"]),
     );
-    const binds = allBlocks(doc.regions.params).flatMap((b) =>
-      b.type === "param" ? [b.bind, ...(b.when ? [b.when.bind] : [])] : [],
-    );
-    for (const id of ["caption", "dataset-prep"]) {
-      const manifest = presets.find((p) => p.manifest.id === id)?.manifest;
-      expect(manifest?.layout).toBe("captions");
-      const missing = binds.filter((bind) => !resolveBind(manifest?.bindings ?? [], bind));
-      expect(missing).toEqual(id === "caption" ? binds.filter((b) => b.startsWith("id:n6.")) : []);
+    expect(classes(true)).not.toContain("UpscaleModelLoader");
+    // One Scale for both: the size SeedVR2 works at and the one the upscale model's output fits.
+    expect(manifest.bindings.find((b) => b.id === "n3.resize_type.multiplier")).toMatchObject({
+      type: "float",
+      label: "Size · Multiplier",
+      min: 0.01,
+      max: 8,
+    });
+  });
+
+  it("link layouts whose parameters they have", () => {
+    for (const preset of presets.filter((p) => p.manifest.layout)) {
+      const { manifest } = preset;
+      const doc = LayoutDocument.parse(
+        JSON.parse(
+          fs.readFileSync(
+            path.join(config.presetsDir, "layouts", `${manifest.layout}.json`),
+            "utf8",
+          ),
+        ),
+      );
+      const binds = allBlocks(doc.regions.params).flatMap((b) =>
+        b.type === "param" ? [b.bind, ...(b.when ? [b.when.bind] : [])] : [],
+      );
+      const missing = binds.filter((bind) => !resolveBind(manifest.bindings, bind));
+      // Captions' training size is Dataset prep's; the swaps' layout serves two graphs.
+      const allowed = (bind: string) =>
+        (manifest.id === "caption" && bind.startsWith("id:n6.")) || manifest.layout === "swap";
+      expect(missing.filter((bind) => !allowed(bind))).toEqual([]);
     }
   });
 

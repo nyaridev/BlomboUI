@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ApiPrompt, ObjectInfo } from "../../shared/workflow/graph.ts";
 import type { NodePack } from "../../shared/workflow/packs.ts";
@@ -32,16 +33,17 @@ const info = {
 
 function make(
   saved: { bindings: unknown[]; values: Record<string, unknown> } = { bindings: [], values: {} },
+  workflow: { prompt: ApiPrompt; graph: unknown; info: ObjectInfo } = { prompt, graph, info },
 ) {
   const installs: { urls: string[]; confirmed: NodePack[] }[] = [];
   const downloads: unknown[] = [];
   const deps = {
     workflows: {
       get: async () => saved,
-      prompt: async () => prompt,
-      graph: async () => graph,
+      prompt: async () => workflow.prompt,
+      graph: async () => workflow.graph,
     },
-    supervisor: { objectInfo: async () => info },
+    supervisor: { objectInfo: async () => workflow.info },
     installer: {
       start: async (urls: string[], confirmed: NodePack[]) => {
         installs.push({ urls, confirmed });
@@ -92,6 +94,36 @@ describe("WorkflowCheck", () => {
     const unsaved = make({ bindings, values: { up: "linked.pth" } });
     expect((await unsaved.check.check("w", { up: "other.pth" })).models).toEqual([]);
     expect((await unsaved.check.check("w")).models.map((m) => m.file)).toEqual(["linked.pth"]);
+  });
+
+  it("checks only the side a switch picks, with the download links the canvas carries", async () => {
+    const read = (file: string) =>
+      JSON.parse(fs.readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8"));
+    const manifest = read("presets/workflows/upscale/workflow.json");
+    const { check } = make(manifest, {
+      prompt: read("presets/workflows/upscale/prompt.json"),
+      graph: read("presets/workflows/upscale/graph.json"),
+      info: read("src/server/services/workflows/fixtures/object_info.json"),
+    });
+    // An upscale model (ComfyUI has 4x-UltraSharp): SeedVR2's files aren't needed.
+    expect((await check.check("w")).models).toEqual([]);
+    const seedvr2 = await check.check("w", { "n2.switch": true });
+    expect(seedvr2.models.map((m) => [m.file, m.kind, m.download])).toEqual([
+      [
+        "seedvr2_7b_int8_convrot.safetensors",
+        "diffusion_models",
+        expect.objectContaining({
+          url: "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors",
+        }),
+      ],
+      [
+        "seedvr2_ema_vae_fp16.safetensors",
+        "vae",
+        expect.objectContaining({
+          url: "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors",
+        }),
+      ],
+    ]);
   });
 
   it("downloads only a file the check offers, from the address it found", async () => {

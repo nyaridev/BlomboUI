@@ -23,6 +23,7 @@ import { uiToApi } from "./workflows/convert.ts";
 import { type CatalogFile, checkHealth } from "./workflows/health.ts";
 import { resync } from "./workflows/resync.ts";
 import type { WorkflowService } from "./workflows/store.ts";
+import { foldSwitches } from "./workflows/switches.ts";
 
 export interface WorkflowCheckDeps {
   workflows: WorkflowService;
@@ -64,11 +65,12 @@ export class WorkflowCheck {
     for (const b of manifest.bindings) {
       const v = current[b.id];
       const node = prompt[b.node];
-      if (node && b.type !== "loras" && (typeof v === "string" || typeof v === "number"))
+      if (node && b.type !== "loras" && ["string", "number", "boolean"].includes(typeof v))
         node.inputs[b.input] = v;
     }
     return checkHealth({
-      prompt,
+      // What a run sends: the side a switch doesn't pick needs no nodes or models.
+      prompt: foldSwitches(prompt),
       graph: await workflows.graph(id),
       info,
       known: await this.deps.known(),

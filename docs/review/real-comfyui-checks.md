@@ -55,6 +55,24 @@ with ComfyUI-QwenVL and the vision wheel installed the way the installer does (t
 
 The old app's prompt makes the model open with a "Subject." line before the caption.
 
+## SeedVR2 upscaling (2026-11-17)
+
+Upscale images through Blombo's batch runner (the throwaway instance) on ComfyUI 0.44.0 started from
+the 0.44.0 slot's own venv with no custom nodes at all: SeedVR2 is ComfyUI's own (`nodes_seedvr.py`),
+wired as its `utility_seedvr2_*_int8_upscale_image` templates do. Three images (832×1216, two
+1024×1024) at Scale 2, RTX 5080 16 GB, results in the Dev profile's `outputs/upscale-check/`:
+
+| | Result |
+|---|---|
+| The batch screen, SeedVR2 picked, nothing downloaded | 2 models missing, each with Download · huggingface.co (the links the preset carries); both downloaded through the queue into the models folder |
+| 4x-UltraSharp | Passed: exact 2× sizes (1664×2432, 2048×2048), about 4 s an image |
+| SeedVR2 3B int8 (3.5 GB) | Passed: exact sizes, 24 s for the first image (loading), 6–8 s after. It invents texture: a cliff turns wavy and plastic, fur looks over-processed |
+| SeedVR2 7B int8 (8.3 GB) | Passed: 7–10 s an image. Faithful, with real detail added (fur, rock, spray): the default |
+| SeedVR2 7B sharp int8 (8.3 GB) | Passed: about 7 s an image. Crisper than 7B, with more grain |
+
+The old app used the numz/ComfyUI-SeedVR2_VideoUpscaler custom pack; ComfyUI's own nodes need no
+install. Outputs keep the input's alpha (RGBA PNGs, also for opaque images).
+
 ## Long video quality (2026-11-17)
 
 The Dev profile's 5-part MiniMax H3 character swap from 2026-11-07 (3 s parts, 864×480, 345

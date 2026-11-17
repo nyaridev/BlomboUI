@@ -36,13 +36,16 @@ const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), "
 const names = (list: string[]) =>
   list.length <= 3 ? list.join(", ") : `${list.slice(0, 3).join(", ")} and ${list.length - 3} more`;
 
-/** The model picks on screen, as one string so the selector stays stable. */
+/** The model picks and switches on screen (a switch decides which side's models a run needs),
+ * as one string so the selector stays stable. */
 function useModelPicks(): Record<string, unknown> {
   const bindings = useBindings();
   const picks = useValues((s) =>
     JSON.stringify(
       Object.fromEntries(
-        bindings.filter((b) => b.type === "model").map((b) => [b.id, s.values[b.id] ?? null]),
+        bindings
+          .filter((b) => b.type === "model" || b.type === "bool")
+          .map((b) => [b.id, s.values[b.id] ?? null]),
       ),
     ),
   );
@@ -241,6 +244,14 @@ function UnknownNodes({
       ) : null}
     </Notice>
   );
+}
+
+/** A batch workflow's missing models, with the same offers (its custom nodes come from the batch
+ * check). */
+export function MissingModelNotices({ workflowId }: { workflowId: string }) {
+  const picks = useModelPicks();
+  const models = useWorkflowHealth(workflowId, picks).data?.models ?? [];
+  return models.length ? <MissingModels workflowId={workflowId} models={models} /> : null;
 }
 
 function MissingModels({ workflowId, models }: { workflowId: string; models: MissingModel[] }) {

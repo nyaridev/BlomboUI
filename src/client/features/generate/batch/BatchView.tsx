@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ProblemNotice } from "../blocks/stages/common";
 import { ParamsColumn } from "../ParamsColumn";
 import { takePendingSave, useValues } from "../state";
+import { MissingModelNotices } from "../WorkflowCheck";
 
 const ACCEPT = BATCH_IMAGE_EXTENSIONS.join(",");
 
@@ -163,6 +164,7 @@ function BatchPanel({ manifest }: { manifest: WorkflowDetail }) {
       </div>
 
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 max-lg:overflow-visible">
+        <MissingModelNotices workflowId={manifest.id} />
         {problems.map((p) => (
           <ProblemNotice key={p.message} problem={p} />
         ))}

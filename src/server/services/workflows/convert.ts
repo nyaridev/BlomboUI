@@ -245,7 +245,11 @@ export function apiToUi(prompt: ApiPrompt, info: ObjectInfo): Record<string, unk
       mode: 0,
       inputs: slots,
       outputs: outputsByNode.get(id) ?? [],
-      properties: { "Node name for S&R": node.class_type },
+      properties: {
+        "Node name for S&R": node.class_type,
+        // Where to download the files it loads, as ComfyUI's templates say it (the workflow check).
+        ...(Array.isArray(node._meta?.models) ? { models: node._meta.models } : {}),
+      },
       widgets_values: widgets,
       ...(title && title !== (def?.display_name ?? node.class_type) ? { title } : {}),
     });

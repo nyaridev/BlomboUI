@@ -97,7 +97,14 @@ export class GraphView {
       list = nodeInputs(this.info?.[cls]);
       this.inputCache.set(cls, list);
     }
-    return list.find((i) => i.name === input);
+    const found = list.find((i) => i.name === input);
+    if (found) return found;
+    // An input a dynamic combo adds ("resize_type.multiplier"), under the choice this node picks.
+    const dot = input.indexOf(".");
+    const combo = dot > 0 ? list.find((i) => i.name === input.slice(0, dot)) : undefined;
+    const picked = combo ? this.inputs(id)[combo.name] : undefined;
+    const sub = typeof picked === "string" ? combo?.choices?.[picked] : undefined;
+    return sub?.find((i) => i.name === input.slice(dot + 1));
   }
 
   /** Inputs that hold values rather than links. */
@@ -475,7 +482,8 @@ export function countSamplers(prompt: ApiPrompt): number {
 /* ── bindings ─────────────────────────────────────────────────────────────── */
 
 export function prettify(input: string): string {
-  const s = input.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  // What a dynamic combo adds ("resize_type.multiplier") is named by its own part.
+  const s = (input.split(".").pop() ?? input).replace(/_/g, " ").replace(/\s+/g, " ").trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -793,6 +801,8 @@ export function analyze(prompt: ApiPrompt, objectInfo: ObjectInfo | null): Analy
       });
   }
 
-  const kind = !sid && bindings.some((b) => b.role === "image.input") ? "batch" : "generate";
+  // A graph that takes a picture and no prompt works file by file, even with a sampler (SeedVR2).
+  const prompted = sid !== null && bindings.some((b) => b.role === "prompt.positive");
+  const kind = !prompted && bindings.some((b) => b.role === "image.input") ? "batch" : "generate";
   return { bindings, values, findings, kind };
 }

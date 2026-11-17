@@ -34,7 +34,7 @@ import { HttpError } from "../lib/http.ts";
 import type { ComfySupervisor } from "./comfy/supervisor.ts";
 import type { JobQueue } from "./jobs.ts";
 import type { ProfileService } from "./profiles.ts";
-import { outputRoles, refreshBindings } from "./workflows/analyze.ts";
+import { outputRoles } from "./workflows/analyze.ts";
 import { withValues } from "./workflows/compile.ts";
 import { INSTALL_HERE, INSTALL_IN_COMFY } from "./workflows/stages.ts";
 import type { WorkflowService } from "./workflows/store.ts";
@@ -191,16 +191,7 @@ export class BatchService {
         packs,
       });
     }
-    for (const b of refreshBindings(manifest.bindings, prompt, info)) {
-      if (b.type !== "model" || !b.options) continue;
-      const v = manifest.values[b.id];
-      if (typeof v === "string" && v && !b.options.includes(v))
-        problems.push({
-          code: "missing_model",
-          message: `"${v}" isn't in your ${b.modelKind ?? "models"} folder. Pick another ${b.label.toLowerCase()}, or find one in Models → Manager.`,
-          ...(b.modelKind ? { modelKind: b.modelKind } : {}),
-        });
-    }
+    // Missing models come from the workflow check, which can offer their download.
     return { checked: true, problems, makesImages, makesText };
   }
 

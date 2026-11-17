@@ -1,0 +1,77 @@
+{
+  "format": "blombo.layout/1",
+  "id": "upscale",
+  "name": "Upscale",
+  "regions": {
+    "models": [{ "type": "feature", "feature": "loaded-models", "id": "models" }],
+    "prompt": [{ "type": "feature", "feature": "prompts", "id": "prompts" }],
+    "actions": [{ "type": "feature", "feature": "generate-actions", "id": "actions" }],
+    "params": [
+      {
+        "type": "card",
+        "id": "card-upscale",
+        "title": "Upscale",
+        "icon": "upscale",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-engine",
+            "bind": "id:n2.switch",
+            "control": "segmented",
+            "choices": ["Upscale model", "SeedVR2"],
+            "label": "hidden"
+          },
+          {
+            "type": "param",
+            "id": "p-scale",
+            "bind": "id:n3.resize_type.multiplier",
+            "title": "Scale (× the original size)"
+          },
+          {
+            "type": "param",
+            "id": "p-upscale-model",
+            "bind": "id:n4.model_name",
+            "title": "Upscale model",
+            "when": { "bind": "id:n2.switch", "is": false }
+          },
+          {
+            "type": "param",
+            "id": "p-seedvr2-model",
+            "bind": "role:model.unet",
+            "title": "Model (7B looks best, 3B is faster)",
+            "when": { "bind": "id:n2.switch", "is": true }
+          },
+          {
+            "type": "param",
+            "id": "p-color-match",
+            "bind": "id:n14.color_correction_method",
+            "title": "Match the original's colors",
+            "when": { "bind": "id:n2.switch", "is": true }
+          },
+          {
+            "type": "param",
+            "id": "p-seed",
+            "bind": "role:sampler.seed",
+            "title": "Seed",
+            "hidden": true,
+            "when": { "bind": "id:n2.switch", "is": true }
+          },
+          {
+            "type": "param",
+            "id": "p-vae",
+            "bind": "role:model.vae",
+            "hidden": true
+          },
+          { "type": "param", "id": "p-steps", "bind": "role:sampler.steps", "hidden": true },
+          { "type": "param", "id": "p-cfg", "bind": "role:sampler.cfg", "hidden": true },
+          { "type": "param", "id": "p-sampler", "bind": "role:sampler.name", "hidden": true },
+          { "type": "param", "id": "p-scheduler", "bind": "role:sampler.scheduler", "hidden": true },
+          { "type": "param", "id": "p-denoise", "bind": "role:sampler.denoise", "hidden": true },
+          { "type": "param", "id": "p-resize-method", "bind": "id:n3.scale_method", "hidden": true }
+        ]
+      },
+      { "type": "params-rest", "id": "rest" }
+    ],
+    "stage": [{ "type": "feature", "feature": "image-stage", "id": "stage" }]
+  }
+}

@@ -5,9 +5,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ApiPrompt } from "../../../shared/workflow/graph.ts";
-import { type PresetSummary, WorkflowManifest } from "../../../shared/workflow/manifest.ts";
+import {
+  type PresetCategory,
+  type PresetSummary,
+  WorkflowManifest,
+} from "../../../shared/workflow/manifest.ts";
 import { StagePackage } from "../../../shared/workflow/stages.ts";
 import { HttpError } from "../../lib/http.ts";
+import { outputRoles } from "./analyze.ts";
 import type { LoadedStage } from "./stages.ts";
 import type { WorkflowService } from "./store.ts";
 
@@ -81,6 +86,14 @@ export async function listStagePackages(presetsDir: string): Promise<LoadedStage
   return out;
 }
 
+/** Where a preset is listed (PRESET_CATEGORIES): from its kind, its outputs and its inputs. */
+export function presetCategory({ manifest, prompt }: Preset): PresetCategory {
+  if (manifest.kind === "batch") return "utility";
+  // Video detection reads the graph alone, so it works while ComfyUI is down.
+  if (!outputRoles(prompt, null).has("output.video")) return "image";
+  return manifest.bindings.some((b) => b.role === "video.input") ? "swap" : "video";
+}
+
 export async function presetSummaries(
   presetsDir: string,
   workflows: WorkflowService,
@@ -89,15 +102,23 @@ export async function presetSummaries(
   const installed = new Set(
     (await workflows.list(profileId).catch(() => [])).map((w) => w.preset?.id).filter(Boolean),
   );
-  return (await listPresets(presetsDir)).map(({ manifest: m }) => ({
+  return (await listPresets(presetsDir)).map((preset) => ({
+    ...summaryOf(preset),
+    installed: installed.has(preset.manifest.preset?.id ?? preset.manifest.id),
+  }));
+}
+
+function summaryOf(preset: Preset): Omit<PresetSummary, "installed"> {
+  const m = preset.manifest;
+  return {
     id: m.preset?.id ?? m.id,
     name: m.name,
     kind: m.kind,
     family: m.family,
     description: m.description ?? "",
+    category: presetCategory(preset),
     version: m.preset?.version ?? 1,
-    installed: installed.has(m.preset?.id ?? m.id),
-  }));
+  };
 }
 
 export async function installPreset(

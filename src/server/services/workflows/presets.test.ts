@@ -10,7 +10,7 @@ import { createConfig, parseFlags } from "../../config.ts";
 import { ProfileService } from "../profiles.ts";
 import { outputRoles } from "./analyze.ts";
 import { compile } from "./compile.ts";
-import { installPreset, listPresets, presetSummaries } from "./presets.ts";
+import { installPreset, listPresets, presetCategory, presetSummaries } from "./presets.ts";
 import { WorkflowService } from "./store.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -37,6 +37,25 @@ describe("built-in presets", async () => {
         "dataset-prep",
       ]),
     );
+  });
+
+  it("each go under the category of what they make", () => {
+    const byId = Object.fromEntries(presets.map((p) => [p.manifest.id, presetCategory(p)]));
+    expect(byId).toMatchObject({
+      sd15: "image",
+      sdxl: "image",
+      illustrious: "image",
+      "wan22-5b": "video",
+      "wan22-14b": "video",
+      ltx23: "video",
+      "minimax-h3": "video",
+      "scail2-replace": "swap",
+      "minimax-h3-swap": "swap",
+      "remove-background": "utility",
+      upscale: "utility",
+      caption: "utility",
+      "dataset-prep": "utility",
+    });
   });
 
   for (const preset of presets) {

@@ -136,12 +136,21 @@ export const WorkflowSummary = WorkflowManifest.pick({
 export type WorkflowSummary = z.infer<typeof WorkflowSummary>;
 
 /** A built-in preset the user can install into a profile. */
+/**
+ * Where a built-in preset is listed in the workflows window, worked out from what it makes:
+ * batch runners are utilities, a video made from a video is a character swap, then video, then
+ * image (services/workflows/presets.ts → presetCategory).
+ */
+export const PRESET_CATEGORIES = ["image", "video", "swap", "utility"] as const;
+export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
+
 export const PresetSummary = z.object({
   id: z.string(),
   name: z.string(),
   kind: WorkflowKind,
   family: z.string(),
   description: z.string(),
+  category: z.enum(PRESET_CATEGORIES),
   version: z.number().int(),
   /** True when the active profile already has a workflow installed from it. */
   installed: z.boolean(),

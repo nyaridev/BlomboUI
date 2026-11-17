@@ -1,10 +1,13 @@
 /**
  * The workflows window, opened from the header's workflow button: a dialog in the middle of the
  * screen (like ComfyUI's workflow browser) with sections on the left, search and Import on top
- * and the profile's workflows as cards. A click switches to one; its ⋯ button or a right-click
+ * and the profile's workflows as cards. The sidebar keeps the profile's own workflows apart from
+ * the built-in ones to add, which are listed by category (image, video, character swap,
+ * utilities: `PresetSummary.category`). A click switches to one; its ⋯ button or a right-click
  * has the preview (from the image Generate shows, from a file, clear), Edit in ComfyUI,
- * Duplicate, Export and Delete. A card shows its preview filling the picture, else its art. Built-in presets the profile doesn't have
- * are cards with Add. ComfyUI workflows and .blombo files dropped anywhere on it are imported
+ * Duplicate, Export and Delete. A card shows its preview filling the picture, else its art.
+ * Built-in presets the profile doesn't have are cards with Add; All shows them too, under their
+ * categories, so narrow screens (no sidebar) still reach them. ComfyUI workflows and .blombo files dropped anywhere on it are imported
  * (ADR-0003, ADR-0009).
  */
 import { editInComfy, exportWorkflow } from "@client/features/generate/bridge";
@@ -23,13 +26,21 @@ import {
 } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { Art, Button, Dialog, type MenuEntry, openContextMenu, TextField, toast } from "@client/ui";
-import type { WorkflowSummary } from "@shared/workflow/manifest";
+import type { PresetCategory, PresetSummary, WorkflowSummary } from "@shared/workflow/manifest";
 import { type MouseEvent, useMemo, useState } from "react";
 
-type Section = "all" | "gen" | "imp" | "util" | "builtin";
+type Section = "all" | "gen" | "imp" | "util" | `add-${PresetCategory}`;
+
+/** The built-in categories, in sidebar order. */
+const CATEGORIES: Array<{ id: PresetCategory; label: string; icon: IconName }> = [
+  { id: "image", label: "Image", icon: "image" },
+  { id: "video", label: "Video", icon: "play" },
+  { id: "swap", label: "Character swap", icon: "face-scan" },
+  { id: "utility", label: "Utilities", icon: "stack" },
+];
 
 const GROUPS: Array<{
-  id: Exclude<Section, "all" | "builtin">;
+  id: "gen" | "imp" | "util";
   label: string;
   icon: IconName;
   match: (w: WorkflowSummary) => boolean;
@@ -105,7 +116,21 @@ function Browser({ close }: { close: () => void }) {
       }))
       .filter((g) => g.items.length);
   }, [all, q, section]);
-  const showBuiltin = !q && (section === "all" || section === "builtin") && available.length > 0;
+  // Built-ins to add: one category's in its section, every category's under All.
+  const builtin = q
+    ? []
+    : CATEGORIES.filter((c) => section === "all" || section === `add-${c.id}`)
+        .map((c) => ({ ...c, items: available.filter((p) => p.category === c.id) }))
+        .filter((c) => c.items.length || section !== "all");
+  const installing = (id: string) => install.isPending && install.variables === id;
+  const add = (p: PresetSummary) =>
+    install.mutate(p.id, {
+      onSuccess: (m) => {
+        toast(`Added "${m.name}"`, "success");
+        select(m.id);
+      },
+      onError: (e) => toast(e.message, "error"),
+    });
 
   const select = (id: string) => {
     if (profileId) choose(profileId, id);
@@ -217,41 +242,60 @@ function Browser({ close }: { close: () => void }) {
 
   const counts: Record<string, number> = {
     all: all.length,
-    builtin: available.length,
     ...Object.fromEntries(GROUPS.map((g) => [g.id, all.filter(g.match).length])),
+    ...Object.fromEntries(
+      CATEGORIES.map((c) => [`add-${c.id}`, available.filter((p) => p.category === c.id).length]),
+    ),
   };
-  const sections: Array<{ id: Section; label: string; icon: IconName }> = [
-    { id: "all", label: "All workflows", icon: "workflow" },
-    ...GROUPS.map((g) => ({ id: g.id, label: g.label, icon: g.icon })),
-    { id: "builtin", label: "Built-in to add", icon: "plus" },
+  const sidebar: Array<{
+    title: string;
+    items: Array<{ id: Section; label: string; icon: IconName }>;
+  }> = [
+    {
+      title: "In this profile",
+      items: [
+        { id: "all", label: "All workflows", icon: "workflow" },
+        ...GROUPS.map((g) => ({ id: g.id, label: g.label, icon: g.icon })),
+      ],
+    },
+    {
+      title: "Built-in to add",
+      items: CATEGORIES.map((c) => ({ id: `add-${c.id}` as const, label: c.label, icon: c.icon })),
+    },
   ];
+  const adding = section.startsWith("add-");
 
   return (
     <div className="relative flex h-[min(72vh,680px)] min-h-0" {...dropProps}>
       <nav
         aria-label="Workflow sections"
-        className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-line bg-surface p-2 max-md:hidden"
+        className="flex w-52 shrink-0 flex-col gap-3 border-r border-line bg-surface p-2 max-md:hidden"
       >
-        {sections.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-current={section === s.id && !q ? "true" : undefined}
-            onClick={() => {
-              setSection(s.id);
-              setQuery("");
-            }}
-            className={cn(
-              "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors focus-ring",
-              section === s.id && !q
-                ? "bg-field font-medium text-fg"
-                : "text-fg-2 hover:bg-field/60 hover:text-fg",
-            )}
-          >
-            <Icon name={s.icon} size={15} className="shrink-0 text-fg-3" />
-            <span className="flex-1 truncate">{s.label}</span>
-            <span className="text-2xs text-fg-3 tabular">{counts[s.id]}</span>
-          </button>
+        {sidebar.map((group) => (
+          <div key={group.title} className="flex flex-col gap-0.5">
+            <h3 className="label-caps px-2.5 pt-1 pb-1.5 text-[10px]">{group.title}</h3>
+            {group.items.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={section === s.id && !q ? "true" : undefined}
+                onClick={() => {
+                  setSection(s.id);
+                  setQuery("");
+                }}
+                className={cn(
+                  "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors focus-ring",
+                  section === s.id && !q
+                    ? "bg-field font-medium text-fg"
+                    : "text-fg-2 hover:bg-field/60 hover:text-fg",
+                )}
+              >
+                <Icon name={s.icon} size={15} className="shrink-0 text-fg-3" />
+                <span className="flex-1 truncate">{s.label}</span>
+                <span className="text-2xs text-fg-3 tabular">{counts[s.id]}</span>
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
 
@@ -276,7 +320,7 @@ function Browser({ close }: { close: () => void }) {
         </div>
 
         <div className="scroll-quiet min-h-0 flex-1 overflow-auto p-3">
-          {all.length === 0 && !q && section !== "builtin" ? (
+          {all.length === 0 && !q && !adding ? (
             <p className="px-3 py-6 text-center text-sm text-fg-3">
               No workflows in this profile yet. Add a built-in one, or drop a ComfyUI workflow here.
             </p>
@@ -302,51 +346,34 @@ function Browser({ close }: { close: () => void }) {
               </div>
             </section>
           ))}
-          {showBuiltin ? (
-            <section>
-              {section === "all" ? (
-                <h3 className="label-caps px-0.5 pb-2 text-[10px]">Add a built-in workflow</h3>
-              ) : null}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
-                {available.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex flex-col overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface"
-                  >
-                    <Art seed={p.id} className="grid aspect-[4/3] place-items-center">
-                      <span className="grid h-9 w-9 place-items-center rounded-md bg-black/60 text-white">
-                        <Icon name="plus" size={18} />
-                      </span>
-                    </Art>
-                    <div className="flex flex-1 flex-col gap-2 p-2.5">
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate text-sm font-medium text-fg">{p.name}</span>
-                        <span className="line-clamp-2 text-2xs text-fg-3">{p.description}</span>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon="plus"
-                        className="mt-auto self-start"
-                        loading={install.isPending && install.variables === p.id}
-                        onClick={() =>
-                          install.mutate(p.id, {
-                            onSuccess: (m) => {
-                              toast(`Added "${m.name}"`, "success");
-                              select(m.id);
-                            },
-                            onError: (e) => toast(e.message, "error"),
-                          })
-                        }
-                      >
-                        Add
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+          {section === "all" && builtin.length ? (
+            <h3 className="mt-6 mb-3 border-t border-line pt-4 text-sm font-semibold text-fg">
+              Built-in to add
+            </h3>
           ) : null}
+          {builtin.map((c) => (
+            <section key={c.id} className="mb-4 last:mb-0">
+              {section === "all" ? (
+                <h3 className="label-caps px-0.5 pb-2 text-[10px]">{c.label}</h3>
+              ) : null}
+              {c.items.length ? (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
+                  {c.items.map((p) => (
+                    <PresetCard
+                      key={p.id}
+                      preset={p}
+                      loading={installing(p.id)}
+                      onAdd={() => add(p)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="px-3 py-6 text-center text-sm text-fg-3">
+                  Every built-in {c.label.toLowerCase()} workflow is already in this profile.
+                </p>
+              )}
+            </section>
+          ))}
         </div>
 
         {toDelete ? (
@@ -393,6 +420,43 @@ function Browser({ close }: { close: () => void }) {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** A built-in preset the profile doesn't have yet, with Add. */
+function PresetCard({
+  preset: p,
+  loading,
+  onAdd,
+}: {
+  preset: PresetSummary;
+  loading: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="flex flex-col overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface">
+      <Art seed={p.id} className="grid aspect-[4/3] place-items-center">
+        <span className="grid h-9 w-9 place-items-center rounded-md bg-black/60 text-white">
+          <Icon name="plus" size={18} />
+        </span>
+      </Art>
+      <div className="flex flex-1 flex-col gap-2 p-2.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-sm font-medium text-fg">{p.name}</span>
+          <span className="line-clamp-2 text-2xs text-fg-3">{p.description}</span>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="plus"
+          className="mt-auto self-start"
+          loading={loading}
+          onClick={onAdd}
+        >
+          Add
+        </Button>
+      </div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { withTriggers } from "../../../shared/prompt/instant.ts";
 import { findLoraTags, stripLoraTags } from "../../../shared/prompt/loras.ts";
 import { expandPrompt, type WildcardResolver } from "../../../shared/prompt/wildcards.ts";
 import { rng } from "../../../shared/random.ts";
-import type { ApiPrompt, ObjectInfo } from "../../../shared/workflow/graph.ts";
+import { type ApiPrompt, isApiLink, type ObjectInfo } from "../../../shared/workflow/graph.ts";
 import type { Binding, WorkflowManifest } from "../../../shared/workflow/manifest.ts";
 import type { RunSegment, StageSettings, StageStatus } from "../../../shared/workflow/stages.ts";
 import { pickLoaders } from "./gguf.ts";
@@ -25,7 +25,7 @@ import {
   resolveLoraFile,
   resolveLoras,
 } from "./loras.ts";
-import { PREVIEW_IMAGE } from "./nodes.ts";
+import { CARRIED_FRAMES, CARRIED_VIDEO, CREATE_VIDEO, PREVIEW_IMAGE } from "./nodes.ts";
 import { applyStages, baseSegments, type LoadedStage } from "./stages.ts";
 
 export { CompileError, type ResolvedLora, resolveLoraFile } from "./loras.ts";
@@ -58,6 +58,8 @@ export interface CompileInput {
    * that isn't there) is reported here and the graph is built anyway. Runs leave it out.
    */
   report?: (message: string) => void;
+  /** A part another part continues from (Long video): its video is saved near lossless. */
+  carried?: boolean;
 }
 
 export interface CompileResult {
@@ -186,6 +188,13 @@ export function compile(input: CompileInput): CompileResult {
     const current = prompt[out.node]?.inputs[out.input];
     if (current === undefined || current === "" || current === "ComfyUI")
       set(out, input.filenamePrefix);
+    const node = prompt[out.node];
+    if (input.carried && node && node.inputs.format !== undefined) {
+      Object.assign(node.inputs, CARRIED_VIDEO);
+      const from = node.inputs.video;
+      const made = isApiLink(from) ? prompt[String(from[0])] : undefined;
+      if (made?.class_type === CREATE_VIDEO) Object.assign(made.inputs, CARRIED_FRAMES);
+    }
   }
 
   // 7. .gguf model files load through ComfyUI-GGUF's loaders (gguf.ts).

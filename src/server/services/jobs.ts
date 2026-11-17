@@ -765,6 +765,8 @@ export class JobQueue extends Emitter<QueueEvents> {
       loraFiles,
       // <workflow>/images/<day>/blombo_00001_.png by default (Settings → Saving).
       filenamePrefix,
+      // A long video's earlier parts: the next part reads them (saved near lossless, compile.ts).
+      carried: run.saveAs === "segments",
       preview: run.preview,
       stages,
       stagePackages: anyStage ? await this.deps.stages.packages() : [],

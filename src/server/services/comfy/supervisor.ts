@@ -288,6 +288,9 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       "--disable-auto-launch",
       "--preview-method",
       "auto",
+      // A long video's next part uploads the whole video so far (100 MB is ComfyUI's default).
+      "--max-upload-size",
+      "2048",
     ];
     const yaml = extraModelPathsYaml(target.models);
     if (yaml) {

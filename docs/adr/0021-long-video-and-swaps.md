@@ -105,3 +105,37 @@ ComfyUI 0.44 has the core nodes for all of it: `LoadVideo`, `GetVideoComponents`
   run, so a part longer than that runs in several. H3 rounds each part to its 17k + 5 frame grid,
   so the total can be a little shorter or longer than N × L.
 - SCAIL keeps the driving video's whole sound track, as ComfyUI's template does.
+
+## Update 2026-11-17: parts that don't wear out
+
+The owner saw multi-part swaps (H3 and others) get worse the more parts there were. Measured on a
+5-part H3 swap from the Dev profile:
+
+- **Re-saving.** Every part's file is the whole video so far, saved again as H.264. Part 1's frames
+  fell from 42 dB (in part 2's file) to 34 dB (in the final file), about 2.5 dB per part. Most of
+  it is 4:2:0 color, not compression: re-encoding the same frames six times loses about 14 dB even
+  at CRF 0, while H.264 4:4:4 at CRF 0 keeps 52 dB and ProRes 4444 ends at 49.5 dB.
+- **Drift.** Brightness fell part by part, and `uniform` matching pulls every new frame toward the
+  old last frame's colors, so a part that moves somewhere darker or brighter is pushed off, and
+  the next part starts from that.
+
+Decided:
+
+- **The parts the chain continues from are saved at 10 bits in full color** (compile's `carried`,
+  `CARRIED_VIDEO` and `CARRIED_FRAMES` in `nodes.ts`): H.264 at CRF 10, the Create Video that
+  feeds the save set to `chroma_subsampling: 444` and `bit_depth: 10` (Save Video re-encodes with
+  them). The darkening turned out to be ComfyUI's 8-bit save: it truncates `frame * 255` instead of
+  rounding, so every save darkens the frames by about one level, and each new part starts from
+  the darker frames. Measured through ComfyUI's own save and load, five saves of a 73-frame part:
+  8-bit 4:2:0 (before) 32.3 dB and 5.1 levels darker, 8-bit 4:4:4 33.4 dB and 4.9 darker,
+  10-bit 4:4:4 44.4 dB and 0.02 darker, all at about 2.2 MB a part (0.7 MB before). Only the last
+  part is saved the usual way. ProRes 4444 was tried first, but at 31 MB a part the whole video so
+  far passed ComfyUI's 100 MB upload limit at part 5. Browsers don't play 4:4:4 H.264, which
+  doesn't matter for segments (hidden from the gallery). Blombo's own slots start with
+  `--max-upload-size 2048`, and a 413 from a ComfyUI of your own says to raise it.
+- **Colors are matched on the overlap frame** (`ColorTransfer` `target_frame`, index K − 1, the new
+  frame that shows the old last frame) in every extend package: one transform that lines that
+  frame up, applied to all the new frames, so the seam matches and the rest of the part keeps its
+  own changes.
+- The MP4 reader takes QuickTime's second handler box (`minf`'s data handler) into account, so a
+  `.mov` stage video's frames and frame rate are read.

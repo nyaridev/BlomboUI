@@ -433,6 +433,8 @@ function instancesFor(
           batch: count("latent.batch", 1),
           overlap,
           overlapFrom: -overlap,
+          // The new part's frame that matches the old last frame (its colors are matched there).
+          overlapLast: overlap - 1,
           overlapSeconds: overlapSeconds,
           overlapSecondsFrom: -overlapSeconds,
           windowStart: window.start,

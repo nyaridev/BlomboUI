@@ -67,6 +67,13 @@ describe("readMediaBytes", () => {
     const head = await read(mp4);
     expect(head.frames).toBe(73);
     expect(head.fps).toBeCloseTo(29.971, 3);
+    // A QuickTime file (ProRes .mov) has a second handler, the data one, inside minf.
+    const qtTrak = box(
+      "trak",
+      box("mdia", mdhd(30000, 73070), hdlr("vide"), box("minf", hdlr("alis"), box("stbl", stts))),
+    );
+    const mov = cat(box("ftyp", enc.encode("qt  "), u32(0)), box("moov", qtTrak));
+    expect((await read(mov)).frames).toBe(73);
   });
 
   it("reads the named tags ComfyUI's Save Video writes (QuickTime keys)", async () => {

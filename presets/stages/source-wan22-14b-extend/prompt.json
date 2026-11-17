@@ -131,8 +131,9 @@
         0
       ],
       "method": "reinhard_lab",
-      "source_stats": "uniform",
-      "strength": 1
+      "source_stats": "target_frame",
+      "strength": 1,
+      "source_stats.target_index": 4
     },
     "_meta": {
       "title": "Match the colors"

@@ -13,7 +13,8 @@
       "image_target": ["p-image", 0],
       "image_ref": ["last", 0],
       "method": "reinhard_lab",
-      "source_stats": "per_frame",
+      "source_stats": "target_frame",
+      "source_stats.target_index": 4,
       "strength": 1
     },
     "_meta": { "title": "Match the colors" }

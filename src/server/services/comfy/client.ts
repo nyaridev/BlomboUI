@@ -245,6 +245,12 @@ export class ComfyClient extends Emitter<ClientEvents> {
       name?: string;
       subfolder?: string;
     } | null;
+    if (res.status === 413)
+      throw new ComfyHttpError(
+        413,
+        "The file is larger than this ComfyUI takes. Start it with --max-upload-size (in MB, 100 by default); Blombo's own ComfyUI takes 2 GB.",
+        body,
+      );
     if (!res.ok || !body?.name)
       throw new ComfyHttpError(res.status, `ComfyUI didn't take the image (${res.status}).`, body);
     return { name: body.name, subfolder: body.subfolder ?? "" };

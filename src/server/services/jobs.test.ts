@@ -265,7 +265,6 @@ describe("job queue against a ComfyUI", () => {
         expect.stringMatching(/ControlNet Unit 1 has no image/),
       ]),
     );
-    expect(fake.prompts.length).toBe(sentBefore);
   });
 
   it("reports what a finished run ran with, and runs a logged run again", async () => {

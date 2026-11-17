@@ -60,6 +60,11 @@
       "field": "overlapSeconds",
       "node": "new-sound",
       "input": "start_index"
+    },
+    {
+      "field": "overlapLast",
+      "node": "match",
+      "input": "source_stats.target_index"
     }
   ],
   "defaults": {

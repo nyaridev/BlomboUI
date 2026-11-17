@@ -38,6 +38,21 @@ Not checked on these models: ADetailer and ControlNet (the stages splice in, tes
 ControlNet models don't fit them: Z-Image's ControlNet is a model patch (Fun Union), not a
 ControlNet the stage loads.
 
+## Long video quality (2026-11-17)
+
+The Dev profile's 5-part MiniMax H3 character swap from 2026-11-07 (3 s parts, 864×480, 345
+frames), run again with the same seed and values through the same setup as above, the results
+written into the Dev profile's outputs. Measured from the files (ADR-0021 → Update 2026-11-17):
+
+| | Before | After (10-bit 4:4:4 carried parts) |
+|---|---|---|
+| A hand-off (the previous part's frames in the next part's file) | 42 dB, one level darker each time | 50 dB, same brightness |
+| Part 1's frames in the final video | 34.2 dB | 38.3 dB (the one 8-bit save at the end) |
+| Part file size | 0.7 MB a part | 2.2 MB a part (ProRes, tried first: 31 MB, part 5 failed on ComfyUI's 100 MB upload limit) |
+
+Per-part brightness still falls and part 5 is softer, as the driving video does over the same
+windows (153.5 → 147.7, sharpness 33 → 28): that's the footage, not the chain.
+
 ## Outside BlomboUI's folder
 
 Directory snapshots of `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` (and `.cache`) and every folder

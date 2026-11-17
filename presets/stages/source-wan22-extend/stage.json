@@ -73,6 +73,11 @@
       "field": "batch",
       "node": "latent",
       "input": "batch_size"
+    },
+    {
+      "field": "overlapLast",
+      "node": "match",
+      "input": "source_stats.target_index"
     }
   ],
   "defaults": {

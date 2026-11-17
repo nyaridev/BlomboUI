@@ -100,6 +100,24 @@ export const VIDEO_INPUT_CLASSES = new Set(["LoadVideo"]);
 export const LOAD_IMAGE = "LoadImage";
 export const PREVIEW_IMAGE = "PreviewImage";
 
+/**
+ * Save Video's settings for a part the next part of a long video continues from, with
+ * `CARRIED_FRAMES` on the Create Video that feeds it: H.264 at CRF 10, 10-bit, full color (4:4:4).
+ * Each part's file holds the whole video so far, saved again every part. At 8 bits ComfyUI rounds
+ * every frame down, so each save darkens it by about one level (5 after a 5-part chain, which the
+ * new parts then start from) and loses 2 dB; at 10 bits the frames keep their brightness and
+ * 44 dB after 5 saves, at the size of the 8-bit file and a fifteenth of ProRes 4444's (which
+ * outgrew ComfyUI's 100 MB upload limit by part 5).
+ */
+export const CARRIED_VIDEO: Record<string, string | number> = {
+  format: "mp4",
+  "format.codec": "h264",
+  "format.codec.encoding": "re-encode",
+  "format.codec.encoding.crf": 10,
+};
+export const CREATE_VIDEO = "CreateVideo";
+export const CARRIED_FRAMES = { chroma_subsampling: "444", bit_depth: 10 };
+
 /** Frontend nodes the converter resolves: a reroute passes its link on, a primitive holds a value. */
 export const REROUTE = "Reroute";
 export const PRIMITIVE_NODE = "PrimitiveNode";

@@ -642,12 +642,14 @@ describe("continue a video (extend)", () => {
     const last = fromParts.find(([, n]) => n.inputs.length === 1);
     expect(tail?.[1].inputs).toMatchObject({ batch_index: -overlap, length: overlap });
     expect(last?.[1].inputs).toMatchObject({ batch_index: -1 });
-    // The new frames' colors follow the old last frame.
+    // The new frames' colors follow the old last frame, by one transform worked out on the new
+    // frame that shows it (not all the new frames: those may move somewhere else).
     const [matchId, match] = one(p, "ColorTransfer");
     expect(match.inputs).toMatchObject({
       image_target: [decoded, 0],
       image_ref: [last?.[0], 0],
-      source_stats: "uniform",
+      source_stats: "target_frame",
+      "source_stats.target_index": overlap - 1,
     });
     const fresh = slices.find(([, n]) => from(n.inputs.image) === matchId);
     expect(fresh?.[1].inputs).toMatchObject({ batch_index: overlap });
@@ -656,6 +658,24 @@ describe("continue a video (extend)", () => {
     expect(p[maker]?.inputs.images).toEqual([joinedId, 0]);
     return { tail: tail?.[0] ?? "", partsId };
   }
+
+  it("saves a part another part continues from at 10 bits in full color, the last as usual", () => {
+    const graph = (carried: boolean) =>
+      run("preset:wan22-5b", extend, { stageImages, carried }).prompt;
+    expect(graph(true)["11"]?.inputs).toMatchObject({
+      format: "mp4",
+      "format.codec": "h264",
+      "format.codec.encoding": "re-encode",
+      "format.codec.encoding.crf": 10,
+    });
+    // The Create Video that feeds it keeps every pixel's color, at 10 bits (8 rounds down).
+    expect(graph(true)["10"]?.inputs).toMatchObject({ chroma_subsampling: "444", bit_depth: 10 });
+    expect(graph(false)["11"]?.inputs).toMatchObject({ format: "auto", codec: "auto" });
+    expect(graph(false)["11"]?.inputs).not.toHaveProperty("format.codec");
+    expect(graph(false)["10"]?.inputs).not.toHaveProperty("chroma_subsampling");
+    // An image workflow has no video save to change.
+    expect(run("sd15-api", {}, { carried: true }).prompt["9"]?.inputs).not.toHaveProperty("format");
+  });
 
   it("is offered on all four video workflows", () => {
     for (const name of ["wan22-5b", "ltx23", "minimax-h3"]) {

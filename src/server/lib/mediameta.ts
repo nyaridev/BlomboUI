@@ -107,7 +107,8 @@ async function readMp4(readAt: ReadAt, size: number): Promise<MediaHead> {
           head.fps = Math.round((t.samples / (t.length / t.scale)) * 1000) / 1000;
         }
       } else if (CONTAINERS.has(type)) await walk(body, boxEnd, depth + 1, type, track);
-      else if (track && type === "hdlr") {
+      // QuickTime (.mov) also has a data handler in `minf`: only the media's says what it is.
+      else if (track && type === "hdlr" && parent === "mdia") {
         track.handler = latin1.decode((await readAt(body + 8, 4)).subarray(0, 4));
       } else if (track && type === "mdhd") {
         const d = await readAt(body, 32);

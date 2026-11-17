@@ -16,7 +16,8 @@
   "fields": [
     { "field": "video", "node": "load", "input": "file", "label": "Video" },
     { "field": "overlap", "node": "new", "input": "batch_index" },
-    { "field": "overlapSeconds", "node": "new-sound", "input": "start_index" }
+    { "field": "overlapSeconds", "node": "new-sound", "input": "start_index" },
+    { "field": "overlapLast", "node": "match", "input": "source_stats.target_index" }
   ],
   "defaults": { "overlap": 5, "zero": 0 }
 }

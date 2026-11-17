@@ -34,7 +34,7 @@ import { headerLength, MAX_HEADER_BYTES } from "@shared/safetensors";
 import { GLOBAL_KEY } from "@shared/scopes";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AddCivitaiImage, AddImageFile } from "../gallery/AddToGallery";
 import { applyImageSettings } from "../generate/applySettings";
 import { useActiveChoice } from "../generate/workflow";
@@ -87,17 +87,8 @@ export function FileInfoView() {
   const setTarget = useFileInfoTarget((s) => s.set);
   const dropped = useFileInfoTarget((s) => s.dropped);
   const pick = useFileInfoTarget((s) => s.drop);
+  const preview = useFileInfoTarget((s) => s.preview);
   const picker = useRef<HTMLInputElement>(null);
-  const preview = useMemo(
-    () => (dropped && /^image\//.test(dropped.type) ? URL.createObjectURL(dropped) : null),
-    [dropped],
-  );
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
 
   const info = useQuery({
     queryKey: [

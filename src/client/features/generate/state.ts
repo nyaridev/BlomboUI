@@ -67,7 +67,10 @@ async function save(): Promise<void> {
       ...(Object.keys(batch.stages).length ? { stages: batch.stages } : {}),
     });
     // Keep the cached workflow current without replacing its live choices and layout.
-    const key = qk.workflow(useSession.getState().profileId, batch.workflowId);
+    const profileId = useSession.getState().profileId;
+    const key = qk.workflow(profileId, batch.workflowId);
+    // A batch workflow's needs follow its values (a switch picks which custom nodes run).
+    void queryClient.invalidateQueries({ queryKey: qk.batchCheck(profileId, batch.workflowId) });
     queryClient.setQueryData<WorkflowDetail>(key, (old) =>
       old
         ? {

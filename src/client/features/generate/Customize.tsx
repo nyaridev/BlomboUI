@@ -389,6 +389,18 @@ export function Inspector() {
                 </span>
               </div>
             </div>
+            {block.when ? (
+              <p className="flex items-start gap-1.5 text-xs text-fg-3">
+                <Icon name="eye" size={12} className="mt-0.5 shrink-0" />
+                Shown only while {resolveBind(bindings, block.when.bind)?.label ?? block.when.bind}{" "}
+                is{" "}
+                {typeof block.when.is === "boolean"
+                  ? block.when.is
+                    ? "on"
+                    : "off"
+                  : String(block.when.is)}
+              </p>
+            ) : null}
 
             {block.type === "param"
               ? (() => {

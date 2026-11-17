@@ -49,7 +49,11 @@ export function optionLabel(binding: Binding, value: string): string {
   if (binding.role === "sampler.name") return samplerLabel(value);
   if (binding.role === "sampler.scheduler") return schedulerLabel(value);
   if (binding.type === "model" || binding.type === "image") return modelDisplayName(value);
-  return value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, " ");
+  // A model file in a node's own list (Qwen-VL's) keeps its name: "Q8_0" isn't "Q8 0".
+  if (!/[\\/]/.test(value) && modelDisplayName(value) !== value) return modelDisplayName(value);
+  // Some nodes start their choices with an emoji ("🖼️ Detailed Description"); icons are drawn here.
+  const text = value.replace(/^\p{Extended_Pictographic}️?\s*/u, "");
+  return text.charAt(0).toUpperCase() + text.slice(1).replace(/_/g, " ");
 }
 
 /** Model and image inputs with choices behave like enums (a dropdown of files). */
@@ -236,6 +240,23 @@ function ValueControl({ binding, block }: { binding: Binding; block: ParamBlock 
 
   if (family === "bool") {
     const b = value === true;
+    if (style === "segmented") {
+      const [off, on] = block.choices ?? ["Off", "On"];
+      const control = (
+        <Segmented
+          full
+          size={size === "lg" ? "md" : "sm"}
+          value={b ? "on" : "off"}
+          onChange={(v) => setValue(v === "on")}
+          label={label ?? binding.label}
+          options={[
+            { value: "off", label: off },
+            { value: "on", label: on },
+          ]}
+        />
+      );
+      return label ? <Field label={label}>{control}</Field> : control;
+    }
     if (style === "checkbox")
       return <Checkbox checked={b} onCheckedChange={setValue} label={label ?? binding.label} />;
     return (

@@ -10,7 +10,7 @@
   "parentId": null,
   "preset": {
     "id": "caption",
-    "version": 2
+    "version": 3
   },
   "bindings": [
     {
@@ -226,7 +226,7 @@
     "count": 1
   },
   "stages": {},
-  "layout": null,
+  "layout": "captions",
   "packs": [
     {
       "name": "WD14 Tagger",

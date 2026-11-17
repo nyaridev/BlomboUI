@@ -927,6 +927,21 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
               ]}
             />
           </Row>
+          <Row label="Switch as buttons (a layout's choices)">
+            <div className="w-72">
+              <Segmented
+                full
+                size="sm"
+                value={cb ? "on" : "off"}
+                onChange={(v) => setCb(v === "on")}
+                label="Captioner"
+                options={[
+                  { value: "off", label: "WD14 tags" },
+                  { value: "on", label: "Qwen-VL sentences" },
+                ]}
+              />
+            </div>
+          </Row>
           <Row label="Multi segmented">
             <MultiSegmented
               value={multiSeg}

@@ -1,0 +1,218 @@
+{
+  "format": "blombo.layout/1",
+  "id": "captions",
+  "name": "Captions",
+  "regions": {
+    "models": [
+      {
+        "type": "feature",
+        "feature": "loaded-models",
+        "id": "models"
+      }
+    ],
+    "prompt": [
+      {
+        "type": "feature",
+        "feature": "prompts",
+        "id": "prompts"
+      }
+    ],
+    "actions": [
+      {
+        "type": "feature",
+        "feature": "generate-actions",
+        "id": "actions"
+      }
+    ],
+    "params": [
+      {
+        "type": "card",
+        "id": "card-size",
+        "title": "Training size",
+        "icon": "aspect-ratio",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-width",
+            "bind": "id:n6.width",
+            "span": 6,
+            "title": "Width"
+          },
+          {
+            "type": "param",
+            "id": "p-height",
+            "bind": "id:n6.height",
+            "span": 6,
+            "title": "Height"
+          },
+          {
+            "type": "param",
+            "id": "p-crop",
+            "bind": "id:n6.crop",
+            "span": 6,
+            "title": "Crop"
+          },
+          {
+            "type": "param",
+            "id": "p-resize",
+            "bind": "id:n6.upscale_method",
+            "span": 6,
+            "title": "Resize with"
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "id": "card-captions",
+        "title": "Captions",
+        "icon": "tag",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-captioner",
+            "bind": "id:n2.switch",
+            "control": "segmented",
+            "choices": [
+              "WD14 tags",
+              "Qwen-VL sentences"
+            ],
+            "label": "hidden"
+          },
+          {
+            "type": "param",
+            "id": "p-tagger-model",
+            "bind": "id:n3.model",
+            "title": "Model",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-threshold",
+            "bind": "id:n3.threshold",
+            "title": "Tag threshold",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-character-threshold",
+            "bind": "id:n3.character_threshold",
+            "title": "Character tag threshold",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-exclude",
+            "bind": "id:n3.exclude_tags",
+            "title": "Tags to leave out",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-underscores",
+            "bind": "id:n3.replace_underscore",
+            "title": "Spaces instead of underscores",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-trailing-comma",
+            "bind": "id:n3.trailing_comma",
+            "title": "Comma after the last tag",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-qwen-model",
+            "bind": "id:n4.model_name",
+            "title": "Model",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-qwen-prompt",
+            "bind": "id:n4.custom_prompt",
+            "control": "textarea",
+            "title": "Prompt",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-qwen-preset",
+            "bind": "id:n4.preset_prompt",
+            "title": "Preset, used when Prompt is empty",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-qwen-tokens",
+            "bind": "id:n4.max_tokens",
+            "title": "Longest caption (tokens)",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-qwen-keep",
+            "bind": "id:n4.keep_model_loaded",
+            "title": "Keep the model loaded between images",
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-qwen-seed",
+            "bind": "id:n4.seed",
+            "title": "Seed",
+            "hidden": true,
+            "when": {
+              "bind": "id:n2.switch",
+              "is": true
+            }
+          }
+        ]
+      },
+      {
+        "type": "params-rest",
+        "id": "rest"
+      }
+    ],
+    "stage": [
+      {
+        "type": "feature",
+        "feature": "image-stage",
+        "id": "stage"
+      }
+    ]
+  }
+}

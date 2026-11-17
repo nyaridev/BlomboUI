@@ -10,7 +10,7 @@
   "parentId": null,
   "preset": {
     "id": "dataset-prep",
-    "version": 2
+    "version": 3
   },
   "bindings": [
     {
@@ -23,61 +23,8 @@
       "role": "image.input"
     },
     {
-      "id": "n2.upscale_method",
+      "id": "n2.switch",
       "node": "2",
-      "input": "upscale_method",
-      "type": "enum",
-      "label": "Training size · Upscale method",
-      "hidden": false,
-      "options": [
-        "nearest-exact",
-        "bilinear",
-        "area",
-        "bicubic",
-        "lanczos"
-      ],
-      "group": "Training size"
-    },
-    {
-      "id": "n2.width",
-      "node": "2",
-      "input": "width",
-      "type": "int",
-      "label": "Training size · Width",
-      "hidden": false,
-      "min": 0,
-      "max": 16384,
-      "step": 1,
-      "group": "Training size"
-    },
-    {
-      "id": "n2.height",
-      "node": "2",
-      "input": "height",
-      "type": "int",
-      "label": "Training size · Height",
-      "hidden": false,
-      "min": 0,
-      "max": 16384,
-      "step": 1,
-      "group": "Training size"
-    },
-    {
-      "id": "n2.crop",
-      "node": "2",
-      "input": "crop",
-      "type": "enum",
-      "label": "Training size · Crop",
-      "hidden": false,
-      "options": [
-        "disabled",
-        "center"
-      ],
-      "group": "Training size"
-    },
-    {
-      "id": "n4.switch",
-      "node": "4",
       "input": "switch",
       "type": "bool",
       "label": "Qwen-VL captions instead of WD14 tags",
@@ -85,8 +32,8 @@
       "group": "More from this workflow"
     },
     {
-      "id": "n5.model",
-      "node": "5",
+      "id": "n3.model",
+      "node": "3",
       "input": "model",
       "type": "enum",
       "label": "Tagger · Model",
@@ -107,8 +54,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n5.threshold",
-      "node": "5",
+      "id": "n3.threshold",
+      "node": "3",
       "input": "threshold",
       "type": "float",
       "label": "Tagger · Threshold",
@@ -119,8 +66,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n5.character_threshold",
-      "node": "5",
+      "id": "n3.character_threshold",
+      "node": "3",
       "input": "character_threshold",
       "type": "float",
       "label": "Tagger · Character threshold",
@@ -131,8 +78,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n5.replace_underscore",
-      "node": "5",
+      "id": "n3.replace_underscore",
+      "node": "3",
       "input": "replace_underscore",
       "type": "bool",
       "label": "Tagger · Replace underscore",
@@ -140,8 +87,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n5.trailing_comma",
-      "node": "5",
+      "id": "n3.trailing_comma",
+      "node": "3",
       "input": "trailing_comma",
       "type": "bool",
       "label": "Tagger · Trailing comma",
@@ -149,8 +96,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n5.exclude_tags",
-      "node": "5",
+      "id": "n3.exclude_tags",
+      "node": "3",
       "input": "exclude_tags",
       "type": "string",
       "label": "Tagger · Exclude tags",
@@ -158,8 +105,8 @@
       "group": "Tagger"
     },
     {
-      "id": "n6.model_name",
-      "node": "6",
+      "id": "n4.model_name",
+      "node": "4",
       "input": "model_name",
       "type": "enum",
       "label": "Qwen-VL · Model name",
@@ -197,8 +144,8 @@
       "group": "Qwen-VL"
     },
     {
-      "id": "n6.preset_prompt",
-      "node": "6",
+      "id": "n4.preset_prompt",
+      "node": "4",
       "input": "preset_prompt",
       "type": "enum",
       "label": "Qwen-VL · Preset prompt",
@@ -217,8 +164,8 @@
       "group": "Qwen-VL"
     },
     {
-      "id": "n6.custom_prompt",
-      "node": "6",
+      "id": "n4.custom_prompt",
+      "node": "4",
       "input": "custom_prompt",
       "type": "string",
       "label": "Qwen-VL · Custom prompt",
@@ -227,8 +174,8 @@
       "group": "Qwen-VL"
     },
     {
-      "id": "n6.max_tokens",
-      "node": "6",
+      "id": "n4.max_tokens",
+      "node": "4",
       "input": "max_tokens",
       "type": "int",
       "label": "Qwen-VL · Max tokens",
@@ -238,8 +185,8 @@
       "group": "Qwen-VL"
     },
     {
-      "id": "n6.keep_model_loaded",
-      "node": "6",
+      "id": "n4.keep_model_loaded",
+      "node": "4",
       "input": "keep_model_loaded",
       "type": "bool",
       "label": "Qwen-VL · Keep model loaded",
@@ -247,8 +194,8 @@
       "group": "Qwen-VL"
     },
     {
-      "id": "n6.seed",
-      "node": "6",
+      "id": "n4.seed",
+      "node": "4",
       "input": "seed",
       "type": "int",
       "label": "Qwen-VL · Seed",
@@ -256,34 +203,87 @@
       "min": 1,
       "max": 4294967295,
       "group": "Qwen-VL"
+    },
+    {
+      "id": "n6.upscale_method",
+      "node": "6",
+      "input": "upscale_method",
+      "type": "enum",
+      "label": "Training size · Upscale method",
+      "hidden": false,
+      "options": [
+        "nearest-exact",
+        "bilinear",
+        "area",
+        "bicubic",
+        "lanczos"
+      ],
+      "group": "Training size"
+    },
+    {
+      "id": "n6.width",
+      "node": "6",
+      "input": "width",
+      "type": "int",
+      "label": "Training size · Width",
+      "hidden": false,
+      "min": 0,
+      "max": 16384,
+      "step": 1,
+      "group": "Training size"
+    },
+    {
+      "id": "n6.height",
+      "node": "6",
+      "input": "height",
+      "type": "int",
+      "label": "Training size · Height",
+      "hidden": false,
+      "min": 0,
+      "max": 16384,
+      "step": 1,
+      "group": "Training size"
+    },
+    {
+      "id": "n6.crop",
+      "node": "6",
+      "input": "crop",
+      "type": "enum",
+      "label": "Training size · Crop",
+      "hidden": false,
+      "options": [
+        "disabled",
+        "center"
+      ],
+      "group": "Training size"
     }
   ],
   "values": {
     "image.input": "example.png",
-    "n2.upscale_method": "lanczos",
-    "n2.width": 1024,
-    "n2.height": 1024,
-    "n2.crop": "center",
-    "n4.switch": false,
-    "n5.model": "wd-v1-4-moat-tagger-v2",
-    "n5.threshold": 0.35,
-    "n5.character_threshold": 0.85,
-    "n5.replace_underscore": true,
-    "n5.trailing_comma": false,
-    "n5.exclude_tags": "",
-    "n6.model_name": "Qwen3VL-4B-Instruct-Q8_0.gguf",
-    "n6.preset_prompt": "🖼️ Detailed Description",
-    "n6.custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
-    "n6.max_tokens": 512,
-    "n6.keep_model_loaded": true,
-    "n6.seed": 1
+    "n2.switch": false,
+    "n3.model": "wd-v1-4-moat-tagger-v2",
+    "n3.threshold": 0.35,
+    "n3.character_threshold": 0.85,
+    "n3.replace_underscore": true,
+    "n3.trailing_comma": false,
+    "n3.exclude_tags": "",
+    "n4.model_name": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+    "n4.preset_prompt": "🖼️ Detailed Description",
+    "n4.custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
+    "n4.max_tokens": 512,
+    "n4.keep_model_loaded": true,
+    "n4.seed": 1,
+    "n6.upscale_method": "lanczos",
+    "n6.width": 1024,
+    "n6.height": 1024,
+    "n6.crop": "center"
   },
   "run": {
     "seedMode": "fixed",
     "count": 1
   },
   "stages": {},
-  "layout": null,
+  "layout": "captions",
   "packs": [
     {
       "name": "WD14 Tagger",

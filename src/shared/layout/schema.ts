@@ -8,7 +8,7 @@ import { TAB_STAGES } from "../workflow/roles.ts";
 export const CONTROL_STYLES = {
   number: ["slider", "scrub", "number", "chips"],
   enum: ["select", "segmented", "chips"],
-  bool: ["switch", "checkbox"],
+  bool: ["switch", "checkbox", "segmented"],
   string: ["text", "textarea"],
 } as const;
 export type ControlFamily = keyof typeof CONTROL_STYLES;
@@ -28,9 +28,18 @@ export const FEATURES = [
 ] as const;
 export type FeatureId = (typeof FEATURES)[number];
 
+/** Show a block only while a value is this: one side of a switch, a picked option. A switch
+ * that was never set counts as off. Customize shows the block either way. */
+export const LayoutWhen = z.object({
+  bind: z.string().regex(/^(role|id):.+/),
+  is: z.union([z.boolean(), z.string(), z.number()]),
+});
+export type LayoutWhen = z.infer<typeof LayoutWhen>;
+
 const common = {
   id: z.string().min(1),
   hidden: z.boolean().optional(),
+  when: LayoutWhen.optional(),
   /** Columns out of 12. */
   span: z.number().int().min(1).max(12).optional(),
 };
@@ -42,6 +51,8 @@ export const ParamBlock = z.object({
   size: z.enum(["sm", "md", "lg"]).optional(),
   label: z.enum(["top", "inside", "hidden"]).optional(),
   title: z.string().max(40).optional(),
+  /** A switch shown as buttons: the labels of its off and on sides. */
+  choices: z.tuple([z.string().max(40), z.string().max(40)]).optional(),
   ...common,
 });
 export const FeatureBlock = z.object({

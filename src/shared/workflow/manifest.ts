@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { MODEL_KINDS } from "../constants.ts";
-import { LayoutDocument } from "../layout/schema.ts";
+import { LayoutDocument, type LayoutWhen } from "../layout/schema.ts";
 import { NodePack } from "./packs.ts";
 import { ROLES, SOURCE_MODES, STAGES, WORKFLOW_MEDIA } from "./roles.ts";
 
@@ -208,6 +208,19 @@ export function resolveBind(bindings: Binding[], target: string): Binding | unde
     return bindings.find((b) => b.id === id);
   }
   return undefined;
+}
+
+/** Whether a layout block's `when` holds for these values (no `when` always does). */
+export function whenHolds(
+  when: LayoutWhen | undefined,
+  bindings: Binding[],
+  values: Record<string, unknown>,
+): boolean {
+  if (!when) return true;
+  const binding = resolveBind(bindings, when.bind);
+  const value = binding ? values[binding.id] : undefined;
+  // A switch that was never set (or isn't in this workflow) is off.
+  return typeof when.is === "boolean" ? (value === true) === when.is : value === when.is;
 }
 
 /** The binding for a role, if the workflow has one. */

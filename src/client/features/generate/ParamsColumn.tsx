@@ -23,10 +23,10 @@ import {
   type ParamBlock,
   type TabsBlock,
 } from "@shared/layout/schema";
-import { type Binding, resolveBind } from "@shared/workflow/manifest";
+import { type Binding, resolveBind, whenHolds } from "@shared/workflow/manifest";
 import type { StageId } from "@shared/workflow/roles";
 import { type SourceMode, STAGE_LABELS, sourceModeLabel } from "@shared/workflow/stages";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useMemo, useState } from "react";
 import { ParamControl, styleFor } from "./blocks/ParamControl";
 import { Resolution } from "./blocks/Resolution";
 import { ScriptsBlock } from "./blocks/Scripts";
@@ -113,6 +113,8 @@ interface RenderContext {
   batch: boolean;
   /** A video workflow: Smooth motion applies to it; Hires fix, ADetailer and ControlNet don't. */
   video: boolean;
+  /** Blocks whose `when` doesn't hold for the values on screen. */
+  off: Set<string>;
   /** Rendering a card's children: feature blocks leave out their own card. */
   inCard?: boolean;
   arrange: Arrange;
@@ -125,6 +127,30 @@ function generateOnly(block: Block): boolean {
     (block.type === "feature" &&
       ["scripts", "resolution", "seed", "source"].includes(block.feature))
   );
+}
+
+/** Blocks a batch workflow leaves out: Generate-only ones and the picture the runner feeds. */
+function batchSkips(block: Block, ctx: RenderContext): boolean {
+  if (!ctx.batch) return false;
+  if (generateOnly(block)) return true;
+  return block.type === "param" && resolveBind(ctx.bindings, block.bind)?.role === "image.input";
+}
+
+/** On screen outside Customize: not hidden, and its `when` holds. */
+const shown = (block: Block, ctx: RenderContext) =>
+  ctx.customizing || (!block.hidden && !ctx.off.has(block.id));
+
+/** Ids of blocks whose `when` doesn't hold: one subscription for the column, kept as a string so
+ * it re-renders only when a block comes or goes, not on every value. */
+function useOffBlocks(blocks: Block[], bindings: Binding[]): Set<string> {
+  const conditional = allBlocks(blocks).filter((b) => b.when);
+  const key = useValues((s) =>
+    conditional
+      .filter((b) => !whenHolds(b.when, bindings, s.values))
+      .map((b) => b.id)
+      .join("\n"),
+  );
+  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
 }
 
 function RestBlock({ title, ctx }: { title: string; ctx: RenderContext }) {
@@ -177,13 +203,11 @@ function StageBlock({ stage }: { stage: StageId }) {
 }
 
 function renderBlock(block: Block, ctx: RenderContext): ReactNode {
-  if (ctx.batch && generateOnly(block)) return null;
+  if (batchSkips(block, ctx)) return null;
   if (block.type === "stage" && !ctx.customizing && !stageFits(block.stage, ctx.video)) return null;
   switch (block.type) {
     case "param": {
       const b = resolveBind(ctx.bindings, block.bind);
-      // A batch workflow's input picture is what the runner feeds, not a setting.
-      if (b && ctx.batch && b.role === "image.input") return null;
       if (b) return <ParamControl binding={b} block={block} />;
       // A block for a parameter this workflow doesn't have: a ghost while customizing, else nothing.
       return ctx.customizing ? (
@@ -215,12 +239,15 @@ function Ghost({ text }: { text: string }) {
   );
 }
 
-/** A card's children on screen: ones whose parameter the workflow lacks take no space outside
- * Customize. */
+/** A card's children on screen: ones whose parameter the workflow lacks, or that a batch
+ * workflow leaves out, take no space outside Customize. */
 function cardChildren(block: CardBlock, ctx: RenderContext) {
   return block.children.filter(
     (c) =>
-      ctx.customizing || (!c.hidden && (c.type !== "param" || resolveBind(ctx.bindings, c.bind))),
+      ctx.customizing ||
+      (shown(c, ctx) &&
+        !batchSkips(c, ctx) &&
+        (c.type !== "param" || resolveBind(ctx.bindings, c.bind))),
   );
 }
 
@@ -267,8 +294,8 @@ const isTabStage = (stage: StageId): stage is TabStage =>
 function PassTabs({ block, ctx }: { block: TabsBlock; ctx: RenderContext }) {
   const passes = block.children.filter(
     (c) =>
-      (ctx.customizing || !c.hidden) &&
-      !(ctx.batch && generateOnly(c)) &&
+      shown(c, ctx) &&
+      !batchSkips(c, ctx) &&
       (c.type === "card"
         ? ctx.customizing || cardChildren(c, ctx).length > 0
         : isTabStage(c.stage) && (ctx.customizing || stageFits(c.stage, ctx.video))),
@@ -401,15 +428,17 @@ export function ParamsColumn({ batch = false }: { batch?: boolean }) {
   const bindings = useBindings();
   const video = useSourceModes().media === "video";
   const blocks = doc?.regions.params ?? [];
+  const off = useOffBlocks(blocks, bindings);
   const ctx: RenderContext = {
     bindings,
+    off,
     video,
     placed: placedBindingIds(blocks, bindings),
     customizing,
     batch,
     arrange: PLAIN,
   };
-  const visible = blocks.filter((b) => (customizing || !b.hidden) && !(batch && generateOnly(b)));
+  const visible = blocks.filter((b) => shown(b, ctx) && !batchSkips(b, ctx));
   const plain = <BlockList visible={visible} ctx={ctx} />;
 
   return (

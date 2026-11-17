@@ -5,7 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPresetManifest } from "../../../../tools/build-presets.ts";
+import { allBlocks, LayoutDocument } from "../../../shared/layout/schema.ts";
 import { ObjectInfo } from "../../../shared/workflow/graph.ts";
+import { resolveBind } from "../../../shared/workflow/manifest.ts";
 import { createConfig, parseFlags } from "../../config.ts";
 import { ProfileService } from "../profiles.ts";
 import { outputRoles } from "./analyze.ts";
@@ -102,6 +104,21 @@ describe("built-in presets", async () => {
         ["ComfyUI-QwenVL", ["AILab_QwenVL_GGUF"], false],
         ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF"], true],
       ]);
+    }
+  });
+
+  it("share the Captions layout, whose parameters are in both (training size in dataset prep)", () => {
+    const doc = LayoutDocument.parse(
+      JSON.parse(fs.readFileSync(path.join(config.presetsDir, "layouts", "captions.json"), "utf8")),
+    );
+    const binds = allBlocks(doc.regions.params).flatMap((b) =>
+      b.type === "param" ? [b.bind, ...(b.when ? [b.when.bind] : [])] : [],
+    );
+    for (const id of ["caption", "dataset-prep"]) {
+      const manifest = presets.find((p) => p.manifest.id === id)?.manifest;
+      expect(manifest?.layout).toBe("captions");
+      const missing = binds.filter((bind) => !resolveBind(manifest?.bindings ?? [], bind));
+      expect(missing).toEqual(id === "caption" ? binds.filter((b) => b.startsWith("id:n6.")) : []);
     }
   });
 

@@ -4,6 +4,7 @@
  * The index can be rebuilt from the files; favorites and the trash list survive a rebuild.
  */
 import { z } from "zod";
+import { ComfyFileRef } from "./comfy.ts";
 import { ImageSettings, ImageSummary } from "./imageinfo.ts";
 import { slugId } from "./settings.ts";
 
@@ -387,6 +388,8 @@ export const FavoriteBody = z.object({
   favorite: z.boolean(),
 });
 export const ImageIdsBody = z.object({ ids: z.array(z.number().int()).min(1).max(5000) });
+/** ComfyUI files to find in the gallery (Generate's results); answered in order, null if not indexed. */
+export const OutputRefsBody = z.object({ refs: z.array(ComfyFileRef).min(1).max(500) });
 export const TrashIdsBody = z.object({ ids: z.array(z.string()).min(1).max(5000) });
 /** Empty the trash: these entries, or all of it without `ids`. */
 export const EmptyTrashBody = z.object({ ids: z.array(z.string()).max(5000).optional() });

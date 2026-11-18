@@ -7,8 +7,15 @@
  */
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
-import { useFavorite, useGalleryImage, useJobRecord, useWorkflow } from "@client/lib/queries";
+import {
+  useFavorite,
+  useGalleryImage,
+  useJobRecord,
+  useOutputImage,
+  useWorkflow,
+} from "@client/lib/queries";
 import { Button, toast } from "@client/ui";
+import type { ComfyFileRef } from "@shared/comfy";
 import type { Role } from "@shared/workflow/roles";
 import type { ReactNode } from "react";
 
@@ -39,10 +46,13 @@ export function Tile({
   );
 }
 
-export function RunInfo({ jobId }: { jobId: string }) {
+export function RunInfo({ jobId, file }: { jobId: string; file: ComfyFileRef | null }) {
   const record = useJobRecord(jobId).data;
   const bindings = useWorkflow(record?.workflowId ?? null).data?.bindings ?? [];
-  const image = useGalleryImage(record?.imageId ?? null).data;
+  // The shown image when ComfyUI saved it (a job can save several), else the job's first one.
+  const shown = useOutputImage(file).data;
+  const first = useGalleryImage(file ? null : (record?.imageId ?? null)).data;
+  const image = file ? shown : first;
   const favorite = useFavorite();
   if (!record) return null;
   const role = (r: Role): string | null => {
@@ -56,7 +66,7 @@ export function RunInfo({ jobId }: { jobId: string }) {
     ["Scheduler", role("sampler.scheduler")],
     ["CFG", role("sampler.cfg")],
   ];
-  const imageId = record.imageId;
+  const imageId = image?.id ?? record.imageId;
 
   return (
     <div className="flex flex-col gap-2">

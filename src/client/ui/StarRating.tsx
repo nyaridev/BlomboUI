@@ -1,6 +1,7 @@
 /**
- * Star rating, 0–5. Click a star to set it, click the same star again to clear; arrow keys move
- * one star, 0–5 set it, Delete clears. A radio group for screen readers. `readOnly` shows stars
+ * Star rating, 0–5. Click a star to set it, click the same star again to clear; 0–5 set it,
+ * Delete clears. No arrow keys: in the viewers they step to the next image even while the stars
+ * have the focus. A radio group for screen readers. `readOnly` shows stars
  * only (gallery tiles). `tone="scrim"` is for the lightbox's dark backdrop: empty stars in white
  * at low strength, in every theme.
  */
@@ -53,9 +54,7 @@ export function StarRating({
       aria-label={label}
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowUp") set(value + 1);
-        else if (e.key === "ArrowLeft" || e.key === "ArrowDown") set(value - 1);
-        else if (/^[0-5]$/.test(e.key)) set(Number(e.key));
+        if (/^[0-5]$/.test(e.key)) set(Number(e.key));
         else if (e.key === "Delete" || e.key === "Backspace") set(0);
         else return;
         e.preventDefault();

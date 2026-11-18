@@ -369,6 +369,13 @@ describe("gallery index", () => {
     expect(
       await gallery.ingestOutput({ filename: "x.png", subfolder: "../..", type: "output" }),
     ).toBeNull();
+    // Generate's viewer finds its results by ref, in order.
+    const found = gallery.outputImages([
+      { filename: "missing.png", subfolder: "", type: "output" },
+      { filename: "sd15_00002_.png", subfolder: "2026-10-15", type: "output" },
+      { filename: "sd15_00002_.png", subfolder: "2026-10-15", type: "temp" },
+    ]);
+    expect(found.map((i) => i?.id ?? null)).toEqual([null, image?.id, null]);
   });
 
   it("drops rows for deleted files on the next sync and adds libraries", async () => {

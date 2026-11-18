@@ -7,8 +7,10 @@
  * took and how fast it went (it/s; images per second when the run made several). Clicking the
  * image opens it full screen, a middle click opens it in a new tab (while a run goes too, until
  * its preview covers the last picture). A video result plays in the box (its controls go full
- * screen) instead of opening the viewer. A strip under the box shows the last run's images, only
- * when it made more than one (centered, arrows on both sides), and the shown image's run info
+ * screen) instead of opening the viewer, whose top right has the image's stars and heart
+ * (`ResultMarks`). A strip under the box shows the last run's images, only
+ * when it made more than one (centered, arrows on both sides; ← → step while it has the focus),
+ * and the shown image's run info
  * (RunInfo) comes after it, kept while the next run goes. The column scrolls with the page.
  * Everything comes from the live bus: queue snapshots, step progress and binary preview frames.
  */
@@ -25,6 +27,7 @@ import type { Job, JobImage } from "@shared/jobs";
 import { PreviewSettings } from "@shared/settings";
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { previewDue, useLastRun, useShownImage } from "../preview";
+import { ResultMarks } from "./ResultMarks";
 import { RunInfo } from "./RunInfo";
 
 interface Result {
@@ -34,6 +37,8 @@ interface Result {
   name: string;
   job: Job;
   video: boolean;
+  /** ComfyUI's file, for the gallery's marks (a script's grid has none). */
+  file: JobImage | null;
 }
 
 /** A still of a result: a video's first frame (no controls), else the picture. */
@@ -72,6 +77,7 @@ function resultsOf(job: Job): Result[] {
         name: job.file.path.split(/[\\/]/).pop() ?? "grid.png",
         job,
         video: false,
+        file: null,
       },
     ];
   return job.images
@@ -82,6 +88,7 @@ function resultsOf(job: Job): Result[] {
       name: image.filename,
       job,
       video: mediaOf(image.filename) === "video",
+      file: image,
     }));
 }
 
@@ -168,12 +175,13 @@ export function ImageStage() {
   useEffect(() => useShownImage.setState({ url: shownUrl }), [shownUrl]);
   const [viewing, setViewing] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
-  // The arrows can pick a thumbnail that's scrolled away: bring it into view.
+  // The arrows can pick a thumbnail that's scrolled away: bring it into view, and take the
+  // focus along when it was in the strip (← → on a focused strip).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the selection is the trigger
   useEffect(() => {
-    strip.current
-      ?.querySelector('[aria-pressed="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const thumb = strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    thumb?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (strip.current?.contains(document.activeElement)) thumb?.focus();
   }, [selected]);
 
   const lastError = jobs.find((j) => j.state === "error" || j.state === "done");
@@ -312,7 +320,14 @@ export function ImageStage() {
       </div>
 
       {results.length > 1 && !running ? (
-        <div className="flex h-16 items-stretch gap-1.5">
+        <div
+          className="flex h-16 items-stretch gap-1.5"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            stepTo(e.key === "ArrowLeft" ? -1 : 1);
+          }}
+        >
           <IconButton
             icon="chevron-left"
             label="Previous image"
@@ -356,7 +371,7 @@ export function ImageStage() {
         </div>
       ) : null}
 
-      {current ? <RunInfo jobId={current.job.id} /> : null}
+      {current ? <RunInfo jobId={current.job.id} file={current.file} /> : null}
 
       {viewing && current && !current.video ? (
         <ImageViewer
@@ -371,6 +386,10 @@ export function ImageStage() {
           onOpenTab={(img) => {
             const r = results.find((x) => x.key === img.key);
             if (r) void openWindow(r.url, r.name);
+          }}
+          actions={(i) => {
+            const file = results[i]?.file;
+            return file ? <ResultMarks file={file} /> : null;
           }}
         />
       ) : null}

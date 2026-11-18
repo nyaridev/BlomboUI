@@ -10,6 +10,7 @@ import {
   GalleryQuery,
   GalleryUsesQuery,
   ImageIdsBody,
+  OutputRefsBody,
   RatingBody,
   RenameLibraryBody,
   TagsBody,
@@ -106,6 +107,11 @@ export function galleryRoutes(
     const body = await readJson(c, FavoriteBody);
     gallery.setFavorite(body.ids, body.favorite);
     return c.json({ ok: true });
+  });
+
+  r.post("/outputs", async (c) => {
+    const body = await readJson(c, OutputRefsBody);
+    return c.json(gallery.outputImages(body.refs));
   });
 
   r.post("/rating", async (c) => {

@@ -637,6 +637,14 @@ export class GalleryService {
     return out;
   }
 
+  /** `findOutputs` in the refs' order, null for each one the gallery doesn't have. */
+  outputImages(
+    refs: Array<{ filename: string; subfolder: string; type: string }>,
+  ): Array<GalleryImage | null> {
+    const found = this.findOutputs(refs);
+    return refs.map((ref) => (ref.type === "output" ? (found.get(refPath(ref)) ?? null) : null));
+  }
+
   /* ── queries ─────────────────────────────────────────────────────────── */
 
   private toImage(r: ImageRow): GalleryImage {

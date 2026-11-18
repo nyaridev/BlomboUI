@@ -71,6 +71,7 @@ import type {
   Collection,
   GalleryFacets,
   GalleryHome,
+  GalleryImage,
   GalleryOverview,
   GalleryPage,
   GalleryQueryInput,
@@ -402,6 +403,8 @@ export const api = {
     request<{ ok: true }>("PATCH", `/gallery/libraries/${encodeURIComponent(id)}`, { name }),
   removeLibrary: (id: string) =>
     request<void>("DELETE", `/gallery/libraries/${encodeURIComponent(id)}`),
+  outputImages: (refs: ComfyFileRef[]) =>
+    request<Array<GalleryImage | null>>("POST", "/gallery/outputs", { refs }),
   rateImages: (ids: number[], rating: number) =>
     request<{ ok: true }>("POST", "/gallery/rating", { ids, rating }),
   tagImages: (ids: number[], add: string[], remove: string[]) =>

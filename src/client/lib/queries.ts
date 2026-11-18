@@ -6,11 +6,13 @@ import type {
   CivitaiPeriod,
   ImageSort,
 } from "@shared/civitai";
+import type { ComfyFileRef } from "@shared/comfy";
 import type { CompareTask } from "@shared/compare";
 import type { ModelKind } from "@shared/constants";
 import type { DownloadHistoryPage, EnqueueBody } from "@shared/downloads";
 import type {
   AddCivitaiImageBody,
+  GalleryImage,
   GalleryPage,
   GalleryQueryInput,
   ImageDetails,
@@ -67,6 +69,9 @@ export const qk = {
     ["gallery", profileId, "facets", library] as const,
   galleryImage: (profileId: string | null, id: number | null) =>
     ["gallery", profileId, "image", id] as const,
+  /** Under "image", so the favorite and rating patches reach it too. */
+  galleryOutput: (profileId: string | null, ref: ComfyFileRef | null) =>
+    ["gallery", profileId, "image", "output", ref?.type, ref?.subfolder, ref?.filename] as const,
   galleryTrash: (profileId: string | null) => ["gallery", profileId, "trash"] as const,
   galleryTags: (profileId: string | null) => ["gallery", profileId, "tags"] as const,
   collections: (profileId: string | null) => ["gallery", profileId, "collections"] as const,
@@ -540,6 +545,17 @@ export function useGalleryImage(id: number | null) {
   });
 }
 
+/** The gallery's row for a ComfyUI output (Generate's result), null until it's indexed. */
+export function useOutputImage(ref: ComfyFileRef | null) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.galleryOutput(profileId, ref),
+    queryFn: async (): Promise<GalleryImage | null> =>
+      (await api.outputImages([ref as ComfyFileRef]))[0] ?? null,
+    enabled: profileId !== null && ref !== null,
+  });
+}
+
 export function useGalleryTrash(enabled = true) {
   const profileId = useSession((s) => s.profileId);
   return useQuery({
@@ -601,6 +617,10 @@ export function useRateImages() {
               items: p.items.map((i) => (set.has(i.id) ? { ...i, rating } : i)),
             })),
           },
+      );
+      qc.setQueriesData<GalleryImage>(
+        { queryKey: [...qk.gallery(useSession.getState().profileId), "image"] },
+        (old) => (old && set.has(old.id) ? { ...old, rating } : old),
       );
     },
     // The live bus refreshes the lists once the server has it; a failure puts them back.

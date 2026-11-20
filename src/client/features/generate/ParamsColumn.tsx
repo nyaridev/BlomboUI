@@ -22,7 +22,7 @@ import { ParamControl, styleFor } from "./blocks/ParamControl";
 import { Resolution } from "./blocks/Resolution";
 import { ScriptsBlock } from "./blocks/Scripts";
 import { Seed } from "./blocks/Seed";
-import { SourceBlock, SourceInTab } from "./blocks/Source";
+import { SourceBlock } from "./blocks/Source";
 import {
   AdetailerStage,
   ControlNetStage,
@@ -239,7 +239,10 @@ function PassTabs({ block, ctx }: { block: TabsBlock; ctx: RenderContext }) {
         ? cardChildren(c, ctx).length > 0
         : isTabStage(c.stage) && stageFits(c.stage, ctx.video)),
   );
-  if (passes.length <= 1) return passes[0] ? renderBlock(passes[0], ctx) : null;
+  // A lone First pass keeps its tab: its menu is the only place the mode is picked.
+  const lone = passes[0];
+  if (passes.length <= 1 && !(lone?.type === "card" && holdsSource(lone)))
+    return lone ? renderBlock(lone, ctx) : null;
   return <PassTabsView passes={passes} ctx={ctx} />;
 }
 
@@ -321,9 +324,7 @@ function PassTabsView({ passes, ctx }: { passes: PassBlock[]; ctx: RenderContext
       <Tabs variant="chip" items={items} value={active.id} onChange={setPicked} label="Passes" />
       <div className="pt-3">
         {active.type === "card" ? (
-          <SourceInTab.Provider value={holdsSource(active)}>
-            <CardGrid block={active} ctx={ctx} />
-          </SourceInTab.Provider>
+          <CardGrid block={active} ctx={ctx} />
         ) : (
           <StageTabContext.Provider value={true}>
             <StageBlock stage={active.stage} />

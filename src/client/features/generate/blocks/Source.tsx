@@ -3,8 +3,8 @@
  * image from a picture, fitted to the workflow's size (cropped) at a denoise; Inpaint also takes a
  * painted mask, so only that part is redrawn. The image comes from a file, the gallery or the
  * last output, and is kept in the profile like a ControlNet image. Sits at the top of the First
- * pass card (a layout feature, `source`). The mode is picked from that card's tab menu
- * (ParamsColumn, `SourceInTab`); a layout without the tab gets a Start from dropdown here.
+ * pass card (a layout feature, `source`). The mode is picked only from that card's tab menu
+ * (ParamsColumn), so the block has no dropdown of its own.
  * Video workflows start from text, a first frame, or a first and a last frame instead, or
  * continue a video (its last frames start the new part, and the result is the whole video); the
  * modes listed are the ones the workflow has a package for (`WorkflowDetail.sourceModes`).
@@ -17,10 +17,8 @@ import {
   Button,
   Dialog,
   DropZone,
-  Field,
   MaskPainter,
   type MaskPainterHandle,
-  Select,
   Slider,
   toast,
 } from "@client/ui";
@@ -31,14 +29,11 @@ import {
   type StageVideo,
   sourceModeLabel,
 } from "@shared/workflow/stages";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStage, useValues } from "../state";
 import { useRoleBinding, useSourceModes } from "../workflow";
 import { StageNotices, useStageStatus } from "./stages/common";
 import { GalleryPicker, useLastOutput, useLastVideo } from "./stages/images";
-
-/** True inside a pass tab whose menu picks the mode, so the block leaves out its own dropdown. */
-export const SourceInTab = createContext(false);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -70,8 +65,7 @@ export function SourceBlock() {
   const on = s.mode !== "txt2img";
   const inpaint = s.mode === "inpaint";
   const video = VIDEO_MODES.includes(s.mode);
-  const inTab = useContext(SourceInTab);
-  const { media, modes } = useSourceModes();
+  const { media } = useSourceModes();
   const label = (m: SourceMode) => sourceModeLabel(m, media);
 
   const add = async (work: () => Promise<StageImage>) => {
@@ -102,26 +96,12 @@ export function SourceBlock() {
 
   return (
     <div className="flex flex-col gap-3">
-      {inTab ? (
-        on ? (
-          <p className="text-xs text-fg-3">
-            <span className="font-medium text-fg-2">{label(s.mode)}</span> · {HINTS[s.mode]} Switch
-            back to {label("txt2img")} from the tab's menu.
-          </p>
-        ) : null
-      ) : (
-        <Field
-          label="Start from"
-          hint={s.mode === "txt2img" && media === "video" ? undefined : HINTS[s.mode]}
-        >
-          <Select
-            value={s.mode}
-            onChange={(mode) => set({ mode })}
-            options={modes.map((m) => ({ value: m, label: label(m) }))}
-            aria-label="What the first pass starts from"
-          />
-        </Field>
-      )}
+      {on ? (
+        <p className="text-xs text-fg-3">
+          <span className="font-medium text-fg-2">{label(s.mode)}</span> · {HINTS[s.mode]} Switch
+          back to {label("txt2img")} from the tab's menu.
+        </p>
+      ) : null}
       {on && video ? (
         <>
           <StageNotices status={status} />

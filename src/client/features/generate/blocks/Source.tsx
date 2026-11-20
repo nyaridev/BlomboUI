@@ -23,11 +23,7 @@ import {
   toast,
 } from "@client/ui";
 import type { WorkflowDetail } from "@shared/workflow/manifest";
-import {
-  type SourceMode,
-  type StageImage,
-  type StageVideo,
-} from "@shared/workflow/stages";
+import type { SourceMode, StageImage, StageVideo } from "@shared/workflow/stages";
 import { useEffect, useRef, useState } from "react";
 import { useStage, useValues } from "../state";
 import { useRoleBinding } from "../workflow";

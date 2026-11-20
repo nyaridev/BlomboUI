@@ -1,5 +1,5 @@
 /** Unit handling shared by ADetailer and ControlNet: tabs, the active unit, add and remove. */
-import { IconButton, InlineInput, type UnitTab, UnitTabs } from "@client/ui";
+import { Button, Dialog, IconButton, InlineInput, type UnitTab, UnitTabs } from "@client/ui";
 import { newUnitId, type StageStatus } from "@shared/workflow/stages";
 import { useState } from "react";
 
@@ -75,7 +75,7 @@ export function UnitBar<U extends Unit>({
   );
 }
 
-/** The active unit's name and remove (its on/off is the checkbox on its tab). */
+/** The active unit's name and remove, which asks first (its on/off is the checkbox on its tab). */
 export function UnitHeader<U extends Unit>({
   unit,
   count,
@@ -87,6 +87,7 @@ export function UnitHeader<U extends Unit>({
   onChange: (patch: Partial<U>) => void;
   onRemove: () => void;
 }) {
+  const [asking, setAsking] = useState(false);
   return (
     <div className="flex items-center gap-2">
       <InlineInput
@@ -103,8 +104,33 @@ export function UnitHeader<U extends Unit>({
         label="Remove this unit"
         size="sm"
         disabled={count <= 1}
-        onClick={onRemove}
+        onClick={() => setAsking(true)}
       />
+      <Dialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Remove ${unit.name}?`}
+        width={400}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAsking(false)}>
+              Keep it
+            </Button>
+            <Button
+              variant="danger"
+              icon="trash"
+              onClick={() => {
+                setAsking(false);
+                onRemove();
+              }}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fg-2">Its settings go with it. This can't be undone.</p>
+      </Dialog>
     </div>
   );
 }

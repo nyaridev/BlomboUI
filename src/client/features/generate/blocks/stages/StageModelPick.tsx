@@ -1,13 +1,14 @@
 /**
  * A stage's model as a card instead of a dropdown (a ControlNet unit's model): its picture and
  * name, and a click opens the pickers' model gallery for that kind, where one pick sets it and
- * closes. With nothing downloaded, or a picked file ComfyUI doesn't list, the card says so and
- * offers Find in Manager (in place of the stage notice).
+ * closes; the x clears it (a run then stops and says to pick one). With nothing downloaded, or a
+ * picked file ComfyUI doesn't list, the card says so and offers Find in Manager (in place of the
+ * stage notice).
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useGoToView } from "@client/lib/hooks";
-import { Button, Dialog, FallbackFace } from "@client/ui";
+import { Button, Dialog, FallbackFace, IconButton } from "@client/ui";
 import type { ModelKind } from "@shared/constants";
 import { useState } from "react";
 import { useModelsNav } from "../../../models/nav";
@@ -83,6 +84,9 @@ export function StageModelPick({
         >
           Find in Manager
         </Button>
+      ) : null}
+      {value ? (
+        <IconButton icon="x" label={`Remove the ${label}`} size="sm" onClick={() => onChange("")} />
       ) : null}
       <Dialog open={open} onOpenChange={setOpen} title={label} width={1240}>
         {open ? (

@@ -203,11 +203,9 @@ export function SourceBlock() {
           ) : (
             <ImageSourceEmpty
               sources={sources}
-              // The drop zone takes the box the picture will: the size's shape (square without one).
-              box={{
-                aspectRatio: sized ? `${w} / ${h}` : "1 / 1",
-                width: `min(100%, ${sized ? (FRAME_HEIGHT * w) / h : FRAME_HEIGHT}px)`,
-              }}
+              // Full width, as tall as the picture will be: the size's shape (square without one),
+              // at most FRAME_HEIGHT.
+              box={{ aspectRatio: sized ? `${w} / ${h}` : "1 / 1", maxHeight: FRAME_HEIGHT }}
             />
           )}
           {sources.picker}

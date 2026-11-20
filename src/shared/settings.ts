@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { BrowseFilter, CIVITAI_SITES, FollowedCreator, SavedFilter } from "./civitai.ts";
-import { MAIN_VIEWS, type MainView, WORK_TABS, type WorkTab } from "./constants.ts";
+import { ACCENTS, MAIN_VIEWS, type MainView, WORK_TABS, type WorkTab } from "./constants.ts";
 import { salvage } from "./salvage.ts";
 import { pathPattern } from "./savepaths.ts";
 import { SET_RESOLUTIONS, SIZE_MODES } from "./sizes.ts";
@@ -166,8 +166,19 @@ export const PreviewSettings = z.object({
 });
 export type PreviewSettings = z.infer<typeof PreviewSettings>;
 
+/** The inpaint mask's colors while painting: the profile's accent or a palette family. */
+export const MASK_COLORS = ["accent", ...ACCENTS] as const;
+
+/** How the inpaint mask shows while painting. Display only: the saved mask is black and white. */
+export const MaskDisplay = z.object({
+  color: z.enum(MASK_COLORS).default("accent"),
+  opacity: z.number().min(0.1).max(1).default(0.55),
+});
+export type MaskDisplay = z.infer<typeof MaskDisplay>;
+
 export const GenerateSettings = z.object({
   preview: PreviewSettings.prefault({}),
+  mask: MaskDisplay.prefault({}),
   /** How much of the Generation tab's width the params take (the image gets the rest). */
   paramsShare: z.number().min(0.3).max(0.75).default(0.5),
   /** The models strip: big pictures with names on them, small pictures only, or text chips. */

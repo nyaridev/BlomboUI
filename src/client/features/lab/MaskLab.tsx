@@ -4,6 +4,7 @@
  * DesignLab.tsx, which is long already.
  */
 import { Button, MaskPainter, type MaskPainterHandle } from "@client/ui";
+import { MaskDisplay } from "@shared/settings";
 import { useEffect, useRef, useState } from "react";
 
 // Lab sample only (data, not UI color): a dusk scene with a moon to paint over.
@@ -15,6 +16,7 @@ export function MaskLab() {
   const painter = useRef<MaskPainterHandle>(null);
   const [painted, setPainted] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [display, setDisplay] = useState(() => MaskDisplay.parse({}));
   useEffect(() => () => (saved ? URL.revokeObjectURL(saved) : undefined), [saved]);
   const save = async () => {
     const blob = await painter.current?.toBlob();
@@ -29,6 +31,8 @@ export function MaskLab() {
         height={640}
         maxHeight="420px"
         onChange={setPainted}
+        display={display}
+        onDisplay={setDisplay}
         className="min-w-0 flex-1"
       />
       <div className="flex w-40 shrink-0 flex-col gap-2">

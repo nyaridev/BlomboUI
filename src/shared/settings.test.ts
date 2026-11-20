@@ -156,6 +156,12 @@ describe("readSettings", () => {
     expect(r.settings.generate.setResolutions).toEqual(["1280x832", "896x640"]);
   });
 
+  it("shows the mask in the accent by default and keeps a good opacity beside a bad color", () => {
+    expect(Settings.parse({}).generate.mask).toEqual({ color: "accent", opacity: 0.55 });
+    const r = readSettings({ generate: { mask: { color: "plaid", opacity: 0.8 } } });
+    expect(r.settings.generate.mask).toEqual({ color: "accent", opacity: 0.8 });
+  });
+
   it("forgets the old default layout without calling the file damaged", () => {
     const read = readSettings({ generate: { layout: "portrait-work", paramsShare: 0.6 } });
     expect(read.dropped).toEqual([]);

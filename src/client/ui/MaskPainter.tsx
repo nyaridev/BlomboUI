@@ -1,13 +1,15 @@
 /**
  * Paint a mask over an image (inpaint): a brush and an eraser in image pixels, undo, invert and
  * clear. The mask lives in an offscreen canvas at the image's own size, as white ink whose alpha
- * is the mask; the visible canvas shows it tinted with the accent. `toBlob()` (through `ref`)
+ * is the mask; the visible canvas shows it tinted (`display`: a palette color and an opacity, from
+ * the toolbar's palette button), or as the black-and-white mask itself (B), to spot patches. `toBlob()` (through `ref`)
  * gives the opaque black-and-white PNG to save (white = redraw). The picture sits in a box of a
  * fixed height (`maxHeight`): the wheel zooms around the pointer, a right or middle drag pans,
  * Fit (or 0) shows all of it again. Keys while it's on screen: [ and ] change the brush, X swaps
- * brush and eraser, Ctrl+Z undoes.
+ * brush and eraser, B shows black and white, Ctrl+Z undoes.
  */
 import { cn } from "@client/lib/cn";
+import { MASK_COLORS, MaskDisplay } from "@shared/settings";
 import {
   type PointerEvent,
   type Ref,
@@ -18,6 +20,7 @@ import {
   useState,
 } from "react";
 import { Button, IconButton } from "./Button";
+import { Popover } from "./floating";
 import { defaultBrush, hasInk, inkToMask, invertInk, maskToInk, toImagePoint } from "./mask";
 import { Slider } from "./Slider";
 import { Segmented } from "./toggles";
@@ -28,6 +31,9 @@ const UNDO_STEPS = 12;
 const ZOOM_MAX = 16;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+const DEFAULT_DISPLAY = MaskDisplay.parse({});
+const colorVar = (c: MaskDisplay["color"]) => `--${c}`;
 
 const inkOf = (canvas: HTMLCanvasElement | null) =>
   canvas?.getContext("2d", { willReadFrequently: true }) ?? null;
@@ -48,6 +54,8 @@ export function MaskPainter({
   maxHeight = "60vh",
   ref,
   onChange,
+  display = DEFAULT_DISPLAY,
+  onDisplay,
   className,
 }: {
   src: string;
@@ -60,6 +68,9 @@ export function MaskPainter({
   ref?: Ref<MaskPainterHandle>;
   /** After each stroke, undo, invert or clear: whether anything is painted. */
   onChange?: (painted: boolean) => void;
+  /** How the mask shows (never what's saved); without `onDisplay` the palette button is hidden. */
+  display?: MaskDisplay;
+  onDisplay?: (display: MaskDisplay) => void;
   className?: string;
 }) {
   const view = useRef<HTMLCanvasElement>(null);
@@ -71,6 +82,10 @@ export function MaskPainter({
   const [brush, setBrush] = useState(() => defaultBrush(width, height));
   const [cursor, setCursor] = useState<{ x: number; y: number; scale: number } | null>(null);
   const [canUndo, setCanUndo] = useState(false);
+  const [bw, setBw] = useState(false);
+  // Read by redraw, so a new look never rebuilds the mask (redraw is a dependency of that effect).
+  const look = useRef({ bw, color: display.color });
+  look.current = { bw, color: display.color };
   // The view: a zoom and a pan (screen pixels, from the box's center) on the fitted picture.
   const box = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -89,10 +104,23 @@ export function MaskPainter({
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(mask.current, 0, 0);
       ctx.globalCompositeOperation = "source-in";
-      ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--accent").trim() || INK;
+      const { bw: plain, color } = look.current;
+      ctx.fillStyle = plain
+        ? INK
+        : getComputedStyle(canvas).getPropertyValue(colorVar(color)).trim() || INK;
       ctx.fillRect(0, 0, width, height);
+      if (plain) {
+        // The mask as it's saved: white on black.
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = "rgb(0 0 0)";
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.globalCompositeOperation = "source-over";
     });
   }, [width, height]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: redraw reads the look from a ref
+  useEffect(() => redraw(), [bw, display.color, redraw]);
 
   const changed = useCallback(() => {
     redraw();
@@ -300,6 +328,8 @@ export function MaskPainter({
       setBrush((b) => Math.min(maxBrush, Math.max(1, b + (e.key === "]" ? step : -step))));
     } else if (e.key.toLowerCase() === "x" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setTool((t) => (t === "brush" ? "eraser" : "brush"));
+    } else if (e.key.toLowerCase() === "b" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setBw((v) => !v);
     } else if (e.key === "0" && !e.ctrlKey && !e.metaKey) {
       fitView();
     }
@@ -340,6 +370,53 @@ export function MaskPainter({
             </Button>
           ) : null}
           <IconButton
+            icon="contrast"
+            label="Black and white"
+            shortcut="B"
+            active={bw}
+            onClick={() => setBw((v) => !v)}
+          />
+          {onDisplay ? (
+            <Popover
+              placement="bottom-end"
+              className="p-3"
+              trigger={<IconButton icon="palette" label="Mask color" />}
+            >
+              {() => (
+                <div className="flex w-60 flex-col gap-3">
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Color">
+                    {MASK_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={c === display.color}
+                        aria-label={c === "accent" ? "The accent" : c}
+                        title={c === "accent" ? "The accent" : c}
+                        onClick={() => onDisplay({ ...display, color: c })}
+                        className={cn(
+                          "h-5 w-5 rounded-full focus-ring",
+                          c === display.color &&
+                            "ring-2 ring-fg ring-offset-2 ring-offset-surface-3",
+                        )}
+                        style={{ background: `var(${colorVar(c)})` }}
+                      />
+                    ))}
+                  </div>
+                  <Slider
+                    label="Opacity"
+                    size="sm"
+                    value={Math.round(display.opacity * 100)}
+                    onChange={(v) => onDisplay({ ...display, opacity: v / 100 })}
+                    min={10}
+                    max={100}
+                    unit="%"
+                  />
+                </div>
+              )}
+            </Popover>
+          ) : null}
+          <IconButton
             icon="undo"
             label="Undo"
             shortcut="Ctrl+Z"
@@ -373,19 +450,22 @@ export function MaskPainter({
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           }}
         >
-          <img
-            src={src}
-            alt=""
-            draggable={false}
-            className="absolute inset-0 h-full w-full select-none"
-          />
+          {bw ? null : (
+            <img
+              src={src}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 h-full w-full select-none"
+            />
+          )}
           <canvas
             ref={view}
             width={width}
             height={height}
             role="img"
             aria-label="The mask: painted parts are redrawn"
-            className="absolute inset-0 h-full w-full cursor-none touch-none opacity-55"
+            className="absolute inset-0 h-full w-full cursor-none touch-none"
+            style={{ opacity: bw ? 1 : display.opacity }}
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}

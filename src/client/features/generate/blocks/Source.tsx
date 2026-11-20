@@ -12,7 +12,7 @@
  */
 import { pauseShortcuts } from "@client/app/useShortcuts";
 import { api, stageImageUrl } from "@client/lib/api";
-import { qk, queryClient } from "@client/lib/queries";
+import { qk, queryClient, useSettings, useUpdateSettings } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
   Button,
@@ -585,6 +585,8 @@ function MaskDialog({
 }) {
   const painter = useRef<MaskPainterHandle>(null);
   const [saving, setSaving] = useState(false);
+  const display = useSettings().data?.generate.mask;
+  const updateSettings = useUpdateSettings();
   // The painter's keys ([ ] X Ctrl+Z) win over the app's while it's open.
   useEffect(() => (open ? pauseShortcuts() : undefined), [open]);
   const save = async () => {
@@ -630,6 +632,8 @@ function MaskDialog({
         initialMask={mask ? stageImageUrl(mask.file) : null}
         // The dialog's height less its title, toolbar and footer, so it never scrolls.
         maxHeight="calc(min(88vh, 900px) - 240px)"
+        display={display}
+        onDisplay={(mask) => updateSettings.mutate({ generate: { mask } })}
       />
     </Dialog>
   );

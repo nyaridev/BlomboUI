@@ -1734,6 +1734,13 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                   onChange={(e) => setTitle(e.target.value)}
                   aria-label="Demo title"
                 />
+                <InlineInput
+                  variant="bar"
+                  mono={false}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  aria-label="Demo bar (a unit's name)"
+                />
               </Row>
               <Row label="PropertyList">
                 <PropertyList

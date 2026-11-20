@@ -116,7 +116,7 @@ export function UnitBar<U extends Unit>({
   );
 }
 
-/** The active unit's name, on its own bar (on, off, order and remove are on its tab). */
+/** The active unit's name as its own bar (on, off, order and remove are on its tab). */
 export function UnitHeader<U extends Unit>({
   unit,
   onChange,
@@ -125,16 +125,14 @@ export function UnitHeader<U extends Unit>({
   onChange: (patch: Partial<U>) => void;
 }) {
   return (
-    <div className="flex items-center rounded-lg border border-line bg-surface-2 py-1 pr-1 pl-1.5">
-      <InlineInput
-        value={unit.name}
-        mono={false}
-        maxLength={32}
-        // A unit always keeps a name: typing over it works, clearing it doesn't.
-        onChange={(e) => e.target.value.trim() && onChange({ name: e.target.value } as Partial<U>)}
-        aria-label="Unit name"
-        className="flex-1"
-      />
-    </div>
+    <InlineInput
+      variant="bar"
+      value={unit.name}
+      mono={false}
+      maxLength={32}
+      // A unit always keeps a name: typing over it works, clearing it doesn't.
+      onChange={(e) => e.target.value.trim() && onChange({ name: e.target.value } as Partial<U>)}
+      aria-label="Unit name"
+    />
   );
 }

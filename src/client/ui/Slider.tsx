@@ -132,6 +132,9 @@ export interface SliderLook {
  * a Slider's own props still win. */
 export const SliderLookContext = createContext<SliderLook>({});
 
+/** The thumb's size in px per slider size (its travel is inset by half of it). */
+const THUMB_PX = { sm: 12, md: 14, lg: 18 } as const;
+
 export function Slider({
   value,
   onChange,
@@ -156,11 +159,16 @@ export function Slider({
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const pct = max > min ? ((clamp(value, min, max) - min) / (max - min)) * 100 : 0;
+  // The thumb's reach from its center (radius plus its 3 px ring): it travels that far in from
+  // each end, so at 0 and at the max it stays inside the control. The track runs only between the
+  // thumb's two end centers, so none of it shows past the knob through its see-through ring.
+  const inset = THUMB_PX[size] / 2 + 3;
+  const at = (p: number) => `calc(${inset}px + (100% - ${inset * 2}px) * ${p / 100})`;
 
   const fromPointer = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect) return value;
-    const t = clamp((clientX - rect.left) / rect.width, 0, 1);
+    const t = clamp((clientX - rect.left - inset) / (rect.width - inset * 2), 0, 1);
     return snap(min + t * (max - min), step, min, max);
   };
 
@@ -182,7 +190,6 @@ export function Slider({
   };
 
   const fill = tone === "generate" ? "bg-generate-hi" : "bg-accent";
-  const thumb = size === "sm" ? "h-3 w-3" : size === "lg" ? "h-[18px] w-[18px]" : "h-3.5 w-3.5";
 
   return (
     <div
@@ -234,7 +241,10 @@ export function Slider({
         onDoubleClick={() => defaultValue !== undefined && onChange(defaultValue)}
       >
         {/* 4 px at every size; size changes the thumb and the hit area */}
-        <div className="relative h-1 w-full overflow-hidden rounded-full bg-track">
+        <div
+          className="relative h-1 flex-1 overflow-hidden rounded-full bg-track"
+          style={{ marginInline: inset }}
+        >
           <div
             className={cn(
               "absolute inset-y-0 left-0 rounded-full",
@@ -248,7 +258,7 @@ export function Slider({
           <span
             key={m}
             className="pointer-events-none absolute top-1/2 h-1 w-px -translate-y-1/2 bg-fg-4"
-            style={{ left: `${((m - min) / (max - min)) * 100}%` }}
+            style={{ left: at(((m - min) / (max - min)) * 100) }}
           />
         ))}
         <div
@@ -266,9 +276,8 @@ export function Slider({
             "transition-transform focus-visible:ring-accent-ink/60",
             dragging ? "scale-115" : "hover:scale-110",
             !dragging && "transition-[left,transform]",
-            thumb,
           )}
-          style={{ left: `${pct}%` }}
+          style={{ left: at(pct), width: THUMB_PX[size], height: THUMB_PX[size] }}
         />
       </div>
     </div>

@@ -66,8 +66,7 @@ export interface UnitTab {
 /**
  * A stage's units as small tabs, in run order. With `onMove` they drag into another order (or
  * Alt+arrows on a tab); with `onEnabledChange` each has a checkbox that turns it on or off; with
- * `onRemove` each has an x (hidden until hovered, except on the open one) while there's more than
- * one. The checkbox and the x are the tab's siblings, never inside its button.
+ * `onRemove` each has an x while there's more than one. The checkbox and the x are the tab's siblings, never inside its button.
  */
 export function UnitTabs({
   units,
@@ -182,11 +181,13 @@ export function UnitTabs({
                 title={`Remove ${u.name}`}
                 onClick={() => onRemove?.(u.id)}
                 className={cn(
-                  "absolute top-1/2 right-1 z-20 grid size-5 -translate-y-1/2 place-items-center rounded-xs text-fg-3 transition-opacity hover:bg-surface-3 hover:text-fg focus-ring focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
-                  selected ? "opacity-100" : "opacity-0",
+                  "absolute top-1/2 right-1 z-20 grid size-5 -translate-y-1/2 place-items-center rounded-xs transition-colors focus-ring",
+                  u.warning
+                    ? "text-danger/75 hover:bg-danger/20 hover:text-danger"
+                    : "text-fg-3 hover:bg-line hover:text-fg",
                 )}
               >
-                <Icon name="x" size={12} />
+                <Icon name="x" size={12} strokeWidth={2.25} />
               </button>
             ) : null}
           </span>

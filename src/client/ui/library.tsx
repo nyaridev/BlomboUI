@@ -468,6 +468,7 @@ export function InlineInput({
   muted,
   mono = true,
   size = "md",
+  variant = "inline",
   className,
   ref,
   ...rest
@@ -475,6 +476,8 @@ export function InlineInput({
   muted?: boolean;
   mono?: boolean;
   size?: "md" | "lg";
+  /** `inline`: text until hovered or focused. `bar`: a full-width raised bar (a unit's name). */
+  variant?: "inline" | "bar";
   ref?: Ref<HTMLInputElement>;
 }) {
   return (
@@ -482,11 +485,17 @@ export function InlineInput({
       ref={ref}
       spellCheck={false}
       className={cn(
-        "min-w-0 rounded-sm border border-transparent bg-transparent px-2 outline-none transition-colors",
-        "hover:border-line focus:border-accent-ink/60 focus:bg-field disabled:opacity-45",
-        size === "lg"
-          ? "h-8 max-w-full text-lg font-semibold [field-sizing:content]"
-          : cn("h-7", mono ? "font-mono text-[12.5px]" : "text-sm"),
+        "min-w-0 border outline-none transition-colors focus:border-accent-ink/60 disabled:opacity-45",
+        variant === "bar"
+          ? "h-9 w-full rounded-lg border-line bg-surface-2 px-3 hover:border-line-strong"
+          : "rounded-sm border-transparent bg-transparent px-2 hover:border-line focus:bg-field",
+        variant === "bar"
+          ? mono
+            ? "font-mono text-[12.5px]"
+            : "text-sm"
+          : size === "lg"
+            ? "h-8 max-w-full text-lg font-semibold [field-sizing:content]"
+            : cn("h-7", mono ? "font-mono text-[12.5px]" : "text-sm"),
         muted ? "text-fg-4 italic" : "text-fg",
         className,
       )}

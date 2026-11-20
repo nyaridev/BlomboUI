@@ -2,8 +2,10 @@
  * Paint a mask over an image (inpaint): a brush and an eraser in image pixels, undo, invert and
  * clear. The mask lives in an offscreen canvas at the image's own size, as white ink whose alpha
  * is the mask; the visible canvas shows it tinted with the accent. `toBlob()` (through `ref`)
- * gives the opaque black-and-white PNG to save (white = redraw). Keys while it's on screen:
- * [ and ] change the brush, X swaps brush and eraser, Ctrl+Z undoes.
+ * gives the opaque black-and-white PNG to save (white = redraw). The picture sits in a box of a
+ * fixed height (`maxHeight`): the wheel zooms around the pointer, a right or middle drag pans,
+ * Fit (or 0) shows all of it again. Keys while it's on screen: [ and ] change the brush, X swaps
+ * brush and eraser, Ctrl+Z undoes.
  */
 import { cn } from "@client/lib/cn";
 import {
@@ -15,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { IconButton } from "./Button";
+import { Button, IconButton } from "./Button";
 import { defaultBrush, hasInk, inkToMask, invertInk, maskToInk, toImagePoint } from "./mask";
 import { Slider } from "./Slider";
 import { Segmented } from "./toggles";
@@ -23,6 +25,9 @@ import { Segmented } from "./toggles";
 /** Mask data, not a UI color: LoadImageMask reads white as "redraw". */
 const INK = "rgb(255 255 255)";
 const UNDO_STEPS = 12;
+const ZOOM_MAX = 16;
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 const inkOf = (canvas: HTMLCanvasElement | null) =>
   canvas?.getContext("2d", { willReadFrequently: true }) ?? null;
@@ -66,6 +71,12 @@ export function MaskPainter({
   const [brush, setBrush] = useState(() => defaultBrush(width, height));
   const [cursor, setCursor] = useState<{ x: number; y: number; scale: number } | null>(null);
   const [canUndo, setCanUndo] = useState(false);
+  // The view: a zoom and a pan (screen pixels, from the box's center) on the fitted picture.
+  const box = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const panning = useRef<{ x: number; y: number; from: { x: number; y: number } } | null>(null);
   const maxBrush = Math.max(16, Math.round(Math.min(width, height) / 4));
 
   const redraw = useCallback(() => {
@@ -97,6 +108,8 @@ export function MaskPainter({
     mask.current = canvas;
     undo.current = [];
     setCanUndo(false);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
     setBrush(defaultBrush(width, height));
     redraw();
     if (!initialMask) return;
@@ -168,8 +181,62 @@ export function MaskPainter({
 
   const track = (e: PointerEvent) => {
     const rect = view.current?.getBoundingClientRect();
-    if (rect)
-      setCursor({ x: e.clientX - rect.left, y: e.clientY - rect.top, scale: rect.width / width });
+    const outer = box.current?.getBoundingClientRect();
+    if (rect && outer)
+      setCursor({ x: e.clientX - outer.left, y: e.clientY - outer.top, scale: rect.width / width });
+  };
+
+  /** Keep some of the picture in view: the pan stays within half the zoomed picture. */
+  const bounded = (p: { x: number; y: number }, z: number) => {
+    const el = sheet.current;
+    if (!el || z <= 1) return { x: 0, y: 0 };
+    const hx = (el.offsetWidth * z) / 2;
+    const hy = (el.offsetHeight * z) / 2;
+    return { x: clamp(p.x, -hx, hx), y: clamp(p.y, -hy, hy) };
+  };
+
+  // The wheel zooms around the pointer. A native listener: a React wheel handler is passive, so
+  // it couldn't stop the dialog from scrolling.
+  const current = useRef({ zoom, pan, bounded });
+  current.current = { zoom, pan, bounded };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const { zoom: z, pan: p, bounded: keep } = current.current;
+      const next = clamp(z * Math.exp(-e.deltaY * 0.0015), 1, ZOOM_MAX);
+      // The picture point under the pointer stays under it.
+      const cx = e.clientX - r.left - r.width / 2;
+      const cy = e.clientY - r.top - r.height / 2;
+      const qx = (cx - p.x) / z;
+      const qy = (cy - p.y) / z;
+      setZoom(next);
+      setPan(keep({ x: cx - qx * next, y: cy - qy * next }, next));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const onBoxDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 1 && e.button !== 2) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    panning.current = { x: e.clientX, y: e.clientY, from: pan };
+    setCursor(null);
+  };
+  const onBoxMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = panning.current;
+    if (!d) return;
+    setPan(bounded({ x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y }, zoom));
+  };
+  const onBoxUp = () => {
+    panning.current = null;
+  };
+  const fitView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
   };
 
   const onDown = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -182,6 +249,7 @@ export function MaskPainter({
     stroke(p, p);
   };
   const onMove = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (panning.current) return;
     track(e);
     if (!last.current) return;
     const p = point(e);
@@ -232,6 +300,8 @@ export function MaskPainter({
       setBrush((b) => Math.min(maxBrush, Math.max(1, b + (e.key === "]" ? step : -step))));
     } else if (e.key.toLowerCase() === "x" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setTool((t) => (t === "brush" ? "eraser" : "brush"));
+    } else if (e.key === "0" && !e.ctrlKey && !e.metaKey) {
+      fitView();
     }
   };
   useEffect(() => {
@@ -264,6 +334,11 @@ export function MaskPainter({
           className="w-48"
         />
         <span className="ml-auto flex items-center gap-0.5">
+          {zoom > 1 ? (
+            <Button size="sm" variant="ghost" icon="aspect-ratio" onClick={fitView}>
+              Fit · {Math.round(zoom * 100)}%
+            </Button>
+          ) : null}
           <IconButton
             icon="undo"
             label="Undo"
@@ -280,31 +355,44 @@ export function MaskPainter({
         </span>
       </div>
       <div
-        className="relative mx-auto overflow-hidden rounded-md border border-line bg-sunken"
-        style={{
-          width: `min(100%, calc(${maxHeight} * ${width / height}))`,
-          aspectRatio: `${width} / ${height}`,
-        }}
+        ref={box}
+        className="relative flex w-full items-center justify-center overflow-hidden rounded-md border border-line bg-sunken"
+        style={{ height: maxHeight }}
+        onPointerDown={onBoxDown}
+        onPointerMove={onBoxMove}
+        onPointerUp={onBoxUp}
+        onPointerCancel={onBoxUp}
+        onContextMenu={(e) => e.preventDefault()}
       >
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          className="absolute inset-0 h-full w-full select-none"
-        />
-        <canvas
-          ref={view}
-          width={width}
-          height={height}
-          role="img"
-          aria-label="The mask: painted parts are redrawn"
-          className="absolute inset-0 h-full w-full cursor-none touch-none opacity-55"
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-          onPointerLeave={() => setCursor(null)}
-        />
+        <div
+          ref={sheet}
+          className="relative"
+          style={{
+            width: `min(100%, calc(${maxHeight} * ${width / height}))`,
+            aspectRatio: `${width} / ${height}`,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          }}
+        >
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            className="absolute inset-0 h-full w-full select-none"
+          />
+          <canvas
+            ref={view}
+            width={width}
+            height={height}
+            role="img"
+            aria-label="The mask: painted parts are redrawn"
+            className="absolute inset-0 h-full w-full cursor-none touch-none opacity-55"
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            onPointerLeave={() => setCursor(null)}
+          />
+        </div>
         {cursor ? (
           <span
             aria-hidden

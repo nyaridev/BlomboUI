@@ -150,7 +150,7 @@ export function Toolbar({
 
 /** "★3+" filter: images with at least this many stars. */
 /** Which origins show: made here, added from your PC, added from Civitai. */
-function OriginChip({
+export function OriginChip({
   value,
   onChange,
 }: {
@@ -212,7 +212,7 @@ function OriginChip({
   );
 }
 
-function RatingChip({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+export function RatingChip({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover
@@ -268,7 +268,7 @@ function RatingChip({ value, onChange }: { value: number; onChange: (v: number) 
   );
 }
 
-function FacetChip({
+export function FacetChip({
   icon,
   label,
   value,

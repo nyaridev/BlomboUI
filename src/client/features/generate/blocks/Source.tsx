@@ -610,7 +610,7 @@ function MaskDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Mask"
-      width={960}
+      width={1100}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -628,6 +628,8 @@ function MaskDialog({
         width={image.width}
         height={image.height}
         initialMask={mask ? stageImageUrl(mask.file) : null}
+        // The dialog's height less its title, toolbar and footer, so it never scrolls.
+        maxHeight="calc(min(88vh, 900px) - 240px)"
       />
     </Dialog>
   );

@@ -22,7 +22,6 @@ import { fileInfoRoutes } from "./routes/fileinfo.ts";
 import { galleryRoutes } from "./routes/gallery.ts";
 import { historyRoutes } from "./routes/history.ts";
 import { jobRoutes } from "./routes/jobs.ts";
-import { layoutRoutes } from "./routes/layouts.ts";
 import { leftoverRoutes } from "./routes/leftovers.ts";
 import { managerRoutes } from "./routes/manager.ts";
 import { modelRoutes } from "./routes/models.ts";
@@ -76,7 +75,6 @@ export function createApp(services: Services) {
   api.route("/scripts", scriptRoutes(services.scripts));
   api.route("/compare", compareRoutes(services.compare));
   api.route("/batch", batchRoutes(services.batch));
-  api.route("/layouts", layoutRoutes(services.layouts, workflows));
   api.route("/stages", stageRoutes(services.stages));
   api.route("/autocomplete", autocompleteRoutes(services.autocomplete));
   api.route("/jobs", jobRoutes(queue, services.scripts, services.longVideo));

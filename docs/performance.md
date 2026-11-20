@@ -68,8 +68,8 @@ chunk) is its own chunk, preloaded when the profile screen is idle, so opening a
 for it. Total JavaScript: 1.8 MB, mostly lazy views (Wildcards with the YAML editor, Settings,
 Models, the Design Lab).
 
-dnd-kit is gone (2026-11): dragging into order is `lib/sortable.ts`, a few kB, so Customize's
-sortable wrappers (`SortableParams`) load with the params column instead of from a lazy chunk.
+dnd-kit is gone (2026-11): dragging into order is `lib/sortable.ts`, a few kB. Customize mode
+and its sortable wrappers are gone too (2026-11-20, ADR-0005 → Update).
 
 ## Attention backends (video)
 

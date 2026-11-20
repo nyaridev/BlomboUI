@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createConfig, parseFlags } from "../../config.ts";
 import { LayoutService } from "../layouts.ts";
 import { ProfileService } from "../profiles.ts";
-import { SettingsService } from "../settings.ts";
 import { bundleFileName, exportBundle, freeName, readBundle } from "./bundle.ts";
 import { importWorkflow } from "./import.ts";
 import { installPreset } from "./presets.ts";
@@ -20,9 +19,8 @@ const config = createConfig(
   parseFlags(["--data", path.join(tmp, "data"), "--runtime", path.join(tmp, "runtime")]),
 );
 const profiles = new ProfileService(config);
-const settings = new SettingsService((id) => profiles.dir(id));
 const workflows = new WorkflowService(profiles);
-const layouts = new LayoutService({ presetsDir: config.presetsDir, profiles, settings });
+const layouts = new LayoutService({ presetsDir: config.presetsDir, profiles });
 const app = { name: "BlomboUI", version: "test" };
 const ids: string[] = [];
 
@@ -53,10 +51,10 @@ describe(".blombo bundles", () => {
       values: { "prompt.positive": "an owl in a library", "sampler.steps": 33 },
       stages: { hires: { enabled: true, scale: 1.75 } },
     });
-    const base = (await layouts.list()).builtins[0];
+    // A layout of the profile's own, linked by hand in workflow.json (there's no editor in the app).
+    const base = (await layouts.builtins())[0];
     if (!base) throw new Error("no built-in layout");
-    const layout = await layouts.create({ name: "Portrait work", doc: base, linkTo: wf.id });
-    await workflows.update(wf.id, { layout: layout.id });
+    const layoutId = await layouts.adopt({ ...base, id: "portrait-work", name: "Portrait work" });
     const thumb = await sharp({
       create: { width: 8, height: 8, channels: 3, background: "#808080" },
     })
@@ -64,6 +62,9 @@ describe(".blombo bundles", () => {
       .toBuffer();
     await fs.writeFile(path.join(workflows.root(), wf.id, "thumb.webp"), thumb);
     await workflows.flush();
+    const manifestFile = path.join(workflows.root(), wf.id, "workflow.json");
+    const manifest = JSON.parse(await fs.readFile(manifestFile, "utf8"));
+    await fs.writeFile(manifestFile, JSON.stringify({ ...manifest, layout: layoutId }));
 
     const out = await exportBundle(wf.id, { workflows, layouts, app });
     expect(out.name).toBe("SD 1.5.blombo");
@@ -99,7 +100,7 @@ describe(".blombo bundles", () => {
     expect(second.workflow.id).not.toBe(first.workflow.id);
     expect(second.workflow.layout).toBe(first.workflow.layout);
     expect(second.findings[0]?.code).toBe("renamed");
-    expect((await layouts.list()).custom).toHaveLength(1);
+    expect(await fs.readdir(path.join(profiles.dir(to), "layouts"))).toHaveLength(1);
   });
 
   it("refuses zips that aren't bundles, and drops anything extra", () => {

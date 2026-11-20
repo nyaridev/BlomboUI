@@ -96,7 +96,6 @@ import type {
 } from "@shared/history";
 import type { InstallBody, InstallState, NodeInstallState, SlotsResponse } from "@shared/install";
 import type { GenerateBody, GenerateResponse, Job, QueueSnapshot } from "@shared/jobs";
-import type { CreateLayoutBody, LayoutDocument, LayoutList } from "@shared/layout/schema";
 import type { ClearedLeftovers, LeftoverReport } from "@shared/leftovers";
 import type { AppError } from "@shared/live";
 import type { Catalog, CatalogStats } from "@shared/manager";
@@ -268,14 +267,6 @@ export const api = {
       undefined,
       file,
     ),
-
-  layouts: () => request<LayoutList>("GET", "/layouts"),
-  createLayout: (body: CreateLayoutBody) => request<LayoutDocument>("POST", "/layouts", body),
-  saveLayout: (id: string, doc: LayoutDocument) =>
-    request<LayoutDocument>("PUT", `/layouts/${encodeURIComponent(id)}`, { doc }),
-  renameLayout: (id: string, name: string) =>
-    request<LayoutDocument>("PATCH", `/layouts/${encodeURIComponent(id)}`, { name }),
-  deleteLayout: (id: string) => request<void>("DELETE", `/layouts/${encodeURIComponent(id)}`),
 
   checkStages: (workflowId: string, stages: unknown) =>
     request<StageReport>("POST", "/stages/check", { workflowId, stages }),

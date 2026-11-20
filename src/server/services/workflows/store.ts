@@ -311,13 +311,9 @@ export class WorkflowService {
       ...current,
       ...(body.name ? { name: body.name } : {}),
       ...(body.tags ? { tags: body.tags } : {}),
-      ...(body.layout !== undefined ? { layout: body.layout } : {}),
       ...(body.category !== undefined ? { category: body.category } : {}),
       // Filing it in a category isn't an edit: "edited 3h ago" stays.
-      updatedAt:
-        body.name || body.tags || body.layout !== undefined
-          ? new Date().toISOString()
-          : current.updatedAt,
+      updatedAt: body.name || body.tags ? new Date().toISOString() : current.updatedAt,
     });
     await this.writeNow(this.manifestFile(id), next);
     return next;

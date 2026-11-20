@@ -279,7 +279,7 @@ export function createServices(config: ServerConfig): Services {
     }
   };
 
-  const layouts = new LayoutService({ presetsDir: config.presetsDir, profiles, settings });
+  const layouts = new LayoutService({ presetsDir: config.presetsDir, profiles });
   const stages = new StageService({
     presetsDir: config.presetsDir,
     profiles,

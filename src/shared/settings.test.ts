@@ -76,7 +76,7 @@ describe("settings", () => {
 
   it("gives older files the Generate and autocomplete defaults", () => {
     const s = migrateSettings({ appearance: { font: "inter" } });
-    expect(s.generate.layout).toBe("default");
+    expect(s.generate.paramsShare).toBe(0.5);
     expect(s.autocomplete.enabled).toBe(true);
     expect(s.autocomplete.sources.loras).toBe(true);
     expect(s.autocomplete.weightStep).toBe(0.05);
@@ -154,6 +154,13 @@ describe("readSettings", () => {
     expect(Settings.parse({}).generate.setResolutions).toContain("1216x832");
     const r = readSettings({ generate: { setResolutions: ["1280x832", "huge", "896x640"] } });
     expect(r.settings.generate.setResolutions).toEqual(["1280x832", "896x640"]);
+  });
+
+  it("forgets the old default layout without calling the file damaged", () => {
+    const read = readSettings({ generate: { layout: "portrait-work", paramsShare: 0.6 } });
+    expect(read.dropped).toEqual([]);
+    expect(read.settings.generate.paramsShare).toBe(0.6);
+    expect("layout" in read.settings.generate).toBe(false);
   });
 
   it("flags a file from a newer version", () => {

@@ -339,10 +339,6 @@ function Workflows() {
           },
         ]}
       />
-      <Tip>
-        Rearrange the Generate screen with Customize (the sliders icon on the Generate tab): move
-        blocks, pick slider, number or chip styles, and save layouts for other workflows.
-      </Tip>
     </Section>
   );
 }

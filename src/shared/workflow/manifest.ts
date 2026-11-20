@@ -94,7 +94,7 @@ export const WorkflowManifest = z.object({
   run: RunSettings.default({ seedMode: "random", count: 1 }),
   /** Stage settings (shared/workflow/stages.ts reads them with defaults: `readStages`). */
   stages: StagesRecord.default({}),
-  /** Linked layout id; null → the profile's default layout. */
+  /** Its layout's id (presets/layouts/ or the profile's layouts/); null → the built-in default. */
   layout: z.string().nullable().default(null),
   /**
    * Custom node packs a built-in workflow needs (pinned, so Install can add them to a managed
@@ -108,12 +108,10 @@ export type WorkflowManifest = z.infer<typeof WorkflowManifest>;
 
 /**
  * A workflow as the Generate screen loads it: the manifest with live model choices, plus the
- * layout it shows (the linked one, or the profile's default when none is linked or it's gone).
+ * layout it shows (the linked one, or the built-in default when none is linked or it's gone).
  */
 export const WorkflowDetail = WorkflowManifest.extend({
   layoutDoc: LayoutDocument,
-  /** "linked": manifest.layout found; "default": the profile's default layout. */
-  layoutSource: z.enum(["linked", "default"]),
   /** Still images, or video (Generate leaves out the image-only stages and plays results). */
   media: z.enum(WORKFLOW_MEDIA),
   /** What the first pass can start from here, in menu order (the packages that fit). */
@@ -180,8 +178,6 @@ export type PatchValuesBody = z.infer<typeof PatchValuesBody>;
 export const UpdateWorkflowBody = z.object({
   name: WorkflowManifest.shape.name.optional(),
   tags: z.array(z.string().max(40)).max(20).optional(),
-  /** Link a layout (its id) or go back to the profile's default (null). */
-  layout: z.string().min(1).max(80).nullable().optional(),
   /** Put it in your own category, or back under its family (null). */
   category: WorkflowManifest.shape.category.optional(),
 });

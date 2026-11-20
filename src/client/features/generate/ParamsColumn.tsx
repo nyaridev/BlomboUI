@@ -1,12 +1,9 @@
 /**
  * The params region, rendered from the layout document (ADR-0005) and the active workflow's
- * bindings. In Customize mode blocks get drag handles (`SortableParams`), a click selects one,
- * and the Inspector edits its style. Controls are inert
- * while customizing so a click always means "select this block".
+ * bindings. Each workflow has its own layout; it's changed by editing its file, not in the app.
  */
 
 import { Icon, type IconName } from "@client/icons/Icon";
-import { cn } from "@client/lib/cn";
 import {
   Badge,
   Collapsible,
@@ -16,17 +13,11 @@ import {
   type TabItem,
   Tabs,
 } from "@client/ui";
-import {
-  allBlocks,
-  type Block,
-  type CardBlock,
-  type ParamBlock,
-  type TabsBlock,
-} from "@shared/layout/schema";
+import { allBlocks, type Block, type CardBlock, type TabsBlock } from "@shared/layout/schema";
 import { type Binding, resolveBind, whenHolds } from "@shared/workflow/manifest";
 import type { StageId } from "@shared/workflow/roles";
 import { type SourceMode, STAGE_LABELS, sourceModeLabel } from "@shared/workflow/stages";
-import { type ComponentType, type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ParamControl, styleFor } from "./blocks/ParamControl";
 import { Resolution } from "./blocks/Resolution";
 import { ScriptsBlock } from "./blocks/Scripts";
@@ -39,7 +30,6 @@ import {
   SmoothStage,
   StageTabContext,
 } from "./blocks/stages";
-import SortableParams from "./SortableParams";
 import { useLayout, useValues } from "./state";
 import { useBindings, useSourceModes } from "./workflow";
 
@@ -64,37 +54,6 @@ const FEATURE_ROLES = new Set([
   "output.image",
 ]);
 
-export interface ArrangeItemProps {
-  block: Block;
-  children: ReactNode;
-  /** Grid columns (of 12) inside a card. */
-  span?: number;
-  /** Inside a card: a smaller label chip. */
-  compact?: boolean;
-}
-export interface ArrangeGroupProps {
-  ids: string[];
-  children: ReactNode;
-}
-/** How blocks are wrapped: plain, or sortable with handles while customizing. */
-export interface Arrange {
-  Item: ComponentType<ArrangeItemProps>;
-  Group: ComponentType<ArrangeGroupProps>;
-}
-
-function PlainItem({ span, children }: ArrangeItemProps) {
-  if (!children) return null;
-  return (
-    <div style={{ gridColumn: span ? `span ${span} / span ${span}` : undefined }}>{children}</div>
-  );
-}
-
-function PlainGroup({ children }: ArrangeGroupProps) {
-  return children;
-}
-
-const PLAIN: Arrange = { Item: PlainItem, Group: PlainGroup };
-
 function placedBindingIds(blocks: Block[], bindings: Binding[]): Set<string> {
   const out = new Set<string>();
   for (const b of allBlocks(blocks)) {
@@ -108,7 +67,6 @@ function placedBindingIds(blocks: Block[], bindings: Binding[]): Set<string> {
 interface RenderContext {
   bindings: Binding[];
   placed: Set<string>;
-  customizing: boolean;
   /** A batch workflow: its input image comes from the runner, and Generate-only blocks hide. */
   batch: boolean;
   /** A video workflow: Smooth motion applies to it; Hires fix, ADetailer and ControlNet don't. */
@@ -117,7 +75,6 @@ interface RenderContext {
   off: Set<string>;
   /** Rendering a card's children: feature blocks leave out their own card. */
   inCard?: boolean;
-  arrange: Arrange;
 }
 
 /** Blocks that only mean something for Generate (not for a batch workflow). */
@@ -135,9 +92,8 @@ function batchSkips(block: Block, ctx: RenderContext): boolean {
   return block.type === "param" && resolveBind(ctx.bindings, block.bind)?.role === "image.input";
 }
 
-/** On screen outside Customize: not hidden, and its `when` holds. */
-const shown = (block: Block, ctx: RenderContext) =>
-  ctx.customizing || (!block.hidden && !ctx.off.has(block.id));
+/** On screen: not hidden, and its `when` holds. */
+const shown = (block: Block, ctx: RenderContext) => !block.hidden && !ctx.off.has(block.id);
 
 /** Ids of blocks whose `when` doesn't hold: one subscription for the column, kept as a string so
  * it re-renders only when a block comes or goes, not on every value. */
@@ -160,8 +116,7 @@ function RestBlock({ title, ctx }: { title: string; ctx: RenderContext }) {
       !(b.role && FEATURE_ROLES.has(b.role)) &&
       !(ctx.batch && b.role === "image.input"),
   );
-  if (!rest.length)
-    return ctx.customizing ? <Ghost text="Nothing else to show for this workflow" /> : null;
+  if (!rest.length) return null;
   return (
     <Collapsible
       tone="base"
@@ -184,7 +139,7 @@ function RestBlock({ title, ctx }: { title: string; ctx: RenderContext }) {
         ))}
         <p className="flex items-start gap-1.5 text-2xs text-fg-3">
           <Icon name="info" size={12} className="mt-px" />
-          Found in the workflow (nodes titled with $ in ComfyUI). Move them anywhere with Customize.
+          Found in the workflow (nodes titled with $ in ComfyUI).
         </p>
       </div>
     </Collapsible>
@@ -203,15 +158,12 @@ function StageBlock({ stage }: { stage: StageId }) {
 
 function renderBlock(block: Block, ctx: RenderContext): ReactNode {
   if (batchSkips(block, ctx)) return null;
-  if (block.type === "stage" && !ctx.customizing && !stageFits(block.stage, ctx.video)) return null;
+  if (block.type === "stage" && !stageFits(block.stage, ctx.video)) return null;
   switch (block.type) {
     case "param": {
+      // A block for a parameter this workflow doesn't have shows nothing.
       const b = resolveBind(ctx.bindings, block.bind);
-      if (b) return <ParamControl binding={b} block={block} />;
-      // A block for a parameter this workflow doesn't have: a ghost while customizing, else nothing.
-      return ctx.customizing ? (
-        <Ghost text={`No ${block.bind.replace(/^(role|id):/, "")} in this workflow`} />
-      ) : null;
+      return b ? <ParamControl binding={b} block={block} /> : null;
     }
     case "card":
       return <Card block={block} ctx={ctx} />;
@@ -230,46 +182,35 @@ function renderBlock(block: Block, ctx: RenderContext): ReactNode {
   }
 }
 
-function Ghost({ text }: { text: string }) {
-  return (
-    <div className="rounded-md border border-dashed border-line px-3 py-2 text-xs text-fg-4">
-      {text}
-    </div>
-  );
-}
-
 /** A card's children on screen: ones whose parameter the workflow lacks, or that a batch
- * workflow leaves out, take no space outside Customize. */
+ * workflow leaves out, take no space. */
 function cardChildren(block: CardBlock, ctx: RenderContext) {
   return block.children.filter(
     (c) =>
-      ctx.customizing ||
-      (shown(c, ctx) &&
-        !batchSkips(c, ctx) &&
-        (c.type !== "param" || resolveBind(ctx.bindings, c.bind))),
+      shown(c, ctx) &&
+      !batchSkips(c, ctx) &&
+      (c.type !== "param" || resolveBind(ctx.bindings, c.bind)),
   );
 }
 
 function CardGrid({ block, ctx }: { block: CardBlock; ctx: RenderContext }) {
-  const { Item, Group } = ctx.arrange;
-  const visible = cardChildren(block, ctx);
   return (
-    <Group ids={visible.map((c) => c.id)}>
-      <div
-        className={cn("grid grid-cols-12 gap-x-3", ctx.customizing ? "gap-y-6 pt-3" : "gap-y-3.5")}
-      >
-        {visible.map((child) => (
-          <Item key={child.id} block={child} span={child.span ?? 12} compact>
-            {renderBlock(child, { ...ctx, inCard: true })}
-          </Item>
-        ))}
-      </div>
-    </Group>
+    <div className="grid grid-cols-12 gap-x-3 gap-y-3.5">
+      {cardChildren(block, ctx).map((child) => {
+        const content = renderBlock(child, { ...ctx, inCard: true });
+        const span = child.span ?? 12;
+        return content ? (
+          <div key={child.id} style={{ gridColumn: `span ${span} / span ${span}` }}>
+            {content}
+          </div>
+        ) : null;
+      })}
+    </div>
   );
 }
 
 function Card({ block, ctx }: { block: CardBlock; ctx: RenderContext }) {
-  if (!cardChildren(block, ctx).length && !ctx.customizing) return null;
+  if (!cardChildren(block, ctx).length) return null;
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
       <SectionTitle icon={(block.icon as IconName) ?? "sliders"}>{block.title}</SectionTitle>
@@ -288,31 +229,16 @@ type TabStage = (typeof TAB_STAGES)[number];
 const isTabStage = (stage: StageId): stage is TabStage =>
   (TAB_STAGES as readonly string[]).includes(stage);
 
-/** The passes one at a time (the old app's First Pass | ControlNet | Hires. fix | ADetailer);
- * Customize stacks them so each can be moved and edited. */
+/** The passes one at a time (the old app's First Pass | ControlNet | Hires. fix | ADetailer). */
 function PassTabs({ block, ctx }: { block: TabsBlock; ctx: RenderContext }) {
   const passes = block.children.filter(
     (c) =>
       shown(c, ctx) &&
       !batchSkips(c, ctx) &&
       (c.type === "card"
-        ? ctx.customizing || cardChildren(c, ctx).length > 0
-        : isTabStage(c.stage) && (ctx.customizing || stageFits(c.stage, ctx.video))),
+        ? cardChildren(c, ctx).length > 0
+        : isTabStage(c.stage) && stageFits(c.stage, ctx.video)),
   );
-  if (ctx.customizing) {
-    const { Item, Group } = ctx.arrange;
-    return (
-      <Group ids={passes.map((c) => c.id)}>
-        <div className="flex flex-col gap-5 rounded-lg border border-dashed border-line p-2 pt-5">
-          {passes.map((c) => (
-            <Item key={c.id} block={c}>
-              {renderBlock(c, ctx)}
-            </Item>
-          ))}
-        </div>
-      </Group>
-    );
-  }
   if (passes.length <= 1) return passes[0] ? renderBlock(passes[0], ctx) : null;
   return <PassTabsView passes={passes} ctx={ctx} />;
 }
@@ -408,22 +334,8 @@ function PassTabsView({ passes, ctx }: { passes: PassBlock[]; ctx: RenderContext
   );
 }
 
-function BlockList({ visible, ctx }: { visible: Block[]; ctx: RenderContext }) {
-  const { Item } = ctx.arrange;
-  return (
-    <div className={cn("flex flex-col", ctx.customizing ? "gap-5 pt-2" : "gap-2.5")}>
-      {visible.map((b) => (
-        <Item key={b.id} block={b}>
-          {renderBlock(b, ctx)}
-        </Item>
-      ))}
-    </div>
-  );
-}
-
 export function ParamsColumn({ batch = false }: { batch?: boolean }) {
   const doc = useLayout((s) => s.doc);
-  const customizing = useLayout((s) => s.customizing);
   const bindings = useBindings();
   const video = useSourceModes().media === "video";
   const blocks = doc?.regions.params ?? [];
@@ -433,27 +345,21 @@ export function ParamsColumn({ batch = false }: { batch?: boolean }) {
     off,
     video,
     placed: placedBindingIds(blocks, bindings),
-    customizing,
     batch,
-    arrange: PLAIN,
   };
   const visible = blocks.filter((b) => shown(b, ctx) && !batchSkips(b, ctx));
-  const plain = <BlockList visible={visible} ctx={ctx} />;
 
   return (
     <SliderLookContext.Provider value={PARAMS_SLIDERS}>
       <div className="min-w-0">
-        {customizing ? (
-          <SortableParams blocks={blocks} ids={visible.map((b) => b.id)}>
-            {(arrange) => <BlockList visible={visible} ctx={{ ...ctx, arrange }} />}
-          </SortableParams>
-        ) : (
-          plain
-        )}
+        <div className="flex flex-col gap-2.5">
+          {visible.map((b) => {
+            const content = renderBlock(b, ctx);
+            return content ? <div key={b.id}>{content}</div> : null;
+          })}
+        </div>
         <div className="h-6" />
       </div>
     </SliderLookContext.Provider>
   );
 }
-
-export type { ParamBlock };

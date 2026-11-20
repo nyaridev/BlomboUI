@@ -1,6 +1,6 @@
 # AGENTS.md: BlomboUI
 
-BlomboUI is a local, profile-based studio for **ComfyUI**. ComfyUI generates; BlomboUI gives it profiles, importable workflows, a Generate screen you can customize, a gallery, model management (local, Civitai, ComfyUI Manager), wildcards and helpers. It runs in the browser (`start-web.bat`) or a desktop window (`start-app.bat`, Tauri).
+BlomboUI is a local, profile-based studio for **ComfyUI**. ComfyUI generates; BlomboUI gives it profiles, importable workflows, a Generate screen laid out per workflow, a gallery, model management (local, Civitai, ComfyUI Manager), wildcards and helpers. It runs in the browser (`start-web.bat`) or a desktop window (`start-app.bat`, Tauri).
 
 This file is the source of truth for every coding agent (Claude Code, Cursor, Codex…). Area rules live in `.claude/rules/` and are mirrored to `.cursor/rules/`. Specs:
 
@@ -143,7 +143,7 @@ workflow's node at a port, in `stage.json`, `sourceModes()` in `services/workflo
 
 **Workflow check (ADR-0018):** `POST /api/workflows/:id/health` (with the models picked on screen) (`services/workflowcheck.ts` on the pure `workflows/health.ts`) lists the custom nodes a workflow needs that ComfyUI doesn't have (switches folded as a run would), grouped by pack (a pack Blombo pins, the repository ComfyUI saved on the node, ComfyUI-Manager's node map, else unknown), the model files it names that ComfyUI doesn't list (a download from the Manager's catalog or a Hugging Face link the workflow carries), and whether the canvas has nodes an import left out. Generate shows it above the prompt (`features/generate/WorkflowCheck.tsx`); a batch workflow shows its missing models above the runner (its custom nodes come from the batch check). Installs go through the stage installer as confirmed packs, after a dialog that says where each comes from; unknown classes take a pasted GitHub repository; Rebuild converts the canvas again.
 
-**Generate screen:** the params column is a layout document; built-in layouts are in `presets/layouts/`, the profile's in `layouts/`, and a workflow links one (`manifest.layout`; `GET /api/workflows/:id` returns the layout it shows). The prompt editor's autocomplete asks `/api/autocomplete` (tag lists in `presets/tags/` and the profile's `tags/`, LoRAs and trigger words, wildcards, frequent tags from the profile database); Ctrl+↑/↓ changes weights.
+**Generate screen:** the params column is a layout document; built-in layouts are in `presets/layouts/`, the profile's in `layouts/` (added only by imported workflows that carry one), and a workflow links one (`manifest.layout`, else the built-in `default`; `GET /api/workflows/:id` returns the layout it shows). There's no layout editing in the app (ADR-0005 → Update 2026-11-20): a workflow's layout changes by editing its layout file or its `manifest.layout`. The prompt editor's autocomplete asks `/api/autocomplete` (tag lists in `presets/tags/` and the profile's `tags/`, LoRAs and trigger words, wildcards, frequent tags from the profile database); Ctrl+↑/↓ changes weights.
 
 **Folders:** a profile has ordered lists of models, output and wildcards folders (`profile.folders`, Settings → Folders, ADR-0017). The first of each is main: downloads, generated images and batch results go there; the others are read and edited in place, and a higher folder wins a name clash.
 
@@ -215,7 +215,7 @@ Detection is by input names first (`seed`, `steps`, `positive`, `ckpt_name`…).
 
 ### Add a Generate parameter or control style
 - A parameter comes from a workflow **binding** (role or `$`-titled node), never hand-placed JSX.
-- A new control style: add it to `CONTROL_STYLES` in `shared/layout/schema.ts`, render it in `features/generate/blocks/ParamControl.tsx`, add an Inspector label and glyph in `Customize.tsx`, show it in the Lab.
+- A new control style: add it to `CONTROL_STYLES` in `shared/layout/schema.ts`, render it in `features/generate/blocks/ParamControl.tsx`, show it in the Lab.
 
 ### Add a setting
 One Zod field with a default in `shared/settings.ts` (inside its section). Read it with `useSettings()`, change it with `useUpdateSettings()` (a partial patch, merged and validated on the server). A setting that changes the shape of `settings.json` needs a migration step in `migrateSettings` and a test.

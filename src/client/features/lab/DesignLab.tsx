@@ -793,7 +793,7 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
         <Section
           id="numbers"
           title="Number controls"
-          text="The same value, four ways. Customize mode lets you pick per parameter."
+          text="The same value, four ways. A layout picks one per parameter."
         >
           <div className="grid grid-cols-2 gap-x-10 gap-y-6">
             <Slider

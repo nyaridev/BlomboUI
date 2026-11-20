@@ -32,7 +32,7 @@ const STEPS: TourStep[] = [
   {
     target: "[data-tour=params]",
     title: "Settings of this workflow",
-    text: "Sampler, steps, size, seed and stages like Hires fix. Everything you change is saved with the workflow. Customize moves blocks and changes their style.",
+    text: "Sampler, steps, size, seed and stages like Hires fix. Everything you change is saved with the workflow.",
     placement: "right",
   },
   {

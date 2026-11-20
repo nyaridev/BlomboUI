@@ -3,14 +3,14 @@
  *  - useValues:  the active workflow's values (binding id → value), run settings and stage
  *                settings. Edits save into the workflow in the background (debounced PATCH);
  *                there are no templates.
- *  - useLayout:  the layout document the params column shows, Customize mode, selection and
- *                undo/redo. Layouts are saved in the profile (features/generate/layouts.ts).
+ *  - useLayout:  the layout document the params column shows. Each workflow has its own
+ *                (manifest.layout, ADR-0005); there's no layout editing in the app.
  */
 import { api } from "@client/lib/api";
 import { qk, queryClient } from "@client/lib/queries";
 import { onProfileSwitch, useSession } from "@client/lib/session";
 import { toast } from "@client/ui";
-import { allBlocks, type Block, type LayoutDocument } from "@shared/layout/schema";
+import type { LayoutDocument } from "@shared/layout/schema";
 import type {
   RunSettings,
   StagesRecord,
@@ -160,13 +160,6 @@ export const useValues = create<ValuesState>((set, get) => ({
 onProfileSwitch(async () => {
   await save();
   useValues.setState({ workflowId: null });
-  useLayout.setState({
-    workflowId: null,
-    customizing: false,
-    selected: null,
-    past: [],
-    future: [],
-  });
 });
 
 export function useValue<T>(id: string): [T, (v: T) => void] {
@@ -184,143 +177,13 @@ export function useStage<K extends keyof StageSettings>(
   return [value, (patch) => setStage(key, { ...useValues.getState().stages[key], ...patch })];
 }
 
-/* ── layout + customize ──────────────────────────────────────────────────── */
+/* ── layout ──────────────────────────────────────────────────────────────── */
 
-interface LayoutState {
-  /** What the params column shows (null until a workflow loads). */
+/** The layout document the params column shows: the workflow's own (null until one loads). */
+export const useLayout = create<{
   doc: LayoutDocument | null;
-  /** The layout as saved; `doc !== saved` means there are unsaved edits. */
-  saved: LayoutDocument | null;
-  /** The workflow links this layout, or shows the profile's default. */
-  source: "linked" | "default";
-  workflowId: string | null;
-  customizing: boolean;
-  selected: string | null;
-  past: LayoutDocument[];
-  future: LayoutDocument[];
-  /** Show a workflow's layout (on load and when switching; unsaved edits stay). */
   show: (detail: WorkflowDetail) => void;
-  /** Replace the document with a saved one (picked, saved or reset). */
-  setSaved: (doc: LayoutDocument, source: "linked" | "default") => void;
-  setCustomizing: (on: boolean) => void;
-  select: (id: string | null) => void;
-  /** `merge` replaces the document without a new undo step (the later swaps of one drag). */
-  apply: (next: LayoutDocument, merge?: boolean) => void;
-  undo: () => void;
-  redo: () => void;
-  updateBlock: (id: string, patch: Partial<Block>) => void;
-  moveParams: (from: number, to: number, merge?: boolean) => void;
-  /** Reorder inside a group (a card or tabs), at any depth. */
-  moveIn: (groupId: string, from: number, to: number, merge?: boolean) => void;
-}
-
-function mapBlocks(blocks: Block[], fn: (b: Block) => Block): Block[] {
-  return blocks.map((b) => {
-    const next = fn(b);
-    if (next.type === "card" || next.type === "tabs")
-      return { ...next, children: mapBlocks(next.children, fn) } as Block;
-    return next;
-  });
-}
-
-function arrayMove<T>(list: T[], from: number, to: number): T[] {
-  const next = list.slice();
-  const [item] = next.splice(from, 1);
-  if (item !== undefined) next.splice(to, 0, item);
-  return next;
-}
-
-export const useLayout = create<LayoutState>((set, get) => ({
+}>((set) => ({
   doc: null,
-  saved: null,
-  source: "default",
-  workflowId: null,
-  customizing: false,
-  selected: null,
-  past: [],
-  future: [],
-  show: (detail) => {
-    const s = get();
-    const switched = s.workflowId !== detail.id;
-    // Same workflow: unsaved edits stay on screen until they're saved or thrown away.
-    if (!switched && (s.doc !== s.saved || s.saved === detail.layoutDoc)) return;
-    set({
-      doc: detail.layoutDoc,
-      saved: detail.layoutDoc,
-      source: detail.layoutSource,
-      workflowId: detail.id,
-      past: switched ? [] : s.past,
-      future: switched ? [] : s.future,
-      selected: null,
-    });
-  },
-  setSaved: (doc, source) =>
-    set((s) => ({
-      doc,
-      saved: doc,
-      source,
-      past: s.doc ? [...s.past.slice(-49), s.doc] : s.past,
-      future: [],
-      selected: null,
-    })),
-  setCustomizing: (customizing) => set({ customizing, selected: null }),
-  select: (selected) => set({ selected }),
-  apply: (next, merge) =>
-    set((s) => {
-      if (!merge)
-        return { doc: next, past: s.doc ? [...s.past.slice(-49), s.doc] : s.past, future: [] };
-      // A drag that ends where it started (or Escape) leaves no undo step.
-      const back = JSON.stringify(s.past.at(-1)) === JSON.stringify(next);
-      return { doc: next, past: back ? s.past.slice(0, -1) : s.past, future: [] };
-    }),
-  undo: () =>
-    set((s) => {
-      const prev = s.past[s.past.length - 1];
-      return prev && s.doc
-        ? { doc: prev, past: s.past.slice(0, -1), future: [s.doc, ...s.future] }
-        : s;
-    }),
-  redo: () =>
-    set((s) => {
-      const next = s.future[0];
-      return next && s.doc ? { doc: next, past: [...s.past, s.doc], future: s.future.slice(1) } : s;
-    }),
-  updateBlock: (id, patch) => {
-    const s = get();
-    if (!s.doc) return;
-    s.apply({
-      ...s.doc,
-      regions: {
-        ...s.doc.regions,
-        params: mapBlocks(s.doc.regions.params, (b) =>
-          b.id === id ? ({ ...b, ...patch } as Block) : b,
-        ),
-      },
-    });
-  },
-  moveParams: (from, to, merge) => {
-    const s = get();
-    if (!s.doc) return;
-    s.apply(
-      {
-        ...s.doc,
-        regions: { ...s.doc.regions, params: arrayMove(s.doc.regions.params, from, to) },
-      },
-      merge,
-    );
-  },
-  moveIn: (groupId, from, to, merge) => {
-    const s = get();
-    if (!s.doc) return;
-    const params = mapBlocks(s.doc.regions.params, (b) =>
-      (b.type === "card" || b.type === "tabs") && b.id === groupId
-        ? ({ ...b, children: arrayMove<Block>(b.children, from, to) } as Block)
-        : b,
-    );
-    s.apply({ ...s.doc, regions: { ...s.doc.regions, params } }, merge);
-  },
+  show: (detail) => set({ doc: detail.layoutDoc }),
 }));
-
-export function findBlock(blocks: Block[], id: string | null): Block | undefined {
-  return id ? allBlocks(blocks).find((b) => b.id === id) : undefined;
-}

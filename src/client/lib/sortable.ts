@@ -1,6 +1,6 @@
 /**
  * Dragging items into another order: the LoRA tiles above the prompt, an XY plot's picked models,
- * Settings → Folders rows and Customize mode's blocks. There's no ghost: the grabbed item lifts
+ * Settings → Folders rows. There's no ghost: the grabbed item lifts
  * where it is (`DRAG_LIFT`) and takes another item's place as soon as the pointer passes it, so
  * the list is always in the order a drop would leave. Escape puts it back. Alt+arrows move the
  * focused item for the keyboard. Near the edge of a scrolling list, the list scrolls.

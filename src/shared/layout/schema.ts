@@ -29,7 +29,7 @@ export const FEATURES = [
 export type FeatureId = (typeof FEATURES)[number];
 
 /** Show a block only while a value is this: one side of a switch, a picked option. A switch
- * that was never set counts as off. Customize shows the block either way. */
+ * that was never set counts as off. */
 export const LayoutWhen = z.object({
   bind: z.string().regex(/^(role|id):.+/),
   is: z.union([z.boolean(), z.string(), z.number()]),
@@ -79,7 +79,7 @@ export const CardBlock = z.object({
 });
 
 /** Passes shown one at a time: each card is a tab named by its title, each stage a tab with a
- * checkbox that turns it on. Customize shows them stacked. */
+ * checkbox that turns it on. */
 export const TabsBlock = z.object({
   type: z.literal("tabs"),
   children: z.array(z.discriminatedUnion("type", [CardBlock, StageBlock])),
@@ -102,17 +102,6 @@ export type TabsBlock = z.infer<typeof TabsBlock>;
 /** The blocks a group (card or tabs) holds; none for the others. */
 export function blockChildren(block: Block): Block[] {
   return block.type === "card" || block.type === "tabs" ? block.children : [];
-}
-
-/** The group directly holding `id`, at any depth (null at the top level or when missing). */
-export function parentBlock(blocks: Block[], id: string): Block | null {
-  for (const b of blocks) {
-    const kids = blockChildren(b);
-    if (kids.some((c) => c.id === id)) return b;
-    const deeper = parentBlock(kids, id);
-    if (deeper) return deeper;
-  }
-  return null;
 }
 
 /** Every block, groups before what they hold. */
@@ -149,22 +138,3 @@ export function controlFamily(type: string): ControlFamily | null {
 
 /** Ids of the profile's own layouts; built-in ones (presets/layouts/) keep theirs. */
 export const LayoutId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/, "Invalid layout id");
-
-export const LayoutList = z.object({
-  builtins: z.array(LayoutDocument),
-  custom: z.array(LayoutDocument),
-  /** What workflows without a linked layout show (Settings → generate.layout). */
-  defaultId: z.string(),
-});
-export type LayoutList = z.infer<typeof LayoutList>;
-
-export const CreateLayoutBody = z.object({
-  name: z.string().trim().min(1).max(60),
-  doc: LayoutDocument,
-  /** Also link the new layout to this workflow. */
-  linkTo: z.string().optional(),
-});
-export type CreateLayoutBody = z.infer<typeof CreateLayoutBody>;
-
-export const SaveLayoutBody = z.object({ doc: LayoutDocument });
-export const RenameLayoutBody = z.object({ name: z.string().trim().min(1).max(60) });

@@ -1,6 +1,6 @@
 /**
  * Renders one bound parameter in the control style chosen by its layout block. This is the
- * piece Customize mode changes: same binding, different control.
+ * piece a layout block's `control` picks: same binding, different control.
  */
 import { cn } from "@client/lib/cn";
 import { formatNumber } from "@client/lib/number";

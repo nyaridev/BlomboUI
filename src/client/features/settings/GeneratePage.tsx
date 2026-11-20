@@ -1,12 +1,12 @@
 /**
- * Settings → Generate: the layout workflows show when they don't link one, the first-run tour,
+ * Settings → Generate: the first-run tour,
  * the Size picker's Set list, the model pickers (what the workflow uses first, renames reaching
  * wildcard files),
  * when the image stage shows the sampling preview, and the prompt weight step (stored with
  * autocomplete, where the prompt editor reads it). Saved to this profile.
  */
 import { useGoToView } from "@client/lib/hooks";
-import { useLayouts, useSamplerLists, useSettings, useUpdateSettings } from "@client/lib/queries";
+import { useSamplerLists, useSettings, useUpdateSettings } from "@client/lib/queries";
 import {
   Button,
   Checkbox,
@@ -14,7 +14,6 @@ import {
   IconButton,
   NumberField,
   Segmented,
-  Select,
   Slider,
   Switch,
 } from "@client/ui";
@@ -27,16 +26,7 @@ import { PageHeader, SettingsSection } from "./common";
 export function GeneratePage() {
   const settings = useSettings().data;
   const update = useUpdateSettings();
-  const layouts = useLayouts().data;
   const go = useGoToView();
-  const options = [
-    ...(layouts?.builtins ?? []).map((l) => ({ value: l.id, label: l.name, group: "Built-in" })),
-    ...(layouts?.custom ?? []).map((l) => ({ value: l.id, label: l.name, group: "This profile" })),
-  ];
-  // A default that's gone (a deleted layout, the old built-in "compact") shows as what the
-  // server falls back to.
-  const saved = settings?.generate.layout ?? "default";
-  const layout = !layouts || options.some((o) => o.value === saved) ? saved : "default";
   const preview = settings?.generate.preview;
   const setPreview = (patch: Partial<PreviewSettings>) =>
     update.mutate({ generate: { preview: patch } });
@@ -47,19 +37,6 @@ export function GeneratePage() {
       <PageHeader title="Generate" />
       <div className="flex flex-col gap-8">
         <SettingsSection title="Generate screen" icon="generate">
-          <Field
-            label="Default layout"
-            layout="left"
-            hint="What workflows show when they don't link a layout of their own. Customize on the Generate screen to make new ones."
-          >
-            <Select
-              value={layout}
-              onChange={(layout) => update.mutate({ generate: { layout } })}
-              options={options}
-              className="w-72"
-              label="Default layout"
-            />
-          </Field>
           <Field
             label="Tour"
             layout="left"

@@ -1,24 +1,17 @@
 /**
  * Generate layouts (ADR-0005). Built-in layouts ship in presets/layouts/<id>.json; the profile's
- * own are data/profiles/<id>/layouts/<layoutId>.json. A workflow links one by id
- * (manifest.layout); without a link, or when the linked one is gone, it shows the profile's
- * default (settings.generate.layout), and failing that the built-in "default".
- *
- * Deleting moves the file to the profile's trash; workflows that linked it fall back quietly.
+ * own are data/profiles/<id>/layouts/<layoutId>.json (added by imported workflows that carry one).
+ * A workflow links one by id (manifest.layout); without a link, or when the linked one is gone,
+ * it shows the built-in "default". There's no layout editing in the app: a workflow's layout is
+ * changed by editing these files.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  type CreateLayoutBody,
-  LayoutDocument,
-  LayoutId,
-  type LayoutList,
-} from "../../shared/layout/schema.ts";
+import { LayoutDocument, LayoutId } from "../../shared/layout/schema.ts";
 import { slugId } from "../../shared/settings.ts";
-import { exists, movePath, writeJsonAtomic } from "../lib/fsx.ts";
+import { exists, writeJsonAtomic } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
 import type { ProfileService } from "./profiles.ts";
-import type { SettingsService } from "./settings.ts";
 
 export const BUILTIN_DEFAULT = "default";
 
@@ -48,13 +41,11 @@ async function readDir(dir: string): Promise<LayoutDocument[]> {
 export class LayoutService {
   private readonly presetsDir: string;
   private readonly profiles: ProfileService;
-  private readonly settings: SettingsService;
   private builtinCache: Promise<LayoutDocument[]> | null = null;
 
-  constructor(opts: { presetsDir: string; profiles: ProfileService; settings: SettingsService }) {
+  constructor(opts: { presetsDir: string; profiles: ProfileService }) {
     this.presetsDir = opts.presetsDir;
     this.profiles = opts.profiles;
-    this.settings = opts.settings;
   }
 
   private profileId(): string {
@@ -77,16 +68,6 @@ export class LayoutService {
     return this.builtinCache;
   }
 
-  async list(): Promise<LayoutList> {
-    const profileId = this.profileId();
-    const [builtins, custom, settings] = await Promise.all([
-      this.builtins(),
-      readDir(this.dir(profileId)),
-      this.settings.get(profileId),
-    ]);
-    return { builtins, custom, defaultId: settings.generate.layout };
-  }
-
   /** A layout by id (built-in or the profile's), or null. */
   async find(id: string): Promise<LayoutDocument | null> {
     const builtin = (await this.builtins()).find((l) => l.id === id);
@@ -95,17 +76,10 @@ export class LayoutService {
     return readDoc(this.file(id));
   }
 
-  /** What a workflow shows: its linked layout, else the profile's default, else "default". */
-  async resolve(
-    linked: string | null,
-  ): Promise<{ doc: LayoutDocument; source: "linked" | "default" }> {
-    if (linked) {
-      const doc = await this.find(linked);
-      if (doc) return { doc, source: "linked" };
-    }
-    const settings = await this.settings.get(this.profileId());
+  /** What a workflow shows: its linked layout, else the built-in "default". */
+  async resolve(linked: string | null): Promise<LayoutDocument> {
     const doc =
-      (await this.find(settings.generate.layout)) ??
+      (linked ? await this.find(linked) : null) ??
       (await this.find(BUILTIN_DEFAULT)) ??
       (await this.builtins())[0];
     if (!doc)
@@ -114,7 +88,7 @@ export class LayoutService {
         "BlomboUI's built-in layouts are missing. Reinstall its presets folder.",
         "no_layouts",
       );
-    return { doc, source: "default" };
+    return doc;
   }
 
   private async freeId(name: string): Promise<string> {
@@ -125,7 +99,7 @@ export class LayoutService {
     return id;
   }
 
-  async create(body: CreateLayoutBody): Promise<LayoutDocument> {
+  private async create(body: { name: string; doc: LayoutDocument }): Promise<LayoutDocument> {
     const id = await this.freeId(body.name);
     const doc = LayoutDocument.parse({ ...body.doc, id, name: body.name });
     await writeJsonAtomic(this.file(id), doc);
@@ -147,50 +121,5 @@ export class LayoutService {
     let name = doc.name;
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `${doc.name.slice(0, 50)} (${n})`;
     return (await this.create({ name, doc })).id;
-  }
-
-  async save(id: string, input: LayoutDocument): Promise<LayoutDocument> {
-    if ((await this.builtins()).some((l) => l.id === id))
-      throw new HttpError(
-        400,
-        "Built-in layouts can't be changed. Save it as a new layout.",
-        "builtin",
-      );
-    const file = this.file(id);
-    const current = await readDoc(file);
-    if (!current)
-      throw new HttpError(
-        404,
-        "That layout was not found. Save it as a new one.",
-        "layout_missing",
-      );
-    const doc = LayoutDocument.parse({ ...input, id, name: current.name });
-    await writeJsonAtomic(file, doc);
-    return doc;
-  }
-
-  async rename(id: string, name: string): Promise<LayoutDocument> {
-    const file = this.file(id);
-    const current = await readDoc(file);
-    if (!current) throw new HttpError(404, "That layout was not found.", "layout_missing");
-    const doc = { ...current, name };
-    await writeJsonAtomic(file, doc);
-    return doc;
-  }
-
-  /** Move to data/profiles/<id>/trash/layouts/. */
-  async remove(id: string): Promise<void> {
-    const file = this.file(id);
-    if (!(await exists(file)))
-      throw new HttpError(404, "That layout was not found.", "layout_missing");
-    const profileId = this.profileId();
-    const trash = path.join(
-      this.profiles.dir(profileId),
-      "trash",
-      "layouts",
-      `${id}-${Date.now()}.json`,
-    );
-    await fs.mkdir(path.dirname(trash), { recursive: true });
-    await movePath(file, trash);
   }
 }

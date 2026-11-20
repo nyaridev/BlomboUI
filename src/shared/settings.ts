@@ -167,8 +167,6 @@ export const PreviewSettings = z.object({
 export type PreviewSettings = z.infer<typeof PreviewSettings>;
 
 export const GenerateSettings = z.object({
-  /** The layout workflows show when they don't link one (a built-in or profile layout id). */
-  layout: z.string().min(1).max(80).default("default"),
   preview: PreviewSettings.prefault({}),
   /** How much of the Generation tab's width the params take (the image gets the rest). */
   paramsShare: z.number().min(0.3).max(0.75).default(0.5),

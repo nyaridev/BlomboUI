@@ -69,7 +69,6 @@ export const ICONS = {
   pose: `<circle cx="12" cy="4.75" r="1.75"/><path d="M12 7.5v5.5M6.5 9.5l5.5 1 5.5-1M12 13l-3.5 7M12 13l3.5 7"/>`,
   bolt: `<path d="M13 3 5 13.5h6L10.5 21 19 10.5h-6z"/>`,
   eraser: `<path d="m14 4.5 6 6-8.5 8.5H7.5L4 15.5z"/><path d="m9.5 9 6 6"/><path d="M11.5 19H20"/>`,
-  customize: `<rect x="3.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.75"/><path d="m14 20.5.6-2.6 4.5-4.5a1.4 1.4 0 0 1 2 2l-4.5 4.5z"/>`,
   sliders: `<path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/>`,
   "layout-grid": `<rect x="3.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.75"/>`,
   "layout-rows": `<rect x="3.5" y="4" width="9" height="7" rx="1.5"/><rect x="14.5" y="4" width="6" height="7" rx="1.5"/><rect x="3.5" y="13" width="5" height="7" rx="1.5"/><rect x="10.5" y="13" width="10" height="7" rx="1.5"/>`,

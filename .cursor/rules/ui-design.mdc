@@ -31,6 +31,6 @@ Full spec: `docs/design-system.md`. Live reference: the Design Lab (`/lab`).
 
 **Positioning gotcha.** Base styles live in `@layer base` so utilities win. When a component adds `relative` by default, let callers pass `absolute` (see `positioned()` in `ui/Art.tsx`) instead of stacking both.
 
-**Copy.** Sentence case. Buttons say what happens. Errors say what to do next. In the UI it's *workflow*, *layout*, *profile*, *stage*; *binding* and *manifest* appear only in the Inspector's technical badges.
+**Copy.** Sentence case. Buttons say what happens. Errors say what to do next. In the UI it's *workflow*, *layout*, *profile*, *stage*; never *binding* or *manifest*.
 
 **Accessibility.** Visible focus (`focus-ring`), labels on icon-only controls, arrow keys in segmented/tabs/menus/selects, Enter/Escape in editable values. A modal layer that isn't a `Dialog` uses `useModalFocus`. A new text color token goes into `styles/contrast.test.ts` (4.5:1, hints 3:1, in every theme and accent).

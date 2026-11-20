@@ -1,6 +1,6 @@
 # ADR-0005: The Generate screen is a layout document
 
-**Status:** Accepted (built in Phase 0, saved in the profile since Phase 4a)
+**Status:** Accepted (built in Phase 0, saved in the profile since Phase 4a; no editing in the app since 2026-11-20)
 **Date:** 2026-10-15
 **Deciders:** nyaridev
 
@@ -72,3 +72,22 @@ Describe the screen as data (`shared/layout/schema.ts`):
 2. [x] Control registry plus per-type variants in `ui/`.
 3. [x] Customize mode: DnD, inspector, undo, presets (saved in the profile, linked per workflow).
 4. [ ] Export layouts with workflows (`.blombo`, Phase 4b).
+
+## Update (one layout per workflow, 2026-11-20)
+
+The owner dropped layout editing: each workflow shows its own pre-built layout, and changing it is
+a code change (by hand or with an agent), not something done in the app.
+
+- Gone: the layout picker and Customize button under Generate, Customize mode (drag handles, the
+  Inspector, undo and redo, Save, Save as…, Discard), the layout menu (make default, reset, rename,
+  delete), Settings → Generate → Default layout (`settings.generate.layout`, dropped quietly from
+  old files), the `/api/layouts` routes, `layoutSource` on the workflow detail and `layout` in a
+  workflow's PATCH.
+- Kept: the layout documents and their renderer, the built-ins (`default`, `swap`, `captions`,
+  `upscale`), `manifest.layout` (a built-in or the profile's `layouts/`), and `.blombo` bundles,
+  which still carry the linked layout; importing one adds it to the profile's `layouts/`.
+- A workflow shows its linked layout, else the built-in `default`. A profile's own layout that a
+  workflow already links keeps showing; `"layout": null` in that `workflow.json` puts it back on the
+  default.
+- To change a workflow's layout: edit `presets/layouts/<id>.json` (or add one) and the preset's
+  `workflow.json` `layout`, or the profile's `layouts/<id>.json` and its workflow's `layout`.

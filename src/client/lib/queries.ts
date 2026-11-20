@@ -129,7 +129,6 @@ export const qk = {
   downloadHistory: (profileId: string | null) => ["download-history", profileId] as const,
   catalog: (profileId: string | null) => ["catalog", profileId] as const,
   catalogDownloads: ["catalog-downloads"] as const,
-  layouts: (profileId: string | null) => ["layouts", profileId] as const,
   /** Stage checks follow the settings being checked (and refetch when models or nodes change). */
   stageReport: (profileId: string | null, workflowId: string | null, stages: unknown) =>
     ["stage-report", profileId, workflowId, stages] as const,
@@ -269,7 +268,7 @@ export function useDuplicateWorkflow() {
   });
 }
 
-/** Changes a workflow's name, tags, layout or category (the workflows window's Category…). */
+/** Changes a workflow's name, tags or category (the workflows window's Category…). */
 export function useUpdateWorkflow() {
   const changed = useWorkflowsChanged();
   return useMutation({
@@ -297,17 +296,7 @@ export function useWorkflowThumb() {
   });
 }
 
-/* ── layouts, stages, autocomplete ─────────────────────────────────────────── */
-
-export function useLayouts() {
-  const profileId = useSession((s) => s.profileId);
-  return useQuery({
-    queryKey: qk.layouts(profileId),
-    queryFn: api.layouts,
-    enabled: profileId !== null,
-    staleTime: 60_000,
-  });
-}
+/* ── stages, autocomplete ─────────────────────────────────────────── */
 
 /** What each stage needs for the active workflow with the given settings (debounced by caller). */
 export function useStageReport(workflowId: string | null, stages: unknown) {

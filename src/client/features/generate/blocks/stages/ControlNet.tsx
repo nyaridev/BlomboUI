@@ -16,16 +16,9 @@ import {
 } from "@shared/workflow/stages";
 import { type ReactNode, useState } from "react";
 import { useStage, useValues } from "../../state";
-import {
-  modelOptions,
-  problemSummary,
-  StageFrame,
-  StageNotices,
-  StagePanel,
-  useStageStatus,
-  withoutNoImage,
-} from "./common";
+import { problemSummary, StageFrame, StageNotices, StagePanel, useStageStatus } from "./common";
 import { ImageSourceEmpty, ImageSourceIcons, useImageSources } from "./images";
+import { StageModelPick } from "./StageModelPick";
 import { UnitBar, UnitHeader, useUnits } from "./units";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -178,6 +171,11 @@ export function ControlNetStage() {
   if (!unit) return null;
   const on = cn_.units.filter((u) => u.enabled);
   const issue = problemSummary(status);
+  // The model card says what's wrong with the model, and the drop zone that there's no image.
+  const notices = status && {
+    ...status,
+    problems: status.problems.filter((p) => p.code !== "no_image" && p.modelKind !== "controlnet"),
+  };
   return (
     <StageFrame
       title="ControlNet"
@@ -209,7 +207,14 @@ export function ControlNetStage() {
           onChange={units.update}
           onRemove={units.remove}
         />
-        <StageNotices status={withoutNoImage(status)} unit={unit.id} />
+        <StageModelPick
+          kind="controlnet"
+          label="ControlNet model"
+          value={unit.model}
+          onChange={(model) => units.update({ model })}
+          choices={status?.choices.model}
+        />
+        <StageNotices status={notices} unit={unit.id} />
         <ControlImage
           image={unit.image}
           preprocessor={unit.preprocessor}
@@ -242,16 +247,6 @@ export function ControlNetStage() {
             ) : null}
           </div>
         </ControlImage>
-        <Field label="Model">
-          <Select
-            value={unit.model}
-            onChange={(model) => units.update({ model })}
-            options={modelOptions(status?.choices.model, unit.model)}
-            placeholder="Pick a ControlNet model"
-            className="w-full"
-            label="ControlNet model"
-          />
-        </Field>
         <Slider
           label="Strength"
           value={unit.strength}

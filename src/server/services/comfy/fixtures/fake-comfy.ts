@@ -54,6 +54,8 @@ const pageDir = path.join(here, "fake-comfy-page");
 const FAKE_MODELS: Record<string, string[]> = {
   checkpoints: ["sd15/dreamshaper_8.safetensors", "sd15/realistic_vision.safetensors"],
   loras: ["Detailer.safetensors", "noPicture_lora.safetensors", "styles/ghost_style.safetensors"],
+  // The same files ControlNetLoader lists in object_info.json, as a real ComfyUI does.
+  controlnet: ["controlnet-openpose-sdxl.safetensors", "control_v11p_sd15_canny.pth"],
 };
 
 /** Node class → the custom_nodes folder of the pack that provides it (stages and batch presets). */

@@ -38,37 +38,56 @@ export function StageModelPick({
   const missing = Boolean(value) && choices !== undefined && !choices.includes(value);
   const none = !value && choices !== undefined && choices.length === 0;
   const problem = missing ? "ComfyUI doesn't have it" : none ? "None downloaded yet" : null;
+  // Under the name: the file (folders and extension), or how many there are to pick from.
+  const detail = value
+    ? value.replace(/\\/g, "/")
+    : choices?.length
+      ? `${choices.length} downloaded`
+      : null;
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 p-1.5 pr-2.5">
+    <div
+      className={cn(
+        "flex items-center gap-2 rounded-lg border bg-surface-2 p-2 pr-2.5 transition-colors",
+        value ? "border-line" : "border-dashed border-line-strong hover:border-fg-4",
+      )}
+    >
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label={value ? `${label}: ${modelDisplayName(value)}. Change it` : `Pick a ${label}`}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-0.5 text-left transition-colors hover:bg-field focus-ring"
+        className="group flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-ring"
       >
         <span
           className={cn(
-            "relative grid aspect-[2/3] w-11 shrink-0 place-items-center overflow-hidden rounded-md border bg-sunken",
-            value ? "border-line" : "border-dashed border-line-strong text-fg-3",
+            "relative grid aspect-[2/3] w-14 shrink-0 place-items-center overflow-hidden rounded-md border transition-colors",
+            value
+              ? "border-line bg-sunken group-hover:border-line-strong"
+              : "border-line bg-field text-fg-3 group-hover:text-fg-2",
           )}
         >
           {!value ? (
-            <Icon name="plus" size={16} />
+            <Icon name="plus" size={18} />
           ) : thumb ? (
             <img src={thumb} alt="" className="absolute inset-0 h-full w-full object-cover" />
           ) : (
             <FallbackFace kind={kind} className="absolute inset-0" />
           )}
         </span>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-2xs text-fg-3">{label}</span>
-          <span className={cn("truncate text-sm", value ? "text-fg" : "text-fg-2")}>
-            {value ? modelDisplayName(value) : "Pick one"}
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="label-caps">{label}</span>
+          <span
+            className={cn(
+              "truncate text-sm font-medium",
+              value ? "text-fg" : "text-fg-2 group-hover:text-fg",
+            )}
+          >
+            {value ? modelDisplayName(value) : `Pick a ${label}`}
           </span>
           {problem ? (
-            <span className="flex items-center gap-1 text-2xs text-yellow-ink">
-              <Icon name="info" size={11} />
-              {problem}
+            <span className="truncate text-2xs text-danger">{problem}</span>
+          ) : detail ? (
+            <span className="truncate font-mono text-2xs text-fg-3" title={detail}>
+              {detail}
             </span>
           ) : null}
         </span>
@@ -83,6 +102,10 @@ export function StageModelPick({
           }}
         >
           Find in Manager
+        </Button>
+      ) : value ? (
+        <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+          Change
         </Button>
       ) : null}
       {value ? (

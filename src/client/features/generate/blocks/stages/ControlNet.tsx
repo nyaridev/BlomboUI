@@ -24,15 +24,22 @@ import { UnitBar, UnitHeader, useUnits } from "./units";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function preprocessorOptions(names: string[] | undefined, current: string): SelectOption<string>[] {
-  // Without controlnet_aux only ready maps work; show the current choice so it isn't lost.
-  const list = names?.length ? names : ["none"];
+  // Without comfyui_controlnet_aux ComfyUI lists none: offer the common ones anyway, so picking
+  // one makes the stage ask for the pack (with Install) instead of the menu only saying None.
+  const installed = Boolean(names?.length);
+  const list = installed && names ? names : Object.keys(PREPROCESSOR_LABELS);
   const known = list.filter((n) => n === "none" || n in PREPROCESSOR_LABELS);
   const others = list.filter((n) => n !== "none" && !(n in PREPROCESSOR_LABELS));
   const out: SelectOption<string>[] = [
     ...known.map((n) => ({
       value: n,
       label: preprocessorLabel(n),
-      group: n === "none" ? undefined : "Common",
+      group:
+        n === "none"
+          ? undefined
+          : installed
+            ? "Common"
+            : "Needs ControlNet Auxiliary Preprocessors",
     })),
     ...others.map((n) => ({ value: n, label: preprocessorLabel(n), group: "More" })),
   ];

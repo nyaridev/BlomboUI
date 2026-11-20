@@ -62,7 +62,7 @@ export function UnitBar<U extends Unit>({
     name: u.name,
     enabled: u.enabled,
     // Only a unit that runs can stop the run.
-    warning: u.enabled && Boolean(status?.problems.some((p) => p.unit === u.id)),
+    warning: u.enabled ? status?.problems.find((p) => p.unit === u.id)?.message : undefined,
   }));
   return (
     <UnitTabs
@@ -90,7 +90,7 @@ export function UnitHeader<U extends Unit>({
 }) {
   const [asking, setAsking] = useState(false);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 py-1 pr-1 pl-1.5">
       <InlineInput
         value={unit.name}
         mono={false}

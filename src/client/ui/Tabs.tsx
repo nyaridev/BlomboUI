@@ -9,8 +9,8 @@
  * checkbox is the tab's sibling, not inside the tab button. A tab with `menu` gets a small
  * chevron at its right end that opens a menu (the header's Generate tab: Generate or Compare);
  * the chevron is a sibling too, so the tab itself still switches with one click. A tab with
- * `problem` (chip tabs: a pass that would stop the run) is tinted red, with a mark after its
- * label, and says the problem on hover.
+ * `problem` (chip tabs: a pass that would stop the run) is tinted red and says the problem on
+ * hover.
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -149,7 +149,6 @@ export function Tabs<T extends string>({
                 ) : null}
                 {item.label}
                 {item.badge}
-                {bad ? <Icon name="info" size={13} aria-label="Something's wrong" /> : null}
               </span>
             </button>
           );

@@ -58,8 +58,8 @@ export interface UnitTab {
   name: string;
   /** Off units stay in the list, dimmed, and don't run. */
   enabled: boolean;
-  /** Something stops this unit from running: the tab is tinted red, with a mark. */
-  warning?: boolean;
+  /** What stops this unit from running: the tab is tinted red and says it on hover. */
+  warning?: string;
 }
 
 export function UnitTabs({
@@ -94,6 +94,7 @@ export function UnitTabs({
             role="tab"
             aria-selected={selected}
             onClick={() => onActive(u.id)}
+            title={u.warning}
             onKeyDown={(e) => {
               if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
               e.preventDefault();
@@ -133,11 +134,6 @@ export function UnitTabs({
             >
               {u.name}
             </span>
-            {u.warning ? (
-              <span className="relative z-10" title="Something stops this unit">
-                <Icon name="info" size={11} />
-              </span>
-            ) : null}
           </button>
         );
         if (!onEnabledChange) return tab;

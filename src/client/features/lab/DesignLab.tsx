@@ -365,7 +365,7 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
   const [unit, setUnit] = useState("face");
   const [units, setUnits] = useState([
     { id: "face", name: "Face", enabled: true },
-    { id: "hands", name: "Hands", enabled: true, warning: true },
+    { id: "hands", name: "Hands", enabled: true, warning: "ADetailer · Hands: pick a detector." },
     { id: "person", name: "Person", enabled: false },
   ]);
   const [num, setNum] = useState(832);

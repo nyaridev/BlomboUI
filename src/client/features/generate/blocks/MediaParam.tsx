@@ -104,13 +104,12 @@ export function MediaParam({ binding, label }: { binding: Binding; label?: strin
           </div>
         ) : (
           <DropZone
-            compact
+            iconOnly
             busy={busy}
             accept={accept}
             title={
               video ? "Drop a video or click to pick one" : "Drop an image or click to pick one"
             }
-            hint={video ? "An MP4" : "A PNG, JPEG or WebP"}
             onFile={upload}
           />
         )}

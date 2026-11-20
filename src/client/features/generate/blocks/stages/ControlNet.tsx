@@ -203,11 +203,10 @@ function ControlImage({
       ) : (
         <>
           <DropZone
-            compact
+            iconOnly
             busy={busy}
             accept="image/png,image/jpeg,image/webp"
             title="Drop an image or click to pick one"
-            hint="A photo or render to take the pose, edges or depth from, or a ready map"
             onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
           />
           {sources}

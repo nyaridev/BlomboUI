@@ -454,17 +454,16 @@ function Timings({ job }: { job: Job }) {
   );
 }
 
+/** Nothing made yet: just the picture icon (the results land here). */
 function EmptyStage() {
   return (
-    <div className="flex max-w-xs flex-col items-center gap-2 text-center">
-      <span className="grid h-12 w-12 place-items-center rounded-xl bg-field text-fg-3">
-        <Icon name="image" size={22} />
-      </span>
-      <span className="text-sm font-medium text-fg-2">Your images appear here</span>
-      <span className="text-xs text-fg-3">
-        Write a prompt and press Generate (Ctrl+Enter). You'll see it take shape step by step.
-      </span>
-    </div>
+    <span
+      role="img"
+      aria-label="Your images appear here"
+      className="grid h-12 w-12 place-items-center rounded-xl bg-field text-fg-3"
+    >
+      <Icon name="image" size={22} />
+    </span>
   );
 }
 

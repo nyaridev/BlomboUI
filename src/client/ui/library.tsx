@@ -60,7 +60,10 @@ export function EmptyState({
 
 /* ── DropZone ────────────────────────────────────────────────────────────── */
 
-/** Drop a file here or click to pick one (`multiple`: several, through `onFiles`). */
+/**
+ * Drop a file here or click to pick one (`multiple`: several, through `onFiles`). `iconOnly`
+ * shows just the icon; the title becomes its label and tooltip.
+ */
 export function DropZone({
   onFile,
   onFiles,
@@ -71,6 +74,7 @@ export function DropZone({
   icon = "upload",
   busy,
   compact,
+  iconOnly,
   className,
 }: {
   onFile?: (file: File) => void;
@@ -82,6 +86,7 @@ export function DropZone({
   icon?: IconName;
   busy?: boolean;
   compact?: boolean;
+  iconOnly?: boolean;
   className?: string;
 }) {
   const [over, setOver] = useState(false);
@@ -97,6 +102,8 @@ export function DropZone({
     <button
       type="button"
       disabled={busy}
+      aria-label={iconOnly && typeof title === "string" ? title : undefined}
+      title={iconOnly && typeof title === "string" ? title : undefined}
       onClick={() => input.current?.click()}
       onDragOver={(e) => {
         if (!hasFiles(e)) return;
@@ -114,7 +121,7 @@ export function DropZone({
       }}
       className={cn(
         "group flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed text-center transition-colors focus-ring",
-        compact ? "p-4" : "p-10",
+        iconOnly ? "p-6" : compact ? "p-4" : "p-10",
         over
           ? "border-accent-ink/70 bg-accent/8"
           : "border-line-strong bg-surface hover:border-fg-4 hover:bg-surface-2",
@@ -142,10 +149,12 @@ export function DropZone({
       >
         <Icon name={icon} size={compact ? 18 : 22} />
       </span>
-      <span className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-fg">{title}</span>
-        {hint ? <span className="text-xs text-fg-3">{hint}</span> : null}
-      </span>
+      {iconOnly ? null : (
+        <span className="flex flex-col gap-1">
+          <span className="text-sm font-medium text-fg">{title}</span>
+          {hint ? <span className="text-xs text-fg-3">{hint}</span> : null}
+        </span>
+      )}
     </button>
   );
 }

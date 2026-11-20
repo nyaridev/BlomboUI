@@ -53,37 +53,30 @@ export function GalleryPicker({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={media === "video" ? "Use a video from the gallery" : "Use an image from the gallery"}
-      description="It's copied into the profile, so it stays here even if the file moves."
-      width={760}
+      title={media === "video" ? "Pick a video" : "Pick an image"}
+      width={860}
     >
       <div className="flex flex-col gap-3">
         <TextField
+          autoFocus
           icon="search"
           size="sm"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onClear={() => setQ("")}
-          placeholder="Search prompts and names"
+          placeholder="Search"
           aria-label="Search the gallery"
         />
-        <div className="scroll-quiet grid max-h-[460px] grid-cols-5 gap-1.5 overflow-y-auto">
+        <div className="scroll-quiet grid max-h-[540px] grid-cols-6 gap-1.5 overflow-y-auto max-sm:grid-cols-3">
           {images.isLoading ? (
-            <div className="col-span-5 grid h-40 place-items-center">
+            <div className="col-span-full grid h-40 place-items-center">
               <Spinner />
             </div>
           ) : items.length === 0 ? (
             <EmptyState
-              className="col-span-5"
+              className="col-span-full"
               icon="gallery"
-              title={media === "video" ? "No videos" : "No images"}
-              text={
-                q
-                  ? "Nothing matches that search."
-                  : media === "video"
-                    ? "Videos you generate show up here."
-                    : "Generated images and gallery folders show up here."
-              }
+              title={q ? "No matches" : media === "video" ? "No videos yet" : "No images yet"}
             />
           ) : (
             items.map((img) => (
@@ -92,13 +85,13 @@ export function GalleryPicker({
                 type="button"
                 onClick={() => onPick(img.id)}
                 title={img.name}
-                className="group relative aspect-square overflow-hidden rounded-md border border-line bg-sunken focus-ring hover:border-accent-ink/60"
+                className="group relative aspect-square overflow-hidden rounded-md bg-sunken ring-accent-ink focus-ring hover:ring-2"
               >
                 <img
                   src={img.thumb}
                   alt={img.name}
                   loading="lazy"
-                  className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
+                  className="h-full w-full object-cover"
                 />
               </button>
             ))

@@ -1,6 +1,6 @@
 /**
- * Toasts: a tiny store + a stack in the top left, under the header. `toast("Saved")` from
- * anywhere.
+ * Toasts: a tiny store + a stack in the top right, under the header. `toast("Saved")` from
+ * anywhere; an action sits under the message, so a long message keeps its width.
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -50,7 +50,7 @@ export function Toaster() {
   const dismiss = useToasts((s) => s.dismiss);
   return (
     <div
-      className="pointer-events-none fixed top-14 left-4 z-[400] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-start gap-2"
+      className="pointer-events-none fixed top-14 right-4 z-[400] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2"
       aria-live="polite"
     >
       <AnimatePresence initial={false}>
@@ -60,33 +60,33 @@ export function Toaster() {
             <motion.div
               key={t.id}
               layout
-              initial={{ opacity: 0, y: -16, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: -24, transition: { duration: 0.1 } }}
+              initial={{ opacity: 0, x: 24, scale: 0.97 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 24, transition: { duration: 0.1 } }}
               transition={bouncy}
-              className="pointer-events-auto flex w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface-3 py-2.5 pr-2 pl-3 shadow-pop"
+              className="pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border border-line-strong bg-surface-3 py-2.5 pr-1.5 pl-3 shadow-pop"
             >
-              <Icon name={icon} size={17} className={color} />
-              <span className="flex-1 text-sm text-fg">{t.message}</span>
-              {t.action ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    t.action?.run();
-                    dismiss(t.id);
-                  }}
-                  className="rounded-sm px-2 py-1 text-sm font-medium text-accent-ink hover:bg-field"
-                >
-                  {t.action.label}
-                </button>
-              ) : null}
+              <Icon name={icon} size={16} className={cn("mt-0.5 shrink-0", color)} />
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 py-px">
+                <span className="text-sm leading-snug text-fg">{t.message}</span>
+                {t.action ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      t.action?.run();
+                      dismiss(t.id);
+                    }}
+                    className="-ml-1.5 rounded-sm px-1.5 py-0.5 text-sm font-medium text-accent-ink focus-ring hover:bg-field"
+                  >
+                    {t.action.label}
+                  </button>
+                ) : null}
+              </div>
               <button
                 type="button"
                 aria-label="Dismiss"
                 onClick={() => dismiss(t.id)}
-                className={cn(
-                  "grid h-6 w-6 place-items-center rounded-sm text-fg-3 hover:bg-field hover:text-fg",
-                )}
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-sm text-fg-3 focus-ring hover:bg-field hover:text-fg"
               >
                 <Icon name="x" size={13} />
               </button>

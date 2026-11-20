@@ -1796,6 +1796,11 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                   <DropZone onFile={() => undefined} title="Compact" compact />
                   <DropZone onFile={() => undefined} title="Busy" compact busy />
                   <DropZone
+                    onFile={(f) => toast(`Dropped ${f.name}`, "info")}
+                    title="Icon only (Generate's image wells): the title is its label"
+                    iconOnly
+                  />
+                  <DropZone
                     multiple
                     compact
                     icon="image"

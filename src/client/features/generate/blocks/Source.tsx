@@ -27,31 +27,25 @@ import {
   type SourceMode,
   type StageImage,
   type StageVideo,
-  sourceModeLabel,
 } from "@shared/workflow/stages";
 import { useEffect, useRef, useState } from "react";
 import { useStage, useValues } from "../state";
-import { useRoleBinding, useSourceModes } from "../workflow";
+import { useRoleBinding } from "../workflow";
 import { StageNotices, useStageStatus } from "./stages/common";
 import { GalleryPicker, useLastOutput, useLastVideo } from "./stages/images";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-const HINTS: Record<SourceMode, string> = {
-  txt2img: "Starts from noise: the prompt makes the whole image.",
-  img2img: "Starts from your image: low denoise keeps it, high denoise changes more.",
-  inpaint: "Redraws only the part you paint; the rest stays as it is.",
-  first: "The video starts from your picture and the prompt says what happens next.",
-  firstLast: "The video starts from one picture and ends on the other.",
-  extend:
-    "Picks up where your video ends: the new part follows its last frames, and the result is the whole video.",
-};
 
 const VIDEO_MODES: SourceMode[] = ["first", "firstLast", "extend"];
 
 export function SourceBlock() {
   const [s, set] = useStage("source");
   const status = useStageStatus("source");
+  // A missing image is said by the toast when Generate is pressed; the card doesn't repeat it.
+  const notices = status && {
+    ...status,
+    problems: status.problems.filter((p) => p.code !== "no_image"),
+  };
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [painting, setPainting] = useState(false);
@@ -65,8 +59,6 @@ export function SourceBlock() {
   const on = s.mode !== "txt2img";
   const inpaint = s.mode === "inpaint";
   const video = VIDEO_MODES.includes(s.mode);
-  const { media } = useSourceModes();
-  const label = (m: SourceMode) => sourceModeLabel(m, media);
 
   const add = async (work: () => Promise<StageImage>) => {
     setBusy(true);
@@ -96,15 +88,9 @@ export function SourceBlock() {
 
   return (
     <div className="flex flex-col gap-3">
-      {on ? (
-        <p className="text-xs text-fg-3">
-          <span className="font-medium text-fg-2">{label(s.mode)}</span> · {HINTS[s.mode]} Switch
-          back to {label("txt2img")} from the tab's menu.
-        </p>
-      ) : null}
       {on && video ? (
         <>
-          <StageNotices status={status} />
+          <StageNotices status={notices} />
           {s.mode === "extend" ? (
             <VideoWell video={s.video} onChange={(video) => set({ video })} />
           ) : (
@@ -126,7 +112,7 @@ export function SourceBlock() {
         </>
       ) : on ? (
         <>
-          <StageNotices status={status} />
+          <StageNotices status={notices} />
           {s.image ? (
             <div className="flex gap-3 max-sm:flex-col">
               <div className="relative h-40 w-40 shrink-0 overflow-hidden rounded-md border border-line bg-sunken max-sm:w-full">
@@ -196,15 +182,10 @@ export function SourceBlock() {
             </div>
           ) : (
             <DropZone
-              compact
+              iconOnly
               busy={busy}
               accept="image/png,image/jpeg,image/webp"
               title="Drop an image or click to pick one"
-              hint={
-                inpaint
-                  ? "The picture to fix; you paint over what should change next"
-                  : "The picture to start from"
-              }
               onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
             />
           )}
@@ -359,11 +340,10 @@ function FrameWell({
         </div>
       ) : (
         <DropZone
-          compact
+          iconOnly
           busy={busy}
           accept="image/png,image/jpeg,image/webp"
           title="Drop an image or click to pick one"
-          hint={title === "Last frame" ? "Where the video ends" : "Where the video starts"}
           onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
         />
       )}
@@ -478,11 +458,10 @@ function VideoWell({
         </div>
       ) : (
         <DropZone
-          compact
+          iconOnly
           busy={busy}
           accept="video/mp4"
           title="Drop a video or click to pick one"
-          hint="An MP4 to continue, such as one made here"
           onFile={upload}
         />
       )}

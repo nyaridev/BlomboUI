@@ -22,7 +22,6 @@ import {
   ImageFramer,
   MaskPainter,
   type MaskPainterHandle,
-  SectionTitle,
   Segmented,
   type SegmentOption,
   Slider,
@@ -126,32 +125,8 @@ export function SourceBlock() {
           ) : null}
         </>
       ) : on ? (
-        // What Image to image or Inpaint adds to the first pass, set apart from its settings.
+        // What Image to image or Inpaint adds to the first pass, set apart from its settings by a line.
         <section className="flex flex-col gap-3 border-b-2 border-fg-4/70 pb-5">
-          <SectionTitle
-            icon={inpaint ? "edit" : "image"}
-            actions={
-              s.image ? (
-                <span className="flex items-center gap-0.5">
-                  <IconButton
-                    icon="upload"
-                    label="Replace the image"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => replaceInput.current?.click()}
-                  />
-                  <IconButton
-                    icon="x"
-                    label="Remove the image"
-                    size="sm"
-                    onClick={() => set({ image: null, mask: null, frame: centered(s.frame) })}
-                  />
-                </span>
-              ) : null
-            }
-          >
-            {inpaint ? "Inpaint" : "Image to image"}
-          </SectionTitle>
           <StageNotices status={notices} />
           {s.image ? (
             <>
@@ -199,6 +174,19 @@ export function SourceBlock() {
                     {s.mask ? "Edit mask" : "Paint mask"}
                   </Button>
                 ) : null}
+                <IconButton
+                  icon="upload"
+                  label="Replace the image"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => replaceInput.current?.click()}
+                />
+                <IconButton
+                  icon="x"
+                  label="Remove the image"
+                  size="sm"
+                  onClick={() => set({ image: null, mask: null, frame: centered(s.frame) })}
+                />
               </div>
               {sized ? (
                 <div className="grid grid-cols-[auto_1fr_auto] items-end gap-3">
@@ -601,16 +589,15 @@ function MaskDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Paint the mask"
-      description="Paint over what should change. [ and ] change the brush, X swaps to the eraser."
+      title="Mask"
       width={960}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" icon="check" loading={saving} onClick={() => void save()}>
-            Use this mask
+          <Button variant="primary" loading={saving} onClick={() => void save()}>
+            Save
           </Button>
         </>
       }

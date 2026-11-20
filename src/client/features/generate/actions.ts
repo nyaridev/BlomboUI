@@ -10,9 +10,10 @@ import { toast } from "@client/ui";
 import type { ModelList } from "@shared/models";
 import { loraWeights } from "@shared/scripts";
 import type { WorkflowDetail } from "@shared/workflow/manifest";
-import { type StageReport, sourceOn } from "@shared/workflow/stages";
+import type { StageReport } from "@shared/workflow/stages";
 import { useLastRun } from "./preview";
 import { buildScript, useScript } from "./scripts";
+import { blockingProblems } from "./stageProblems";
 import { takePendingSave, useValues } from "./state";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -35,23 +36,16 @@ function blockedByStage(workflowId: string): boolean {
   const report = match?.state.data as StageReport | undefined;
   if (!report?.checked) return false;
   for (const s of report.stages) {
+    const problem = blockingProblems(s, stages)[0];
+    if (!problem) continue;
     if (s.stage === "source") {
-      const problem = sourceOn(stages.source) ? s.problems[0] : undefined;
-      if (!problem) continue;
       toast(problem.message, "warning", {
         label: "Use text to image",
         run: () => setStage("source", { ...stages.source, mode: "txt2img" }),
       });
       return true;
     }
-    const key = s.stage as "hires" | "adetailer" | "controlnet";
-    if (!stages[key]?.enabled) continue;
-    // Problems of units that are off don't matter.
-    const units: Array<{ id: string; enabled: boolean }> = key === "hires" ? [] : stages[key].units;
-    const problem = s.problems.find(
-      (p) => !p.unit || units.some((u) => u.id === p.unit && u.enabled),
-    );
-    if (!problem) continue;
+    const key = s.stage as "hires" | "adetailer" | "controlnet" | "smooth";
     toast(problem.message, "warning", {
       label: "Turn it off",
       run: () => setStage(key, { ...stages[key], enabled: false } as never),

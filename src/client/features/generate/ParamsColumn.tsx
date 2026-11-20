@@ -29,7 +29,9 @@ import {
   HiresStage,
   SmoothStage,
   StageTabContext,
+  useStageStatuses,
 } from "./blocks/stages";
+import { blockingProblems } from "./stageProblems";
 import { useLayout, useValues } from "./state";
 import { useBindings, useSourceModes } from "./workflow";
 
@@ -281,6 +283,13 @@ function PassTabsView({ passes, ctx }: { passes: PassBlock[]; ctx: RenderContext
     setStage(stage, { ...stages[stage], enabled });
   };
   const active = passes.find((p) => p.id === picked) ?? (passes[0] as PassBlock);
+  // What would stop a run, per pass (the same check Generate makes).
+  const statuses = useStageStatuses().statuses;
+  const stages = useValues((s) => s.stages);
+  const problemOf = (stage: StageId) => {
+    const status = statuses.find((s) => s.stage === stage);
+    return status ? blockingProblems(status, stages)[0]?.message : undefined;
+  };
   const setMode = (cardId: string, next: SourceMode) => {
     const { stages, setStage } = useValues.getState();
     setStage("source", { ...stages.source, mode: next });
@@ -296,6 +305,7 @@ function PassTabsView({ passes, ctx }: { passes: PassBlock[]; ctx: RenderContext
         ...(source && mode !== "txt2img"
           ? { badge: <Badge tone="accent">{sourceModeLabel(mode, media)}</Badge> }
           : {}),
+        ...(source && problemOf("source") ? { problem: problemOf("source") } : {}),
         ...(source
           ? {
               menuLabel: `${p.title}: what it starts from`,
@@ -317,6 +327,7 @@ function PassTabsView({ passes, ctx }: { passes: PassBlock[]; ctx: RenderContext
       icon: STAGE_TAB_ICONS[stage],
       checked: on[stage],
       onCheckedChange: (v: boolean) => setOn(stage, v),
+      ...(problemOf(stage) ? { problem: problemOf(stage) } : {}),
     };
   });
   return (

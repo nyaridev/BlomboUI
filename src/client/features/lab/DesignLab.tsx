@@ -1092,6 +1092,7 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                   icon: "upscale",
                   checked: passOn.hires,
                   onCheckedChange: (v) => setPassOn((o) => ({ ...o, hires: v })),
+                  ...(passOn.hires ? { problem: "Hires fix: pick an upscaler." } : {}),
                 },
               ]}
             />

@@ -8,7 +8,9 @@
  * its label that turns its view on or off (the Generate passes: Hires fix, ADetailer…); the
  * checkbox is the tab's sibling, not inside the tab button. A tab with `menu` gets a small
  * chevron at its right end that opens a menu (the header's Generate tab: Generate or Compare);
- * the chevron is a sibling too, so the tab itself still switches with one click.
+ * the chevron is a sibling too, so the tab itself still switches with one click. A tab with
+ * `problem` (chip tabs: a pass that would stop the run) is tinted red, with a mark after its
+ * label, and says the problem on hover.
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -30,6 +32,8 @@ export interface TabItem<T extends string> {
   /** A chevron after the label that opens these entries; `menuLabel` names it. */
   menu?: MenuEntry[];
   menuLabel?: string;
+  /** What stops this tab's pass from running: tints it red (chip tabs) and is its tooltip. */
+  problem?: string;
 }
 
 export function Tabs<T extends string>({
@@ -81,6 +85,7 @@ export function Tabs<T extends string>({
           const active = item.value === value;
           const checkable = item.checked !== undefined;
           const menu = item.menu?.length ? item.menu : null;
+          const bad = Boolean(item.problem) && variant === "chip";
           const tab = (
             <button
               key={item.value}
@@ -93,6 +98,7 @@ export function Tabs<T extends string>({
               tabIndex={active ? 0 : -1}
               onClick={() => onChange(item.value)}
               onKeyDown={(e) => onKey(e, i)}
+              title={item.problem}
               className={cn(
                 "relative inline-flex shrink-0 items-center gap-2 text-sm font-medium transition-colors focus-ring",
                 variant === "pill"
@@ -102,7 +108,9 @@ export function Tabs<T extends string>({
                         "h-8 rounded-md border px-2.5",
                         active
                           ? "border-transparent"
-                          : "border-line bg-surface-2 hover:border-line-strong",
+                          : bad
+                            ? "border-danger/45 bg-danger/12 hover:border-danger/70"
+                            : "border-line bg-surface-2 hover:border-line-strong",
                       )
                     : "h-9 px-3",
                 // The active tab reaches 1 px into the panel below and covers its top line.
@@ -112,7 +120,7 @@ export function Tabs<T extends string>({
                     : "rounded-t-md border border-b-0 border-line hover:bg-surface/50"),
                 checkable && (variant === "chip" ? "pl-8" : "pl-9"),
                 menu && "pr-7",
-                active ? "text-fg" : "text-fg-3 hover:text-fg-2",
+                bad ? "text-danger" : active ? "text-fg" : "text-fg-3 hover:text-fg-2",
               )}
             >
               {active && variant !== "folder" ? (
@@ -124,7 +132,9 @@ export function Tabs<T extends string>({
                     variant === "pill"
                       ? "inset-0 rounded-md bg-field shadow-[inset_0_1px_0_var(--edge-hi)] ring-1 ring-line-strong"
                       : variant === "chip"
-                        ? "inset-0 rounded-md bg-field ring-1 ring-accent-ink/60"
+                        ? bad
+                          ? "inset-0 rounded-md bg-danger/15 ring-1 ring-danger/70"
+                          : "inset-0 rounded-md bg-field ring-1 ring-accent-ink/60"
                         : "inset-x-2 -bottom-px h-0.5 rounded-full bg-accent-ink max-lg:bottom-0",
                   )}
                 />
@@ -134,11 +144,12 @@ export function Tabs<T extends string>({
                   <Icon
                     name={item.icon}
                     size={16}
-                    className={active ? "text-accent-ink" : undefined}
+                    className={active && !bad ? "text-accent-ink" : undefined}
                   />
                 ) : null}
                 {item.label}
                 {item.badge}
+                {bad ? <Icon name="info" size={13} aria-label="Something's wrong" /> : null}
               </span>
             </button>
           );

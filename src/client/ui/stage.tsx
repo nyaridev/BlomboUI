@@ -58,7 +58,7 @@ export interface UnitTab {
   name: string;
   /** Off units stay in the list, dimmed, and don't run. */
   enabled: boolean;
-  /** Something's missing for this unit (shown as a warning mark). */
+  /** Something stops this unit from running: the tab is tinted red, with a mark. */
   warning?: boolean;
 }
 
@@ -103,7 +103,11 @@ export function UnitTabs({
             }}
             className={cn(
               "relative inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors focus-ring",
-              selected ? "text-fg" : "text-fg-3 hover:bg-field hover:text-fg-2",
+              u.warning
+                ? cn("text-danger", !selected && "bg-danger/12 hover:bg-danger/18")
+                : selected
+                  ? "text-fg"
+                  : "text-fg-3 hover:bg-field hover:text-fg-2",
               onEnabledChange && "pl-8",
               !u.enabled && "opacity-55",
             )}
@@ -112,7 +116,12 @@ export function UnitTabs({
               <motion.span
                 layoutId={`unit-tab-${layoutGroup}`}
                 transition={snappy}
-                className="absolute inset-0 z-0 rounded-sm bg-field ring-1 ring-line-strong"
+                className={cn(
+                  "absolute inset-0 z-0 rounded-sm",
+                  u.warning
+                    ? "bg-danger/15 ring-1 ring-danger/70"
+                    : "bg-field ring-1 ring-line-strong",
+                )}
               />
             ) : null}
             <span className="relative z-10 font-mono text-[10px] text-fg-4">{i + 1}</span>
@@ -125,7 +134,7 @@ export function UnitTabs({
               {u.name}
             </span>
             {u.warning ? (
-              <span className="relative z-10 text-yellow-ink" title="Something's missing">
+              <span className="relative z-10" title="Something stops this unit">
                 <Icon name="info" size={11} />
               </span>
             ) : null}

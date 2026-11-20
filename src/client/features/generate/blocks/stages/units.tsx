@@ -61,7 +61,8 @@ export function UnitBar<U extends Unit>({
     id: u.id,
     name: u.name,
     enabled: u.enabled,
-    warning: Boolean(status?.problems.some((p) => p.unit === u.id)),
+    // Only a unit that runs can stop the run.
+    warning: u.enabled && Boolean(status?.problems.some((p) => p.unit === u.id)),
   }));
   return (
     <UnitTabs

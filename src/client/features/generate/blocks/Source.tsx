@@ -129,10 +129,25 @@ export function SourceBlock() {
         // apart from the first pass's settings.
         <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface-2 p-3">
           {s.image ? (
+            // Where the picture comes from, as icons: the picker's own buttons need no room here.
             <div className="-mt-1 -mr-1 flex justify-end gap-0.5">
               <IconButton
+                icon="gallery"
+                label="Pick one from the gallery"
+                size="sm"
+                disabled={busy}
+                onClick={() => setPicking(true)}
+              />
+              <IconButton
+                icon="image"
+                label={last ? "Use the last output" : "No output yet"}
+                size="sm"
+                disabled={busy || !last}
+                onClick={() => last && void add(() => api.stageImageFromOutput(last))}
+              />
+              <IconButton
                 icon="upload"
-                label="Replace the image"
+                label="Replace it with a file"
                 size="sm"
                 disabled={busy}
                 onClick={() => replaceInput.current?.click()}
@@ -195,28 +210,16 @@ export function SourceBlock() {
                 ) : null}
               </div>
               {sized ? (
-                <div className="grid grid-cols-[auto_1fr_auto] items-end gap-3">
+                <div className="flex items-center gap-2">
                   <Segmented
                     size="sm"
+                    full
                     label="How the image fits the size"
                     value={s.frame.resize}
                     onChange={(resize) => set({ frame: { ...s.frame, resize } })}
                     options={RESIZE_OPTIONS}
+                    className="flex-1"
                   />
-                  {s.frame.resize === "stretch" ? (
-                    <span />
-                  ) : (
-                    <Slider
-                      label="Zoom"
-                      value={s.frame.zoom}
-                      onChange={(zoom) => set({ frame: { ...s.frame, zoom } })}
-                      min={1}
-                      max={ZOOM_MAX}
-                      step={0.05}
-                      unit="×"
-                      defaultValue={1}
-                    />
-                  )}
                   <IconButton
                     icon="refresh"
                     label="Center it at 1×"
@@ -228,13 +231,29 @@ export function SourceBlock() {
               ) : null}
             </>
           ) : (
-            <DropZone
-              iconOnly
-              busy={busy}
-              accept="image/png,image/jpeg,image/webp"
-              title="Drop an image or click to pick one"
-              onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
-            />
+            <>
+              <DropZone
+                iconOnly
+                busy={busy}
+                accept="image/png,image/jpeg,image/webp"
+                title="Drop an image or click to pick one"
+                onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
+              />
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button size="sm" icon="gallery" disabled={busy} onClick={() => setPicking(true)}>
+                  From gallery
+                </Button>
+                <Button
+                  size="sm"
+                  icon="image"
+                  disabled={busy || !last}
+                  title={last ? undefined : "Generate something first"}
+                  onClick={() => last && void add(() => api.stageImageFromOutput(last))}
+                >
+                  Last output
+                </Button>
+              </div>
+            </>
           )}
           <input
             ref={replaceInput}
@@ -247,36 +266,31 @@ export function SourceBlock() {
               if (f) void add(() => api.uploadStageImage(f, f.name));
             }}
           />
-          <div className="flex gap-1.5">
-            <Button
-              size="sm"
-              icon="gallery"
-              className="flex-1"
-              disabled={busy}
-              onClick={() => setPicking(true)}
-            >
-              From gallery
-            </Button>
-            <Button
-              size="sm"
-              icon="image"
-              className="flex-1"
-              disabled={busy || !last}
-              title={last ? undefined : "Generate something first"}
-              onClick={() => last && void add(() => api.stageImageFromOutput(last))}
-            >
-              Last output
-            </Button>
+          <div className="grid grid-cols-2 gap-3">
+            {s.image && sized ? (
+              <Slider
+                label="Zoom"
+                value={s.frame.zoom}
+                onChange={(zoom) => set({ frame: { ...s.frame, zoom } })}
+                min={1}
+                max={ZOOM_MAX}
+                step={0.05}
+                unit="×"
+                defaultValue={1}
+                disabled={s.frame.resize === "stretch"}
+              />
+            ) : null}
+            <Slider
+              label="Denoise"
+              value={s.denoise}
+              onChange={(denoise) => set({ denoise })}
+              min={0.01}
+              max={1}
+              step={0.01}
+              defaultValue={0.75}
+              className={s.image && sized ? undefined : "col-span-2"}
+            />
           </div>
-          <Slider
-            label="Denoise"
-            value={s.denoise}
-            onChange={(denoise) => set({ denoise })}
-            min={0.01}
-            max={1}
-            step={0.01}
-            defaultValue={0.75}
-          />
           {inpaint ? (
             <div className="grid grid-cols-2 gap-3">
               <Slider

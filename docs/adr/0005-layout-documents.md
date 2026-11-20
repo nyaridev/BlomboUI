@@ -86,8 +86,13 @@ a code change (by hand or with an agent), not something done in the app.
 - Kept: the layout documents and their renderer, the built-ins (`default`, `swap`, `captions`,
   `upscale`), `manifest.layout` (a built-in or the profile's `layouts/`), and `.blombo` bundles,
   which still carry the linked layout; importing one adds it to the profile's `layouts/`.
-- A workflow shows its linked layout, else the built-in `default`. A profile's own layout that a
-  workflow already links keeps showing; `"layout": null` in that `workflow.json` puts it back on the
-  default.
-- To change a workflow's layout: edit `presets/layouts/<id>.json` (or add one) and the preset's
-  `workflow.json` `layout`, or the profile's `layouts/<id>.json` and its workflow's `layout`.
+- A workflow installed from a built-in preset (`manifest.preset`) always shows the preset's
+  current layout and ignores its own `layout`, so it matches the BlomboUI version: copies installed
+  before a preset got its layout (Caption images, Upscale images) show it now. A copy whose graph is
+  older than its preset's may not match the layout's bindings; reinstalling it fixes that.
+- Any other workflow (a duplicate, which drops the `preset` link, or a ComfyUI import) shows the layout
+  it links, else the built-in `default`. A profile's own layout such a workflow links keeps showing;
+  `"layout": null` in its `workflow.json` puts it back on the default.
+- To change a layout: a built-in workflow's in `presets/layouts/<id>.json` and the preset's
+  `workflow.json` `layout`; for a workflow of your own, duplicate it, then edit the profile's
+  `layouts/<id>.json` (or add one) and the duplicate's `layout`.

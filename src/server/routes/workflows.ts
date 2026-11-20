@@ -97,7 +97,7 @@ export function workflowRoutes(
   /** What Generate loads: live choices plus the layout it shows (linked or the default). */
   r.get("/:id", async (c) => {
     const manifest = await withLiveChoices(await workflows.get(c.req.param("id")));
-    const layoutDoc = await layouts.resolve(manifest.layout);
+    const layoutDoc = await layouts.resolve(manifest);
     const prompt = await workflows.prompt(manifest.id);
     const media = outputRoles(prompt, await supervisor.objectInfo()).has("output.video")
       ? "video"

@@ -1,9 +1,11 @@
 /**
  * Generate layouts (ADR-0005). Built-in layouts ship in presets/layouts/<id>.json; the profile's
  * own are data/profiles/<id>/layouts/<layoutId>.json (added by imported workflows that carry one).
- * A workflow links one by id (manifest.layout); without a link, or when the linked one is gone,
- * it shows the built-in "default". There's no layout editing in the app: a workflow's layout is
- * changed by editing these files.
+ * A workflow installed from a built-in preset always shows the preset's current layout, so it
+ * matches the BlomboUI version whatever its own copy says. Any other workflow (a duplicate, a
+ * ComfyUI import) shows the layout it links (manifest.layout). Without one, or when it's gone,
+ * the built-in "default". There's no layout editing in the app: a duplicate's layout is changed
+ * by editing these files.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -76,10 +78,33 @@ export class LayoutService {
     return readDoc(this.file(id));
   }
 
-  /** What a workflow shows: its linked layout, else the built-in "default". */
-  async resolve(linked: string | null): Promise<LayoutDocument> {
+  /**
+   * The layout a built-in preset links now (null: the default), or undefined when there's no
+   * such preset. An installed copy keeps the link it was installed with, which goes stale.
+   */
+  private async presetLayout(presetId: string): Promise<string | null | undefined> {
+    if (!LayoutId.safeParse(presetId).success) return undefined;
+    const file = path.join(this.presetsDir, "workflows", presetId, "workflow.json");
+    try {
+      const { layout } = JSON.parse(await fs.readFile(file, "utf8")) as { layout?: unknown };
+      return typeof layout === "string" ? layout : null;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * What a workflow shows: a preset's current layout for a workflow installed from one (the copy's
+   * own link is ignored), else the layout it links, else the built-in "default".
+   */
+  async resolve(workflow: {
+    layout: string | null;
+    preset: { id: string } | null;
+  }): Promise<LayoutDocument> {
+    const preset = workflow.preset ? await this.presetLayout(workflow.preset.id) : undefined;
+    const pick = preset === undefined ? workflow.layout : preset;
     const doc =
-      (linked ? await this.find(linked) : null) ??
+      (pick ? await this.find(pick) : null) ??
       (await this.find(BUILTIN_DEFAULT)) ??
       (await this.builtins())[0];
     if (!doc)

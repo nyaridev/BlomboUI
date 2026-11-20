@@ -41,12 +41,27 @@ describe("layouts", () => {
     ]);
   });
 
+  const own = (layout: string | null) => ({ layout, preset: null });
+
   it("resolves a workflow's own layout, else the built-in default", async () => {
-    expect((await layouts.resolve("swap")).id).toBe("swap");
-    expect((await layouts.resolve(null)).id).toBe("default");
+    expect((await layouts.resolve(own("swap"))).id).toBe("swap");
+    expect((await layouts.resolve(own(null))).id).toBe("default");
     // A linked layout that's gone, or an odd id, falls back.
-    expect((await layouts.resolve("portrait-work")).id).toBe("default");
-    expect((await layouts.resolve("../x")).id).toBe("default");
+    expect((await layouts.resolve(own("portrait-work"))).id).toBe("default");
+    expect((await layouts.resolve(own("../x"))).id).toBe("default");
+  });
+
+  it("gives a workflow installed from a preset the preset's current layout", async () => {
+    // Installed before the Captions layout existed: still null in its own workflow.json.
+    expect((await layouts.resolve({ layout: null, preset: { id: "caption" } })).id).toBe(
+      "captions",
+    );
+    expect((await layouts.resolve({ layout: null, preset: { id: "upscale" } })).id).toBe("upscale");
+    // The copy's own link never counts: a preset that links none shows the default.
+    expect((await layouts.resolve({ layout: "swap", preset: { id: "sd15" } })).id).toBe("default");
+    // A preset that's gone (or an odd id) leaves the copy's own link.
+    expect((await layouts.resolve({ layout: "swap", preset: { id: "gone" } })).id).toBe("swap");
+    expect((await layouts.resolve({ layout: "swap", preset: { id: "../x" } })).id).toBe("swap");
   });
 
   it("adopts an imported layout into the profile once, and finds it by its link", async () => {
@@ -62,6 +77,9 @@ describe("layouts", () => {
     expect(await layouts.adopt(base)).toBe("default");
     const other = { ...doc, regions: { ...doc.regions, params: doc.regions.params.slice(1) } };
     expect(await layouts.adopt(other)).toBe("portrait-work-2");
-    expect((await layouts.resolve("portrait-work")).name).toBe("Portrait work");
+    expect((await layouts.resolve(own("portrait-work"))).name).toBe("Portrait work");
+    // Still a preset's copy (a .blombo of one): the preset's layout, not the one it brought.
+    const imported = { layout: "portrait-work", preset: { id: "caption" } };
+    expect((await layouts.resolve(imported)).id).toBe("captions");
   });
 });

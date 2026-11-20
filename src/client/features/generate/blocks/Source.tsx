@@ -125,8 +125,26 @@ export function SourceBlock() {
           ) : null}
         </>
       ) : on ? (
-        // What Image to image or Inpaint adds to the first pass, set apart from its settings by a line.
-        <section className="flex flex-col gap-3 border-b-2 border-fg-4/70 pb-5">
+        // What Image to image or Inpaint adds to the first pass, in its own raised panel so it reads
+        // apart from the first pass's settings.
+        <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface-2 p-3">
+          {s.image ? (
+            <div className="-mt-1 -mr-1 flex justify-end gap-0.5">
+              <IconButton
+                icon="upload"
+                label="Replace the image"
+                size="sm"
+                disabled={busy}
+                onClick={() => replaceInput.current?.click()}
+              />
+              <IconButton
+                icon="x"
+                label="Remove the image"
+                size="sm"
+                onClick={() => set({ image: null, mask: null, frame: centered(s.frame) })}
+              />
+            </div>
+          ) : null}
           <StageNotices status={notices} />
           {s.image ? (
             <>
@@ -138,6 +156,7 @@ export function SourceBlock() {
                 frame={sized ? s.frame : centered(s.frame)}
                 onChange={(frame) => set({ frame })}
                 fill={CANVAS_FILL_CSS}
+                maxHeight={375}
                 overlay={
                   inpaint && s.mask ? (
                     <span
@@ -174,19 +193,6 @@ export function SourceBlock() {
                     {s.mask ? "Edit mask" : "Paint mask"}
                   </Button>
                 ) : null}
-                <IconButton
-                  icon="upload"
-                  label="Replace the image"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => replaceInput.current?.click()}
-                />
-                <IconButton
-                  icon="x"
-                  label="Remove the image"
-                  size="sm"
-                  onClick={() => set({ image: null, mask: null, frame: centered(s.frame) })}
-                />
               </div>
               {sized ? (
                 <div className="grid grid-cols-[auto_1fr_auto] items-end gap-3">

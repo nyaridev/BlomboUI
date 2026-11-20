@@ -54,6 +54,9 @@ const RESIZE_OPTIONS: SegmentOption<SourceResize>[] = [
   { value: "stretch", label: "Stretch", title: "Stretched to the size" },
 ];
 
+/** How tall the picture (and the drop zone before it) may get. */
+const FRAME_HEIGHT = 375;
+
 /** The same fit, centered at 1×: a new picture starts like this. */
 const centered = (frame: SourceFrame): SourceFrame => ({ ...frame, zoom: 1, x: 0, y: 0 });
 const isCentered = (f: SourceFrame) => f.zoom === 1 && f.x === 0 && f.y === 0;
@@ -138,7 +141,7 @@ export function SourceBlock() {
                 frame={sized ? s.frame : centered(s.frame)}
                 onChange={(frame) => set({ frame })}
                 fill={CANVAS_FILL_CSS}
-                maxHeight={375}
+                maxHeight={FRAME_HEIGHT}
                 overlay={
                   inpaint && s.mask ? (
                     <span
@@ -198,7 +201,14 @@ export function SourceBlock() {
               ) : null}
             </>
           ) : (
-            <ImageSourceEmpty sources={sources} />
+            <ImageSourceEmpty
+              sources={sources}
+              // The drop zone takes the box the picture will: the size's shape (square without one).
+              box={{
+                aspectRatio: sized ? `${w} / ${h}` : "1 / 1",
+                width: `min(100%, ${sized ? (FRAME_HEIGHT * w) / h : FRAME_HEIGHT}px)`,
+              }}
+            />
           )}
           {sources.picker}
           <div className="grid grid-cols-2 gap-3">

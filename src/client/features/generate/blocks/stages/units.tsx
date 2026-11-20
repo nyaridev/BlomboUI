@@ -1,5 +1,5 @@
 /** Unit handling shared by ADetailer and ControlNet: tabs, the active unit, add and remove. */
-import { IconButton, InlineInput, Switch, type UnitTab, UnitTabs } from "@client/ui";
+import { IconButton, InlineInput, type UnitTab, UnitTabs } from "@client/ui";
 import { newUnitId, type StageStatus } from "@shared/workflow/stages";
 import { useState } from "react";
 
@@ -23,6 +23,8 @@ export function useUnits<U extends Unit>(
       if (!active) return;
       onUnits(units.map((u) => (u.id === active.id ? { ...u, ...patch } : u)));
     },
+    setEnabled: (id: string, enabled: boolean) =>
+      onUnits(units.map((u) => (u.id === id ? { ...u, enabled } : u))),
     add: () => {
       const id = newUnitId(units.map((u) => u.id));
       const next = make(id, `Unit ${units.length + 1}`, active);
@@ -43,6 +45,7 @@ export function UnitBar<U extends Unit>({
   active,
   onActive,
   onAdd,
+  onEnabled,
   status,
   group,
 }: {
@@ -50,6 +53,7 @@ export function UnitBar<U extends Unit>({
   active: U;
   onActive: (id: string) => void;
   onAdd: () => void;
+  onEnabled: (id: string, enabled: boolean) => void;
   status: StageStatus | undefined;
   group: string;
 }) {
@@ -65,12 +69,13 @@ export function UnitBar<U extends Unit>({
       active={active.id}
       onActive={onActive}
       onAdd={onAdd}
+      onEnabledChange={onEnabled}
       layoutGroup={group}
     />
   );
 }
 
-/** The active unit's name, on/off and remove. */
+/** The active unit's name and remove (its on/off is the checkbox on its tab). */
 export function UnitHeader<U extends Unit>({
   unit,
   count,
@@ -84,12 +89,6 @@ export function UnitHeader<U extends Unit>({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <Switch
-        size="sm"
-        checked={unit.enabled}
-        onCheckedChange={(enabled) => onChange({ enabled } as Partial<U>)}
-        label={`Run ${unit.name}`}
-      />
       <InlineInput
         value={unit.name}
         mono={false}

@@ -60,6 +60,7 @@ export function AdetailerStage() {
           active={unit}
           onActive={units.setActive}
           onAdd={units.add}
+          onEnabled={units.setEnabled}
           status={status}
           group="adetailer"
         />

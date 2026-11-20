@@ -96,6 +96,11 @@
                 "type": "feature",
                 "feature": "seed",
                 "id": "seed"
+              },
+              {
+                "type": "feature",
+                "feature": "scripts",
+                "id": "scripts"
               }
             ]
           },
@@ -125,11 +130,6 @@
         "type": "params-rest",
         "id": "rest",
         "title": "More from this workflow"
-      },
-      {
-        "type": "feature",
-        "feature": "scripts",
-        "id": "scripts"
       }
     ],
     "stage": [

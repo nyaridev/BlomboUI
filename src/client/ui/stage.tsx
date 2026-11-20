@@ -12,6 +12,7 @@ import { snappy } from "@client/lib/motion";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { IconButton } from "./Button";
+import { Checkbox } from "./toggles";
 
 const NOTICE_TONE = {
   info: { icon: "info", box: "border-line bg-field", ink: "text-accent-ink" },
@@ -69,6 +70,7 @@ export function UnitTabs({
   addLabel = "Add unit",
   max = 8,
   layoutGroup,
+  onEnabledChange,
 }: {
   units: UnitTab[];
   active: string;
@@ -78,12 +80,14 @@ export function UnitTabs({
   max?: number;
   /** Unique per instance so two tab strips don't share the sliding indicator. */
   layoutGroup: string;
+  /** Each tab gets a checkbox that turns its unit on or off without opening it. */
+  onEnabledChange?: (id: string, enabled: boolean) => void;
 }) {
   return (
     <div role="tablist" aria-label="Units" className="flex flex-wrap items-center gap-1">
       {units.map((u, i) => {
         const selected = u.id === active;
-        return (
+        const tab = (
           <button
             key={u.id}
             type="button"
@@ -100,6 +104,7 @@ export function UnitTabs({
             className={cn(
               "relative inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors focus-ring",
               selected ? "text-fg" : "text-fg-3 hover:bg-field hover:text-fg-2",
+              onEnabledChange && "pl-8",
               !u.enabled && "opacity-55",
             )}
           >
@@ -111,7 +116,12 @@ export function UnitTabs({
               />
             ) : null}
             <span className="relative z-10 font-mono text-[10px] text-fg-4">{i + 1}</span>
-            <span className={cn("relative z-10", !u.enabled && "line-through decoration-fg-4")}>
+            <span
+              className={cn(
+                "relative z-10",
+                !u.enabled && !onEnabledChange && "line-through decoration-fg-4",
+              )}
+            >
               {u.name}
             </span>
             {u.warning ? (
@@ -120,6 +130,20 @@ export function UnitTabs({
               </span>
             ) : null}
           </button>
+        );
+        if (!onEnabledChange) return tab;
+        // The checkbox is the tab's sibling, never inside its button (as in Tabs).
+        return (
+          <span key={u.id} className="relative inline-flex">
+            {tab}
+            <span className="absolute top-1/2 left-2 z-20 -translate-y-1/2">
+              <Checkbox
+                checked={u.enabled}
+                onCheckedChange={(on) => onEnabledChange(u.id, on)}
+                ariaLabel={`Run ${u.name}`}
+              />
+            </span>
+          </span>
         );
       })}
       {onAdd && units.length < max ? (

@@ -31,7 +31,7 @@ import {
 } from "@client/ui";
 import { IMAGE_ORIGINS, type ImageOrigin, mediaOf } from "@shared/gallery";
 import type { StageImage } from "@shared/workflow/stages";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 
 const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -154,17 +154,23 @@ export function ImageSourceIcons({
   );
 }
 
-/** Without a picture: a drop zone (just its icon), From gallery and Last output. */
-export function ImageSourceEmpty({ sources }: { sources: ImageSources }) {
+/**
+ * Without a picture: a drop zone (just its icon), From gallery and Last output. `box` sizes the
+ * drop zone like the picture it stands in for, so adding one doesn't change the panel's height.
+ */
+export function ImageSourceEmpty({ sources, box }: { sources: ImageSources; box?: CSSProperties }) {
   return (
     <>
-      <DropZone
-        iconOnly
-        busy={sources.busy}
-        accept={IMAGE_ACCEPT}
-        title="Drop an image or click to pick one"
-        onFile={sources.upload}
-      />
+      <div className="mx-auto w-full" style={box}>
+        <DropZone
+          iconOnly
+          busy={sources.busy}
+          accept={IMAGE_ACCEPT}
+          title="Drop an image or click to pick one"
+          onFile={sources.upload}
+          className={box ? "h-full" : undefined}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-1.5">
         <Button size="sm" icon="gallery" disabled={sources.busy} onClick={sources.pick}>
           From gallery

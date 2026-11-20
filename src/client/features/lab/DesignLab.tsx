@@ -1562,13 +1562,23 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                 }
               />
               <UnitTabs
+                units={units}
+                active={unit}
+                onActive={setUnit}
+                layoutGroup="lab-checks"
+                onEnabledChange={(id, enabled) =>
+                  setUnits((u) => u.map((x) => (x.id === id ? { ...x, enabled } : x)))
+                }
+              />
+              <UnitTabs
                 units={units.slice(0, 1)}
                 active="face"
                 onActive={() => undefined}
                 layoutGroup="lab-single"
               />
               <p className="text-xs text-fg-3">
-                Arrow keys move between units. The second strip has no add button (at its limit).
+                Arrow keys move between units. The second strip turns units on and off from their
+                tabs (ControlNet, ADetailer); the third has no add button (at its limit).
               </p>
             </div>
           </div>

@@ -156,7 +156,8 @@ function ControlImage({
           </span>
         </>
       ) : (
-        <ImageSourceEmpty sources={sources} />
+        // As tall as the picture's tile will be.
+        <ImageSourceEmpty sources={sources} box={{ aspectRatio: "16 / 10" }} />
       )}
       {sources.picker}
       {children}
@@ -198,6 +199,7 @@ export function ControlNetStage() {
           active={unit}
           onActive={units.setActive}
           onAdd={units.add}
+          onEnabled={units.setEnabled}
           status={status}
           group="controlnet"
         />

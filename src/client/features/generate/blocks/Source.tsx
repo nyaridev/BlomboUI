@@ -27,9 +27,9 @@ import {
   type SegmentOption,
   Slider,
   toast,
+  ZOOM_MAX,
 } from "@client/ui";
-import { ZOOM_MAX } from "@client/ui/ImageFramer";
-import type { SourceFrame, SourceResize } from "@shared/workflow/frame";
+import { CANVAS_FILL_CSS, type SourceFrame, type SourceResize } from "@shared/workflow/frame";
 import type { WorkflowDetail } from "@shared/workflow/manifest";
 import type { SourceMode, StageImage, StageVideo } from "@shared/workflow/stages";
 import { useEffect, useRef, useState } from "react";
@@ -162,6 +162,7 @@ export function SourceBlock() {
                 canvas={sized ? { width: w, height: h } : s.image}
                 frame={sized ? s.frame : centered(s.frame)}
                 onChange={(frame) => set({ frame })}
+                fill={CANVAS_FILL_CSS}
                 overlay={
                   inpaint && s.mask ? (
                     <span
@@ -281,7 +282,6 @@ export function SourceBlock() {
             max={1}
             step={0.01}
             defaultValue={0.75}
-            marks={[0.5]}
           />
           {inpaint ? (
             <div className="grid grid-cols-2 gap-3">

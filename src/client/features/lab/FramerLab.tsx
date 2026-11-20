@@ -2,9 +2,8 @@
  * The Design Lab's ImageFramer: the Mask section's sample on a canvas of another shape, with the
  * three fits and a zoom, as Image to image shows them. Kept out of DesignLab.tsx, which is long.
  */
-import { ImageFramer, Segmented, Slider } from "@client/ui";
-import { ZOOM_MAX } from "@client/ui/ImageFramer";
-import { SourceFrame, type SourceResize } from "@shared/workflow/frame";
+import { ImageFramer, Segmented, Slider, ZOOM_MAX } from "@client/ui";
+import { CANVAS_FILL_CSS, SourceFrame, type SourceResize } from "@shared/workflow/frame";
 import { useState } from "react";
 import { SAMPLE } from "./MaskLab";
 
@@ -22,6 +21,7 @@ export function FramerLab() {
         canvas={CANVASES[shape]}
         frame={frame}
         onChange={setFrame}
+        fill={CANVAS_FILL_CSS}
         maxHeight={260}
       />
       <div className="grid grid-cols-[auto_auto_1fr] items-end gap-3">

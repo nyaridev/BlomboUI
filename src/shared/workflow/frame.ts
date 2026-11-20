@@ -11,6 +11,11 @@
 import { z } from "zod";
 
 export const SOURCE_RESIZE = ["crop", "fit", "stretch"] as const;
+
+/** What a Fit leaves around the picture is filled with this (the source stage's canvas color). */
+export const CANVAS_FILL = 0x808080;
+/** The same, for a preview (image data, not a UI color). */
+export const CANVAS_FILL_CSS = `#${CANVAS_FILL.toString(16).padStart(6, "0")}`;
 export type SourceResize = (typeof SOURCE_RESIZE)[number];
 
 export const SourceFrame = z.object({

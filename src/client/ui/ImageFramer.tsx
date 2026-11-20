@@ -22,6 +22,7 @@ export function ImageFramer({
   frame,
   onChange,
   overlay,
+  fill,
   maxHeight = 300,
   className,
 }: {
@@ -33,6 +34,8 @@ export function ImageFramer({
   onChange: (frame: SourceFrame) => void;
   /** Drawn over the picture, placed with it (an inpaint mask). */
   overlay?: ReactNode;
+  /** What shows where the picture doesn't cover the canvas (a CSS color, as the graph fills it). */
+  fill?: string;
   maxHeight?: number;
   className?: string;
 }) {
@@ -104,12 +107,14 @@ export function ImageFramer({
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
       className={cn(
-        "relative mx-auto touch-none overflow-hidden rounded-md border border-line bg-sunken select-none focus-ring",
-        movable && "cursor-grab active:cursor-grabbing",
+        "relative mx-auto overflow-hidden rounded-md border border-line bg-sunken select-none focus-ring",
+        // Touch drags move the picture only when it can move; otherwise they scroll the page.
+        movable && "cursor-grab touch-none active:cursor-grabbing",
         className,
       )}
       style={{
         aspectRatio: `${canvas.width} / ${canvas.height}`,
+        background: fill,
         width: `min(100%, ${(maxHeight * canvas.width) / canvas.height}px)`,
       }}
     >

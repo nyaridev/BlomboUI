@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { frameSteps, SourceFrame } from "../../../shared/workflow/frame.ts";
+import { CANVAS_FILL, frameSteps, SourceFrame } from "../../../shared/workflow/frame.ts";
 import {
   type ApiPrompt,
   ApiPrompt as ApiPromptSchema,
@@ -239,7 +239,7 @@ describe("image to image and inpaint (the source stage)", () => {
     const [scaleId, scale] = one(fit, "ImageScale");
     expect(scale.inputs).toMatchObject(steps.size);
     const [canvasId, empty] = one(fit, "EmptyImage");
-    expect(empty.inputs).toMatchObject({ ...canvas, color: 0x808080 });
+    expect(empty.inputs).toMatchObject({ ...canvas, color: CANVAS_FILL });
     const [pasteId, paste] = one(fit, "ImageCompositeMasked");
     expect(paste.inputs).toMatchObject({
       destination: [canvasId, 0],
@@ -265,13 +265,33 @@ describe("image to image and inpaint (the source stage)", () => {
     ).prompt;
     expectValidGraph(p);
     const canvases = byClass(p, "EmptyImage").map(([, n]) => Number(n.inputs.color));
-    expect(canvases.sort((a, b) => a - b)).toEqual([0x808080, 0xffffff]);
+    expect(canvases.sort((a, b) => a - b)).toEqual([CANVAS_FILL, 0xffffff]);
     const pastes = byClass(p, "ImageCompositeMasked");
     expect(pastes).toHaveLength(2);
     expect(pastes[0]?.[1].inputs).toMatchObject({
       x: pastes[1]?.[1].inputs.x,
       y: pastes[1]?.[1].inputs.y,
     });
+  });
+
+  it("crops the inpaint mask where it crops the picture", () => {
+    const frame = { resize: "crop", zoom: 2, x: 0.5, y: -0.25 } as const;
+    const p = run(
+      "sd15-api",
+      { source: { mode: "inpaint", image: SQUARE, mask: MASK, frame } },
+      { stageImages: images },
+    ).prompt;
+    expectValidGraph(p);
+    const canvas = { width: Number(p["5"]?.inputs.width), height: Number(p["5"]?.inputs.height) };
+    const steps = frameSteps(SQUARE, canvas, SourceFrame.parse(frame));
+    const crops = byClass(p, "ImageCrop");
+    expect(crops).toHaveLength(2);
+    for (const [, crop] of crops) expect(crop.inputs).toMatchObject(steps.crop);
+    // One crop takes the picture, the other the mask.
+    const [toImageId] = one(p, "MaskToImage");
+    expect(crops.map(([, c]) => c.inputs.image)).toContainEqual([toImageId, 0]);
+    for (const [, scale] of byClass(p, "ImageScale")) expect(scale.inputs).toMatchObject(canvas);
+    expect(byClass(p, "EmptyImage")).toEqual([]);
   });
 
   it("repeats the latent for a batch, and works on diffusion graphs (denoise on the scheduler)", () => {

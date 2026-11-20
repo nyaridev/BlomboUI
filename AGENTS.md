@@ -57,7 +57,7 @@ src/
 │   ├── routes/       thin: validate (Zod) → service → JSON
 │   │                 profiles · system · settings · comfy · workflows · jobs · wildcards
 │   │                 gallery · models · fileinfo · civitai · downloads · manager
-│   │                 stages · layouts · autocomplete · bridge (/api/bridge, CORS) · scripts · batch
+│   │                 stages · autocomplete · bridge (/api/bridge, CORS) · scripts · batch
 │   │                 compare
 │   │                 history (job log, errors, prompts, stats, snippets, model marks)
 │   ├── services/     profiles · settings · system · window · live (bus) · jobs (queue)

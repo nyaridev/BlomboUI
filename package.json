@@ -2,7 +2,7 @@
   "name": "blombo-ui",
   "version": "1.0.0",
   "private": true,
-  "description": "BlomboUI: a profile-based studio for ComfyUI with importable workflows, a customizable Generate screen, gallery, models and wildcards.",
+  "description": "BlomboUI: a profile-based studio for ComfyUI with importable workflows, a Generate screen laid out per workflow, gallery, models and wildcards.",
   "type": "module",
   "engines": {
     "node": ">=22.18.0"

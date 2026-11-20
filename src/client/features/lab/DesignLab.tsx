@@ -77,6 +77,7 @@ import { ACCENTS, THEME_LABELS, THEMES } from "@shared/constants";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CompareLab } from "./CompareLab";
+import { FramerLab } from "./FramerLab";
 import { MaskLab } from "./MaskLab";
 
 const SECTIONS = [
@@ -98,6 +99,7 @@ const SECTIONS = [
   ["batch", "Batch"],
   ["compare", "Compare"],
   ["mask", "Mask"],
+  ["framing", "Framing"],
   ["prompt", "Prompt editor"],
   ["guides", "Guides"],
 ] as const;
@@ -1902,6 +1904,14 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
           text="MaskPainter (Inpaint): paint what's redrawn over the image. Brush and eraser in image pixels, [ ] for the size, X swaps, Ctrl+Z undoes; invert and clear. It saves an opaque black-and-white PNG at the image's size."
         >
           <MaskLab />
+        </Section>
+
+        <Section
+          id="framing"
+          title="Framing"
+          text="ImageFramer (Image to image, Inpaint): the picture on the workflow's canvas as the graph will place it (shared/workflow/frame.ts). Crop fills, Fit leaves room around it, Stretch fills by stretching. Drag or the arrow keys move it, + and − zoom, 0 centers; the page keeps the mouse wheel."
+        >
+          <FramerLab />
         </Section>
 
         <Section

@@ -1,6 +1,7 @@
 /**
  * The first pass's mode (the `source` stage): Text to image starts from an empty latent; Image to
- * image from a picture, fitted to the workflow's size (cropped) at a denoise; Inpaint also takes a
+ * image from a picture, framed to the workflow's size (crop, fit or stretch, zoom and position:
+ * `ImageFramer`, shared/workflow/frame.ts) at a denoise; Inpaint also takes a
  * painted mask, so only that part is redrawn. The image comes from a file, the gallery or the
  * last output, and is kept in the profile like a ControlNet image. Sits at the top of the First
  * pass card (a layout feature, `source`). The mode is picked only from that card's tab menu
@@ -17,11 +18,18 @@ import {
   Button,
   Dialog,
   DropZone,
+  IconButton,
+  ImageFramer,
   MaskPainter,
   type MaskPainterHandle,
+  SectionTitle,
+  Segmented,
+  type SegmentOption,
   Slider,
   toast,
 } from "@client/ui";
+import { ZOOM_MAX } from "@client/ui/ImageFramer";
+import type { SourceFrame, SourceResize } from "@shared/workflow/frame";
 import type { WorkflowDetail } from "@shared/workflow/manifest";
 import type { SourceMode, StageImage, StageVideo } from "@shared/workflow/stages";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +41,16 @@ import { GalleryPicker, useLastOutput, useLastVideo } from "./stages/images";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const VIDEO_MODES: SourceMode[] = ["first", "firstLast", "extend"];
+
+const RESIZE_OPTIONS: SegmentOption<SourceResize>[] = [
+  { value: "crop", label: "Crop", title: "Fill the size; what sticks out is cut off" },
+  { value: "fit", label: "Fit", title: "All of it inside the size, gray around it" },
+  { value: "stretch", label: "Stretch", title: "Stretched to the size" },
+];
+
+/** The same fit, centered at 1×: a new picture starts like this. */
+const centered = (frame: SourceFrame): SourceFrame => ({ ...frame, zoom: 1, x: 0, y: 0 });
+const isCentered = (f: SourceFrame) => f.zoom === 1 && f.x === 0 && f.y === 0;
 
 export function SourceBlock() {
   const [s, set] = useStage("source");
@@ -60,8 +78,9 @@ export function SourceBlock() {
     setBusy(true);
     try {
       const image = await work();
-      // A new picture needs a new mask.
-      set({ image, mask: image.file === s.image?.file ? s.mask : null });
+      // A new picture needs a new mask, and starts centered.
+      const same = image.file === s.image?.file;
+      set({ image, mask: same ? s.mask : null, frame: same ? s.frame : centered(s.frame) });
     } catch (e) {
       toast(message(e), "error");
     } finally {
@@ -107,75 +126,112 @@ export function SourceBlock() {
           ) : null}
         </>
       ) : on ? (
-        <>
-          <StageNotices status={notices} />
-          {s.image ? (
-            <div className="flex gap-3 max-sm:flex-col">
-              <div className="relative h-40 w-40 shrink-0 overflow-hidden rounded-md border border-line bg-sunken max-sm:w-full">
-                <img
-                  src={stageImageUrl(s.image.file)}
-                  alt={s.image.label}
-                  className="absolute inset-0 h-full w-full object-contain"
-                />
-                {inpaint && s.mask ? (
-                  <span
-                    aria-hidden
-                    className="absolute inset-0 bg-accent opacity-55"
-                    style={{
-                      maskImage: `url(${stageImageUrl(s.mask.file)})`,
-                      maskMode: "luminance",
-                      maskSize: "contain",
-                      maskPosition: "center",
-                      maskRepeat: "no-repeat",
-                    }}
-                  />
-                ) : null}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <span className="truncate font-mono text-2xs text-fg-3" title={s.image.label}>
-                  {s.image.label} · {s.image.width}×{s.image.height}
-                </span>
-                {sized ? (
-                  <span className="text-xs text-fg-3">
-                    {sameSize ? "Used at its own size." : `Fitted to ${w}×${h} (cropped to fill).`}
-                  </span>
-                ) : null}
-                <div className="flex flex-wrap gap-1.5">
-                  {inpaint ? (
-                    <Button
-                      size="sm"
-                      variant={s.mask ? "secondary" : "primary"}
-                      icon="edit"
-                      onClick={() => setPainting(true)}
-                    >
-                      {s.mask ? "Edit mask" : "Paint mask"}
-                    </Button>
-                  ) : null}
-                  {sized && !sameSize && width && height ? (
-                    <Button size="sm" variant="ghost" icon="aspect-ratio" onClick={matchImageSize}>
-                      Use its size
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
+        // What Image to image or Inpaint adds to the first pass, set apart from its settings.
+        <section className="flex flex-col gap-3 border-b border-line pb-4">
+          <SectionTitle
+            icon={inpaint ? "edit" : "image"}
+            actions={
+              s.image ? (
+                <span className="flex items-center gap-0.5">
+                  <IconButton
                     icon="upload"
+                    label="Replace the image"
+                    size="sm"
                     disabled={busy}
                     onClick={() => replaceInput.current?.click()}
-                  >
-                    Replace
+                  />
+                  <IconButton
+                    icon="x"
+                    label="Remove the image"
+                    size="sm"
+                    onClick={() => set({ image: null, mask: null, frame: centered(s.frame) })}
+                  />
+                </span>
+              ) : null
+            }
+          >
+            {inpaint ? "Inpaint" : "Image to image"}
+          </SectionTitle>
+          <StageNotices status={notices} />
+          {s.image ? (
+            <>
+              <ImageFramer
+                src={stageImageUrl(s.image.file)}
+                alt={s.image.label}
+                image={s.image}
+                canvas={sized ? { width: w, height: h } : s.image}
+                frame={sized ? s.frame : centered(s.frame)}
+                onChange={(frame) => set({ frame })}
+                overlay={
+                  inpaint && s.mask ? (
+                    <span
+                      aria-hidden
+                      className="absolute inset-0 bg-accent opacity-55"
+                      style={{
+                        maskImage: `url(${stageImageUrl(s.mask.file)})`,
+                        maskMode: "luminance",
+                        maskSize: "100% 100%",
+                      }}
+                    />
+                  ) : null
+                }
+              />
+              <div className="flex items-center gap-2">
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-2xs text-fg-3"
+                  title={s.image.label}
+                >
+                  {s.image.label} · {s.image.width}×{s.image.height}
+                </span>
+                {sized && !sameSize && width && height ? (
+                  <Button size="sm" variant="ghost" icon="aspect-ratio" onClick={matchImageSize}>
+                    Use its size
                   </Button>
+                ) : null}
+                {inpaint ? (
                   <Button
                     size="sm"
-                    variant="ghost"
-                    icon="x"
-                    onClick={() => set({ image: null, mask: null })}
+                    variant={s.mask ? "secondary" : "primary"}
+                    icon="edit"
+                    onClick={() => setPainting(true)}
                   >
-                    Remove
+                    {s.mask ? "Edit mask" : "Paint mask"}
                   </Button>
-                </div>
+                ) : null}
               </div>
-            </div>
+              {sized ? (
+                <div className="grid grid-cols-[auto_1fr_auto] items-end gap-3">
+                  <Segmented
+                    size="sm"
+                    label="How the image fits the size"
+                    value={s.frame.resize}
+                    onChange={(resize) => set({ frame: { ...s.frame, resize } })}
+                    options={RESIZE_OPTIONS}
+                  />
+                  {s.frame.resize === "stretch" ? (
+                    <span />
+                  ) : (
+                    <Slider
+                      label="Zoom"
+                      value={s.frame.zoom}
+                      onChange={(zoom) => set({ frame: { ...s.frame, zoom } })}
+                      min={1}
+                      max={ZOOM_MAX}
+                      step={0.05}
+                      unit="×"
+                      defaultValue={1}
+                    />
+                  )}
+                  <IconButton
+                    icon="refresh"
+                    label="Center it at 1×"
+                    size="sm"
+                    disabled={isCentered(s.frame)}
+                    onClick={() => set({ frame: centered(s.frame) })}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : (
             <DropZone
               iconOnly
@@ -266,7 +322,7 @@ export function SourceBlock() {
               onSave={(mask) => set({ mask })}
             />
           ) : null}
-        </>
+        </section>
       ) : null}
     </div>
   );
@@ -629,7 +685,7 @@ export async function sourceImageFromGallery(galleryId: number): Promise<boolean
       toast("This workflow can't start from an image.", "warning");
       return false;
     }
-    s.setStage("source", { ...source, mode, image, mask: null });
+    s.setStage("source", { ...source, mode, image, mask: null, frame: centered(source.frame) });
     toast(
       mode === "inpaint"
         ? "Ready to inpaint: paint the mask"

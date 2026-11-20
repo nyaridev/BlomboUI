@@ -23,6 +23,7 @@
 import { findLoraTags, stripLoraTags } from "../../../shared/prompt/loras.ts";
 import { expandPrompt, type WildcardResolver } from "../../../shared/prompt/wildcards.ts";
 import { partWindow } from "../../../shared/videoparts.ts";
+import { frameSteps } from "../../../shared/workflow/frame.ts";
 import {
   type ApiLink,
   type ApiNode,
@@ -471,6 +472,12 @@ function instancesFor(
     const size = baseSize(ctx);
     const b = bindingFor(ctx.bindings, "latent.batch");
     const batch = Math.max(1, Math.round(Number(b ? ctx.values[b.id] : 1)) || 1);
+    // Crop, scale and place the picture as framed (shared/workflow/frame.ts); without a size the
+    // picture goes in as it is.
+    const steps = size && s.image ? frameSteps(s.image, size, s.frame) : null;
+    const resize = steps !== null;
+    const cut = steps?.cut ?? false;
+    const pad = steps ? !steps.covered : false;
     return [
       {
         key: "source",
@@ -478,8 +485,16 @@ function instancesFor(
         values: {
           image,
           mask,
-          width: size?.width,
-          height: size?.height,
+          cropX: steps?.crop.x,
+          cropY: steps?.crop.y,
+          cropWidth: steps?.crop.width,
+          cropHeight: steps?.crop.height,
+          width: steps?.size.width,
+          height: steps?.size.height,
+          canvasWidth: size?.width,
+          canvasHeight: size?.height,
+          atX: steps?.at.x,
+          atY: steps?.at.y,
           denoise: s.denoise,
           grow: s.grow,
           blur: s.blur,
@@ -488,8 +503,12 @@ function instancesFor(
         },
         flags: {
           inpaint,
-          resize: size !== null,
-          maskResize: inpaint && size !== null,
+          resize,
+          cut,
+          pad,
+          maskResize: inpaint && resize,
+          maskCut: inpaint && cut,
+          maskPad: inpaint && pad,
           grow: inpaint && s.grow > 0,
           blur: inpaint && s.blur > 0,
           batch: batch > 1,

@@ -7,7 +7,7 @@ import { Button, MaskPainter, type MaskPainterHandle } from "@client/ui";
 import { useEffect, useRef, useState } from "react";
 
 // Lab sample only (data, not UI color): a dusk scene with a moon to paint over.
-const SAMPLE = `data:image/svg+xml;utf8,${encodeURIComponent(
+export const SAMPLE = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="640"><rect width="512" height="640" fill="#28324f"/><circle cx="330" cy="200" r="80" fill="#fde7a8"/><path d="M0 480 Q256 360 512 480 V640 H0Z" fill="#141a2c"/></svg>',
 )}`;
 

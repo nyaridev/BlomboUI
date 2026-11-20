@@ -4,24 +4,156 @@
   "stage": "source",
   "family": "checkpoint",
   "name": "Image to image",
-  "description": "Starts the first pass from an image instead of an empty latent: resized to the workflow's size, encoded, and for inpaint masked so only the painted part changes. Sets the sampler's denoise. Core nodes only, so it fits checkpoint and diffusion-model workflows alike.",
+  "description": "Starts the first pass from an image instead of an empty latent: framed to the workflow's size (cropped to fill, fitted inside on a gray canvas, or stretched, with a zoom and a position), encoded, and for inpaint masked so only the painted part changes (and what a fit leaves around the picture). Sets the sampler's denoise. Core nodes only, so it fits checkpoint and diffusion-model workflows alike.",
   "attach": "before_sampler",
-  "modes": ["img2img", "inpaint"],
-  "requires": ["VAE", "START"],
-  "provides": ["START"],
+  "modes": [
+    "img2img",
+    "inpaint"
+  ],
+  "requires": [
+    "VAE",
+    "START"
+  ],
+  "provides": [
+    "START"
+  ],
   "packs": [],
   "fields": [
-    { "field": "image", "node": "load", "input": "image", "label": "Image" },
-    { "field": "width", "node": "scale", "input": "width" },
-    { "field": "height", "node": "scale", "input": "height" },
-    { "field": "mask", "node": "mask-load", "input": "image", "label": "Mask" },
-    { "field": "grow", "node": "mask-grow", "input": "expand" },
-    { "field": "width", "node": "mask-scale", "input": "width" },
-    { "field": "height", "node": "mask-scale", "input": "height" },
-    { "field": "blur", "node": "mask-blur", "input": "blur_radius" },
-    { "field": "sigma", "node": "mask-blur", "input": "sigma" },
-    { "field": "batch", "node": "repeat", "input": "amount" }
+    {
+      "field": "image",
+      "node": "load",
+      "input": "image",
+      "label": "Image"
+    },
+    {
+      "field": "mask",
+      "node": "mask-load",
+      "input": "image",
+      "label": "Mask"
+    },
+    {
+      "field": "grow",
+      "node": "mask-grow",
+      "input": "expand"
+    },
+    {
+      "field": "blur",
+      "node": "mask-blur",
+      "input": "blur_radius"
+    },
+    {
+      "field": "sigma",
+      "node": "mask-blur",
+      "input": "sigma"
+    },
+    {
+      "field": "batch",
+      "node": "repeat",
+      "input": "amount"
+    },
+    {
+      "field": "cropX",
+      "node": "crop",
+      "input": "x"
+    },
+    {
+      "field": "cropY",
+      "node": "crop",
+      "input": "y"
+    },
+    {
+      "field": "cropWidth",
+      "node": "crop",
+      "input": "width"
+    },
+    {
+      "field": "cropHeight",
+      "node": "crop",
+      "input": "height"
+    },
+    {
+      "field": "cropX",
+      "node": "mask-crop",
+      "input": "x"
+    },
+    {
+      "field": "cropY",
+      "node": "mask-crop",
+      "input": "y"
+    },
+    {
+      "field": "cropWidth",
+      "node": "mask-crop",
+      "input": "width"
+    },
+    {
+      "field": "cropHeight",
+      "node": "mask-crop",
+      "input": "height"
+    },
+    {
+      "field": "width",
+      "node": "scale",
+      "input": "width"
+    },
+    {
+      "field": "height",
+      "node": "scale",
+      "input": "height"
+    },
+    {
+      "field": "width",
+      "node": "mask-scale",
+      "input": "width"
+    },
+    {
+      "field": "height",
+      "node": "mask-scale",
+      "input": "height"
+    },
+    {
+      "field": "canvasWidth",
+      "node": "canvas",
+      "input": "width"
+    },
+    {
+      "field": "canvasHeight",
+      "node": "canvas",
+      "input": "height"
+    },
+    {
+      "field": "canvasWidth",
+      "node": "mask-canvas",
+      "input": "width"
+    },
+    {
+      "field": "canvasHeight",
+      "node": "mask-canvas",
+      "input": "height"
+    },
+    {
+      "field": "atX",
+      "node": "paste",
+      "input": "x"
+    },
+    {
+      "field": "atY",
+      "node": "paste",
+      "input": "y"
+    },
+    {
+      "field": "atX",
+      "node": "mask-paste",
+      "input": "x"
+    },
+    {
+      "field": "atY",
+      "node": "mask-paste",
+      "input": "y"
+    }
   ],
   "defaults": {},
-  "base": { "denoise": "denoise" }
+  "base": {
+    "denoise": "denoise"
+  }
 }

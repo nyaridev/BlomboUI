@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
+import { frameSteps, SourceFrame } from "../../../shared/workflow/frame.ts";
 import {
   type ApiPrompt,
   ApiPrompt as ApiPromptSchema,
@@ -169,21 +170,28 @@ describe("ports", () => {
 
 describe("image to image and inpaint (the source stage)", () => {
   const MASK = { ...IMAGE, file: "fedcba9876543210.png", label: "mask.png" };
+  // Square, so it doesn't already have the fixtures' 512×768 shape.
+  const SQUARE = { ...IMAGE, width: 1000, height: 1000 };
   const images = {
     [IMAGE.file]: "blombo/0123456789abcdef.png",
     [MASK.file]: "blombo/fedcba9876543210.png",
   };
 
-  it("starts the main sampler from the encoded image, fitted to the size, at its denoise", () => {
-    const out = run("sd15-api", { source: { mode: "img2img", image: IMAGE, denoise: 0.6 } });
+  it("starts the main sampler from the encoded image, cropped to fill the size, at its denoise", () => {
+    const out = run("sd15-api", { source: { mode: "img2img", image: SQUARE, denoise: 0.6 } });
     const p = out.prompt;
     expectValidGraph(p);
     const [loadId, load] = one(p, "LoadImage");
     expect(load.inputs.image).toBe("blombo/0123456789abcdef.png");
+    const canvas = { width: Number(p["5"]?.inputs.width), height: Number(p["5"]?.inputs.height) };
+    const steps = frameSteps(SQUARE, canvas, SourceFrame.parse({}));
+    const [cropId, crop] = one(p, "ImageCrop");
+    expect(crop.inputs).toEqual({ image: [loadId, 0], ...steps.crop });
     const [scaleId, scale] = one(p, "ImageScale");
-    expect(scale.inputs).toMatchObject({ image: [loadId, 0], crop: "center" });
-    expect(scale.inputs.width).toBe(p["5"]?.inputs.width);
-    expect(scale.inputs.height).toBe(p["5"]?.inputs.height);
+    expect(scale.inputs).toMatchObject({ image: [cropId, 0], crop: "disabled", ...canvas });
+    // Covered: no canvas to paste on.
+    expect(byClass(p, "EmptyImage")).toEqual([]);
+    expect(byClass(p, "ImageCompositeMasked")).toEqual([]);
     const [encId, enc] = one(p, "VAEEncode");
     expect(enc.inputs).toMatchObject({ pixels: [scaleId, 0], vae: ["4", 2] });
     expect(p["3"]?.inputs).toMatchObject({ latent_image: [encId, 0], denoise: 0.6 });
@@ -215,6 +223,55 @@ describe("image to image and inpaint (the source stage)", () => {
     const [noiseId, noise] = one(p, "SetLatentNoiseMask");
     expect(noise.inputs).toEqual({ samples: [encId, 0], mask: [maskId, 0] });
     expect(p["3"]?.inputs).toMatchObject({ latent_image: [noiseId, 0], denoise: 0.75 });
+  });
+
+  it("fits the picture on a gray canvas, or stretches it, as framed", () => {
+    const fit = run("sd15-api", {
+      source: { mode: "img2img", image: SQUARE, frame: { resize: "fit", y: -1 } },
+    }).prompt;
+    expectValidGraph(fit);
+    const canvas = {
+      width: Number(fit["5"]?.inputs.width),
+      height: Number(fit["5"]?.inputs.height),
+    };
+    const steps = frameSteps(SQUARE, canvas, SourceFrame.parse({ resize: "fit", y: -1 }));
+    expect(byClass(fit, "ImageCrop")).toEqual([]);
+    const [scaleId, scale] = one(fit, "ImageScale");
+    expect(scale.inputs).toMatchObject(steps.size);
+    const [canvasId, empty] = one(fit, "EmptyImage");
+    expect(empty.inputs).toMatchObject({ ...canvas, color: 0x808080 });
+    const [pasteId, paste] = one(fit, "ImageCompositeMasked");
+    expect(paste.inputs).toMatchObject({
+      destination: [canvasId, 0],
+      source: [scaleId, 0],
+      ...steps.at,
+    });
+    expect(one(fit, "VAEEncode")[1].inputs.pixels).toEqual([pasteId, 0]);
+
+    const stretch = run("sd15-api", {
+      source: { mode: "img2img", image: SQUARE, frame: { resize: "stretch", zoom: 3 } },
+    }).prompt;
+    expectValidGraph(stretch);
+    expect(byClass(stretch, "ImageCrop")).toEqual([]);
+    expect(byClass(stretch, "EmptyImage")).toEqual([]);
+    expect(one(stretch, "ImageScale")[1].inputs).toMatchObject(canvas);
+  });
+
+  it("frames the inpaint mask like the picture, and redraws what a fit leaves around it", () => {
+    const p = run(
+      "sd15-api",
+      { source: { mode: "inpaint", image: SQUARE, mask: MASK, frame: { resize: "fit" } } },
+      { stageImages: images },
+    ).prompt;
+    expectValidGraph(p);
+    const canvases = byClass(p, "EmptyImage").map(([, n]) => Number(n.inputs.color));
+    expect(canvases.sort((a, b) => a - b)).toEqual([0x808080, 0xffffff]);
+    const pastes = byClass(p, "ImageCompositeMasked");
+    expect(pastes).toHaveLength(2);
+    expect(pastes[0]?.[1].inputs).toMatchObject({
+      x: pastes[1]?.[1].inputs.x,
+      y: pastes[1]?.[1].inputs.y,
+    });
   });
 
   it("repeats the latent for a batch, and works on diffusion graphs (denoise on the scheduler)", () => {

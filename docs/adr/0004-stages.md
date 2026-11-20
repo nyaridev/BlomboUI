@@ -53,3 +53,22 @@ prompt.json    ComfyUI API graph with PORT:<ROLE> stub nodes
 ## Update (image to image and inpaint, 2026-11-06)
 
 A fourth stage, **source**, runs before all others: the first pass's mode (Text to image, Image to image, Inpaint), picked from the First pass tab's menu. It splices at a new port, `START` (the latent going into the main sampler), and is the first stage that changes the workflow's own sampler: a package's `base` maps a sampler input to one of its fields (`denoise`), set on the node the analyzer finds for it (the scheduler with `SamplerCustomAdvanced`). It lives in the First pass card as a layout feature rather than a stage tab, since it changes the pass itself. Core nodes only (`LoadImage`, `ImageScale`, `VAEEncode`, `LoadImageMask`, `GrowMask`, `ImageBlur`, `SetLatentNoiseMask`, `RepeatLatentBatch`), so one package fits both families. Not done: pasting the result back over the original outside the mask, and inpaint-specific models (`InpaintModelConditioning`).
+
+## Update (framing the first pass's picture, 2026-11-20)
+
+Image to image and Inpaint no longer only center-crop the picture to the workflow's size. The
+source stage's settings carry a `frame` (`shared/workflow/frame.ts`): **Crop** (fill, cut what sticks
+out; the default, which is the old center crop), **Fit** (all of it inside, on a gray canvas) or
+**Stretch**, with a zoom and a position kept as fractions of the room the picture has to move.
+
+- One pure function, `frameSteps`, turns a frame into the graph's steps: crop in image pixels
+  (`ImageCrop`), scale the crop (`ImageScale`, no crop of its own), and paste it on an `EmptyImage`
+  canvas (`ImageCompositeMasked`) only when it doesn't cover it. Each node has a `when` flag (`cut`,
+  `resize`, `pad`), so the default graph is crop → scale, as before. All core nodes.
+- The mask takes the same steps on a white canvas, so what a Fit leaves around the picture is
+  redrawn when inpainting.
+- The screen's `ImageFramer` draws the picture with `framePlacement`, the same maths, and drag,
+  keys and the zoom slider change the frame. A new picture starts centered at 1×, keeping the fit.
+- A flat gray canvas pulls a Fit toward gray at high denoise; filling it from the picture's edges
+  would need nodes ComfyUI doesn't ship.
+

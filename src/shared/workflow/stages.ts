@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { MODEL_KINDS } from "../constants.ts";
 import { salvage } from "../salvage.ts";
+import { SourceFrame } from "./frame.ts";
 import { type Binding, bindingFor } from "./manifest.ts";
 import { NodePack } from "./packs.ts";
 import {
@@ -282,10 +283,12 @@ export const IMAGE_SOURCE_MODES: SourceMode[] = ["txt2img", "img2img", "inpaint"
 export const SourceSettings = z.object({
   mode: z.enum(SOURCE_MODES).default("txt2img"),
   /**
-   * Resized to the workflow's width and height (cropped to fit) before it's encoded. In the
-   * video modes, the first frame.
+   * Framed to the workflow's width and height (`frame`) before it's encoded. In the video modes,
+   * the first frame.
    */
   image: StageImage.nullable().default(null),
+  /** Image to image and Inpaint: crop, fit or stretch, zoom and position (shared/workflow/frame.ts). */
+  frame: SourceFrame.prefault({}),
   /** First and last frame: the last frame. */
   last: StageImage.nullable().default(null),
   /** Continue a video: the video so far; the new part follows its last frames. */

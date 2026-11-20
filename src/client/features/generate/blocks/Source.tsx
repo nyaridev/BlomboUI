@@ -34,8 +34,15 @@ import type { SourceMode, StageImage, StageVideo } from "@shared/workflow/stages
 import { useEffect, useRef, useState } from "react";
 import { useStage, useValues } from "../state";
 import { useRoleBinding } from "../workflow";
-import { StageNotices, useStageStatus } from "./stages/common";
-import { GalleryPicker, useLastOutput, useLastVideo } from "./stages/images";
+import { StageNotices, StagePanel, useStageStatus, withoutNoImage } from "./stages/common";
+import {
+  GalleryPicker,
+  ImageSourceEmpty,
+  ImageSourceIcons,
+  useImageSources,
+  useLastOutput,
+  useLastVideo,
+} from "./stages/images";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -54,16 +61,8 @@ const isCentered = (f: SourceFrame) => f.zoom === 1 && f.x === 0 && f.y === 0;
 export function SourceBlock() {
   const [s, set] = useStage("source");
   const status = useStageStatus("source");
-  // A missing image is said by the toast when Generate is pressed; the card doesn't repeat it.
-  const notices = status && {
-    ...status,
-    problems: status.problems.filter((p) => p.code !== "no_image"),
-  };
-  const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const notices = withoutNoImage(status);
   const [painting, setPainting] = useState(false);
-  const replaceInput = useRef<HTMLInputElement>(null);
-  const last = useLastOutput();
   const width = useRoleBinding("latent.width");
   const height = useRoleBinding("latent.height");
   const w = useValues((st) => (width ? Number(st.values[width.id]) : Number.NaN));
@@ -73,19 +72,11 @@ export function SourceBlock() {
   const inpaint = s.mode === "inpaint";
   const video = VIDEO_MODES.includes(s.mode);
 
-  const add = async (work: () => Promise<StageImage>) => {
-    setBusy(true);
-    try {
-      const image = await work();
-      // A new picture needs a new mask, and starts centered.
-      const same = image.file === s.image?.file;
-      set({ image, mask: same ? s.mask : null, frame: same ? s.frame : centered(s.frame) });
-    } catch (e) {
-      toast(message(e), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const sources = useImageSources((image) => {
+    // A new picture needs a new mask, and starts centered.
+    const same = image.file === s.image?.file;
+    set({ image, mask: same ? s.mask : null, frame: same ? s.frame : centered(s.frame) });
+  });
 
   const matchImageSize = () => {
     if (!s.image || !width || !height) return;
@@ -127,38 +118,14 @@ export function SourceBlock() {
       ) : on ? (
         // What Image to image or Inpaint adds to the first pass, in its own raised panel so it reads
         // apart from the first pass's settings.
-        <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface-2 p-3">
+        <StagePanel>
           {s.image ? (
             // Where the picture comes from, as icons: the picker's own buttons need no room here.
-            <div className="-mt-1 -mr-1 flex justify-end gap-0.5">
-              <IconButton
-                icon="gallery"
-                label="Pick one from the gallery"
-                size="sm"
-                disabled={busy}
-                onClick={() => setPicking(true)}
-              />
-              <IconButton
-                icon="image"
-                label={last ? "Use the last output" : "No output yet"}
-                size="sm"
-                disabled={busy || !last}
-                onClick={() => last && void add(() => api.stageImageFromOutput(last))}
-              />
-              <IconButton
-                icon="upload"
-                label="Replace it with a file"
-                size="sm"
-                disabled={busy}
-                onClick={() => replaceInput.current?.click()}
-              />
-              <IconButton
-                icon="x"
-                label="Remove the image"
-                size="sm"
-                onClick={() => set({ image: null, mask: null, frame: centered(s.frame) })}
-              />
-            </div>
+            <ImageSourceIcons
+              sources={sources}
+              onRemove={() => set({ image: null, mask: null, frame: centered(s.frame) })}
+              className="-mt-1 -mr-1"
+            />
           ) : null}
           <StageNotices status={notices} />
           {s.image ? (
@@ -231,41 +198,9 @@ export function SourceBlock() {
               ) : null}
             </>
           ) : (
-            <>
-              <DropZone
-                iconOnly
-                busy={busy}
-                accept="image/png,image/jpeg,image/webp"
-                title="Drop an image or click to pick one"
-                onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
-              />
-              <div className="grid grid-cols-2 gap-1.5">
-                <Button size="sm" icon="gallery" disabled={busy} onClick={() => setPicking(true)}>
-                  From gallery
-                </Button>
-                <Button
-                  size="sm"
-                  icon="image"
-                  disabled={busy || !last}
-                  title={last ? undefined : "Generate something first"}
-                  onClick={() => last && void add(() => api.stageImageFromOutput(last))}
-                >
-                  Last output
-                </Button>
-              </div>
-            </>
+            <ImageSourceEmpty sources={sources} />
           )}
-          <input
-            ref={replaceInput}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void add(() => api.uploadStageImage(f, f.name));
-            }}
-          />
+          {sources.picker}
           <div className="grid grid-cols-2 gap-3">
             {s.image && sized ? (
               <Slider
@@ -313,14 +248,6 @@ export function SourceBlock() {
               />
             </div>
           ) : null}
-          <GalleryPicker
-            open={picking}
-            onOpenChange={setPicking}
-            onPick={(id) => {
-              setPicking(false);
-              void add(() => api.stageImageFromGallery(id));
-            }}
-          />
           {s.image ? (
             <MaskDialog
               open={painting}
@@ -330,7 +257,7 @@ export function SourceBlock() {
               onSave={(mask) => set({ mask })}
             />
           ) : null}
-        </section>
+        </StagePanel>
       ) : null}
     </div>
   );

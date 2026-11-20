@@ -26,7 +26,7 @@ import {
   type StageProblem,
   type StageStatus,
 } from "@shared/workflow/stages";
-import { type ComponentProps, createContext, useContext } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
 import { useModelsNav } from "../../../models/nav";
 import { useChoiceFilter } from "../../hiddenChoices";
 import { samplerLabel } from "../../labels";
@@ -48,6 +48,28 @@ export function StageFrame(props: ComponentProps<typeof Collapsible>) {
       {props.children}
     </div>
   );
+}
+
+/**
+ * The raised panel for what a stage adds (the first pass's picture, a ControlNet unit's image,
+ * Hires fix's size, a detector's settings); the fields that follow the base sit flat below it.
+ */
+export function StagePanel({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <section
+      className={cn(
+        "flex flex-col gap-3 rounded-lg border border-line bg-surface-2 p-3",
+        className,
+      )}
+    >
+      {children}
+    </section>
+  );
+}
+
+/** A stage's problems without "no image": the empty drop zone says that, and so does Generate. */
+export function withoutNoImage(status: StageStatus | undefined): StageStatus | undefined {
+  return status && { ...status, problems: status.problems.filter((p) => p.code !== "no_image") };
 }
 
 /** The checks for every stage of the active workflow, following its settings (debounced). */

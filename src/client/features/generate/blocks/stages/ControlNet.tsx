@@ -5,16 +5,8 @@
  * sampler, so Hires fix follows them too (ADetailer redraws with the plain prompt).
  */
 import { api, stageImageUrl } from "@client/lib/api";
-import {
-  Button,
-  DropZone,
-  Field,
-  NumberField,
-  Select,
-  type SelectOption,
-  Slider,
-  toast,
-} from "@client/ui";
+import { cn } from "@client/lib/cn";
+import { Button, Field, NumberField, Select, type SelectOption, Slider, toast } from "@client/ui";
 import { comfyViewUrl } from "@shared/comfy";
 import {
   ControlnetUnit,
@@ -22,10 +14,18 @@ import {
   preprocessorLabel,
   type StageImage,
 } from "@shared/workflow/stages";
-import { useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useStage, useValues } from "../../state";
-import { modelOptions, problemSummary, StageFrame, StageNotices, useStageStatus } from "./common";
-import { GalleryPicker, useLastOutput } from "./images";
+import {
+  modelOptions,
+  problemSummary,
+  StageFrame,
+  StageNotices,
+  StagePanel,
+  useStageStatus,
+  withoutNoImage,
+} from "./common";
+import { ImageSourceEmpty, ImageSourceIcons, useImageSources } from "./images";
 import { UnitBar, UnitHeader, useUnits } from "./units";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -52,9 +52,23 @@ function preprocessorOptions(names: string[] | undefined, current: string): Sele
   return out;
 }
 
-function ImageTile({ label, children }: { label: string; children: React.ReactNode }) {
+function ImageTile({
+  label,
+  wide,
+  children,
+}: {
+  label: string;
+  /** The only tile (the image is the map): wider than tall. */
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="relative grid aspect-[3/4] place-items-center overflow-hidden rounded-md border border-line bg-sunken">
+    <div
+      className={cn(
+        "relative grid place-items-center overflow-hidden rounded-md border border-line bg-sunken",
+        wide ? "aspect-[16/10]" : "aspect-[3/4]",
+      )}
+    >
       {children}
       <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-black/55 px-1.5 py-0.5 text-[10px] text-white">
         {label}
@@ -63,35 +77,28 @@ function ImageTile({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-/** The unit's image: add it three ways, see it next to the map the preprocessor makes. */
+/**
+ * The unit's image in a raised panel, like the first pass's: icons to change it, the picture
+ * beside the map the preprocessor makes (one tile when it's already a map), and the
+ * preprocessor's own settings (`children`).
+ */
 function ControlImage({
   image,
   preprocessor,
   resolution,
   onImage,
+  children,
 }: {
   image: StageImage | null;
   preprocessor: string;
   resolution: number;
   onImage: (image: StageImage | null) => void;
+  children: ReactNode;
 }) {
-  const [busy, setBusy] = useState(false);
-  const replaceInput = useRef<HTMLInputElement>(null);
-  const [picking, setPicking] = useState(false);
+  const sources = useImageSources(onImage);
   const [map, setMap] = useState<{ key: string; url: string } | null>(null);
   const [mapping, setMapping] = useState(false);
-  const last = useLastOutput();
   const mapKey = image ? `${image.file}:${preprocessor}:${resolution}` : "";
-  const add = async (work: () => Promise<StageImage>) => {
-    setBusy(true);
-    try {
-      onImage(await work());
-    } catch (e) {
-      toast(message(e), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
   const showMap = async () => {
     if (!image) return;
     setMapping(true);
@@ -105,122 +112,55 @@ function ControlImage({
     }
   };
   const preprocess = preprocessor !== "none" && preprocessor !== "";
-  const sources = (
-    <div className="flex gap-1.5">
-      <Button
-        size="sm"
-        icon="gallery"
-        className="flex-1"
-        onClick={() => setPicking(true)}
-        disabled={busy}
-      >
-        From gallery
-      </Button>
-      <Button
-        size="sm"
-        icon="image"
-        className="flex-1"
-        disabled={busy || !last}
-        title={last ? undefined : "Generate something first"}
-        onClick={() => last && void add(() => api.stageImageFromOutput(last))}
-      >
-        Last output
-      </Button>
-    </div>
-  );
   return (
-    <div className="flex flex-col gap-2">
+    <StagePanel>
       {image ? (
         <>
-          <div className="grid grid-cols-2 gap-2">
-            <ImageTile label="Image">
+          <ImageSourceIcons
+            sources={sources}
+            onRemove={() => onImage(null)}
+            className="-mt-1 -mr-1"
+          />
+          <div className={cn("grid gap-2", preprocess && "grid-cols-2")}>
+            <ImageTile label={preprocess ? "Image" : "Map"} wide={!preprocess}>
               <img
                 src={stageImageUrl(image.file)}
                 alt={image.label}
                 className="absolute inset-0 h-full w-full object-contain"
               />
             </ImageTile>
-            <ImageTile label={preprocess ? "Map" : "Used as the map"}>
-              {!preprocess ? (
-                <img
-                  src={stageImageUrl(image.file)}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-contain opacity-70"
-                />
-              ) : map?.key === mapKey ? (
-                <img
-                  src={map.url}
-                  alt={`${preprocessorLabel(preprocessor)} map`}
-                  className="absolute inset-0 h-full w-full object-contain"
-                />
-              ) : (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="eye"
-                  loading={mapping}
-                  onClick={() => void showMap()}
-                >
-                  Show map
-                </Button>
-              )}
-            </ImageTile>
+            {preprocess ? (
+              <ImageTile label="Map">
+                {map?.key === mapKey ? (
+                  <img
+                    src={map.url}
+                    alt={`${preprocessorLabel(preprocessor)} map`}
+                    className="absolute inset-0 h-full w-full object-contain"
+                  />
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="eye"
+                    loading={mapping}
+                    onClick={() => void showMap()}
+                  >
+                    Show map
+                  </Button>
+                )}
+              </ImageTile>
+            ) : null}
           </div>
-          <div className="flex items-center gap-1.5">
-            <span
-              className="min-w-0 flex-1 truncate font-mono text-2xs text-fg-3"
-              title={image.label}
-            >
-              {image.label} · {image.width}×{image.height}
-            </span>
-            {/* A real button (a label around a hidden input can't be reached with Tab). */}
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="upload"
-              disabled={busy}
-              onClick={() => replaceInput.current?.click()}
-            >
-              Replace
-            </Button>
-            <input
-              ref={replaceInput}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f) void add(() => api.uploadStageImage(f, f.name));
-              }}
-            />
-            <Button size="sm" variant="ghost" icon="x" onClick={() => onImage(null)}>
-              Remove
-            </Button>
-          </div>
-          {sources}
+          <span className="truncate font-mono text-2xs text-fg-3" title={image.label}>
+            {image.label} · {image.width}×{image.height}
+          </span>
         </>
       ) : (
-        <>
-          <DropZone
-            iconOnly
-            busy={busy}
-            accept="image/png,image/jpeg,image/webp"
-            title="Drop an image or click to pick one"
-            onFile={(f) => void add(() => api.uploadStageImage(f, f.name))}
-          />
-          {sources}
-        </>
+        <ImageSourceEmpty sources={sources} />
       )}
-      <GalleryPicker
-        open={picking}
-        onOpenChange={setPicking}
-        onPick={(id) => {
-          setPicking(false);
-          void add(() => api.stageImageFromGallery(id));
-        }}
-      />
-    </div>
+      {sources.picker}
+      {children}
+    </StagePanel>
   );
 }
 
@@ -267,38 +207,39 @@ export function ControlNetStage() {
           onChange={units.update}
           onRemove={units.remove}
         />
-        <StageNotices status={status} unit={unit.id} />
+        <StageNotices status={withoutNoImage(status)} unit={unit.id} />
         <ControlImage
           image={unit.image}
           preprocessor={unit.preprocessor}
           resolution={unit.resolution}
           onImage={(image) => units.update({ image })}
-        />
-        <div className="grid grid-cols-[1fr_auto] items-end gap-3">
-          <Field label="Preprocessor">
-            <Select
-              value={unit.preprocessor}
-              onChange={(preprocessor) => units.update({ preprocessor })}
-              options={preprocessorOptions(status?.choices.preprocessor, unit.preprocessor)}
-              className="w-full"
-              label="Preprocessor"
-            />
-          </Field>
-          {unit.preprocessor !== "none" ? (
-            <Field label="Detail">
-              <NumberField
-                value={unit.resolution}
-                onChange={(resolution) => units.update({ resolution })}
-                min={256}
-                max={2048}
-                step={64}
-                unit="px"
-                label="Map resolution"
-                className="w-[110px]"
+        >
+          <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+            <Field label="Preprocessor">
+              <Select
+                value={unit.preprocessor}
+                onChange={(preprocessor) => units.update({ preprocessor })}
+                options={preprocessorOptions(status?.choices.preprocessor, unit.preprocessor)}
+                className="w-full"
+                label="Preprocessor"
               />
             </Field>
-          ) : null}
-        </div>
+            {unit.preprocessor !== "none" ? (
+              <Field label="Detail">
+                <NumberField
+                  value={unit.resolution}
+                  onChange={(resolution) => units.update({ resolution })}
+                  min={256}
+                  max={2048}
+                  step={64}
+                  unit="px"
+                  label="Map resolution"
+                  className="w-[110px]"
+                />
+              </Field>
+            ) : null}
+          </div>
+        </ControlImage>
         <Field label="Model">
           <Select
             value={unit.model}

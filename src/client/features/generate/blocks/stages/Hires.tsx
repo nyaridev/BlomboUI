@@ -15,6 +15,7 @@ import {
   problemSummary,
   StageFrame,
   StageNotices,
+  StagePanel,
   useStageStatus,
 } from "./common";
 
@@ -47,80 +48,77 @@ export function HiresStage() {
     >
       <div className="flex flex-col gap-3.5">
         <StageNotices status={status} />
-        <Segmented
-          full
-          size="sm"
-          value={h.sizeMode}
-          onChange={(sizeMode) => set({ sizeMode })}
-          options={[
-            { value: "scale", label: "Scale by" },
-            { value: "target", label: "Target size" },
-          ]}
-        />
-        {h.sizeMode === "scale" ? (
-          <Slider
-            label="Scale"
-            value={h.scale}
-            onChange={(scale) => set({ scale })}
-            min={1}
-            max={4}
-            step={0.05}
-            unit="×"
-            marks={[1.5, 2]}
-            defaultValue={1.5}
+        {/* What Hires fix adds: the new size, how it gets there, and how much is redrawn. */}
+        <StagePanel>
+          <Segmented
+            full
+            size="sm"
+            value={h.sizeMode}
+            onChange={(sizeMode) => set({ sizeMode })}
+            options={[
+              { value: "scale", label: "Scale by" },
+              { value: "target", label: "Target size" },
+            ]}
           />
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Width">
-              <NumberField
-                value={h.width}
-                onChange={(width) => set({ width })}
-                min={64}
-                max={8192}
-                step={8}
-                label="Hires width"
-                unit="px"
+          {h.sizeMode === "scale" ? (
+            <Slider
+              label="Scale"
+              value={h.scale}
+              onChange={(scale) => set({ scale })}
+              min={1}
+              max={4}
+              step={0.05}
+              unit="×"
+              marks={[1.5, 2]}
+              defaultValue={1.5}
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Width">
+                <NumberField
+                  value={h.width}
+                  onChange={(width) => set({ width })}
+                  min={64}
+                  max={8192}
+                  step={8}
+                  label="Hires width"
+                  unit="px"
+                />
+              </Field>
+              <Field label="Height">
+                <NumberField
+                  value={h.height}
+                  onChange={(height) => set({ height })}
+                  min={64}
+                  max={8192}
+                  step={8}
+                  label="Hires height"
+                  unit="px"
+                />
+              </Field>
+            </div>
+          )}
+          <div className="grid grid-cols-2 items-end gap-3">
+            <Field label="Upscaler">
+              <Select
+                value={h.upscaler}
+                onChange={(upscaler) => set({ upscaler })}
+                options={modelOptions(status?.choices.upscaler, h.upscaler, "None (resize only)")}
+                className="w-full"
+                label="Upscaler"
               />
             </Field>
-            <Field label="Height">
-              <NumberField
-                value={h.height}
-                onChange={(height) => set({ height })}
-                min={64}
-                max={8192}
-                step={8}
-                label="Hires height"
-                unit="px"
-              />
-            </Field>
+            <Slider
+              label="Denoise"
+              value={h.denoise}
+              onChange={(denoise) => set({ denoise })}
+              min={0}
+              max={1}
+              step={0.01}
+              defaultValue={0.35}
+            />
           </div>
-        )}
-        <Field
-          label="Upscaler"
-          hint={
-            h.upscaler
-              ? undefined
-              : "Without a model the image is resized (Lanczos) before the second pass."
-          }
-        >
-          <Select
-            value={h.upscaler}
-            onChange={(upscaler) => set({ upscaler })}
-            options={modelOptions(status?.choices.upscaler, h.upscaler, "None (resize only)")}
-            className="w-full"
-            label="Upscaler"
-          />
-        </Field>
-        <Slider
-          label="Denoise"
-          value={h.denoise}
-          onChange={(denoise) => set({ denoise })}
-          min={0}
-          max={1}
-          step={0.01}
-          marks={[0.35, 0.5]}
-          defaultValue={0.35}
-        />
+        </StagePanel>
         <div className="grid grid-cols-2 gap-3">
           <InheritNumber
             field="steps"

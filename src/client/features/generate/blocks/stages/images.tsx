@@ -1,6 +1,7 @@
 /**
  * Picking a stage image (ControlNet's units, the first pass's image to image) or video (Continue
- * a video): the gallery picker and the last finished output.
+ * a video): the gallery picker, the last finished output, and the buttons a stage panel shows for
+ * them (`useImageSources`: icons beside a picture, a drop zone and two buttons without one).
  */
 
 import { Grid } from "@client/features/gallery/Grid";
@@ -11,12 +12,29 @@ import {
   newSeed,
 } from "@client/features/gallery/state";
 import { FacetChip, OriginChip, RatingChip } from "@client/features/gallery/Toolbar";
+import { api } from "@client/lib/api";
+import { cn } from "@client/lib/cn";
 import { useDebounced } from "@client/lib/hooks";
 import { useLive } from "@client/lib/live";
 import { useGalleryFacets, useGalleryImages } from "@client/lib/queries";
-import { Chip, Dialog, EmptyState, Select, Spinner, TextField } from "@client/ui";
+import {
+  Button,
+  Chip,
+  Dialog,
+  DropZone,
+  EmptyState,
+  IconButton,
+  Select,
+  Spinner,
+  TextField,
+  toast,
+} from "@client/ui";
 import { IMAGE_ORIGINS, type ImageOrigin, mediaOf } from "@shared/gallery";
-import { useCallback, useMemo, useState } from "react";
+import type { StageImage } from "@shared/workflow/stages";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+
+const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp";
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The newest finished run's first saved picture (videos can't be a stage image), or null. */
 export function useLastOutput() {
@@ -41,6 +59,128 @@ export function useLastVideo() {
       }
     return null;
   });
+}
+
+/**
+ * Adding a stage image three ways: a file, the gallery, the last output. Put `picker` (the file
+ * input and the gallery dialog) in the tree once, and show `ImageSourceIcons` or
+ * `ImageSourceEmpty`.
+ */
+export function useImageSources(onImage: (image: StageImage) => void) {
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const last = useLastOutput();
+  const add = async (work: () => Promise<StageImage>) => {
+    setBusy(true);
+    try {
+      onImage(await work());
+    } catch (e) {
+      toast(message(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const picker: ReactNode = (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void add(() => api.uploadStageImage(f, f.name));
+        }}
+      />
+      <GalleryPicker
+        open={picking}
+        onOpenChange={setPicking}
+        onPick={(id) => {
+          setPicking(false);
+          void add(() => api.stageImageFromGallery(id));
+        }}
+      />
+    </>
+  );
+  return {
+    busy,
+    hasLast: Boolean(last),
+    upload: (f: File) => void add(() => api.uploadStageImage(f, f.name)),
+    fromLast: () => last && void add(() => api.stageImageFromOutput(last)),
+    pick: () => setPicking(true),
+    browse: () => input.current?.click(),
+    picker,
+  };
+}
+export type ImageSources = ReturnType<typeof useImageSources>;
+
+/** Beside a picture: where else it can come from, as icons, and Remove. */
+export function ImageSourceIcons({
+  sources,
+  onRemove,
+  className,
+}: {
+  sources: ImageSources;
+  onRemove: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex justify-end gap-0.5", className)}>
+      <IconButton
+        icon="gallery"
+        label="Pick one from the gallery"
+        size="sm"
+        disabled={sources.busy}
+        onClick={sources.pick}
+      />
+      <IconButton
+        icon="image"
+        label={sources.hasLast ? "Use the last output" : "No output yet"}
+        size="sm"
+        disabled={sources.busy || !sources.hasLast}
+        onClick={sources.fromLast}
+      />
+      <IconButton
+        icon="upload"
+        label="Replace it with a file"
+        size="sm"
+        disabled={sources.busy}
+        onClick={sources.browse}
+      />
+      <IconButton icon="x" label="Remove the image" size="sm" onClick={onRemove} />
+    </div>
+  );
+}
+
+/** Without a picture: a drop zone (just its icon), From gallery and Last output. */
+export function ImageSourceEmpty({ sources }: { sources: ImageSources }) {
+  return (
+    <>
+      <DropZone
+        iconOnly
+        busy={sources.busy}
+        accept={IMAGE_ACCEPT}
+        title="Drop an image or click to pick one"
+        onFile={sources.upload}
+      />
+      <div className="grid grid-cols-2 gap-1.5">
+        <Button size="sm" icon="gallery" disabled={sources.busy} onClick={sources.pick}>
+          From gallery
+        </Button>
+        <Button
+          size="sm"
+          icon="image"
+          disabled={sources.busy || !sources.hasLast}
+          title={sources.hasLast ? undefined : "Generate something first"}
+          onClick={sources.fromLast}
+        >
+          Last output
+        </Button>
+      </div>
+    </>
+  );
 }
 
 /**

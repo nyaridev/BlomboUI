@@ -160,8 +160,9 @@ export function Slider({
   const [dragging, setDragging] = useState(false);
   const pct = max > min ? ((clamp(value, min, max) - min) / (max - min)) * 100 : 0;
   // The thumb's reach from its center (radius plus its 3 px ring): it travels that far in from
-  // each end, so at 0 and at the max it stays inside the control. The track runs only between the
-  // thumb's two end centers, so none of it shows past the knob through its see-through ring.
+  // each end, so at 0 and at the max it stays inside the track. The fill, though, spans the whole
+  // track (empty at 0, full at the max): its end is always within the thumb's reach, so it hides
+  // under the knob, and at the max the ring shows fill on both sides instead of a grey stub.
   const inset = THUMB_PX[size] / 2 + 3;
   const at = (p: number) => `calc(${inset}px + (100% - ${inset * 2}px) * ${p / 100})`;
 
@@ -241,10 +242,7 @@ export function Slider({
         onDoubleClick={() => defaultValue !== undefined && onChange(defaultValue)}
       >
         {/* 4 px at every size; size changes the thumb and the hit area */}
-        <div
-          className="relative h-1 flex-1 overflow-hidden rounded-full bg-track"
-          style={{ marginInline: inset }}
-        >
+        <div className="relative h-1 w-full overflow-hidden rounded-full bg-track">
           <div
             className={cn(
               "absolute inset-y-0 left-0 rounded-full",

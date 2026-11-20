@@ -2,11 +2,11 @@
  * Paint a mask over an image (inpaint): a brush and an eraser in image pixels, undo, invert and
  * clear. The mask lives in an offscreen canvas at the image's own size, as white ink whose alpha
  * is the mask; the visible canvas shows it tinted (`display`: a palette color and an opacity, from
- * the toolbar's palette button), or as the black-and-white mask itself (B), to spot patches. `toBlob()` (through `ref`)
- * gives the opaque black-and-white PNG to save (white = redraw). The picture sits in a box of a
- * fixed height (`maxHeight`): the wheel zooms around the pointer, a right or middle drag pans,
- * Fit (or 0) shows all of it again. Keys while it's on screen: [ and ] change the brush, X swaps
- * brush and eraser, B shows black and white, Ctrl+Z undoes.
+ * the toolbar's palette button), or alone, as it's saved (Mask only, B), to spot patches.
+ * `toBlob()` (through `ref`) gives the opaque black-and-white PNG to save (white = redraw). The
+ * picture sits in a box of a fixed height (`maxHeight`): the wheel zooms around the pointer, a
+ * right or middle drag pans, Fit (or 0) shows all of it again. Keys while it's on screen: [ and ]
+ * change the brush, X swaps brush and eraser, B shows the mask only, Ctrl+Z undoes.
  */
 import { cn } from "@client/lib/cn";
 import { MASK_COLORS, MaskDisplay } from "@shared/settings";
@@ -371,7 +371,7 @@ export function MaskPainter({
           ) : null}
           <IconButton
             icon="contrast"
-            label="Black and white"
+            label="Mask only"
             shortcut="B"
             active={bw}
             onClick={() => setBw((v) => !v)}

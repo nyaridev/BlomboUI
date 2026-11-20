@@ -1901,7 +1901,7 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
         <Section
           id="mask"
           title="Mask"
-          text="MaskPainter (Inpaint): paint what's redrawn over the image. Brush and eraser in image pixels, [ ] for the size, X swaps, B shows black and white, Ctrl+Z undoes; invert and clear; the palette button sets the mask's color and opacity (display only). It saves an opaque black-and-white PNG at the image's size."
+          text="MaskPainter (Inpaint): paint what's redrawn over the image. Brush and eraser in image pixels, [ ] for the size, X swaps, B shows the mask only, Ctrl+Z undoes; invert and clear; the palette button sets the mask's color and opacity (display only). It saves an opaque black-and-white PNG at the image's size."
         >
           <MaskLab />
         </Section>

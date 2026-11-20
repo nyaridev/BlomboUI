@@ -12,6 +12,7 @@ import { Logo, Wordmark } from "@client/icons/Logo";
 import { ICON_NAMES } from "@client/icons/paths";
 import { cn } from "@client/lib/cn";
 import { dismissErrors, useLive } from "@client/lib/live";
+import { moveItem } from "@client/lib/sortable";
 import {
   Art,
   Avatar,
@@ -1570,6 +1571,8 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                 onEnabledChange={(id, enabled) =>
                   setUnits((u) => u.map((x) => (x.id === id ? { ...x, enabled } : x)))
                 }
+                onMove={(from, to) => setUnits((u) => moveItem(u, from, to))}
+                onRemove={(id) => setUnits((u) => u.filter((x) => x.id !== id))}
               />
               <UnitTabs
                 units={units.slice(0, 1)}
@@ -1578,8 +1581,9 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                 layoutGroup="lab-single"
               />
               <p className="text-xs text-fg-3">
-                Arrow keys move between units. The second strip turns units on and off from their
-                tabs (ControlNet, ADetailer); the third has no add button (at its limit).
+                Arrow keys move between units. The second strip is ControlNet's and ADetailer's: a
+                checkbox runs each unit, drag a tab (or Alt+arrows) to change the run order, and its
+                x removes it. The third has no add button (at its limit).
               </p>
             </div>
           </div>

@@ -61,15 +61,12 @@ export function AdetailerStage() {
           onActive={units.setActive}
           onAdd={units.add}
           onEnabled={units.setEnabled}
-          status={status}
+          onMove={units.move}
+          onRemove={units.remove}
+          status={ad.enabled ? status : undefined}
           group="adetailer"
         />
-        <UnitHeader
-          unit={unit}
-          count={ad.units.length}
-          onChange={units.update}
-          onRemove={units.remove}
-        />
+        <UnitHeader unit={unit} onChange={units.update} />
         <StageNotices status={status} unit={unit.id} />
         {/* What this unit adds: what it finds, and how it redraws it. */}
         <StagePanel>

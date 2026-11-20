@@ -9,6 +9,7 @@
 import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { snappy } from "@client/lib/motion";
+import { ALT_ARROWS, DRAG_LIFT, NO_DRAG, useSortableRow } from "@client/lib/sortable";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { IconButton } from "./Button";
@@ -62,6 +63,12 @@ export interface UnitTab {
   warning?: string;
 }
 
+/**
+ * A stage's units as small tabs, in run order. With `onMove` they drag into another order (or
+ * Alt+arrows on a tab); with `onEnabledChange` each has a checkbox that turns it on or off; with
+ * `onRemove` each has an x (hidden until hovered, except on the open one) while there's more than
+ * one. The checkbox and the x are the tab's siblings, never inside its button.
+ */
 export function UnitTabs({
   units,
   active,
@@ -71,6 +78,8 @@ export function UnitTabs({
   max = 8,
   layoutGroup,
   onEnabledChange,
+  onMove,
+  onRemove,
 }: {
   units: UnitTab[];
   active: string;
@@ -82,72 +91,104 @@ export function UnitTabs({
   layoutGroup: string;
   /** Each tab gets a checkbox that turns its unit on or off without opening it. */
   onEnabledChange?: (id: string, enabled: boolean) => void;
+  /** Drag a tab (or Alt+arrows on it) into another place in the run order. */
+  onMove?: (from: number, to: number) => void;
+  /** Each tab gets an x that asks to remove its unit (never the last one). */
+  onRemove?: (id: string) => void;
 }) {
+  const sortable = useSortableRow(units.length, (from, to) => onMove?.(from, to));
+  const removable = Boolean(onRemove) && units.length > 1;
   return (
     <div role="tablist" aria-label="Units" className="flex flex-wrap items-center gap-1">
       {units.map((u, i) => {
         const selected = u.id === active;
-        const tab = (
-          <button
+        const sort = sortable(i);
+        return (
+          <span
             key={u.id}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            onClick={() => onActive(u.id)}
-            title={u.warning}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-              e.preventDefault();
-              const next =
-                units[(i + (e.key === "ArrowRight" ? 1 : units.length - 1)) % units.length];
-              if (next) onActive(next.id);
-            }}
+            ref={onMove ? sort.ref : undefined}
+            {...(onMove ? sort.handle : {})}
             className={cn(
-              "relative inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors focus-ring",
-              u.warning
-                ? cn("text-danger", !selected && "bg-danger/12 hover:bg-danger/18")
-                : selected
-                  ? "text-fg"
-                  : "text-fg-3 hover:bg-field hover:text-fg-2",
-              onEnabledChange && "pl-8",
-              !u.enabled && "opacity-55",
+              "group relative inline-flex rounded-sm transition-[scale,box-shadow] duration-150",
+              onMove && "cursor-grab",
+              sort.dragging && DRAG_LIFT,
             )}
           >
-            {selected ? (
-              <motion.span
-                layoutId={`unit-tab-${layoutGroup}`}
-                transition={snappy}
-                className={cn(
-                  "absolute inset-0 z-0 rounded-sm",
-                  u.warning
-                    ? "bg-danger/15 ring-1 ring-danger/70"
-                    : "bg-field ring-1 ring-line-strong",
-                )}
-              />
-            ) : null}
-            <span className="relative z-10 font-mono text-[10px] text-fg-4">{i + 1}</span>
-            <span
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-keyshortcuts={onMove ? ALT_ARROWS : undefined}
+              onClick={() => onActive(u.id)}
+              title={u.warning}
+              onKeyDown={(e) => {
+                if (onMove && e.altKey) return sort.onKeyDown(e);
+                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                e.preventDefault();
+                const next =
+                  units[(i + (e.key === "ArrowRight" ? 1 : units.length - 1)) % units.length];
+                if (next) onActive(next.id);
+              }}
               className={cn(
-                "relative z-10",
-                !u.enabled && !onEnabledChange && "line-through decoration-fg-4",
+                "relative inline-flex h-7 cursor-[inherit] items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors focus-ring",
+                u.warning
+                  ? cn("text-danger", !selected && "bg-danger/12 hover:bg-danger/18")
+                  : selected
+                    ? "text-fg"
+                    : "text-fg-3 hover:bg-field hover:text-fg-2",
+                onEnabledChange && "pl-8",
+                removable && "pr-7",
+                !u.enabled && "opacity-55",
               )}
             >
-              {u.name}
-            </span>
-          </button>
-        );
-        if (!onEnabledChange) return tab;
-        // The checkbox is the tab's sibling, never inside its button (as in Tabs).
-        return (
-          <span key={u.id} className="relative inline-flex">
-            {tab}
-            <span className="absolute top-1/2 left-2 z-20 -translate-y-1/2">
-              <Checkbox
-                checked={u.enabled}
-                onCheckedChange={(on) => onEnabledChange(u.id, on)}
-                ariaLabel={`Run ${u.name}`}
-              />
-            </span>
+              {selected ? (
+                <motion.span
+                  layoutId={`unit-tab-${layoutGroup}`}
+                  transition={snappy}
+                  className={cn(
+                    "absolute inset-0 z-0 rounded-sm",
+                    u.warning
+                      ? "bg-danger/15 ring-1 ring-danger/70"
+                      : "bg-field ring-1 ring-line-strong",
+                  )}
+                />
+              ) : null}
+              <span
+                className={cn(
+                  "relative z-10",
+                  !u.enabled && !onEnabledChange && "line-through decoration-fg-4",
+                )}
+              >
+                {u.name}
+              </span>
+            </button>
+            {onEnabledChange ? (
+              <span
+                {...{ [NO_DRAG]: "" }}
+                className="absolute top-1/2 left-2 z-20 -translate-y-1/2"
+              >
+                <Checkbox
+                  checked={u.enabled}
+                  onCheckedChange={(on) => onEnabledChange(u.id, on)}
+                  ariaLabel={`Run ${u.name}`}
+                />
+              </span>
+            ) : null}
+            {removable ? (
+              <button
+                type="button"
+                {...{ [NO_DRAG]: "" }}
+                aria-label={`Remove ${u.name}`}
+                title={`Remove ${u.name}`}
+                onClick={() => onRemove?.(u.id)}
+                className={cn(
+                  "absolute top-1/2 right-1 z-20 grid size-5 -translate-y-1/2 place-items-center rounded-xs text-fg-3 transition-opacity hover:bg-surface-3 hover:text-fg focus-ring focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+                  selected ? "opacity-100" : "opacity-0",
+                )}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            ) : null}
           </span>
         );
       })}

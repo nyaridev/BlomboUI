@@ -205,15 +205,12 @@ export function ControlNetStage() {
           onActive={units.setActive}
           onAdd={units.add}
           onEnabled={units.setEnabled}
-          status={status}
+          onMove={units.move}
+          onRemove={units.remove}
+          status={cn_.enabled ? status : undefined}
           group="controlnet"
         />
-        <UnitHeader
-          unit={unit}
-          count={cn_.units.length}
-          onChange={units.update}
-          onRemove={units.remove}
-        />
+        <UnitHeader unit={unit} onChange={units.update} />
         <StageModelPick
           kind="controlnet"
           label="ControlNet model"

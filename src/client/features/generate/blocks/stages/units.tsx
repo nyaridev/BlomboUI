@@ -1,5 +1,10 @@
-/** Unit handling shared by ADetailer and ControlNet: tabs, the active unit, add and remove. */
-import { Button, Dialog, IconButton, InlineInput, type UnitTab, UnitTabs } from "@client/ui";
+/**
+ * Unit handling shared by ADetailer and ControlNet: tabs (drag to reorder, a checkbox to run, an
+ * x to remove, which asks first), the active unit and its name, add and remove.
+ */
+
+import { moveItem } from "@client/lib/sortable";
+import { Button, Dialog, InlineInput, type UnitTab, UnitTabs } from "@client/ui";
 import { newUnitId, type StageStatus } from "@shared/workflow/stages";
 import { useState } from "react";
 
@@ -31,11 +36,12 @@ export function useUnits<U extends Unit>(
       onUnits([...units, next]);
       setActive(id);
     },
-    remove: () => {
-      if (!active || units.length <= 1) return;
-      const rest = units.filter((u) => u.id !== active.id);
+    move: (from: number, to: number) => onUnits(moveItem(units, from, to)),
+    remove: (id: string) => {
+      if (units.length <= 1) return;
+      const rest = units.filter((u) => u.id !== id);
       onUnits(rest);
-      setActive(rest[0]?.id ?? null);
+      if (active?.id === id) setActive(rest[0]?.id ?? null);
     },
   };
 }
@@ -46,6 +52,8 @@ export function UnitBar<U extends Unit>({
   onActive,
   onAdd,
   onEnabled,
+  onMove,
+  onRemove,
   status,
   group,
 }: {
@@ -54,6 +62,8 @@ export function UnitBar<U extends Unit>({
   onActive: (id: string) => void;
   onAdd: () => void;
   onEnabled: (id: string, enabled: boolean) => void;
+  onMove: (from: number, to: number) => void;
+  onRemove: (id: string) => void;
   status: StageStatus | undefined;
   group: string;
 }) {
@@ -61,68 +71,38 @@ export function UnitBar<U extends Unit>({
     id: u.id,
     name: u.name,
     enabled: u.enabled,
-    // Only a unit that runs can stop the run.
+    // Only a unit that runs can stop the run (the stages pass no status while they're off).
     warning: u.enabled ? status?.problems.find((p) => p.unit === u.id)?.message : undefined,
   }));
+  const [asking, setAsking] = useState<U | null>(null);
   return (
-    <UnitTabs
-      units={tabs}
-      active={active.id}
-      onActive={onActive}
-      onAdd={onAdd}
-      onEnabledChange={onEnabled}
-      layoutGroup={group}
-    />
-  );
-}
-
-/** The active unit's name and remove, which asks first (its on/off is the checkbox on its tab). */
-export function UnitHeader<U extends Unit>({
-  unit,
-  count,
-  onChange,
-  onRemove,
-}: {
-  unit: U;
-  count: number;
-  onChange: (patch: Partial<U>) => void;
-  onRemove: () => void;
-}) {
-  const [asking, setAsking] = useState(false);
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 py-1 pr-1 pl-1.5">
-      <InlineInput
-        value={unit.name}
-        mono={false}
-        maxLength={32}
-        // A unit always keeps a name: typing over it works, clearing it doesn't.
-        onChange={(e) => e.target.value.trim() && onChange({ name: e.target.value } as Partial<U>)}
-        aria-label="Unit name"
-        className="flex-1"
-      />
-      <IconButton
-        icon="trash"
-        label="Remove this unit"
-        size="sm"
-        disabled={count <= 1}
-        onClick={() => setAsking(true)}
+    <>
+      <UnitTabs
+        units={tabs}
+        active={active.id}
+        onActive={onActive}
+        onAdd={onAdd}
+        onEnabledChange={onEnabled}
+        onMove={onMove}
+        onRemove={(id) => setAsking(units.find((u) => u.id === id) ?? null)}
+        layoutGroup={group}
       />
       <Dialog
-        open={asking}
-        onOpenChange={setAsking}
-        title={`Remove ${unit.name}?`}
+        open={asking !== null}
+        onOpenChange={(open) => !open && setAsking(null)}
+        title={`Remove ${asking?.name ?? "this unit"}?`}
         width={400}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setAsking(false)}>
+            <Button variant="ghost" onClick={() => setAsking(null)}>
               Keep it
             </Button>
             <Button
               variant="danger"
               icon="trash"
               onClick={() => {
-                setAsking(false);
-                onRemove();
+                if (asking) onRemove(asking.id);
+                setAsking(null);
               }}
             >
               Remove
@@ -132,6 +112,29 @@ export function UnitHeader<U extends Unit>({
       >
         <p className="text-sm text-fg-2">Its settings go with it. This can't be undone.</p>
       </Dialog>
+    </>
+  );
+}
+
+/** The active unit's name, on its own bar (on, off, order and remove are on its tab). */
+export function UnitHeader<U extends Unit>({
+  unit,
+  onChange,
+}: {
+  unit: U;
+  onChange: (patch: Partial<U>) => void;
+}) {
+  return (
+    <div className="flex items-center rounded-lg border border-line bg-surface-2 py-1 pr-1 pl-1.5">
+      <InlineInput
+        value={unit.name}
+        mono={false}
+        maxLength={32}
+        // A unit always keeps a name: typing over it works, clearing it doesn't.
+        onChange={(e) => e.target.value.trim() && onChange({ name: e.target.value } as Partial<U>)}
+        aria-label="Unit name"
+        className="flex-1"
+      />
     </div>
   );
 }

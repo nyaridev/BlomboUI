@@ -127,7 +127,7 @@ export function SourceBlock() {
         </>
       ) : on ? (
         // What Image to image or Inpaint adds to the first pass, set apart from its settings.
-        <section className="flex flex-col gap-3 border-b border-line pb-4">
+        <section className="flex flex-col gap-3 border-b-2 border-fg-4/70 pb-5">
           <SectionTitle
             icon={inpaint ? "edit" : "image"}
             actions={

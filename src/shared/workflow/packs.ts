@@ -29,6 +29,19 @@ export const NodePack = z.object({
 export type NodePack = z.infer<typeof NodePack>;
 
 /**
+ * Entries Blombo merges into a JSON file in an installed pack's folder before one of its slots
+ * starts (`presets/packs/*.json`, `services/comfy/packconfig.ts`): `merge` is sections → entries;
+ * each entry replaces the one with its key, and everything else in the file is kept. ComfyUI-QwenVL
+ * gets the abliterated vision models this way, which it then lists and downloads when picked.
+ */
+export const PackConfig = z.object({
+  folder: NodePack.shape.folder.unwrap(),
+  file: z.string().regex(/^[\w.-]+\.json$/),
+  merge: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.unknown()))),
+});
+export type PackConfig = z.infer<typeof PackConfig>;
+
+/**
  * ComfyUI-GGUF, which every one of Blombo's own slots gets before it starts, so a .gguf model
  * works on any workflow (the server swaps core loaders for these at run time).
  */

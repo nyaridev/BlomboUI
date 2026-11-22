@@ -494,7 +494,7 @@ function step(id: string, label: string): NodeInstallStep {
 }
 
 /** An existing pack folder in custom_nodes/ (any spelling ComfyUI-Manager uses), or null. */
-async function findPackDir(customNodes: string, folder: string): Promise<string | null> {
+export async function findPackDir(customNodes: string, folder: string): Promise<string | null> {
   let entries: string[] = [];
   try {
     entries = (await fs.readdir(customNodes, { withFileTypes: true }))

@@ -21,7 +21,7 @@ import { type ApiPrompt, nodeInputs, type ObjectInfo } from "../../../shared/wor
 import type { MissingModel, MissingPack, WorkflowHealth } from "../../../shared/workflow/health.ts";
 import type { NodePack } from "../../../shared/workflow/packs.ts";
 import { type NodeMapEntry, packFor } from "../nodemap.ts";
-import { FRONTEND_ONLY_CLASSES, MODEL_INPUTS } from "./nodes.ts";
+import { FRONTEND_ONLY_CLASSES, MODEL_INPUTS, OWN_MODEL_LIST_CLASSES } from "./nodes.ts";
 
 const MODEL_FILE = /\.(safetensors|sft|ckpt|pt|pth|bin|gguf|onnx)$/i;
 
@@ -170,7 +170,9 @@ function missingModels(input: HealthInput, canvas: CanvasNode[]): MissingModel[]
     for (const spec of nodeInputs(def)) {
       const value = node.inputs[spec.name];
       if (typeof value !== "string" || !value || !spec.options) continue;
-      const kind = MODEL_INPUTS[spec.name] ?? null;
+      const kind = OWN_MODEL_LIST_CLASSES.has(node.class_type)
+        ? null
+        : (MODEL_INPUTS[spec.name] ?? null);
       if (!kind && !MODEL_FILE.test(value)) continue;
       const norm = (s: string) => s.replace(/\\/g, "/");
       if (spec.options.some((o) => norm(o) === norm(value))) continue;

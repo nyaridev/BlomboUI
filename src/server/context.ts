@@ -28,6 +28,7 @@ import { installBridge } from "./services/comfy/bridge.ts";
 import { fakeInstallOps } from "./services/comfy/fixtures/fake-install-ops.ts";
 import { ComfyInstaller } from "./services/comfy/installer.ts";
 import { NodePackInstaller } from "./services/comfy/nodepacks.ts";
+import { applyPackConfigs, readPackConfigs } from "./services/comfy/packconfig.ts";
 import { OWN_SLOT } from "./services/comfy/slots.ts";
 import { StatsSampler } from "./services/comfy/stats.ts";
 import { ComfySupervisor } from "./services/comfy/supervisor.ts";
@@ -112,16 +113,18 @@ export function createServices(config: ServerConfig): Services {
     runtimeDir: config.runtimeDir,
     keepAlive: config.dev,
     // Every managed slot gets the current blombo-bridge before ComfyUI starts (ADR-0009), and
-    // Blombo's own slots ComfyUI-GGUF (a ComfyUI folder of the user's is left as it is).
+    // Blombo's own slots ComfyUI-GGUF and presets/packs' entries in installed packs (a ComfyUI
+    // folder of the user's is left as it is).
     prepareSlot: async (layout) => {
-      const result = await installBridge(path.join(layout.comfyDir, "custom_nodes"), {
-        source: bridgeSource,
-        api: apiOrigin,
-      });
-      const gguf =
-        layout.slot === OWN_SLOT ? null : await nodePacks.ensureBase(layout, [GGUF_PACK]);
+      const customNodes = path.join(layout.comfyDir, "custom_nodes");
+      const result = await installBridge(customNodes, { source: bridgeSource, api: apiOrigin });
+      const own = layout.slot === OWN_SLOT;
+      const gguf = own ? null : await nodePacks.ensureBase(layout, [GGUF_PACK]);
+      const packConfig = own
+        ? null
+        : await applyPackConfigs(customNodes, await readPackConfigs(config.presetsDir));
       const bridgeNote = result === "current" ? null : `Blombo bridge ${result} in custom_nodes/.`;
-      return [bridgeNote, gguf].filter(Boolean).join(" ") || null;
+      return [bridgeNote, gguf, packConfig].filter(Boolean).join(" ") || null;
     },
     // --fake-comfy (dev checks): the fake ComfyUI stands in for the slot's main.py and only
     // shows the stage packs that are in the slot's custom_nodes/.

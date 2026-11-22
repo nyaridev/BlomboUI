@@ -13,6 +13,7 @@ const info = {
     output: ["UPSCALE_MODEL"],
   },
   KSampler: { input: { required: { sampler_name: [["euler", "dpmpp_2m"]] } }, output: [] },
+  AILab_QwenVL_GGUF: { input: { required: { model_name: [["Qwen3VL.gguf"]] } }, output: [] },
 } as unknown as ObjectInfo;
 
 const SHA = "a".repeat(40);
@@ -74,6 +75,7 @@ describe("checkHealth", () => {
       "4": { class_type: "UpscaleModelLoader", inputs: { model_name: "linked.pth" } },
       "5": { class_type: "UpscaleModelLoader", inputs: { model_name: "evil.pth" } },
       "6": { class_type: "KSampler", inputs: { sampler_name: "gone_sampler" } },
+      "7": { class_type: "AILab_QwenVL_GGUF", inputs: { model_name: "Abliterated.gguf" } },
     };
     const graph = {
       nodes: [
@@ -124,6 +126,8 @@ describe("checkHealth", () => {
       },
       // A link to another host is ignored; a sampler isn't a model.
       { file: "evil.pth", kind: "upscale_models", nodes: ["5 · model_name"], download: null },
+      // QwenVL's model_name is its own list, not the upscale models folder.
+      { file: "Abliterated.gguf", kind: null, nodes: ["7 · model_name"], download: null },
     ]);
   });
 

@@ -9,6 +9,7 @@ import { allBlocks, LayoutDocument } from "../../../shared/layout/schema.ts";
 import { ObjectInfo } from "../../../shared/workflow/graph.ts";
 import { resolveBind } from "../../../shared/workflow/manifest.ts";
 import { createConfig, parseFlags } from "../../config.ts";
+import { readPackConfigs } from "../comfy/packconfig.ts";
 import { ProfileService } from "../profiles.ts";
 import { outputRoles } from "./analyze.ts";
 import { compile, withValues } from "./compile.ts";
@@ -68,7 +69,14 @@ describe("built-in presets", async () => {
     });
   });
 
-  it("Caption images and Dataset prep caption with WD14 tags, or Qwen-VL when switched", () => {
+  it("Caption images and Dataset prep caption with WD14 tags, or Qwen-VL when switched", async () => {
+    // The models presets/packs adds to QwenVL's list show by the name QwenVL gives them (the file's).
+    const added = (await readPackConfigs(config.presetsDir))
+      .filter((c) => c.folder === "ComfyUI-QwenVL")
+      .flatMap((c) => Object.values(c.merge).flatMap((s) => Object.values(s)))
+      .flatMap((e) => e.model_files as string[])
+      .map((f) => path.basename(f));
+    expect(added).toContain("Huihui-Qwen3-VL-4B-Instruct-abliterated-Q8_0.gguf");
     for (const id of ["caption", "dataset-prep"]) {
       const preset = presets.find((p) => p.manifest.id === id);
       if (!preset) throw new Error(`no ${id}`);
@@ -77,6 +85,7 @@ describe("built-in presets", async () => {
       // QwenVL's model list is its own (it downloads them), not the upscale models folder.
       expect(model).toMatchObject({ type: "enum" });
       expect(model?.options).toContain("Qwen3VL-4B-Instruct-Q8_0.gguf");
+      expect(model?.options).toEqual(expect.arrayContaining(added));
       expect(model).not.toHaveProperty("modelKind");
       const toggle = manifest.bindings.find((b) => b.label.startsWith("Qwen-VL captions"));
       expect(toggle).toMatchObject({ type: "bool" });

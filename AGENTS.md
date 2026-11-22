@@ -77,7 +77,7 @@ src/
 │                 node → repository map) · devinfo (the Saved data view:
 │   │                 folder, tables, an image's raw metadata; its /api/dev routes exist in dev mode only)
 │   │   ├── comfy/        supervisor · client · stats · paths · slots · installer (slots, progress)
-│   │   │                 nodepacks (stage custom nodes into a slot) · uv (shared by both installers)
+│   │   │                 nodepacks (stage custom nodes into a slot) · packconfig (presets/packs → packs' files) · uv (shared by both installers)
 │   │   │                 bridge (copy blombo-bridge into custom_nodes) · fixtures/fake-comfy(-page)
 │   │   ├── civitai/      api (cached client) · images (proxy) · normalize · fixtures/fake-civitai
 │   │   ├── gallery/      index (sync, search, favorites, trash, libraries) · meta · home ·
@@ -124,6 +124,7 @@ presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turb
                   source-minimax-h3(-flf), source-*-extend and source-scail2-extend for video;
                   smooth (frame interpolation))
                   · layouts/ (default, swap: the character swaps, captions: Caption images and Dataset prep, upscale: Upscale images) · tags/ (starter list)
+                  · packs/ (entries merged into installed packs' files before a slot starts: QwenVL's abliterated models)
 tools/            ensure-build · ensure-app · dev-window · sync-rules · make-icons · build-presets ·
                   bench-gallery
 data/             (gitignored) profiles.json + profiles/<id>/   ← user data, never commit

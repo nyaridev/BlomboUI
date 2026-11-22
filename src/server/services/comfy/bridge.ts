@@ -13,7 +13,7 @@ import { exists, writeFileAtomic, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
 
 /** Files copied from src/comfy-bridge (the .d.ts is only for Blombo's tests). */
-const FILES = ["__init__.py", "web/blombo.js", "web/blombo-core.js"];
+const FILES = ["__init__.py", "nodes_h3.py", "web/blombo.js", "web/blombo-core.js"];
 
 export type BridgeInstall = "installed" | "updated" | "current";
 

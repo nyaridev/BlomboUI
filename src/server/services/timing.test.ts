@@ -34,6 +34,25 @@ describe("RunClock", () => {
     expect(ad).toMatchObject({ label: "ADetailer", steps: 16, ms: 3000 });
   });
 
+  it("keeps another node's steps out of sampling once the samplers are known (SAM 3 tracking)", () => {
+    const clock = new RunClock([{ id: "base", label: "Sampling", nodes: ["68"] }], 0);
+    clock.executing("65", 0);
+    clock.progress("65", 73, 2000);
+    clock.executing("68", 2000);
+    clock.progress("68", 8, 6000);
+    clock.executing("16", 6000); // decode: Other
+    expect(clock.finish(7000)).toEqual([
+      { label: "Sampling", ms: 4000, steps: 8, rate: 2 },
+      { label: "Other", ms: 3000, steps: 0, rate: null },
+    ]);
+  });
+
+  it("counts an unknown sampler's steps as sampling while no sampler is known", () => {
+    const clock = new RunClock([{ id: "base", label: "Sampling", nodes: [] }], 0);
+    clock.progress("9", 10, 2000);
+    expect(clock.finish(2000)[0]).toMatchObject({ label: "Sampling", steps: 10 });
+  });
+
   it("reports a running segment before it finishes", () => {
     const clock = new RunClock(segments, 0);
     clock.executing("3", 0);

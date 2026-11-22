@@ -59,6 +59,7 @@ import {
 import { findPorts, GraphView, mainSamplerInput, type PortLinks } from "./analyze.ts";
 import { CompileError, chainLoras, idGenerator, lorasIn } from "./loras.ts";
 import { MODEL_INPUTS } from "./nodes.ts";
+import { foldSwitches } from "./switches.ts";
 
 export interface LoadedStage {
   pkg: StagePackage;
@@ -963,11 +964,20 @@ export function sourceModes(
   values: Record<string, unknown> = {},
 ): SourceMode[] {
   if (media === "image") return [...IMAGE_SOURCE_MODES];
-  const ports = findPorts(prompt);
-  const videoClass = ports.VIDEO ? (prompt[ports.VIDEO[0]]?.class_type ?? null) : null;
+  // Decide its switches as a run would (the H3 swap's Fast / Quality picks a sampler after
+  // sampling), so the ports are the ones the run's graph has.
+  const graph = structuredClone(prompt);
+  for (const b of bindings) {
+    const node = graph[b.node];
+    const value = values[b.id];
+    if (b.input === "switch" && typeof value === "boolean" && node) node.inputs.switch = value;
+  }
+  foldSwitches(graph);
+  const ports = findPorts(graph);
+  const videoClass = ports.VIDEO ? (graph[ports.VIDEO[0]]?.class_type ?? null) : null;
   const family = workflowFamily(bindings);
   // The files the workflow runs with: its graph's, and the model values picked since.
-  const files = graphFiles(prompt);
+  const files = graphFiles(graph);
   for (const v of Object.values(values)) if (typeof v === "string") files.add(v);
   const fits = (mode: SourceMode) =>
     pickPackage(packages, "source", family, ports, { mode, videoClass, files }).found !== null;

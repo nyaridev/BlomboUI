@@ -876,6 +876,9 @@ export class JobQueue extends Emitter<QueueEvents> {
         const found = node === null ? -1 : segments.findIndex((s) => s.nodes.includes(node));
         const segment = found >= 0 ? found : prev.segment;
         const rate = run.clock?.progress(node, value, Date.now()) ?? null;
+        // Steps of a node that isn't one of the run's samplers (SAM 3 tracking a video's frames)
+        // don't move the bar: it would reach the end before sampling starts.
+        if (found < 0 && node !== null && segments.some((s) => s.nodes.length > 0)) break;
         const n = Math.max(1, segments.length);
         // A detailer runs its steps once per face: never let the bar go backwards.
         const overall = Math.min(

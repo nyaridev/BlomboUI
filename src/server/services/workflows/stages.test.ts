@@ -882,7 +882,17 @@ describe("character swaps (SCAIL 2, MiniMax H3)", () => {
     expect(h3p["26"]?.inputs.expression).toBe("max(5, round((a * 24 - 5) / 17) * 17 + 5)");
     // H3 reads its reference as 24 fps: the window is resampled to that, so a 60 fps video keeps
     // its speed; the sound stays the window's own.
-    expect(h3p["10"]?.inputs["ref_videos.ref_video_0"]).toEqual(["31", 0]);
+    // It's then filled up with copies of its last frame (H3 trims a reference to 17k + 5 frames,
+    // so a 3 s window of 72 would give 56 for a 73-frame run) and made no larger than the output.
+    expect(h3p["10"]?.inputs["ref_videos.ref_video_0"]).toEqual(["53", 0]);
+    expect(h3p["56"]?.inputs).toEqual({ "images.image0": ["31", 0], "images.image1": ["55", 0] });
+    expect(h3p["55"]?.inputs).toEqual({ image: ["54", 0], amount: 16 });
+    expect(h3p["53"]?.inputs).toMatchObject({
+      image: ["56", 0],
+      width: ["51", 1],
+      height: ["52", 1],
+    });
+    expect(h3p["51"]?.inputs).toMatchObject({ expression: "min(a, b)", "values.a": ["22", 0] });
     expect(h3p["10"]?.inputs["ref_video_audios.ref_video_audio_0"]).toEqual(["8", 1]);
     expect(h3p["30"]).toMatchObject({
       class_type: "VideoFrameSample",
@@ -994,8 +1004,99 @@ describe("character swaps (SCAIL 2, MiniMax H3)", () => {
     // for the part's 4 s.
     expect(p["24"]?.inputs.start_time).toBe(4.531);
     expect(p["25"]?.inputs.value).toBe(4);
-    const [joinedId] = one(p, "BatchImagesNode");
+    // The whole video (the swap's own batch node, 56, fills the reference window).
+    const [joinedId] = byClass(p, "BatchImagesNode").find(([id]) => id !== "56") ?? [];
     expect(p["18"]?.inputs.images).toEqual([joinedId, 0]);
+  });
+});
+
+describe("MiniMax H3 swap: Fast and Quality", () => {
+  const quality = (stages: unknown) => {
+    const s = setup("preset:minimax-h3-swap", stages);
+    return { ...s, values: { ...s.values, "n70.switch": true } };
+  };
+  const compileQuality = (stages: unknown, extra: Partial<Parameters<typeof compile>[0]> = {}) => {
+    const s = quality(stages);
+    return compile({
+      manifest: s.manifest,
+      prompt: s.prompt,
+      values: s.values,
+      seed: 42,
+      wildcards: () => undefined,
+      loraFiles: LORAS,
+      filenamePrefix: "day/wf",
+      stages: s.stages,
+      stagePackages: packages,
+      stageImages: { [IMAGE.file]: "blombo/0123456789abcdef.png" },
+      objectInfo: info,
+      ...extra,
+    }).prompt;
+  };
+
+  it("runs Fast by default: the 4-step turbo LoRA and one sampler, no mask", () => {
+    const p = run("preset:minimax-h3-swap", {}).prompt;
+    expectValidGraph(p);
+    expect(byClass(p, "SamplerCustomAdvanced").map(([id]) => id)).toEqual(["15"]);
+    expect(byClass(p, "ComfySwitchNode")).toEqual([]);
+    expect(p["16"]?.inputs.samples).toEqual(["15", 0]);
+    expect(p["17"]?.inputs.samples).toEqual(["15", 0]);
+    expect(p["6"]?.inputs.lora_name).toBe(
+      "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+    );
+    expect(p["13"]?.inputs.steps).toBe(4);
+    for (const cls of ["SAM3_VideoTrack", "BlomboH3KeepSource", "CheckpointLoaderSimple"])
+      expect(byClass(p, cls), cls).toEqual([]);
+  });
+
+  it("runs Quality: the 8-step turbo LoRA and only the tracked person redrawn", () => {
+    const p = compileQuality({});
+    expectValidGraph(p);
+    expect(byClass(p, "SamplerCustomAdvanced").map(([id]) => id)).toEqual(["68"]);
+    expect(p["16"]?.inputs.samples).toEqual(["68", 0]);
+    expect(p["68"]?.inputs).toMatchObject({ latent_image: ["67", 0], sigmas: ["61", 0] });
+    expect(p["61"]?.inputs.steps).toBe(8);
+    expect(p["60"]?.inputs).toMatchObject({
+      lora_name: "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      model: ["5", 0],
+    });
+    expect(p["67"]?.inputs).toMatchObject({
+      latent: ["10", 1],
+      images: ["53", 0],
+      mask: ["66", 0],
+    });
+    // Fast's own LoRA, steps and guider are gone; the swap LoRA both use stays.
+    for (const id of ["6", "13", "14", "15"]) expect(p[id], id).toBeUndefined();
+    expect(p["5"]).toBeDefined();
+  });
+
+  it("continues a video in Quality too, anchored on H3's latent", () => {
+    const VIDEO = {
+      ...IMAGE,
+      file: "00112233aabbccdd.mp4",
+      label: "so-far.mp4",
+      duration: 90 / 24,
+      frames: 90,
+      fps: 24,
+    };
+    const s = quality({});
+    expect(sourceModes(s.prompt, packages, s.manifest.bindings, "video", s.values)).toContain(
+      "extend",
+    );
+    const p = compileQuality(
+      {
+        source: {
+          mode: "extend",
+          video: VIDEO,
+          window: { start: 1, seconds: 8 - 5 / 24, part: 4 },
+        },
+      },
+      { stageImages: { [VIDEO.file]: "blombo/00112233aabbccdd.mp4" } },
+    );
+    expectValidGraph(p);
+    const [guideId, guide] = one(p, "MiniMaxH3AddGuide");
+    expect(guide.inputs).toMatchObject({ positive: ["10", 0], latent: ["10", 1] });
+    expect(p["62"]?.inputs.conditioning).toEqual([guideId, 0]);
+    expect(p["68"]?.inputs.latent_image).toEqual(["67", 0]);
   });
 });
 

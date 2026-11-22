@@ -72,6 +72,18 @@
               },
               {
                 "type": "param",
+                "id": "p-quality",
+                "bind": "id:n70.switch",
+                "control": "segmented",
+                "choices": [
+                  "Fast",
+                  "Quality"
+                ],
+                "label": "hidden",
+                "span": 12
+              },
+              {
+                "type": "param",
                 "id": "p-replace",
                 "bind": "id:n31.value",
                 "span": 12
@@ -131,7 +143,11 @@
                 "id": "p-steps",
                 "bind": "role:sampler.steps",
                 "control": "slider",
-                "span": 4
+                "span": 4,
+                "when": {
+                  "bind": "id:n70.switch",
+                  "is": false
+                }
               },
               {
                 "type": "param",

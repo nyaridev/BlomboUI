@@ -111,7 +111,7 @@ src/
 │   │                 number · seeded · cn · fuzzy (palette matching) · notifications (OS notes)
 │   └── styles/       tokens.css (all raw colors) · index.css (Tailwind theme) · base.css ·
 │                     contrast (+ test: text contrast in every theme × accent)
-└── comfy-bridge/ blombo-bridge, the ComfyUI extension (ADR-0009): __init__.py + web/blombo.js +
+└── comfy-bridge/ blombo-bridge, the ComfyUI extension (ADR-0009): __init__.py, nodes_h3.py (the H3 swap's Quality node) + web/blombo.js +
                   web/blombo-core.js (plain JS; tests import the core through its .d.ts)
 src-tauri/        Desktop shell: native window on --url, capability for localhost IPC; app-icon.svg is
                   the icon source (node tools/make-icons.ts)

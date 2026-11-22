@@ -31,6 +31,11 @@ export class RunClock {
     this.segments = segments;
   }
 
+  /** Whether the run's sampler nodes are known (not yet while it waits to compile). */
+  private knowsSamplers(): boolean {
+    return this.segments.some((s) => s.nodes.length > 0);
+  }
+
   private segmentOf(node: string): number {
     return this.segments.findIndex((s) => s.nodes.includes(node));
   }
@@ -41,9 +46,10 @@ export class RunClock {
     if (!open) return;
     const seg = this.segmentOf(open.node);
     const steps = open.done + open.last;
-    // Nodes outside every segment are "Other", unless they reported steps (an unknown sampler
-    // then counts toward the base pass so its speed isn't lost).
-    const index = seg >= 0 ? seg : steps > 0 ? 0 : -1;
+    // Nodes outside every segment are "Other", unless they reported steps while no sampler is
+    // known (an unknown sampler then counts toward the base pass so its speed isn't lost). With
+    // the samplers known, another node's steps (SAM 3 tracking frames) aren't sampling.
+    const index = seg >= 0 ? seg : steps > 0 && !this.knowsSamplers() ? 0 : -1;
     if (index < 0) return;
     const entry = this.per.get(index) ?? { ms: 0, steps: 0 };
     entry.ms += Math.max(0, now - open.at);
@@ -80,7 +86,8 @@ export class RunClock {
       const entry = { ...(this.per.get(i) ?? { ms: 0, steps: 0 }) };
       if (live) {
         const s = this.segmentOf(live.node);
-        if (s === i || (s < 0 && i === 0 && live.done + live.last > 0)) {
+        const unknownSampler = s < 0 && i === 0 && !this.knowsSamplers();
+        if (s === i || (unknownSampler && live.done + live.last > 0)) {
           entry.ms += Math.max(0, now - live.at);
           entry.steps += live.done + live.last;
         }

@@ -98,6 +98,7 @@ describe("installing the bridge", () => {
     await installBridge(customNodes, { source, api: "http://blombo.test" });
     const dir = path.join(customNodes, "blombo-bridge");
     expect(fs.existsSync(path.join(dir, "__init__.py"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, "nodes_h3.py"))).toBe(true);
     expect(fs.existsSync(path.join(dir, "web", "blombo.js"))).toBe(true);
     expect(fs.existsSync(path.join(dir, "web", "blombo-core.d.ts"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(path.join(dir, "web", "config.json"), "utf8"))).toEqual({

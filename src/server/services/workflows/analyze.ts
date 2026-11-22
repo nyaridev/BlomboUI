@@ -230,6 +230,16 @@ function traceLatentSize(g: GraphView, link: ApiLink | null): string | null {
   return null;
 }
 
+/** The link on the latent path from `link` back to node `target` (which output of it is used). */
+function linkInto(g: GraphView, link: ApiLink | null, target: string): ApiLink | null {
+  let cur = link;
+  for (let i = 0; cur && i < 12; i++) {
+    if (cur[0] === target) return cur;
+    cur = firstLink(g, cur[0], LATENT_PASS);
+  }
+  return null;
+}
+
 /** The node that sets a video's size and length (it has a `length`), or null for images. */
 function videoLatent(g: GraphView, link: ApiLink | null): string | null {
   const id = traceLatentSize(g, link);
@@ -392,8 +402,9 @@ export function findPorts(prompt: ApiPrompt): PortLinks {
   if (parts.negative) ports.NEGATIVE = parts.negative;
   if (parts.latent) ports.START = parts.latent;
   const video = videoLatent(g, parts.latent);
-  // START itself when the sampler reads it straight (its output slot: MiniMax H3's is the second).
-  if (video) ports.VIDEO = parts.latent?.[0] === video ? parts.latent : [video, 0];
+  // The link out of the video's latent node, so its output slot is kept (MiniMax H3's is the
+  // second) also when a node sits between it and the sampler (the H3 swap's Quality mask).
+  if (video) ports.VIDEO = linkInto(g, parts.latent, video) ?? [video, 0];
   const encoder = findEncoder(g, parts.positive);
   const clip = encoder ? g.link(encoder, "clip") : null;
   if (clip) ports.CLIP = clip;

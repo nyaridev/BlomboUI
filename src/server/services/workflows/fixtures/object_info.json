@@ -6460,5 +6460,141 @@
     "output_node": false,
     "display_name": "Image Composite Masked",
     "category": "image/compositing"
+  },
+  "SAM3_TrackToMask": {
+    "input": {
+      "required": {
+        "track_data": [
+          "SAM3_TRACK_DATA",
+          {
+            "display_name": "track_data"
+          }
+        ],
+        "object_indices": [
+          "STRING",
+          {
+            "display_name": "object_indices",
+            "tooltip": "Comma-separated object indices to include (e.g. '0,2,3'). Empty = all objects.",
+            "default": "",
+            "multiline": false
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["track_data", "object_indices"]
+    },
+    "is_input_list": false,
+    "output": ["MASK"],
+    "output_is_list": [false],
+    "output_name": ["masks"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SAM3_TrackToMask",
+    "display_name": "SAM3 Track to Mask",
+    "description": "",
+    "python_module": "comfy_extras.nodes_sam3",
+    "category": "image/detection",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "BlomboH3KeepSource": {
+    "input": {
+      "required": {
+        "latent": [
+          "LATENT",
+          {
+            "tooltip": "The MiniMax H3 latent to sample (from Reference to Video)."
+          }
+        ],
+        "vae": [
+          "VAE",
+          {
+            "tooltip": "The H3 video VAE, to encode the source frames."
+          }
+        ],
+        "images": [
+          "IMAGE",
+          {
+            "tooltip": "The source video's frames (any size; resized to the latent's)."
+          }
+        ],
+        "mask": [
+          "MASK",
+          {
+            "tooltip": "Where to redraw: the tracked person, one mask per frame."
+          }
+        ],
+        "grow": [
+          "INT",
+          {
+            "default": 64,
+            "min": 0,
+            "max": 256,
+            "tooltip": "Pixels added around the mask."
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["latent", "vae", "images", "mask", "grow"]
+    },
+    "is_input_list": false,
+    "output": ["LATENT"],
+    "output_is_list": [false],
+    "output_name": ["LATENT"],
+    "name": "BlomboH3KeepSource",
+    "display_name": "Keep the source outside a mask (MiniMax H3)",
+    "description": "Keeps the source video outside the mask: the H3 latent starts from the source and only the masked part is sampled.",
+    "python_module": "custom_nodes.blombo-bridge",
+    "category": "blombo",
+    "output_node": false,
+    "has_intermediate_output": false,
+    "search_aliases": []
+  },
+  "RepeatImageBatch": {
+    "input": {
+      "required": {
+        "image": ["IMAGE", {}],
+        "amount": [
+          "INT",
+          {
+            "default": 1,
+            "min": 1,
+            "max": 4096
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["image", "amount"]
+    },
+    "is_input_list": false,
+    "output": ["IMAGE"],
+    "output_is_list": [false],
+    "output_name": ["IMAGE"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "RepeatImageBatch",
+    "display_name": "Repeat Image Batch",
+    "description": "",
+    "python_module": "comfy_extras.nodes_images",
+    "category": "image/batch",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["duplicate image", "clone image"],
+    "essentials_category": null,
+    "has_intermediate_output": false
   }
 }

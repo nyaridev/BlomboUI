@@ -139,3 +139,43 @@ Decided:
   own changes.
 - The MP4 reader takes QuickTime's second handler box (`minf`'s data handler) into account, so a
   `.mov` stage video's frames and frame rate are read.
+
+## Update 2026-11-22: H3 swap, Fast and Quality
+
+The owner asked for a faster and better MiniMax H3 swap. About 30 variants were run on the Dev
+profile (two clips, one seed each, an RTX 5080 with PyTorch cu128), and the results are in the Dev
+gallery (`h3-swap-compare/`). Decided (`presets/workflows/minimax-h3-swap`, preset version 2):
+
+- **Fast and Quality** are one `$Quality` If/Else Switch (node 70) after sampling, shown as two
+  buttons on the swap card (Fast, off, by default). Each side has its own turbo LoRA, scheduler,
+  guider and sampler; `foldSwitches` drops the side not picked before stages splice in, so the
+  extend package, Long video and the stage check see one sampler as before (`sourceModes` folds
+  them too). Steps shows in Fast only.
+  - **Fast:** lightx2v's ref2v turbo 4-step v1.0 at 4 steps. About 90 s for 3 s at 0.48 MP
+    (55 s sampling), against 180–220 s for version 1, and the swap looked the same.
+  - **Quality:** the FL2V turbo 8-step v1.0 the swap LoRA's author tests with, and only the
+    person redrawn: SAM 3.1 tracks them, and blombo-bridge's `BlomboH3KeepSource` puts the source
+    video's latent outside their mask (grown 64 px) with a noise mask on H3's nested latent (the
+    way H3 Relay's ApplyEditMask does). The room stays the real footage (35.7 dB against the
+    source on a background patch, 28.0 dB without the mask). About 250 s. Frames where tracking
+    finds nobody take the nearest tracked frame; nobody at all is an error that says to pick Fast.
+- **The reference video is no bigger than the output** (`ImageScale` to the size the run makes,
+  never above the source's): H3 attends to every reference token at every step, and a 720×1280
+  reference for a 544×960 run cost 1.5–2× the sampling time for no visible gain.
+- **The reference is filled to the run's length** with 16 copies of its last frame: H3 trims a
+  reference video to 17k + 5 frames, so a 3 s window (72 frames) gave it 56 for a 73-frame run and
+  the last 0.7 s had no reference motion. H3 cuts the reference to the run's length, so the copies
+  only fill what's missing. (Reading a frame longer would hide Length from the analyzer, which
+  only follows a duration link to a plain value.)
+- Version 1's ref2v turbo 4-step v0.1 run at 8 steps put the reference picture's pose in the first
+  frame on one clip; both new LoRAs started from the video's pose.
+- **Clothes come from the picture, not the prompt.** With a full-body picture H3 dresses the
+  person in its outfit whatever the prompt says; a head-and-shoulders crop keeps the video's
+  clothing. Said in the docs; no crop setting for now.
+- Not faster on this setup: the INT8 and w6a8 bases (33–36 and 47 s a step against about 20 for
+  fp8), `BlockSparseAttention` (no Sol-Attn kernel was compiled for the GPU, so it stayed dense) and
+  the INT8 video VAE. Comfy-Org says the INT8 path wants PyTorch cu130; a cu130 slot is untried.
+- Progress from a node that isn't one of the run's samplers (SAM 3's tracking) no longer moves the
+  bar or counts as sampling once the samplers are known (`jobs.ts`, `timing.ts`).
+- Installing a preset adds a new workflow; a profile's existing copy keeps version 1's graph until
+  the preset is added again from Built-in.

@@ -39,3 +39,13 @@ The user wants an "Open in ComfyUI" button that opens ComfyUI in a new window to
 ## Update (show what runs, 2026-11-17)
 
 Edit in ComfyUI opens the workflow's own graph: stages (source, ControlNet, Hires fix, ADetailer, smooth motion) are spliced in only when a run is compiled (ADR-0004), so a stage's nodes never become part of the workflow. To see the whole graph anyway, **Show what runs in ComfyUI** opens a **view session**: `POST /api/workflows/:id/view-session` with the values and stage settings on screen; `JobQueue.compileView` compiles them through the same `compileRun` a queued run uses (stage images uploaded, wildcards and LoRAs resolved, the seed Generate shows), without queuing or saving anything. The token keeps that graph; `GET /api/bridge/session/:token` answers it as a UI graph (`apiToUi`) with `view: true`. The extension (bridge v3) loads it as "<name> (what runs)" with a read-only bar (Close only), and the server refuses a save with a view token (`view_only`), so an older bridge can't save it either. Creating a view needs bridge v3: an older one gets the "restart ComfyUI" message. What would stop a run doesn't stop a view: `compile()` takes a `report` callback that collects stage problems, missing wildcards and missing LoRAs (kept by name) instead of throwing, and the session carries them as `problems`; Blombo's toast names the first, and bridge v4 shows how many in its bar and all of them in a warning toast. ComfyUI restores its saved tabs (or opens a blank workflow) after extensions' `setup`, while `app.extensionManager.spinner` is on, so since bridge v5 `setup` doesn't wait for the session: the graph loads once the spinner is off (at most 20 s), or the restored tab would cover it. The fake ComfyUI page does the same restore, so its checks catch this.
+
+## Update (a node for the H3 swap, 2026-11-22)
+
+The bridge now also carries Python nodes that Blombo's built-in workflows need and ComfyUI doesn't
+have, starting with `BlomboH3KeepSource` (`nodes_h3.py`, the H3 swap's Quality mode, ADR-0021 →
+Update 2026-11-22). It ships where the bridge already goes (every managed slot, and Install bridge
+for your own ComfyUI), so no third-party pack is needed. The node imports ComfyUI's modules only when
+it runs, and `__init__.py` registers it inside a `try`, so a ComfyUI without MiniMax H3 still loads
+the bridge and editing keeps working. Bridge v6. A ComfyUI that was running when the bridge was
+updated gets the node after a restart.

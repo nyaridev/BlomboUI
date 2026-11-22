@@ -40,13 +40,20 @@
       ]
     },
     "_meta": {
-      "title": "Character Swap LoRA"
+      "title": "Character Swap LoRA",
+      "models": [
+        {
+          "name": "h3_character_swap_v1.5.safetensors",
+          "url": "https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA/resolve/main/h3_character_swap_v1.5.safetensors",
+          "directory": "loras"
+        }
+      ]
     }
   },
   "6": {
     "class_type": "LoraLoaderModelOnly",
     "inputs": {
-      "lora_name": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+      "lora_name": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
       "strength_model": 1,
       "model": [
         "5",
@@ -54,7 +61,14 @@
       ]
     },
     "_meta": {
-      "title": "Turbo LoRA"
+      "title": "Turbo LoRA (Fast)",
+      "models": [
+        {
+          "name": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+          "url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+          "directory": "loras"
+        }
+      ]
     }
   },
   "7": {
@@ -118,7 +132,7 @@
         0
       ],
       "ref_videos.ref_video_0": [
-        "31",
+        "53",
         0
       ],
       "ref_video_audios.ref_video_audio_0": [
@@ -143,7 +157,7 @@
     "class_type": "BasicScheduler",
     "inputs": {
       "scheduler": "normal",
-      "steps": 8,
+      "steps": 4,
       "denoise": 1,
       "model": [
         "6",
@@ -162,6 +176,9 @@
         "10",
         0
       ]
+    },
+    "_meta": {
+      "title": "Guider (Fast)"
     }
   },
   "15": {
@@ -187,13 +204,16 @@
         "10",
         1
       ]
+    },
+    "_meta": {
+      "title": "Sampler (Fast)"
     }
   },
   "16": {
     "class_type": "VAEDecode",
     "inputs": {
       "samples": [
-        "15",
+        "70",
         0
       ],
       "vae": [
@@ -206,7 +226,7 @@
     "class_type": "VAEDecodeAudio",
     "inputs": {
       "samples": [
-        "15",
+        "70",
         0
       ],
       "vae": [
@@ -282,7 +302,7 @@
   "23": {
     "class_type": "PrimitiveFloat",
     "inputs": {
-      "value": 1.0
+      "value": 1
     },
     "_meta": {
       "title": "$Swap strength"
@@ -295,7 +315,7 @@
         "7",
         0
       ],
-      "start_time": 0.0,
+      "start_time": 0,
       "duration": [
         "25",
         0
@@ -309,7 +329,7 @@
   "25": {
     "class_type": "PrimitiveFloat",
     "inputs": {
-      "value": 3.0
+      "value": 3
     },
     "_meta": {
       "title": "Seconds"
@@ -401,6 +421,292 @@
     },
     "_meta": {
       "title": "The window at 24 fps"
+    }
+  },
+  "51": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "min(a, b)",
+      "values.a": [
+        "22",
+        0
+      ],
+      "values.b": [
+        "27",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Reference width"
+    }
+  },
+  "52": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "min(a, b)",
+      "values.a": [
+        "22",
+        1
+      ],
+      "values.b": [
+        "27",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "Reference height"
+    }
+  },
+  "53": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "56",
+        0
+      ],
+      "upscale_method": "area",
+      "width": [
+        "51",
+        1
+      ],
+      "height": [
+        "52",
+        1
+      ],
+      "crop": "disabled"
+    },
+    "_meta": {
+      "title": "The window at the output size"
+    }
+  },
+  "54": {
+    "class_type": "ImageFromBatch",
+    "inputs": {
+      "image": [
+        "31",
+        0
+      ],
+      "batch_index": -1,
+      "length": 1
+    },
+    "_meta": {
+      "title": "The window's last frame"
+    }
+  },
+  "55": {
+    "class_type": "RepeatImageBatch",
+    "inputs": {
+      "image": [
+        "54",
+        0
+      ],
+      "amount": 16
+    },
+    "_meta": {
+      "title": "Copies of it"
+    }
+  },
+  "56": {
+    "class_type": "BatchImagesNode",
+    "inputs": {
+      "images.image0": [
+        "31",
+        0
+      ],
+      "images.image1": [
+        "55",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "The window, filled to the run's length"
+    }
+  },
+  "60": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "strength_model": 1,
+      "model": [
+        "5",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Turbo LoRA (Quality)",
+      "models": [
+        {
+          "name": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+          "url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+          "directory": "loras"
+        }
+      ]
+    }
+  },
+  "61": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "scheduler": "normal",
+      "steps": 8,
+      "denoise": 1,
+      "model": [
+        "60",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Steps (Quality)"
+    }
+  },
+  "62": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "60",
+        0
+      ],
+      "conditioning": [
+        "10",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Guider (Quality)"
+    }
+  },
+  "63": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sam3.1_multiplex_fp16.safetensors"
+    },
+    "_meta": {
+      "title": "SAM 3",
+      "models": [
+        {
+          "name": "sam3.1_multiplex_fp16.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/sam3.1/resolve/main/checkpoints/sam3.1_multiplex_fp16.safetensors",
+          "directory": "checkpoints"
+        }
+      ]
+    }
+  },
+  "64": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "person",
+      "clip": [
+        "63",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "Who to replace"
+    }
+  },
+  "65": {
+    "class_type": "SAM3_VideoTrack",
+    "inputs": {
+      "images": [
+        "53",
+        0
+      ],
+      "model": [
+        "63",
+        0
+      ],
+      "conditioning": [
+        "64",
+        0
+      ],
+      "detection_threshold": 0.5,
+      "max_objects": 1,
+      "detect_interval": 1
+    },
+    "_meta": {
+      "title": "Track the person"
+    }
+  },
+  "66": {
+    "class_type": "SAM3_TrackToMask",
+    "inputs": {
+      "track_data": [
+        "65",
+        0
+      ],
+      "object_indices": ""
+    },
+    "_meta": {
+      "title": "Their mask"
+    }
+  },
+  "67": {
+    "class_type": "BlomboH3KeepSource",
+    "inputs": {
+      "latent": [
+        "10",
+        1
+      ],
+      "vae": [
+        "3",
+        0
+      ],
+      "images": [
+        "53",
+        0
+      ],
+      "mask": [
+        "66",
+        0
+      ],
+      "grow": 64
+    },
+    "_meta": {
+      "title": "Keep the rest of the video"
+    }
+  },
+  "68": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "11",
+        0
+      ],
+      "guider": [
+        "62",
+        0
+      ],
+      "sampler": [
+        "12",
+        0
+      ],
+      "sigmas": [
+        "61",
+        0
+      ],
+      "latent_image": [
+        "67",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Sampler (Quality)"
+    }
+  },
+  "70": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "15",
+        0
+      ],
+      "on_true": [
+        "68",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "$Quality"
     }
   }
 }

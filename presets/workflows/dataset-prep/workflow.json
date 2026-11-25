@@ -10,7 +10,7 @@
   "parentId": null,
   "preset": {
     "id": "dataset-prep",
-    "version": 5
+    "version": 6
   },
   "bindings": [
     {
@@ -449,7 +449,7 @@
     "n9.temperature": 0.6,
     "n9.top_p": 0.9,
     "n9.top_k": 0,
-    "n9.custom_prompt": "",
+    "n9.custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
     "n9.memory_management": "Keep in Memory"
   },
   "run": {

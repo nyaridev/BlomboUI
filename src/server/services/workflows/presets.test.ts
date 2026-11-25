@@ -95,6 +95,9 @@ describe("built-in presets", async () => {
       const joyModel = manifest.bindings.find((b) => b.label === "JoyCaption · Model");
       expect(joyModel).toMatchObject({ type: "enum" });
       expect(manifest.values[joyModel?.id ?? ""]).toBe("JoyCaption Beta One (Q8_0)");
+      // Both sentence captioners start from the same Subject formula.
+      expect(manifest.values["n9.custom_prompt"]).toMatch(/^Mark the subject as `Subject`/);
+      expect(manifest.values["n9.custom_prompt"]).toBe(manifest.values["n4.custom_prompt"]);
       const classes = (on: boolean, joy = false) => {
         const run = compile({
           manifest,

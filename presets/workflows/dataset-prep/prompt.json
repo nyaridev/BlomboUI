@@ -133,7 +133,7 @@
       "temperature": 0.6,
       "top_p": 0.9,
       "top_k": 0,
-      "custom_prompt": "",
+      "custom_prompt": "Mark the subject as `Subject`.\n\nCaption provided image with following formula:\n\n[Medium + shot type] of Subject.\n[pose / action / expression], [wardrobe], [environment / background],\n[lighting], [camera / lens / DoF], [film / texture / color treatment].\n\nOutput only the caption. No comments and notes allowed.",
       "memory_management": "Keep in Memory"
     },
     "_meta": {

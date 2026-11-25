@@ -16,6 +16,7 @@ export type SettingsPage =
   | "autocomplete"
   | "notifications"
   | "comfy"
+  | "training"
   | "shortcuts"
   | "about";
 
@@ -121,6 +122,13 @@ export const SETTINGS_PAGES: Array<{
     icon: "workflow",
     group: "System",
     keywords: "install slot bridge restart",
+  },
+  {
+    id: "training",
+    label: "Training",
+    icon: "activity",
+    group: "System",
+    keywords: "lora trainer ai-toolkit install pytorch cuda",
   },
   {
     id: "shortcuts",

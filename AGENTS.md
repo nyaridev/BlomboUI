@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0022, all accepted and built)
+- `docs/adr/`: decisions and why (0001–0022 accepted and built; 0023, LoRA training with ai-toolkit, accepted and being built milestone by milestone)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them
@@ -28,7 +28,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 | `node tools/build-presets.ts [--comfy <url>]` | Rebuild built-in presets' bindings and `graph.json` from their `prompt.json` |
 | `node --expose-gc tools/bench-gallery.ts [--images 20000] [--dir runtime/bench-gallery] [--keep]` | Gallery benchmark: a throwaway library of ComfyUI-style PNGs, first index, resync, list and search latency, thumbnails and memory through the real routes. Numbers live in `docs/performance.md`. It only clears a folder it made |
 | `node src/server/services/comfy/fixtures/fake-comfy.ts --port 8297 --step-ms 120 [--output-directory DIR]` | A fake ComfyUI (no GPU): point a throwaway profile at it (external URL) to try Generate end to end. With an output directory it writes each image there (with metadata), so the gallery's live inserts work too. Its `/object_info` includes the Impact Pack, Impact Subpack and controlnet_aux nodes the stages use and the batch presets' nodes (with `--custom-nodes DIR`, only the packs whose folder is in DIR); it takes `/upload/image`, answers `GET /queue` (and tests can drop its sockets: `dropSockets()`), reports progress per sampler node (so stage segments show), keeps Preview Image results as temp images, returns tags for tagger nodes, and `/view` serves the images it wrote. With `--custom-nodes`, `/` is a stand-in ComfyUI page that loads custom nodes' web extensions (blombo-bridge) |
-| `node src/server/main.ts --dev … --fake-comfy` | Dev checks only: managed slots run the fake ComfyUI (with `--custom-nodes` on the slot's `custom_nodes/`), and custom node installs use fake downloads and a fake uv (`services/comfy/fixtures/fake-install-ops.ts`). Make a slot by hand in the throwaway runtime (`comfyui/<slot>/ComfyUI/main.py` and `.venv/Scripts/python.exe`, both empty) to click through **Install** on a stage or batch notice. The slot gets blombo-bridge on start, so **Edit in ComfyUI** opens the fake ComfyUI page with the bridge's bar (Save to Blombo, Save as copy, Send to Blombo) |
+| `node src/server/main.ts --dev … --fake-comfy` | Dev checks only: managed slots run the fake ComfyUI (with `--custom-nodes` on the slot's `custom_nodes/`), and custom node installs and the trainer install (Settings → Training) use fake downloads, a fake uv and a fake nvidia-smi (`services/comfy/fixtures/fake-install-ops.ts`). Make a slot by hand in the throwaway runtime (`comfyui/<slot>/ComfyUI/main.py` and `.venv/Scripts/python.exe`, both empty) to click through **Install** on a stage or batch notice. The slot gets blombo-bridge on start, so **Edit in ComfyUI** opens the fake ComfyUI page with the bridge's bar (Save to Blombo, Save as copy, Send to Blombo) |
 | `node src/server/main.ts --dev --port 4391 --data <tmp> --runtime <tmp>` + `BLOMBO_API_PORT=4391 BLOMBO_WEB_PORT=4392 vite` | A second, throwaway dev instance (own profiles, slots and caches) next to one that's already running |
 | `node src/server/services/civitai/fixtures/fake-civitai.ts --port 8298 [--slow <bytes/s>] [--file-kb N]` | A fake Civitai and model catalog (API, images, 120 community posts per version, paged, by sort and period (none for versions ending in 3), ranged downloads, an early-access file, the site search that date ranges use, and `/api/v1/enums` with a few base models the built-in list lacks). Start the server with `--civitai http://127.0.0.1:8298 --catalog http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298` to browse and download without the real site (the last one answers the catalog's download counts); its API key is `FAKE_KEY` in that file |
 
@@ -46,6 +46,7 @@ src/
 │                 compare (saved comparisons: every combination of any number of axes)
 │                 videoparts (a video input's window: its frames, parts, each part's window)
 │                 history (job log, usage stats, snippets, model marks)
+│                 training (LoRA training, ADR-0023: the trainer install's shapes)
 │                 shortcuts (actions, defaults, combos)
 │                 salvage (read saved data value by value: clamp, default, drop one item)
 │                 layout/schema · workflow/{roles,manifest,graph,stages,packs}
@@ -58,7 +59,7 @@ src/
 │   │                 profiles · system · settings · comfy · workflows · jobs · wildcards
 │   │                 gallery · models · fileinfo · civitai · downloads · manager
 │   │                 stages · autocomplete · bridge (/api/bridge, CORS) · scripts · batch
-│   │                 compare
+│   │                 compare · training (the trainer: status, install)
 │   │                 history (job log, errors, prompts, stats, snippets, model marks)
 │   ├── services/     profiles · settings · system · window · live (bus) · jobs (queue)
 │   │                 wildcards · models · fileinfo · downloads (queue) · lookup (hash → Civitai)
@@ -79,6 +80,8 @@ src/
 │   │   ├── comfy/        supervisor · client · stats · paths · slots · installer (slots, progress)
 │   │   │                 nodepacks (stage custom nodes into a slot) · packconfig (presets/packs → packs' files) · uv (shared by both installers)
 │   │   │                 bridge (copy blombo-bridge into custom_nodes) · fixtures/fake-comfy(-page)
+│   │   ├── training/     aitk (the pinned ai-toolkit, paths, requirements and CUDA helpers) ·
+│   │   │                 installer (into runtime/trainers/ai-toolkit/<version>-<commit>/, ADR-0023)
 │   │   ├── civitai/      api (cached client) · images (proxy) · normalize · fixtures/fake-civitai
 │   │   ├── gallery/      index (sync, search, favorites, trash, libraries) · meta · home ·
 │   │   │                 imports (Add to gallery: imported/, civitai/ + sidecars) · files (reading
@@ -101,7 +104,7 @@ src/
 │   ├── features/     profiles · generate · compare (Generate's sub-view) · gallery · fileinfo ·
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings · downloads ·
-│   │                 history (generations, downloads, Civitai)
+│   │                 history (generations, downloads, Civitai) · training (the Training tab)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·
 │   │                 storage (Saved data: the profile's files, tables, formats and image
 │   │                 metadata, explained; dev only, avatar menu) · preview
@@ -158,11 +161,11 @@ workflow's node at a port, in `stage.json`, `sourceModes()` in `services/workflo
 
 **Preview data:** only the Design Lab's sample prompt (`features/preview/mock.ts`) is still a sample. Never build new features on preview data.
 
-**Portable, no installer:** BlomboUI runs from the cloned folder through the launchers. Everything it writes stays in `data/` and `runtime/`; nothing goes to AppData or the registry (the desktop window keeps its WebView2 profile and size in `runtime/app/`). Only ComfyUI slots, and the custom node packs stages and batch presets need inside them (plus blombo-bridge), can be installed by the app, into `runtime/comfyui/`. Batch results and Install bridge for your own ComfyUI write only where you pick.
+**Portable, no installer:** BlomboUI runs from the cloned folder through the launchers. Everything it writes stays in `data/` and `runtime/`; nothing goes to AppData or the registry (the desktop window keeps its WebView2 profile and size in `runtime/app/`). Only ComfyUI slots, and the custom node packs stages and batch presets need inside them (plus blombo-bridge), can be installed by the app, into `runtime/comfyui/`, and the LoRA trainer, ai-toolkit, into `runtime/trainers/` (ADR-0023). Batch results and Install bridge for your own ComfyUI write only where you pick.
 
 ## Golden rules
 
-1. **ComfyUI is the engine.** Graphs stay real ComfyUI graphs. Bind and patch them; never build a parallel engine.
+1. **ComfyUI is the engine for generating.** Graphs stay real ComfyUI graphs. Bind and patch them; never build a parallel engine. Training is the one exception: it runs a pinned ai-toolkit (ADR-0023), never a trainer of our own.
 2. **One schema per shape.** Anything that crosses the wire or lands on disk is a Zod schema in `src/shared/`. Never declare the same shape twice. Settings get one Zod field with a default.
 3. **Workflows and layouts are data.** A new workflow is a file, not code. A new parameter on the Generate screen is a binding + a layout block, not a new component.
 4. **Tokens only.** Raw colors exist only in `styles/tokens.css`. Use `ui/` components; a new control or variant isn't done until it's in the Design Lab.

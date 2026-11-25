@@ -24,6 +24,7 @@ const VIEW_INFO: Record<(typeof MAIN_VIEWS)[number], { label: string; icon: Icon
   gallery: { label: "Gallery", icon: "gallery" },
   models: { label: "Models", icon: "models" },
   "file-info": { label: "File Info", icon: "file-info" },
+  training: { label: "Training", icon: "activity" },
 };
 const WORK_INFO: Record<(typeof WORK_TABS)[number], { label: string; icon: IconName }> = {
   generation: { label: "Generation", icon: "sliders" },

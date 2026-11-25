@@ -208,6 +208,8 @@ describe("tab arrangement", () => {
     expect(tabForNumber(tabs, 2, true)).toBe("gallery");
     expect(tabForNumber(tabs, 2, false)).toBeNull();
     expect(tabForNumber(tabs, 3, false)).toBe("gallery");
-    expect(tabForNumber(tabs, 4, true)).toBeNull();
+    // A tab added after the order was saved (Training) lands last.
+    expect(tabForNumber(tabs, 4, true)).toBe("training");
+    expect(tabForNumber(tabs, 5, true)).toBeNull();
   });
 });

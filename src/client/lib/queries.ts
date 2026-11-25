@@ -99,6 +99,8 @@ export const qk = {
     ["model-hashes", profileId, id, version] as const,
   comfySlots: ["comfy-slots"] as const,
   nodeInstall: ["node-install"] as const,
+  /** The LoRA trainer's installs and the pinned version (ADR-0023). */
+  trainer: ["trainer"] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -835,6 +837,11 @@ export function useWildcardsChanged() {
 
 export function useComfySlots() {
   return useQuery({ queryKey: qk.comfySlots, queryFn: api.comfySlots });
+}
+
+/** ai-toolkit's installs, the pinned version and the installer's state when the view opened. */
+export function useTrainer() {
+  return useQuery({ queryKey: qk.trainer, queryFn: api.trainer });
 }
 
 /** Which attention modules the profile's ComfyUI can use (the slot's Python is asked once). */

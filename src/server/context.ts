@@ -54,6 +54,7 @@ import { ScriptService } from "./services/scripts.ts";
 import { SettingsService } from "./services/settings.ts";
 import { SnippetService } from "./services/snippets.ts";
 import { StageService } from "./services/stages.ts";
+import { TrainerInstaller } from "./services/training/installer.ts";
 import { WildcardPictures } from "./services/wildcardpics.ts";
 import { WildcardWatcher } from "./services/wildcardwatch.ts";
 import { WorkflowCheck } from "./services/workflowcheck.ts";
@@ -77,6 +78,8 @@ export interface Services {
   models: ModelService;
   installer: ComfyInstaller;
   nodePacks: NodePackInstaller;
+  /** Installs the pinned ai-toolkit for LoRA training (ADR-0023). */
+  trainer: TrainerInstaller;
   dbs: ProfileDbs;
   civitai: CivitaiService;
   lookup: ModelLookup;
@@ -256,6 +259,12 @@ export function createServices(config: ServerConfig): Services {
   });
   const installer = new ComfyInstaller(config.runtimeDir);
   installer.on("state", (install) => bus.publish("install", { t: "install", install }));
+  // --fake-comfy (dev checks) fakes this install too: a made-up source zip, uv that only prints.
+  const trainer = new TrainerInstaller(
+    config.runtimeDir,
+    config.fakeComfy ? fakeInstallOps() : undefined,
+  );
+  trainer.on("state", (install) => bus.publish("install", { t: "trainer.install", install }));
   installer.on("installed", (slot) => {
     const s = supervisor.status();
     // The open profile was waiting for this slot: start it now.
@@ -544,6 +553,7 @@ export function createServices(config: ServerConfig): Services {
     models,
     installer,
     nodePacks,
+    trainer,
     dbs,
     civitai,
     lookup,
@@ -582,6 +592,7 @@ export function createServices(config: ServerConfig): Services {
       stats.setActive(false);
       installer.cancel();
       nodePacks.cancel();
+      trainer.cancel();
       downloads.shutdown();
       lookup.stop();
       wildcardWatch.close();

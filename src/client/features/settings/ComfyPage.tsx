@@ -9,7 +9,6 @@
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
-import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
 import {
   queryClient,
@@ -23,7 +22,6 @@ import {
   Button,
   Field,
   Panel,
-  ProgressBar,
   Segmented,
   Select,
   Spinner,
@@ -52,6 +50,7 @@ import { useEffect, useState } from "react";
 import { NodesNotice } from "../generate/blocks/stages/NodesNotice";
 import { FolderField } from "../profiles/FolderField";
 import { OwnComfyNotice } from "../profiles/OwnComfyNotice";
+import { InstallProgress } from "./InstallProgress";
 
 type ComfyMode = Profile["comfy"]["mode"];
 
@@ -452,132 +451,27 @@ function Installer({ installed, state }: { installed: string[]; state: InstallSt
   );
 }
 
-const STEP_ICON: Record<string, IconName> = {
-  done: "check-circle",
-  skipped: "check",
-  error: "x-circle",
-  pending: "clock",
-};
-
 function Progress({ state }: { state: InstallState }) {
-  const [showLog, setShowLog] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const running = state.state === "running";
-  const done = state.steps.filter((s) => s.state === "done" || s.state === "skipped").length;
   return (
-    <Panel className="flex flex-col gap-4 p-4">
-      <div className="flex items-center gap-3">
-        {running ? (
-          <Spinner size={18} className="text-accent-ink" />
-        ) : (
-          <Icon
-            name={
-              state.state === "done"
-                ? "check-circle"
-                : state.state === "error"
-                  ? "x-circle"
-                  : "info"
-            }
-            size={18}
-            className={
-              state.state === "done"
-                ? "text-success"
-                : state.state === "error"
-                  ? "text-danger"
-                  : "text-fg-3"
-            }
-          />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-sm font-medium text-fg">
-            {running
-              ? `Installing ComfyUI into "${state.slot}"`
-              : state.state === "done"
-                ? `ComfyUI ${state.version ?? ""} is installed in "${state.slot}"`
-                : state.state === "error"
-                  ? "The install stopped with a problem"
-                  : "The install was stopped"}
-          </span>
-          <span className="text-xs text-fg-3">
-            {done} of {state.steps.length} steps
-            {state.torch ? ` · PyTorch for ${state.torch === "cuda" ? "NVIDIA GPUs" : "CPU"}` : ""}
-          </span>
-        </div>
-        {running ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={cancelling}
-            onClick={() => {
-              setCancelling(true);
-              void api.cancelInstall().finally(() => setCancelling(false));
-            }}
-          >
-            Stop
-          </Button>
-        ) : null}
-      </div>
-      {state.error ? (
-        <p className="flex items-start gap-2 rounded-md border border-red/30 bg-red/10 px-3 py-2 text-sm text-danger">
-          <Icon name="errors" size={14} className="mt-0.5 shrink-0" />
-          {state.error}
-        </p>
-      ) : null}
-      <ol className="flex flex-col gap-2.5">
-        {state.steps.map((s) => (
-          <li key={s.id} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2.5 text-sm">
-              {s.state === "active" ? (
-                <Spinner size={15} className="text-accent-ink" />
-              ) : (
-                <Icon
-                  name={STEP_ICON[s.state] ?? "clock"}
-                  size={15}
-                  className={cn(
-                    s.state === "done" && "text-success",
-                    s.state === "skipped" && "text-fg-3",
-                    s.state === "error" && "text-danger",
-                    s.state === "pending" && "text-fg-4",
-                  )}
-                />
-              )}
-              <span className={cn(s.state === "pending" ? "text-fg-3" : "text-fg")}>
-                {INSTALL_STEP_LABELS[s.id]}
-              </span>
-              {s.state === "skipped" ? <Badge>{s.detail ?? "Already done"}</Badge> : null}
-              {s.state === "active" && s.progress !== null ? (
-                <span className="ml-auto font-mono text-xs text-fg-3 tabular">
-                  {Math.round(s.progress * 100)}%
-                </span>
-              ) : null}
-            </div>
-            {s.state === "active" ? (
-              <div className="flex flex-col gap-1 pl-6">
-                <ProgressBar value={s.progress} label={INSTALL_STEP_LABELS[s.id]} size="sm" />
-                {s.detail ? (
-                  <span className="truncate font-mono text-2xs text-fg-3">{s.detail}</span>
-                ) : null}
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-col gap-2">
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={showLog ? "chevron-up" : "terminal"}
-          className="self-start"
-          onClick={() => setShowLog((v) => !v)}
-        >
-          {showLog ? "Hide details" : "Show details"}
-        </Button>
-        {showLog ? (
-          <pre className="max-h-64 overflow-auto rounded-md border border-line bg-sunken p-2.5 font-mono text-2xs leading-relaxed whitespace-pre-wrap text-fg-2">
-            {state.log.length ? state.log.join("\n") : "Nothing printed yet."}
-          </pre>
-        ) : null}
-      </div>
-    </Panel>
+    <InstallProgress
+      state={state.state}
+      title={
+        running
+          ? `Installing ComfyUI into "${state.slot}"`
+          : state.state === "done"
+            ? `ComfyUI ${state.version ?? ""} is installed in "${state.slot}"`
+            : state.state === "error"
+              ? "The install stopped with a problem"
+              : "The install was stopped"
+      }
+      subtitle={
+        state.torch ? `PyTorch for ${state.torch === "cuda" ? "NVIDIA GPUs" : "CPU"}` : undefined
+      }
+      error={state.error}
+      steps={state.steps.map((s) => ({ ...s, label: INSTALL_STEP_LABELS[s.id] }))}
+      log={state.log}
+      onStop={api.cancelInstall}
+    />
   );
 }

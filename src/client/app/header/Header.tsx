@@ -20,12 +20,17 @@ import { WorkflowSwitcher } from "./WorkflowSwitcher";
 
 const NAV: Record<
   MainView,
-  { value: MainView; label: string; icon: "generate" | "gallery" | "models" | "file-info" }
+  {
+    value: MainView;
+    label: string;
+    icon: "generate" | "gallery" | "models" | "file-info" | "activity";
+  }
 > = {
   generate: { value: "generate", label: "Generate", icon: "generate" },
   gallery: { value: "gallery", label: "Gallery", icon: "gallery" },
   models: { value: "models", label: "Models", icon: "models" },
   "file-info": { value: "file-info", label: "File Info", icon: "file-info" },
+  training: { value: "training", label: "Training", icon: "activity" },
 };
 const DEFAULT_UI = UiSettings.parse({});
 

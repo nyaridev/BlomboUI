@@ -38,6 +38,7 @@ import { type SettingsPage as PageId, SETTINGS_PAGES, useSettingsNav } from "./n
 import { OverviewPage } from "./OverviewPage";
 import { SavingPage } from "./SavingPage";
 import { ShortcutsPage } from "./ShortcutsPage";
+import { TrainingPage } from "./TrainingPage";
 
 export function SettingsView() {
   const page = useSettingsNav((s) => s.page);
@@ -150,6 +151,8 @@ function Page({ page, profile }: { page: PageId; profile: ReturnType<typeof useC
           <ComfyPage profile={profile} />
         </>
       );
+    case "training":
+      return <TrainingPage />;
     case "gallery":
       return <GalleryPage />;
     case "autocomplete":

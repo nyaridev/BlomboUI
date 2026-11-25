@@ -126,6 +126,7 @@ import {
 } from "@shared/scopes";
 import type { Settings, SettingsPatch } from "@shared/settings";
 import type { SpeedInfo } from "@shared/speed";
+import type { TrainerInstallBody, TrainerInstallState, TrainerStatus } from "@shared/training";
 import type {
   WildcardEntryType,
   WildcardFile,
@@ -561,6 +562,14 @@ export const api = {
   cancelInstall: () => request<InstallState>("POST", "/comfy/install/cancel"),
   nodeInstall: () => request<NodeInstallState>("GET", "/comfy/nodes"),
   comfySpeed: () => request<SpeedInfo>("GET", "/comfy/speed"),
+
+  /** LoRA training's trainer, ai-toolkit (ADR-0023). */
+  trainer: () => request<TrainerStatus>("GET", "/training/trainer"),
+  installTrainer: (body: TrainerInstallBody) =>
+    request<TrainerInstallState>("POST", "/training/trainer/install", body),
+  cancelTrainerInstall: () =>
+    request<TrainerInstallState>("POST", "/training/trainer/install/cancel"),
+  revealTrainer: () => request<{ ok: true }>("POST", "/training/trainer/reveal"),
   /** What a workflow needs that ComfyUI doesn't have, and its fixes (ADR-0018). */
   workflowHealth: (id: string, values: Record<string, unknown>) =>
     request<WorkflowHealth>("POST", `/workflows/${id}/health`, { values }),

@@ -1,7 +1,9 @@
 /**
  * Fake network and processes for installers, used by the server's `--fake-comfy` dev flag:
  * GitHub source zips are made up on the spot (a custom node with an __init__.py and a
- * requirements.txt), and uv only prints what it would do, a little slowly so progress shows.
+ * requirements.txt, or a stand-in ai-toolkit for the trainer installer), nvidia-smi and the
+ * install check answer as an RTX 50 card on CUDA 13 would, and uv only prints what it would
+ * do, a little slowly so progress shows.
  * Nothing is downloaded and no Python package is installed.
  */
 import fs from "node:fs/promises";
@@ -42,13 +44,31 @@ export function fakeInstallOps(stepMs = 250): InstallOps {
       await fs.mkdir(path.dirname(dest), { recursive: true });
       await fs.writeFile(
         dest,
-        zipSync({
-          [`${top}/__init__.py`]: enc("NODE_CLASS_MAPPINGS = {}  # fake pack\n"),
-          [`${top}/requirements.txt`]: enc("fake-package\n"),
-        }),
+        zipSync(
+          repo === "ai-toolkit"
+            ? {
+                [`${top}/run.py`]: enc("# fake ai-toolkit\n"),
+                [`${top}/version.py`]: enc('VERSION = "fake"\n'),
+                [`${top}/requirements.txt`]: enc("fake-package\n"),
+                [`${top}/toolkit/__init__.py`]: enc(""),
+              }
+            : {
+                [`${top}/__init__.py`]: enc("NODE_CLASS_MAPPINGS = {}  # fake pack\n"),
+                [`${top}/requirements.txt`]: enc("fake-package\n"),
+              },
+        ),
       );
     },
-    async run(_command, args, opts) {
+    async run(command, args, opts) {
+      // The trainer installer asks the NVIDIA driver, then imports torch to check the install.
+      if (path.basename(command) === "nvidia-smi") {
+        opts.onLine(args.length ? "12.0" : "Driver Version: 580.88   CUDA Version: 13.0 (fake)");
+        return 0;
+      }
+      if (args[0] === "-c") {
+        opts.onLine("2.13.0+cu130 True");
+        return 0;
+      }
       if (args[1] === "freeze") {
         opts.onLine("torch==2.8.0+cu128");
         return 0;

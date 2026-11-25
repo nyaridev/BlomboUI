@@ -1,0 +1,296 @@
+# ADR-0023: LoRA training with ai-toolkit
+
+**Status:** Accepted (being built: M1 done, M2 next)
+**Date:** 2026-11-25 (training folder layout and repeats added 2026-11-26)
+**Deciders:** nyaridev
+
+## Context
+
+The owner trains LoRAs in other apps (kohya_ss, then OneTrainer) and finds their UIs hard to use. BlomboUI already does most of what a training UI needs:
+
+- it installs Python environments with uv (ADR-0010, ADR-0013);
+- it supervises long processes and streams their state over the live bus (ADR-0008);
+- it has a models view, a downloads queue, captioning and dataset-prep batch presets (ADR-0014), and safetensors metadata reading.
+
+The owner asked for:
+
+- a **Training** tab, the last one in the header;
+- **ready settings for each model it supports**, plus settings per **concept** (character, style…);
+- a base model **picked from the models view, or downloaded for you**, which needs a **Hugging Face key** in Settings;
+- **jobs**: create, clone, delete, stop;
+- separate views for **training**, **result photos**, **learning curves** (as kohya_ss showed) and **datasets**;
+- **datasets**: create one and drop files or a folder in. Images come with their matching `.txt` captions;
+- **a training folder** next to the models, output and wildcards folders, with an Open folder button. Each job is a folder named after the job (`minecraft_style_k2_v1`) holding:
+  - `logs/`: the curve data and logs;
+  - `output/`: the trained LoRAs;
+  - `dataset/`: a copy of the datasets the job uses, so they're never lost. The owner cleans these up by hand;
+- **repeats per dataset folder**: `dataset/steve_100` and `dataset/alex_50`. Steve's images repeat 100 times, Alex's 50. The repeats are set when creating the job, and the folders are made automatically;
+- later, **Auto caption** and **Dataset prep** buttons, so only the photos need to go in;
+- first, an **installed, versioned ai-toolkit like the ComfyUI slots**, tested with an **SD 1.5 checkpoint** because that runs fast.
+
+Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR, `73c84b0` (`version.py`: 0.13.43, 2026-11-18):
+
+- **No tags or releases.** The version lives in `version.py`. Only a commit pins a version.
+- **Its own installer** (`python -m manager install`) syncs uv, MinGit, FFmpeg, Node.js and its Next.js UI's npm packages in one step (`manager/env.py` → `sync`). BlomboUI needs none of the UI parts.
+- **Pins in `manager/spec.py`:**
+  - Python 3.12;
+  - torch 2.13.0, torchvision 0.28.0, torchaudio 2.11.0;
+  - CUDA build cu130 when the driver supports CUDA 13 (Blackwell cards require it), else cu126;
+  - `triton-windows` 3.7.x and `torchcodec` 0.15.0.
+
+  These differ from a ComfyUI slot's torch (CUDA 12.8).
+- **One git requirement:** `requirements_base.txt` installs diffusers as `git+https://…@<sha>`, which needs git.
+- **How a run works:**
+  - `python run.py <config.json>` runs a job.
+  - Its `diffusion_trainer` process reads a small SQLite control file (`sqlite_db_path`, row `AITK_JOB_ID`, the UI's `Job` table) when one exists. It writes `status`, `info`, `step`, `total_steps` and `speed_string` there, and checks `stop`, `save_now` and `sample_now`. On Windows it polls `stop` itself, because no Ctrl+C can reach a detached process.
+  - Without the control file it runs headless and can only be killed.
+- **Learning curves:** `logging.use_ui_logger: true` writes every metric per step to `<save root>/loss_log.db` (tables `steps`, `metric_keys`, `metrics`).
+- **Outputs per run:**
+  - Everything goes into a save root of `<training_folder>/<process name>`.
+  - Checkpoints are named after the **job's** `name` (`<name>_<step>.safetensors`, the last `max_step_saves_to_keep` kept), with the final one as `<name>.safetensors`.
+  - The save root also gets `samples/` images (and `.txt` prompt sidecars for text samples), `optimizer.pt`, `config.yaml` and `loss_log.db`.
+  - The save root can't be split, but the process `name` can differ from the job `name`. So `training_folder: <job>` with process `name: "output"` gives `<job>/output/minecraft_style_k2_v1_000000250.safetensors`.
+  - A start looks for the newest `<name>_*` checkpoint in the save root to resume from (`get_latest_save_path`).
+- **Repeats:** each `datasets` entry has `folder_path` and `num_repeats`. Several entries train together.
+- **SD 1.5:** the arch is `sd15`. `name_or_path` takes a Hugging Face repo, or a single `.safetensors` file (diffusers' `from_single_file`).
+- **Newer archs** (FLUX.2, Qwen-Image, Z-Image, Wan…) expect Hugging Face repo layouts, not ComfyUI's single or split files.
+- **Concept knob:** the trainer has `content_or_style` (`balanced`, `content`, `style`).
+
+## Decision
+
+**BlomboUI trains LoRAs by running ai-toolkit's trainer, which it installs and pins itself. It writes the trainer's config and reads its outputs, and never builds a training engine of its own.** ai-toolkit's web UI is not installed or used.
+
+### 1. Install: a pinned, versioned trainer in `runtime/` (amends ADR-0010's scope)
+
+- **The pin is one object,** `AITK_PIN` in `services/training/aitk.ts`. It holds the commit SHA, the `version.py` version, Python, and the torch trio with both CUDA builds, copied from that commit's `spec.py`.
+- **Where it goes:** `runtime/trainers/ai-toolkit/<version>-<short sha>/`, holding:
+  - `ai-toolkit/`: the GitHub archive zip of the commit;
+  - `.venv/`;
+  - `blombo/install.json`: version, commit, torch, CUDA build;
+  - `blombo/installing`: there until the install is verified, as with slots.
+- **A new pin installs side by side.** Jobs record the version they ran on. Older folders show in Settings → Training for the user to remove.
+- **Steps** (each skips finished work, so an interrupted install resumes):
+  1. **tools:** `ensureUv` from `services/comfy/uv.ts`, the same pinned uv and cache that slots use.
+  2. **python:** `uv venv --python 3.12`.
+  3. **source:** the commit's zip, through `extractTopFolder`.
+  4. **torch:** the pinned trio, cu130 or cu126 chosen by `spec.py`'s rule: CUDA 13 driver, or refuse a Blackwell card on an older driver with "update the driver".
+  5. **requirements:** `requirements.txt` with a torch constraints file (as in ADR-0013). Each `git+https://github.com/<o>/<r>.git@<sha>` line is rewritten to `https://github.com/<o>/<r>/archive/<sha>.zip`, so no git is needed.
+  6. **extras:** `triton-windows` and `torchcodec`, each optional with a warning on failure, like ai-toolkit's `optional_packages`.
+  7. **verify:** import torch, check CUDA, import `toolkit`, write `install.json`.
+- **Left out for now:** FFmpeg, which only video training needs. It comes with the first video preset. flash-attn is left out too.
+- **Same ops as the slot installer:** the install runs through an `InstallOps`-style interface on the `install` live topic, so tests use fakes.
+- **Moving the pin** is a checklist in `aitk.ts`'s header comment:
+  1. Re-read `spec.py` and `requirements*.txt`.
+  2. Check that the `Job` table columns still match `ui/prisma/schema.prisma`.
+  3. Check the config keys the presets use against `ui/src/app/jobs/new/jobConfig.ts`.
+  4. Run the fake-trainer tests and the real SD 1.5 check.
+
+### 2. Run: one training queue, detached processes, one control file per job
+
+- **Its own queue:** `services/training/runner.ts` runs **one job at a time**. Jobs started while another runs wait as `queued`.
+  - This is a second queue next to the ComfyUI job queue on purpose. `server.md`'s "never a second queue" covers work that goes through ComfyUI, and training doesn't.
+  - Training runs last hours and take the whole GPU.
+- **Starting a job:**
+  1. Build the config into `<job>/logs/config.json`.
+  2. Create `<job>/logs/control.db` with ai-toolkit's `Job` table and one row.
+  3. Spawn the trainer **detached**, with stdout and stderr appended to `<job>/logs/log.txt` (each start begins with a dated line), and `PYTHONUNBUFFERED=1`.
+  4. Pass `AITK_JOB_ID`, `HF_TOKEN` (when set) and a cache environment that keeps Hugging Face, torch and temp files in `runtime/cache/training/` (the slot's `slotCacheEnv` pattern).
+- **The curve data goes into `logs/`:**
+  - ai-toolkit would put `loss_log.db` in the save root, next to the LoRAs. So BlomboUI starts it through a small launcher of its own, `src/trainer/blombo_run.py`, copied into the install.
+  - The launcher points ai-toolkit's `UILogger` at `<job>/logs/loss_log.db` (from `BLOMBO_LOSS_LOG`), then runs `run.py` as is.
+  - ai-toolkit's files stay untouched. If the patch target is gone after a pin bump, the launcher leaves the default and says so in the log, and BlomboUI reads `output/loss_log.db` instead. The pin checklist covers it.
+- **Detached means a run survives BlomboUI closing or the dev server restarting.** The pid goes into `job.json`. On start the runner **reattaches** to a job whose pid is alive and whose control row says `running`.
+- **Stop, Save now and Sample now** set `stop`, `save_now` and `sample_now` in the control row. ai-toolkit acts on them at the next step.
+  - A process that doesn't stop within a timeout is killed (`taskkill /T /F`).
+  - Starting a stopped job again continues from its last checkpoint. ai-toolkit's resume is to be confirmed in M2; if it doesn't resume, Start again restarts, and the UI says so.
+- **GPU handoff:**
+  1. A training job starts only when the ComfyUI queue is idle.
+  2. The managed ComfyUI is then asked to unload its models (`POST /free`).
+  3. While training runs, new Generate runs wait with "Waiting for training to finish". Stopping or finishing the job releases them.
+  - Trade-off: no generating while training, even on a card with room for both. A "Generate anyway" switch can come later if wanted.
+- **What reaches the client** (`training` topic on the live bus, ADR-0008):
+  - status, step and speed from the control row;
+  - new curve points from `loss_log.db`;
+  - new sample images and checkpoints in the output folder;
+  - log lines while the Log view is open.
+
+  The server reads these about once a second while a job runs, and the client never polls.
+
+### 3. Data: a training folder, one folder per job
+
+**Training folders are a fourth folder kind** next to models, outputs and wildcards (ADR-0017):
+
+- `FOLDER_KINDS` gains `training`, and `ProfileFolders.training` defaults to `[]`, so older profiles parse without a migration.
+- The profile wizard and Settings → Folders offer it like the others. A profile with none gets a default suggestion beside its outputs folder.
+- New jobs and datasets go into the **main** training folder. Jobs in the other training folders are listed too.
+- It's the user's folder: they open it, browse it and clean it up by hand.
+
+```text
+<training folder>/
+  minecraft_style_k2_v1/       one job; the folder name is the job name, and the LoRA name
+    job.json                   the job's settings (BlomboUI's)
+    logs/                      log.txt (every start, appended) · loss_log.db (the curves) · control.db · config.json
+    output/                    ai-toolkit's save root: minecraft_style_k2_v1_000000250.safetensors …,
+                               minecraft_style_k2_v1.safetensors (final), samples/, optimizer.pt, config.yaml
+    dataset/                   the job's own copy of its datasets, one folder per part
+      steve_100/               images + same-named .txt captions, repeated 100 times
+      alex_50/                 repeated 50 times
+  _datasets/                   the Datasets view's library (a "_" folder is never a job)
+    steve/  alex/              dataset.json (name, cover, created) + images + .txt captions
+```
+
+- **Job names** are the folder name, the LoRA's file name and ai-toolkit's job `name`, so they're limited to what fits all three: lowercase `a-z`, `0-9`, `_`, `-` and `.`, not starting with `_`, unique in the training folder.
+  - A name is fixed once the job has started, because resume finds checkpoints by name.
+  - **Clone** suggests the next version: `_v1` becomes `_v2`.
+- **`dataset/` folders carry their repeats in their name:** `<part>_<repeats>`, with no number meaning 1. In ai-toolkit's config each one becomes a `datasets` entry with `folder_path` and `num_repeats`.
+  - **The job form** has a Datasets list: each row is a library dataset, a part name (the dataset's name by default) and repeats.
+  - **On the job's first start** each row is copied into `dataset/<part>_<repeats>/`, creating the folders. From then on the job uses its own copy, and editing the library doesn't change it.
+  - **After that, the folders are the truth:** the job reads its parts from `dataset/`, so a `bob_20/` added in Explorer trains too. Changing a part's repeats in the app renames its folder (`movePath`).
+- **ai-toolkit counts steps, not epochs.** Repeats weigh how often each part's images come up: with `steve_100` and `alex_50`, each Steve image comes up twice as often as each Alex image. The Steps field shows the matching epochs (steps × batch ÷ Σ images × repeats), so kohya-style numbers stay readable.
+- **ai-toolkit writes no cache folders** into the dataset parts: `cache_latents_to_disk` stays off.
+- **`job.json`** is a Zod schema in `shared/training.ts`. It holds:
+  - the model preset, concept and VRAM tier ids;
+  - the dataset rows (library dataset, part name, repeats) until the first start;
+  - the base model: `{ kind: "local", path }` or `{ kind: "hf", repo }`;
+  - the trigger word;
+  - the user's overrides (steps, rank, learning rate, save and sample every, sample prompts);
+  - status, times, pid;
+  - the ai-toolkit version it ran on.
+
+  It's read with `salvage`, since it sits in a folder the user edits.
+- **Open folder** on a job, or on the Training tab's list for the whole folder, uses `revealInFileManager`.
+- **Delete** moves a job folder or a library dataset to the profile's trash (golden rule 5). BlomboUI never deletes a job's `dataset/` copy by itself; the user does.
+- **Finished LoRAs** stay in `output/`. **Copy to LoRAs** (any checkpoint) and the automatic copy of the final LoRA put it in the main models folder's `loras/trained/`, with an A1111 `.json` sidecar (trigger words, base model), so Generate's LoRA picker shows it right away. These copies use `writeFileIfAbsent` and never overwrite.
+- **Profile export** is unchanged: training folders are the user's folders outside the profile, like outputs, so they aren't in the zip.
+
+### 4. Settings: presets and concepts are data
+
+- **Model presets** are `presets/training/models/<id>.json`, one per supported family, in the spirit of golden rule 3 (adding a model means adding a file). Each holds:
+  - ai-toolkit's `arch`, a label, and the BlomboUI base-model group it matches (`shared/basemodels`);
+  - **where the base model can come from** (`sources`):
+    - `local` (a checkpoint from the models view, filtered by that base-model group) only for archs proven to load single files: SD 1.5 and the SDXL family;
+    - `hf` (a repo id) for the rest;
+  - training resolution, defaults for steps, rank, alpha, learning rate, optimizer, noise scheduler, sampler and sample size;
+  - **VRAM tiers** (quantize, low-VRAM, batch, gradient checkpointing), picked from the GPU stats the app already reads, and changeable.
+- **Values come from ai-toolkit's own defaults for that arch** (`ui/src/app/jobs/new/jobConfig.ts` plus the arch's `defaults` in `extensions_built_in/diffusion_models/ui.tsx`), then get tuned in the preset's real check. Nothing is written from memory.
+- **Concepts** are `presets/training/concepts.json`. Each concept (**character**, **style**, **concept / object**) sets:
+  - `content_or_style`;
+  - whether a trigger word is required;
+  - caption dropout and horizontal flip;
+  - rank and learning-rate factors;
+  - a steps-per-image rule;
+  - the sample prompts' template.
+- **`buildAitkConfig(job, preset, tier, concept, dataset, paths)`** in `services/training/config.ts` is pure. It applies the base, then the preset, the tier, the concept and the user's overrides, in that order, and returns ai-toolkit's config JSON with `type: "diffusion_trainer"` and `logging.use_ui_logger: true`. Snapshot tests cover every preset × concept.
+- **The first preset is `sd15`,** used for the quick real check. The SDXL family (SDXL, Pony, Illustrious, NoobAI) comes next. Then the archs BlomboUI already generates with that ai-toolkit supports (Z-Image, Chroma, Krea 2, Moss Image, Wan 2.2, LTX), one preset per milestone, each with a real run.
+
+### 5. Base models: local pick, or downloaded
+
+- **Local:** the job form opens the models view's picker (`ModelGrid`) filtered to checkpoints of the preset's group. The file path goes to `name_or_path` as is, and nothing is copied.
+- **Downloaded:** for `hf` sources, **Get base model** runs huggingface_hub's `hf download <repo>` in the trainer's Python, into the trainer's Hugging Face cache (`runtime/cache/training/huggingface`, safe to delete).
+  - It shows as an item in the Downloads chip, with progress read from its output.
+  - Repos ai-toolkit fetches by itself during a run (adapters, text encoders) land in the same cache.
+  - These aren't models for generating, so they don't go into the models folder.
+- **The Hugging Face key** is a new `huggingface` block in `secrets.json`, next to `civitai` (`ProfileSecrets`, `profiles.updateSecrets`).
+  - Settings → Training checks it with Hugging Face's `whoami` and shows the user name, like the Civitai key.
+  - It reaches the trainer and `hf download` only as `HF_TOKEN` in their environment. It never goes into a job's config or a response.
+
+### 6. UI: a Training tab, last in the header
+
+- **The tab:** `training` is appended to `MAIN_VIEWS`, so `arrangeTabs` puts it after File info in saved tab orders too.
+- **Its two views:**
+  - **Jobs:** a list with status, progress and the latest sample, plus New job, Clone, Delete, Start, Stop and Open folder (on each job and for the whole training folder).
+  - **Datasets:** the library in `_datasets/`, as cards with cover, image count and captioned count, plus New dataset.
+- **A job opens to four tabs:**
+  - **Training:** progress, speed, ETA, the job's settings, and Start, Stop, Save now, Sample now.
+  - **Results:** sample images in a grid, steps down and prompts across, opening in the gallery's viewer and `ImageCompare`. Also the checkpoints, with Copy to LoRAs and Try in Generate.
+  - **Curves:** the learning curves.
+  - **Log:** the job's log, live.
+- **New job** is one form:
+  1. name;
+  2. model preset;
+  3. base model (local or Hugging Face);
+  4. datasets: rows of library dataset, part name and repeats;
+  5. concept;
+  6. trigger word;
+  7. VRAM tier.
+
+  The rest (steps with their epochs, rank, learning rate, save and sample every, sample prompts) sits under **Advanced**, filled from the preset. A started job's Training tab lists its `dataset/` parts with their image counts and repeats.
+- **Curves** are a hand-built SVG line chart in `ui/`, in the Design Lab:
+  - points downsampled on the server to about 2,000 per series (min and max per bucket, so spikes stay);
+  - a smoothing slider (exponential moving average, like TensorBoard and kohya);
+  - a log scale toggle;
+  - one line per metric ai-toolkit logs (loss, learning rate…).
+
+  No chart library is added.
+- **A dataset opens to** a virtualized grid: each image with its caption under it, editable in place, Delete (to the trash), and a filter for images without captions.
+  - **Dropping files or a folder** copies the images (PNG, JPEG, WebP) and each one's same-named `.txt` into the dataset, uploads streamed with `readBodyToFile`.
+  - A name clash gets a number suffix. Other files are skipped and counted.
+- **Settings → Training (new page):**
+  - the installed ai-toolkit (version, short commit, torch, CUDA);
+  - Install or Update to the app's pin, with the install log;
+  - older installs;
+  - the Hugging Face key;
+  - the cache folder and its size.
+
+### 7. Checks without a GPU: a fake trainer
+
+`services/training/fixtures/fake-trainer.ts` stands in for `python run.py`, the way fake-comfy stands in for ComfyUI. It:
+
+- reads the config;
+- updates the control row;
+- writes `loss_log.db` rows, sample images (sharp) and small checkpoint files at a set pace;
+- honors stop, save_now and sample_now.
+
+`--fake-trainer` points dev mode at it. The installer's fakes come with the existing `--fake-comfy` flag (`fake-install-ops.ts`: a made-up ai-toolkit zip, a fake nvidia-smi and a uv that only prints). Real runs use only the **Dev profile** (models and datasets in `runtime/dev/`), never the user's profiles.
+
+### Code map
+
+| Where | What |
+|---|---|
+| `src/shared/training.ts` | Schemas: model preset, tier, concept, dataset, job, job status, curve series; the base-model source union |
+| `src/server/services/training/` | `aitk.ts` (pin, paths) · `installer.ts` · `config.ts` (pure config builder) · `runner.ts` (queue, spawn, control rows, reattach, GPU handoff) · `jobs.ts` (job store: create, clone, trash) · `datasets.ts` (copy-in, captions, trash) · `metrics.ts` (read `loss_log.db`, downsample) · `hub.ts` (`hf download`) · `fixtures/fake-trainer.ts` |
+| `src/server/routes/training.ts` | Thin routes for all of the above |
+| `src/client/features/training/` | Jobs, Job (Training, Results, Curves, Log), New job, Datasets, Dataset |
+| `src/client/ui/LineChart.tsx` | The curve chart (Design Lab) |
+| `presets/training/` | `models/<id>.json`, `concepts.json` |
+| `src/trainer/blombo_run.py` | The launcher copied into each install: points the curve log at `logs/`, then runs `run.py` |
+
+## Options considered
+
+| Option | Pros | Cons |
+|---|---|---|
+| **ai-toolkit, installed and driven by BlomboUI (chosen)** | Supports the newest models first, and SD 1.5 and SDXL too. MIT license. JSON config. A control file for clean stop, save and sample on Windows. Writes loss curves itself | No releases, so BlomboUI pins commits and re-checks on each bump. Its control-table schema is internal and could change |
+| Delegate the install to ai-toolkit's `manager install` | Upstream keeps the torch pins and Windows quirks | Also installs MinGit, Node.js and the Next.js UI's npm packages that BlomboUI doesn't use. Its own uv and caches sit inside the checkout. Progress is coarse |
+| kohya sd-scripts and Musubi Tuner | Mature, well documented, Apache 2.0 | Two codebases (images and video) with different configs. No control channel, so stopping means killing. Logs go to TensorBoard files |
+| OneTrainer as the backend | One tool across families | Built around its own desktop UI. Scripting it from outside is a side use |
+| ComfyUI's own LoRA training nodes | No second engine, and runs as a workflow | Far fewer options and models. No checkpoints during a run, samples or curves to speak of |
+| Embed ai-toolkit's web UI | Nothing to build | The UI the owner is moving away from, in a second web app with its own Node server |
+
+## Consequences
+
+- **What it amends** (updated when M1 lands, not before):
+  - AGENTS.md's golden rule 1 becomes "ComfyUI is the engine **for generating**; training runs ai-toolkit (ADR-0023)".
+  - "Portable, no installer" adds ai-toolkit to what the app may install into `runtime/`.
+  - `server.md`'s services list gains `training/`.
+  - ADR-0017's folder kinds gain `training` (in M2).
+- **Disk:** a trainer install is a second torch stack. Packages are hardlinked from the shared uv cache, so it costs once, but expect several GB. Hugging Face base models in the trainer cache run 10–60 GB each.
+- **GPU:** one card runs training or generating, never both at once.
+- **Upkeep:** each pin bump is a deliberate change with the checklist in §1. Between bumps, BlomboUI doesn't follow ai-toolkit's main branch.
+- **Not covered yet:**
+  - captioning and dataset prep from the dataset view (the batch presets already write `.txt` sidecars; the buttons come in M7);
+  - video training and FFmpeg;
+  - multi-GPU, ROCm and macOS;
+  - full fine-tunes, sliders and LoKr;
+  - training on a remote machine.
+
+## Milestones
+
+| # | Milestone | How it's checked |
+|---|---|---|
+| **M1** ✓ | **Install:** the pinned ai-toolkit into `runtime/trainers/`, Settings → Training (version, install with progress, log), the `training` tab with an empty state | **Done 2026-11-26.** Installer tests with fake ops. One real install on the RTX 5080: cu130 picked from the driver, about a minute with a warm uv cache. PyTorch 2.13.0+cu130 ran a CUDA matmul, and ai-toolkit's `StableDiffusion` and `DiffusionTrainer` import. `npm run check` passes. Newer drivers print `CUDA UMD Version` in nvidia-smi's header; `parseDriverCuda` reads both |
+| **M2** | **First run on SD 1.5:** the `training` folder kind (wizard, Settings → Folders), the job folder layout (`logs/`, `output/`, `dataset/<part>_<repeats>/`), `sd15` preset, config builder, launcher, runner (detached, control row, stop, save now, sample now, reattach), GPU handoff, a bare job form and Training view | Fake-trainer tests for the runner. One real run in the Dev profile: an SD 1.5 checkpoint from `runtime/dev/`, two dataset parts with different repeats (~10 images, 512 px, ~200 steps). The LoRA loads and changes images in Generate. Confirm resume after Stop and that the curves land in `logs/` |
+| **M3** | **Jobs and views:** create, clone (with the next `_vN`), delete, queue, Open folder; Results, Curves (`LineChart`), Log; concepts and VRAM tiers; copy LoRAs to the models folder | Config snapshot tests per preset × concept. Clicked through in both themes on the fake trainer |
+| **M4** | **Datasets:** the `_datasets/` library (list, create, drop files or folders with `.txt` pairing, caption editing, trash); the job form's dataset rows copied into `dataset/<part>_<repeats>/` on first start | Copy-in, pairing and repeats tests. A real drop of a folder in the browser and the desktop window |
+| **M5** | **Hugging Face:** key in `secrets.json` and Settings, `hf download` with progress, `hf` base-model sources | Key check and download tested against a fake. One real gated-repo download |
+| **M6** | **More model presets,** one per step: SDXL family first, then the BlomboUI families ai-toolkit supports | One short real run per preset |
+| **M7** | **Auto caption and Dataset prep** buttons on a dataset, through the existing batch presets | Batch runs writing captions into a Dev dataset |

@@ -31,6 +31,7 @@ import { scriptRoutes } from "./routes/scripts.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 import { stageRoutes } from "./routes/stages.ts";
 import { systemRoutes } from "./routes/system.ts";
+import { trainingRoutes } from "./routes/training.ts";
 import { wildcardRoutes } from "./routes/wildcards.ts";
 import { workflowRoutes } from "./routes/workflows.ts";
 
@@ -84,6 +85,7 @@ export function createApp(services: Services) {
   );
   api.route("/leftovers", leftoverRoutes(services.leftovers));
   api.route("/settings", settingsRoutes(profiles, settings));
+  api.route("/training", trainingRoutes(services.trainer, config.runtimeDir));
   api.route(
     "/gallery",
     galleryRoutes(gallery, {

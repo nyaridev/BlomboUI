@@ -47,6 +47,9 @@ const ModelsView = lazyView(() =>
 const FileInfoView = lazyView(() =>
   import("../features/fileinfo/FileInfoView").then((m) => ({ default: m.FileInfoView })),
 );
+const TrainingView = lazyView(() =>
+  import("../features/training/TrainingView").then((m) => ({ default: m.TrainingView })),
+);
 const SettingsView = lazyView(() =>
   import("../features/settings/SettingsView").then((m) => ({ default: m.SettingsView })),
 );
@@ -83,6 +86,8 @@ function renderView(view: ViewId): ReactNode {
       return <ModelsView />;
     case "file-info":
       return <FileInfoView />;
+    case "training":
+      return <TrainingView />;
     case "settings":
       return <SettingsView />;
     case "history":

@@ -101,6 +101,8 @@ export const qk = {
   nodeInstall: ["node-install"] as const,
   /** The LoRA trainer's installs and the pinned version (ADR-0023). */
   trainer: ["trainer"] as const,
+  /** The open profile's training folders, presets and jobs. */
+  training: (profileId: string | null) => ["training", profileId] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -837,6 +839,16 @@ export function useWildcardsChanged() {
 
 export function useComfySlots() {
   return useQuery({ queryKey: qk.comfySlots, queryFn: api.comfySlots });
+}
+
+/** The open profile's training folders, presets and jobs; `training.job` messages keep it current. */
+export function useTrainingOverview() {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.training(profileId),
+    queryFn: api.trainingOverview,
+    enabled: profileId !== null,
+  });
 }
 
 /** ai-toolkit's installs, the pinned version and the installer's state when the view opened. */

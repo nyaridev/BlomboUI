@@ -1,5 +1,6 @@
 /**
- * Settings → Folders: ordered lists of models, output and wildcards folders (ADR-0017). The first
+ * Settings → Folders: ordered lists of models, output, wildcards and training folders (ADR-0017,
+ * ADR-0023). The first
  * of each kind is the main one: downloads, generated images and batch results go there. The others
  * are only read (and edited in place). Rows are dragged by their handle (or Alt+↑ / Alt+↓ on it)
  * to reorder; the top one is main. Changes are a draft until Save, since a new models list restarts
@@ -54,12 +55,20 @@ const KINDS: Record<
     add: "Add a wildcards folder",
     example: "D:\\AI\\Wildcards",
   },
+  training: {
+    title: "Training",
+    icon: "activity",
+    label: "Training",
+    hint: "LoRA training: each job is a folder named after it (logs, trained LoRAs, its own copy of the dataset), next to the datasets library. New jobs go into the top one.",
+    add: "Add a training folder",
+    example: "D:\\AI\\Training",
+  },
 };
 
 /** A draft row: the folder plus a key that stays put while its path is typed or it moves. */
 type Row = ProfileFolder & { key: string };
 type Draft = Record<FolderKind, Row[]>;
-const NO_FOLDERS: ProfileFolders = { models: [], outputs: [], wildcards: [] };
+const NO_FOLDERS: ProfileFolders = { models: [], outputs: [], wildcards: [], training: [] };
 
 let nextKey = 0;
 const keyed = (f: ProfileFolder): Row => ({ ...f, key: String(++nextKey) });
@@ -72,7 +81,7 @@ const toDraft = (folders: ProfileFolders): Draft =>
  * main id when it's on top and that id is free, otherwise one made from its name.
  */
 function toFolders(draft: Draft): ProfileFolders {
-  const out: ProfileFolders = { models: [], outputs: [], wildcards: [] };
+  const out: ProfileFolders = { models: [], outputs: [], wildcards: [], training: [] };
   for (const kind of FOLDER_KINDS) {
     const rows = draft[kind].filter((f) => f.path.trim());
     const taken = rows.map((f) => f.id).filter(Boolean);

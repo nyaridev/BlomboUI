@@ -19,6 +19,7 @@ export interface Flags {
   catalogUrl?: string;
   huggingfaceUrl?: string;
   fakeComfy?: boolean;
+  fakeTrainer?: boolean;
 }
 
 export interface ServerConfig {
@@ -47,6 +48,8 @@ export interface ServerConfig {
    * downloads and a fake uv (services/comfy/fixtures/).
    */
   fakeComfy: boolean;
+  /** Dev checks only: training jobs run services/training/fixtures/fake-trainer.ts, not ai-toolkit. */
+  fakeTrainer: boolean;
 }
 
 export const CATALOG_URL =
@@ -67,6 +70,7 @@ export function parseFlags(argv: string[]): Flags {
     else if (arg === "--catalog") flags.catalogUrl = argv[++i];
     else if (arg === "--huggingface") flags.huggingfaceUrl = argv[++i];
     else if (arg === "--fake-comfy") flags.fakeComfy = true;
+    else if (arg === "--fake-trainer") flags.fakeTrainer = true;
   }
   return flags;
 }
@@ -93,5 +97,6 @@ export function createConfig(flags: Flags): ServerConfig {
     catalogUrl: flags.catalogUrl ?? CATALOG_URL,
     huggingfaceUrl: flags.huggingfaceUrl ?? null,
     fakeComfy: flags.dev && flags.fakeComfy === true,
+    fakeTrainer: flags.dev && flags.fakeTrainer === true,
   };
 }

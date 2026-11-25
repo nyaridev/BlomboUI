@@ -243,7 +243,11 @@ export class JobQueue extends Emitter<QueueEvents> {
     return {
       jobs: [...live, ...this.finished],
       loop: this.loop !== null,
-      waiting: this.queued.length > 0 && !this.active && !this.deps.supervisor.isRunning,
+      waiting:
+        this.queued.length > 0 &&
+        !this.active &&
+        (!this.deps.supervisor.isRunning || !!this.holdRuns?.()),
+      held: this.queued.length > 0 && !this.active && !!this.holdRuns?.(),
     };
   }
 
@@ -505,6 +509,22 @@ export class JobQueue extends Emitter<QueueEvents> {
    */
   holdComfy: (() => boolean) | null = null;
 
+  /**
+   * True while LoRA training has the GPU (ADR-0023 §2): runs wait in the queue instead of
+   * starting next to it. Set in context.ts, which calls `resume()` when training lets go.
+   */
+  holdRuns: (() => boolean) | null = null;
+
+  /** A run is on ComfyUI right now (training waits for it before taking the GPU). */
+  get busy(): boolean {
+    return this.active !== null;
+  }
+
+  /** Start waiting runs again once what held them (`holdRuns`) lets go. */
+  resume(): void {
+    void this.pump();
+  }
+
   /** A managed ComfyUI that's stopped or crashed starts when there's work for it. */
   private prepareComfy(): void {
     if (this.holdComfy?.()) return;
@@ -515,6 +535,10 @@ export class JobQueue extends Emitter<QueueEvents> {
 
   private async pump(): Promise<void> {
     if (this.active || this.submitting) return;
+    if (this.holdRuns?.()) {
+      this.publishQueue();
+      return;
+    }
     if (this.queued.length === 0) {
       await this.continueLoop();
       if (this.queued.length === 0) return;

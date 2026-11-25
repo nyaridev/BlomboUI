@@ -21,14 +21,17 @@ const fail = (e: unknown) =>
 export function QueueChip() {
   const jobs = useLive((s) => s.queue.jobs);
   const waiting = useLive((s) => s.queue.waiting);
+  const held = useLive((s) => s.queue.held);
   const overall = useLive((s) => s.progress?.progress.overall ?? 0);
   const active = jobs.find((j) => j.state === "running") ?? null;
   const queued = jobs.filter((j) => j.state === "queued");
   const busy = Boolean(active) || queued.length > 0;
   const value = active ? overall : 0;
-  const label = waiting
-    ? "Waiting for ComfyUI to be ready"
-    : `Generating${queued.length ? ` · ${queued.length} more in queue` : ""}`;
+  const label = held
+    ? "Waiting for training to finish"
+    : waiting
+      ? "Waiting for ComfyUI to be ready"
+      : `Generating${queued.length ? ` · ${queued.length} more in queue` : ""}`;
   return (
     <AnimatePresence>
       {busy ? (

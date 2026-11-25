@@ -126,7 +126,14 @@ import {
 } from "@shared/scopes";
 import type { Settings, SettingsPatch } from "@shared/settings";
 import type { SpeedInfo } from "@shared/speed";
-import type { TrainerInstallBody, TrainerInstallState, TrainerStatus } from "@shared/training";
+import type {
+  CreateJobBody,
+  TrainerInstallBody,
+  TrainerInstallState,
+  TrainerStatus,
+  TrainingJob,
+  TrainingOverview,
+} from "@shared/training";
 import type {
   WildcardEntryType,
   WildcardFile,
@@ -570,6 +577,15 @@ export const api = {
   cancelTrainerInstall: () =>
     request<TrainerInstallState>("POST", "/training/trainer/install/cancel"),
   revealTrainer: () => request<{ ok: true }>("POST", "/training/trainer/reveal"),
+  trainingOverview: () => request<TrainingOverview>("GET", "/training/overview"),
+  /** Add the suggested training folder to the open profile. */
+  addTrainingFolder: () => request<{ ok: true }>("POST", "/training/folder"),
+  revealTraining: () => request<{ ok: true }>("POST", "/training/reveal"),
+  createTrainingJob: (body: CreateJobBody) => request<TrainingJob>("POST", "/training/jobs", body),
+  startTrainingJob: (name: string) =>
+    request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(name)}/start`),
+  trainingJobAction: (name: string, action: "stop" | "save" | "sample" | "reveal") =>
+    request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/${action}`),
   /** What a workflow needs that ComfyUI doesn't have, and its fixes (ADR-0018). */
   workflowHealth: (id: string, values: Record<string, unknown>) =>
     request<WorkflowHealth>("POST", `/workflows/${id}/health`, { values }),

@@ -105,3 +105,162 @@ export const TrainerStatus = z.object({
   install: TrainerInstallState,
 });
 export type TrainerStatus = z.infer<typeof TrainerStatus>;
+
+/* ── jobs ─────────────────────────────────────────────────────────────────────
+ * A job is a folder in a training folder, named after the job (ADR-0023 §3):
+ *   <name>/job.json · logs/ (log.txt, loss_log.db, control.db, config.json)
+ *   output/ (the LoRAs, samples/) · dataset/<part>_<repeats>/ (images + .txt captions)
+ */
+
+/** A job's name: its folder, its LoRA's file name and ai-toolkit's job name. */
+export const JobName = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9._-]{0,79}$/,
+    "Use lowercase letters, digits, _, - and . (starting with a letter or digit)",
+  );
+
+/** A dataset part's name; its folder is `<name>_<repeats>` (`steve_100`). */
+export const PartName = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9.-]*(?:_[a-z0-9.-]+)*$/, "Use lowercase letters, digits, _, - and .")
+  .max(64);
+
+/** `steve_100` → steve, 100; a folder without a number repeats once. */
+export function parsePartFolder(folder: string): { name: string; repeats: number } {
+  const m = /^(.+)_(\d+)$/.exec(folder);
+  const repeats = m ? Number(m[2]) : 1;
+  return m?.[1] && repeats >= 1 ? { name: m[1], repeats } : { name: folder, repeats: 1 };
+}
+
+export function partFolderName(name: string, repeats: number): string {
+  return `${name}_${repeats}`;
+}
+
+export const BaseModel = z.discriminatedUnion("kind", [
+  /** A checkpoint file from the models folders (SD 1.5, SDXL): passed to ai-toolkit as is. */
+  z.object({ kind: z.literal("local"), path: z.string().min(1) }),
+  /** A Hugging Face repo id ("stable-diffusion-v1-5/stable-diffusion-v1-5"). */
+  z.object({ kind: z.literal("hf"), repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/) }),
+]);
+export type BaseModel = z.infer<typeof BaseModel>;
+
+/** What a job trains with; a new job starts from its preset's `defaults`. */
+export const JobSettings = z.object({
+  steps: z.number().int().min(1).max(200_000),
+  rank: z.number().int().min(1).max(256),
+  alpha: z.number().int().min(1).max(256),
+  lr: z.number().positive().max(1),
+  batchSize: z.number().int().min(1).max(64),
+  resolution: z.number().int().min(256).max(2048),
+  saveEvery: z.number().int().min(1),
+  sampleEvery: z.number().int().min(1),
+  samplePrompts: z.array(z.string().trim().min(1).max(1000)).max(20),
+});
+export type JobSettings = z.infer<typeof JobSettings>;
+
+export const JOB_STATUSES = ["draft", "queued", "running", "stopped", "done", "error"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+/** <job>/job.json. Read with `salvage`: it sits in a folder the user edits. */
+export const TrainingJobFile = z.object({
+  version: z.literal(1).default(1),
+  preset: z.string().min(1),
+  baseModel: BaseModel,
+  triggerWord: z.string().trim().max(80).default(""),
+  settings: JobSettings,
+  status: z.enum(JOB_STATUSES).default("draft"),
+  /** What went wrong on the last run, or null. */
+  error: z.string().nullable().default(null),
+  createdAt: z.string(),
+  startedAt: z.string().nullable().default(null),
+  finishedAt: z.string().nullable().default(null),
+  /** The ai-toolkit the last run used. */
+  trainer: z.object({ version: z.string(), commit: z.string() }).nullable().default(null),
+});
+export type TrainingJobFile = z.infer<typeof TrainingJobFile>;
+
+/** One folder in a job's dataset/. */
+export const JobPart = z.object({
+  folder: z.string(),
+  name: z.string(),
+  repeats: z.number().int(),
+  images: z.number().int(),
+  captioned: z.number().int(),
+});
+export type JobPart = z.infer<typeof JobPart>;
+
+/** A running job's progress, from ai-toolkit's control row. */
+export const JobProgress = z.object({
+  step: z.number().int(),
+  totalSteps: z.number().int(),
+  /** "1.82 iter/sec", as ai-toolkit says it. */
+  speed: z.string(),
+  /** What it's doing ("Loading model", "Caching latents", "Training"…). */
+  info: z.string(),
+});
+export type JobProgress = z.infer<typeof JobProgress>;
+
+export const TrainingJob = z.object({
+  name: z.string(),
+  /** The training folder (profile folder id) it's in. */
+  folderId: z.string(),
+  job: TrainingJobFile,
+  parts: z.array(JobPart),
+  /** Null unless it's running (or just stopped). */
+  progress: JobProgress.nullable(),
+});
+export type TrainingJob = z.infer<typeof TrainingJob>;
+
+/** A base model as the New job form picks it: a local model by folder and path, or a repo. */
+export const BaseModelPick = z.discriminatedUnion("kind", [
+  /** `root`: the profile's models folder id; `id`: "checkpoints/v1-5.safetensors". */
+  z.object({ kind: z.literal("local"), root: z.string().min(1), id: z.string().min(1) }),
+  z.object({ kind: z.literal("hf"), repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/) }),
+]);
+export type BaseModelPick = z.infer<typeof BaseModelPick>;
+
+export const CreateJobBody = z.object({
+  name: JobName,
+  preset: z.string().min(1),
+  baseModel: BaseModelPick,
+  triggerWord: z.string().trim().max(80).default(""),
+  /** Dataset parts to make (empty folders to drop images into); more can be added later. */
+  parts: z
+    .array(z.object({ name: PartName, repeats: z.number().int().min(1).max(10_000) }))
+    .max(20)
+    .default([]),
+  /** Anything not given comes from the preset's defaults. */
+  settings: JobSettings.partial().default({}),
+});
+export type CreateJobBody = z.input<typeof CreateJobBody>;
+
+/* ── model presets (presets/training/models/<id>.json) ────────────────────── */
+
+export const TrainingPreset = z.object({
+  id: z.string(),
+  label: z.string(),
+  /** ai-toolkit's arch id ("sd15"). */
+  arch: z.string(),
+  /** Base-model group a local checkpoint must belong to (shared/basemodels). */
+  baseGroup: z.string(),
+  /** Where its base model can come from: a local checkpoint only where that's proven. */
+  sources: z.array(z.enum(["local", "hf"])).min(1),
+  /** The repo `hf` sources default to. */
+  hfRepo: z.string().nullable().default(null),
+  defaults: JobSettings,
+  /** Merged over ai-toolkit's base process config (from its UI's defaults for this arch). */
+  config: z.record(z.string(), z.unknown()).default({}),
+});
+export type TrainingPreset = z.infer<typeof TrainingPreset>;
+
+export const TrainingOverview = z.object({
+  /** The open profile's training folders (the first is main), or none yet. */
+  folders: z.array(z.object({ id: z.string(), name: z.string(), path: z.string() })),
+  /** Where a training folder would go when the profile has none. */
+  suggestedFolder: z.string(),
+  trainerInstalled: z.boolean(),
+  presets: z.array(TrainingPreset),
+  jobs: z.array(TrainingJob),
+});
+export type TrainingOverview = z.infer<typeof TrainingOverview>;

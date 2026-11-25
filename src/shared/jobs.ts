@@ -115,8 +115,10 @@ export const QueueSnapshot = z.object({
   jobs: z.array(Job),
   /** "Generate forever" is on. */
   loop: z.boolean(),
-  /** Jobs are waiting because ComfyUI isn't running. */
+  /** Jobs are waiting because ComfyUI isn't running, or `held`. */
   waiting: z.boolean(),
+  /** Jobs are waiting because LoRA training has the GPU (ADR-0023). */
+  held: z.boolean().default(false),
 });
 export type QueueSnapshot = z.infer<typeof QueueSnapshot>;
 

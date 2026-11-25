@@ -20,7 +20,7 @@ import {
   ServerMessage,
 } from "@shared/live";
 import type { LookupState } from "@shared/models";
-import type { TrainerInstallState } from "@shared/training";
+import type { TrainerInstallState, TrainingJob } from "@shared/training";
 import { create } from "zustand";
 import { type GalleryPages, qk, queryClient } from "./queries";
 import { reopenProfile, useSession } from "./session";
@@ -50,6 +50,8 @@ interface LiveState {
   nodeInstall: NodeInstallState | null;
   /** The LoRA trainer (ai-toolkit) being installed (follows the same topic). */
   trainerInstall: TrainerInstallState | null;
+  /** Training jobs as they last changed, by name (while the Training tab follows the topic). */
+  trainingJobs: Record<string, TrainingJob>;
   /** The download queue: running, queued and paused first, then this session's finished ones. */
   downloads: Download[];
   /** Bytes and speed of running downloads, kept apart so ticks don't re-render lists. */
@@ -72,7 +74,7 @@ export const useLive = create<LiveState>(() => ({
   connected: false,
   comfy: null,
   stats: null,
-  queue: { jobs: [], loop: false, waiting: false },
+  queue: { jobs: [], loop: false, waiting: false, held: false },
   progress: null,
   preview: null,
   errors: [],
@@ -82,6 +84,7 @@ export const useLive = create<LiveState>(() => ({
   install: null,
   nodeInstall: null,
   trainerInstall: null,
+  trainingJobs: {},
   downloads: [],
   downloadProgress: {},
   lookup: null,
@@ -161,6 +164,7 @@ const TOPIC_STATE: Partial<Record<LiveTopic, () => void>> = {
   batch: () => useLive.setState({ batch: null }),
   install: () => useLive.setState({ install: null, nodeInstall: null, trainerInstall: null }),
   gallery: () => useLive.setState({ gallerySync: null }),
+  training: () => useLive.setState({ trainingJobs: {} }),
   // Not updated while nobody follows: the next view reads the server's list again.
   compare: () => void queryClient.invalidateQueries({ queryKey: ["compare"] }),
 };
@@ -300,6 +304,14 @@ function onJson(text: string): void {
       if (msg.install.state !== "running")
         void queryClient.invalidateQueries({ queryKey: qk.trainer });
       break;
+    case "training.job": {
+      const was = s.trainingJobs[msg.job.name]?.job.status;
+      useLive.setState({ trainingJobs: { ...s.trainingJobs, [msg.job.name]: msg.job } });
+      // A new state (not just progress): lists and counts read the server again.
+      if (was !== msg.job.job.status)
+        void queryClient.invalidateQueries({ queryKey: ["training"] });
+      break;
+    }
     case "models.changed":
       void queryClient.invalidateQueries({ queryKey: ["local-models"] });
       // A model you now have can make Civitai images show in the model and LoRA filters.

@@ -85,7 +85,16 @@ export function createApp(services: Services) {
   );
   api.route("/leftovers", leftoverRoutes(services.leftovers));
   api.route("/settings", settingsRoutes(profiles, settings));
-  api.route("/training", trainingRoutes(services.trainer, config.runtimeDir));
+  api.route(
+    "/training",
+    trainingRoutes({
+      installer: services.trainer,
+      jobs: services.trainingJobs,
+      runner: services.training,
+      runtimeDir: config.runtimeDir,
+      fakeTrainer: config.fakeTrainer,
+    }),
+  );
   api.route(
     "/gallery",
     galleryRoutes(gallery, {

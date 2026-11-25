@@ -1,19 +1,45 @@
 import path from "node:path";
 import { Hono } from "hono";
-import { TrainerInstallBody, type TrainerStatus } from "../../shared/training.ts";
+import {
+  CreateJobBody,
+  TrainerInstallBody,
+  type TrainerStatus,
+  type TrainingJob,
+  type TrainingOverview,
+} from "../../shared/training.ts";
 import { readJson } from "../lib/http.ts";
 import { revealInFileManager } from "../services/system.ts";
 import {
   AITK_PIN,
+  currentTrainer,
   installFolderName,
   listTrainerInstalls,
   trainersRoot,
 } from "../services/training/aitk.ts";
 import type { TrainerInstaller } from "../services/training/installer.ts";
+import type { JobRef, TrainingJobs } from "../services/training/jobs.ts";
+import type { TrainingRunner } from "../services/training/runner.ts";
 
-/** LoRA training (ADR-0023). For now: the trainer's installs and installing the pinned one. */
-export function trainingRoutes(installer: TrainerInstaller, runtimeDir: string) {
+/** LoRA training (ADR-0023): the trainer install, training folders and jobs. */
+export function trainingRoutes(deps: {
+  installer: TrainerInstaller;
+  jobs: TrainingJobs;
+  runner: TrainingRunner;
+  runtimeDir: string;
+  fakeTrainer: boolean;
+}) {
+  const { installer, jobs, runner, runtimeDir } = deps;
   const r = new Hono();
+
+  const describe = async (ref: JobRef): Promise<TrainingJob> => ({
+    name: ref.name,
+    folderId: ref.folderId,
+    job: await jobs.read(ref.dir),
+    parts: await jobs.parts(ref.dir),
+    progress: runner.progressOf(ref.name),
+  });
+
+  /* ── the trainer ─────────────────────────────────────────────────────── */
 
   r.get("/trainer", async (c) => {
     const body: TrainerStatus = {
@@ -40,6 +66,71 @@ export function trainingRoutes(installer: TrainerInstaller, runtimeDir: string) 
     await revealInFileManager(
       newest ? path.join(trainersRoot(runtimeDir), newest.folder) : trainersRoot(runtimeDir),
     );
+    return c.json({ ok: true });
+  });
+
+  /* ── folders and jobs ────────────────────────────────────────────────── */
+
+  r.get("/overview", async (c) => {
+    const refs = await jobs.list();
+    const listed: TrainingJob[] = [];
+    for (const ref of refs) {
+      // A job.json that can't be read is left out here; opening that job says what's wrong.
+      const job = await describe(ref).catch(() => null);
+      if (job) listed.push(job);
+    }
+    const body: TrainingOverview = {
+      folders: await jobs.folders(),
+      suggestedFolder: await jobs.suggestedFolder(),
+      trainerInstalled: deps.fakeTrainer || (await currentTrainer(runtimeDir)) !== null,
+      presets: await jobs.presets(),
+      jobs: listed,
+    };
+    return c.json(body);
+  });
+
+  r.post("/folder", async (c) => {
+    await jobs.useSuggestedFolder();
+    return c.json({ ok: true });
+  });
+
+  r.post("/reveal", async (c) => {
+    const [main] = await jobs.folders();
+    if (main) await revealInFileManager(main.path);
+    return c.json({ ok: true });
+  });
+
+  r.post("/jobs", async (c) => {
+    const ref = await jobs.create(await readJson(c, CreateJobBody));
+    return c.json(await describe(ref), 201);
+  });
+
+  r.get("/jobs/:name", async (c) => c.json(await describe(await jobs.find(c.req.param("name")))));
+
+  r.post("/jobs/:name/start", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    await runner.start(ref);
+    return c.json(await describe(ref), 202);
+  });
+
+  r.post("/jobs/:name/stop", async (c) => {
+    await runner.stop(c.req.param("name"));
+    return c.json({ ok: true });
+  });
+
+  r.post("/jobs/:name/save", (c) => {
+    runner.flag(c.req.param("name"), "save_now");
+    return c.json({ ok: true });
+  });
+
+  r.post("/jobs/:name/sample", (c) => {
+    runner.flag(c.req.param("name"), "sample_now");
+    return c.json({ ok: true });
+  });
+
+  r.post("/jobs/:name/reveal", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    await revealInFileManager(path.join(ref.dir, "dataset"));
     return c.json({ ok: true });
   });
 

@@ -42,6 +42,7 @@ const SUBFOLDERS = [
   { key: "models", name: "Models" },
   { key: "outputs", name: "Output" },
   { key: "wildcards", name: "Wildcards" },
+  { key: "training", name: "Training" },
 ] as const;
 
 /** `root` + `name` with the separator the root already uses. */
@@ -70,6 +71,7 @@ export function ProfileWizard({
   const [models, setModels] = useState("");
   const [outputs, setOutputs] = useState("");
   const [wildcards, setWildcards] = useState("");
+  const [training, setTraining] = useState("");
   const [comfyMode, setComfyMode] = useState<"managed" | "local">("managed");
   const [comfyDir, setComfyDir] = useState("");
   const [presets, setPresets] = useState<string[]>(["illustrious", "sdxl"]);
@@ -107,8 +109,14 @@ export function ProfileWizard({
           models: inside(root, "Models"),
           outputs: inside(root, "Output"),
           wildcards: inside(root, "Wildcards"),
+          training: inside(root, "Training"),
         }
-      : { models: models.trim(), outputs: outputs.trim(), wildcards: wildcards.trim() };
+      : {
+          models: models.trim(),
+          outputs: outputs.trim(),
+          wildcards: wildcards.trim(),
+          training: training.trim(),
+        };
 
   const canNext =
     step === 0
@@ -358,7 +366,7 @@ export function ProfileWizard({
                               id={id}
                               value={root}
                               onChange={setRoot}
-                              pickTitle="Choose a folder for models, outputs and wildcards"
+                              pickTitle="Choose a folder for models, outputs, wildcards and training"
                               placeholder="D:\AI"
                             />
                           )}
@@ -407,6 +415,20 @@ export function ProfileWizard({
                               onChange={setWildcards}
                               pickTitle="Choose your wildcards folder"
                               placeholder="D:\AI\Wildcards"
+                            />
+                          )}
+                        </Field>
+                        <Field
+                          label="Training folder"
+                          hint="LoRA training jobs and datasets. Can stay empty until you train."
+                        >
+                          {(id) => (
+                            <FolderField
+                              id={id}
+                              value={training}
+                              onChange={setTraining}
+                              pickTitle="Choose where training jobs go"
+                              placeholder="D:\AI\Training"
                             />
                           )}
                         </Field>

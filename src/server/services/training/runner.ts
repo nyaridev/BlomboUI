@@ -1,0 +1,446 @@
+/**
+ * Runs training jobs, one at a time (ADR-0023 §2). A second queue next to ComfyUI's on
+ * purpose: training doesn't go through ComfyUI, runs for hours and takes the whole GPU.
+ *
+ * Starting a job: wait for the Generate run on ComfyUI to finish and free ComfyUI's VRAM
+ * (`claimGpu`; new runs wait while training runs), write logs/config.json and a fresh
+ * logs/control.db (ai-toolkit's `Job` table, one row), then start
+ * `python blombo_run.py <ai-toolkit> <config>` detached, with its output appended to
+ * logs/log.txt. Detached, so a run outlives BlomboUI closing or the dev server restarting:
+ * runtime/cache/training/active.json remembers it, and the next start picks it up again.
+ *
+ * While it runs, the control row (status, info, step, speed) is read once a second and sent
+ * as `training.job`. Stop, Save now and Sample now set the row's flags; ai-toolkit acts on
+ * them at its next step (a run that doesn't stop within a minute is killed).
+ */
+import { spawn } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import type {
+  JobPart,
+  JobProgress,
+  TrainingJob,
+  TrainingJobFile,
+} from "../../../shared/training.ts";
+import { Emitter } from "../../lib/emitter.ts";
+import { readJsonFile, writeJsonAtomic } from "../../lib/fsx.ts";
+import { HttpError } from "../../lib/http.ts";
+import {
+  AITK_PIN,
+  currentTrainer,
+  sourceDir,
+  trainingCacheEnv,
+  trainingTempDir,
+  venvPython,
+} from "./aitk.ts";
+import { buildAitkConfig } from "./config.ts";
+import type { JobRef, TrainingJobs } from "./jobs.ts";
+
+const POLL_MS = 1000;
+const STOP_GRACE_MS = 60_000;
+const CONTROL_ID = "blombo";
+/** ai-toolkit opens the control file with a 30 s timeout; ours wait for its writes too. */
+const BUSY_MS = 5000;
+
+const Active = z.object({
+  name: z.string(),
+  dir: z.string(),
+  folderId: z.string(),
+  pid: z.number().int(),
+  total: z.number().int(),
+});
+type Active = z.infer<typeof Active>;
+
+type Events = {
+  /** A job's state or progress changed. */
+  job: (job: TrainingJob) => void;
+  /** Training let go of the GPU (finished, stopped, failed): Generate may run again. */
+  idle: () => void;
+};
+
+export interface RunnerOptions {
+  jobs: TrainingJobs;
+  runtimeDir: string;
+  /** BlomboUI's folder (src/trainer/blombo_run.py lives there). */
+  root: string;
+  /** Dev checks: run fixtures/fake-trainer.ts with Node instead of ai-toolkit. */
+  fakeTrainer?: boolean;
+  /** Resolves once ComfyUI's current run is done and its VRAM is freed. */
+  claimGpu: () => Promise<void>;
+}
+
+/* ── ai-toolkit's control file ────────────────────────────────────────────── */
+
+/** ai-toolkit's UI `Job` table (ui/prisma/schema.prisma at the pin), with one row. */
+export function createControlDb(file: string, name: string): void {
+  const db = new DatabaseSync(file, { timeout: BUSY_MS });
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS Job (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, gpu_ids TEXT NOT NULL DEFAULT '0',
+      job_config TEXT NOT NULL DEFAULT '{}', created_at TEXT, updated_at TEXT,
+      status TEXT NOT NULL DEFAULT 'running', stop INTEGER NOT NULL DEFAULT 0,
+      return_to_queue INTEGER NOT NULL DEFAULT 0, step INTEGER NOT NULL DEFAULT 0,
+      total_steps INTEGER, info TEXT NOT NULL DEFAULT '', speed_string TEXT NOT NULL DEFAULT '',
+      queue_position INTEGER NOT NULL DEFAULT 0, pid INTEGER, job_type TEXT NOT NULL DEFAULT 'train',
+      job_ref TEXT, save_now INTEGER NOT NULL DEFAULT 0, sample_now INTEGER NOT NULL DEFAULT 0)`);
+    const now = new Date().toISOString();
+    db.prepare(
+      "INSERT OR REPLACE INTO Job (id, name, created_at, updated_at, status, info) VALUES (?, ?, ?, ?, 'running', 'Starting')",
+    ).run(CONTROL_ID, name, now, now);
+  } finally {
+    db.close();
+  }
+}
+
+interface ControlRow {
+  status: string;
+  info: string;
+  step: number;
+  speed: string;
+}
+
+export function readControl(file: string): ControlRow | null {
+  try {
+    const db = new DatabaseSync(file, { readOnly: true, timeout: BUSY_MS });
+    try {
+      const row = db
+        .prepare("SELECT status, info, step, speed_string FROM Job WHERE id = ?")
+        .get(CONTROL_ID) as Record<string, unknown> | undefined;
+      return row
+        ? {
+            status: String(row.status ?? ""),
+            info: String(row.info ?? ""),
+            step: Number(row.step ?? 0),
+            speed: String(row.speed_string ?? ""),
+          }
+        : null;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+function setControlFlag(file: string, flag: "stop" | "save_now" | "sample_now"): void {
+  const db = new DatabaseSync(file, { timeout: BUSY_MS });
+  try {
+    db.prepare(`UPDATE Job SET ${flag} = 1 WHERE id = ?`).run(CONTROL_ID);
+  } finally {
+    db.close();
+  }
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function killTree(pid: number): void {
+  if (process.platform === "win32")
+    spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }).on(
+      "error",
+      () => {},
+    );
+  else
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // already gone
+    }
+}
+
+async function lastLogLine(file: string): Promise<string | null> {
+  const text = await fs.readFile(file, "utf8").catch(() => "");
+  const lines = text
+    .split(/\r?\n|\r/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines.at(-1) ?? null;
+}
+
+/* ── the runner ───────────────────────────────────────────────────────────── */
+
+export class TrainingRunner extends Emitter<Events> {
+  private readonly opts: RunnerOptions;
+  private active: Active | null = null;
+  private activeJob: TrainingJobFile | null = null;
+  private activeParts: JobPart[] = [];
+  private progress: JobProgress | null = null;
+  private queue: JobRef[] = [];
+  private starting = false;
+  private stopAsked: number | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(opts: RunnerOptions) {
+    super();
+    this.opts = opts;
+  }
+
+  /** Training has (or is about to take) the GPU: Generate's runs wait. */
+  get busy(): boolean {
+    return this.active !== null || this.starting;
+  }
+
+  private activeFile(): string {
+    return path.join(this.opts.runtimeDir, "cache", "training", "active.json");
+  }
+
+  /** The progress of `name` while it runs, else null. */
+  progressOf(name: string): JobProgress | null {
+    return this.active?.name === name ? this.progress : null;
+  }
+
+  /** Pick up a run that was going when BlomboUI last stopped. */
+  async reattach(): Promise<void> {
+    const saved = await readJsonFile(this.activeFile(), Active.nullable(), null).catch(() => null);
+    if (!saved) return;
+    this.active = saved;
+    this.activeJob = await this.opts.jobs.read(saved.dir).catch(() => null);
+    this.activeParts = await this.opts.jobs.parts(saved.dir);
+    this.watch();
+  }
+
+  /** Start a job now, or queue it behind the running one. */
+  async start(ref: JobRef): Promise<void> {
+    if (this.active?.name === ref.name || this.queue.some((q) => q.name === ref.name))
+      throw new HttpError(409, `"${ref.name}" is already running or waiting.`, "busy");
+    const parts = await this.opts.jobs.parts(ref.dir);
+    if (!parts.some((p) => p.images > 0))
+      throw new HttpError(
+        400,
+        "The dataset is empty. Put images (with .txt captions next to them) into a folder in the job's dataset/ folder, then start again.",
+        "empty",
+      );
+    if (!this.opts.fakeTrainer && !(await currentTrainer(this.opts.runtimeDir)))
+      throw new HttpError(409, "Install the trainer first (Settings → Training).", "no_trainer");
+    const job = await this.opts.jobs.patch(ref.dir, { status: "queued", error: null });
+    this.emitJob(ref, job, parts, null);
+    this.queue.push(ref);
+    void this.next();
+  }
+
+  /** Stop the running job (it saves nothing new), or take a waiting one out of the queue. */
+  async stop(name: string): Promise<void> {
+    const waiting = this.queue.find((q) => q.name === name);
+    if (waiting) {
+      this.queue = this.queue.filter((q) => q !== waiting);
+      const job = await this.opts.jobs.patch(waiting.dir, { status: "stopped" });
+      this.emitJob(waiting, job, await this.opts.jobs.parts(waiting.dir), null);
+      return;
+    }
+    const a = this.requireActive(name);
+    this.stopAsked ??= Date.now();
+    setControlFlag(this.controlDb(a.dir), "stop");
+  }
+
+  /** Save a checkpoint, or make samples, at the next step. */
+  flag(name: string, what: "save_now" | "sample_now"): void {
+    setControlFlag(this.controlDb(this.requireActive(name).dir), what);
+  }
+
+  shutdown(): void {
+    // The run keeps going on its own; the next start reattaches to it.
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private requireActive(name: string): Active {
+    if (this.active?.name !== name)
+      throw new HttpError(409, `"${name}" isn't running.`, "not_running");
+    return this.active;
+  }
+
+  private controlDb(dir: string): string {
+    return path.join(dir, "logs", "control.db");
+  }
+
+  private async next(): Promise<void> {
+    if (this.active || this.starting) return;
+    const ref = this.queue.shift();
+    if (!ref) return;
+    this.starting = true;
+    try {
+      await this.opts.claimGpu();
+      await this.launch(ref);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const job = await this.opts.jobs
+        .patch(ref.dir, { status: "error", error: message, finishedAt: new Date().toISOString() })
+        .catch(() => null);
+      if (job) this.emitJob(ref, job, await this.opts.jobs.parts(ref.dir), null);
+      this.emit("idle");
+    } finally {
+      this.starting = false;
+    }
+    if (!this.active) void this.next();
+  }
+
+  private async launch(ref: JobRef): Promise<void> {
+    const job = await this.opts.jobs.read(ref.dir);
+    const preset = await this.opts.jobs.preset(job.preset);
+    const parts = await this.opts.jobs.parts(ref.dir);
+    const logs = path.join(ref.dir, "logs");
+    await fs.mkdir(logs, { recursive: true });
+    const controlDb = this.controlDb(ref.dir);
+    await fs.rm(controlDb, { force: true });
+    createControlDb(controlDb, ref.name);
+    const config = buildAitkConfig({
+      name: ref.name,
+      job,
+      preset,
+      parts: parts
+        .filter((p) => p.images > 0)
+        .map((p) => ({ path: path.join(ref.dir, "dataset", p.folder), repeats: p.repeats })),
+      jobDir: ref.dir,
+      controlDb,
+    });
+    const configFile = path.join(logs, "config.json");
+    await writeJsonAtomic(configFile, config);
+    const logFile = path.join(logs, "log.txt");
+    await fs.appendFile(
+      logFile,
+      `\n=== ${new Date().toISOString()} · BlomboUI starts ${ref.name} ===\n`,
+    );
+    await fs.mkdir(trainingTempDir(this.opts.runtimeDir), { recursive: true });
+
+    let command: string;
+    let args: string[];
+    if (this.opts.fakeTrainer) {
+      command = process.execPath;
+      args = [
+        path.join(this.opts.root, "src/server/services/training/fixtures/fake-trainer.ts"),
+        configFile,
+      ];
+    } else {
+      const install = await currentTrainer(this.opts.runtimeDir);
+      if (!install) throw new Error("Install the trainer first (Settings → Training).");
+      command = venvPython(install, process.platform);
+      args = [
+        path.join(this.opts.root, "src/trainer/blombo_run.py"),
+        sourceDir(install),
+        configFile,
+      ];
+    }
+    const out = openSync(logFile, "a");
+    let pid: number | undefined;
+    try {
+      const child = spawn(command, args, {
+        cwd: ref.dir,
+        detached: true,
+        windowsHide: true,
+        stdio: ["ignore", out, out],
+        env: {
+          ...process.env,
+          ...trainingCacheEnv(this.opts.runtimeDir),
+          PYTHONUNBUFFERED: "1",
+          PYTHONIOENCODING: "utf-8",
+          AITK_JOB_ID: CONTROL_ID,
+          BLOMBO_LOSS_LOG: path.join(logs, "loss_log.db"),
+          CUDA_DEVICE_ORDER: "PCI_BUS_ID",
+        },
+      });
+      child.on("error", () => {});
+      child.unref();
+      pid = child.pid;
+    } finally {
+      closeSync(out);
+    }
+    if (!pid) throw new Error(`The trainer didn't start (${path.basename(command)}).`);
+    this.active = {
+      name: ref.name,
+      dir: ref.dir,
+      folderId: ref.folderId,
+      pid,
+      total: job.settings.steps,
+    };
+    await writeJsonAtomic(this.activeFile(), this.active);
+    this.activeJob = await this.opts.jobs.patch(ref.dir, {
+      status: "running",
+      error: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      trainer: this.opts.fakeTrainer
+        ? null
+        : { version: AITK_PIN.version, commit: AITK_PIN.commit },
+    });
+    this.activeParts = parts;
+    this.progress = { step: 0, totalSteps: job.settings.steps, speed: "", info: "Starting" };
+    this.stopAsked = null;
+    this.emitActive();
+    this.watch();
+  }
+
+  private watch(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => void this.tick(), POLL_MS);
+    void this.tick();
+  }
+
+  private ticking = false;
+  private async tick(): Promise<void> {
+    const a = this.active;
+    if (!a || this.ticking) return;
+    this.ticking = true;
+    try {
+      const row = readControl(this.controlDb(a.dir));
+      const before = JSON.stringify(this.progress);
+      if (row)
+        this.progress = { step: row.step, totalSteps: a.total, speed: row.speed, info: row.info };
+      if (JSON.stringify(this.progress) !== before) this.emitActive();
+      if (this.stopAsked && Date.now() - this.stopAsked > STOP_GRACE_MS) killTree(a.pid);
+      if (!alive(a.pid)) await this.finish(a, row);
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  private async finish(a: Active, row: ControlRow | null): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    const done = row?.status === "completed";
+    const stopped = !done && (row?.status === "stopped" || this.stopAsked !== null);
+    const error =
+      done || stopped
+        ? null
+        : row?.status === "error" && row.info
+          ? row.info
+          : `The trainer stopped unexpectedly. Last line of logs/log.txt: ${(await lastLogLine(path.join(a.dir, "logs", "log.txt"))) ?? "(empty)"}`;
+    const job = await this.opts.jobs
+      .patch(a.dir, {
+        status: done ? "done" : stopped ? "stopped" : "error",
+        error,
+        finishedAt: new Date().toISOString(),
+      })
+      .catch(() => null);
+    this.active = null;
+    this.stopAsked = null;
+    await fs.rm(this.activeFile(), { force: true });
+    if (job) this.emitJob(a, job, await this.opts.jobs.parts(a.dir), this.progress);
+    this.progress = null;
+    this.activeJob = null;
+    this.emit("idle");
+    void this.next();
+  }
+
+  private emitActive(): void {
+    const a = this.active;
+    if (a && this.activeJob) this.emitJob(a, this.activeJob, this.activeParts, this.progress);
+  }
+
+  private emitJob(
+    ref: { name: string; folderId: string },
+    job: TrainingJobFile,
+    parts: JobPart[],
+    progress: JobProgress | null,
+  ): void {
+    this.emit("job", { name: ref.name, folderId: ref.folderId, job, parts, progress });
+  }
+}

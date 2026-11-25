@@ -29,6 +29,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 | `node --expose-gc tools/bench-gallery.ts [--images 20000] [--dir runtime/bench-gallery] [--keep]` | Gallery benchmark: a throwaway library of ComfyUI-style PNGs, first index, resync, list and search latency, thumbnails and memory through the real routes. Numbers live in `docs/performance.md`. It only clears a folder it made |
 | `node src/server/services/comfy/fixtures/fake-comfy.ts --port 8297 --step-ms 120 [--output-directory DIR]` | A fake ComfyUI (no GPU): point a throwaway profile at it (external URL) to try Generate end to end. With an output directory it writes each image there (with metadata), so the gallery's live inserts work too. Its `/object_info` includes the Impact Pack, Impact Subpack and controlnet_aux nodes the stages use and the batch presets' nodes (with `--custom-nodes DIR`, only the packs whose folder is in DIR); it takes `/upload/image`, answers `GET /queue` (and tests can drop its sockets: `dropSockets()`), reports progress per sampler node (so stage segments show), keeps Preview Image results as temp images, returns tags for tagger nodes, and `/view` serves the images it wrote. With `--custom-nodes`, `/` is a stand-in ComfyUI page that loads custom nodes' web extensions (blombo-bridge) |
 | `node src/server/main.ts --dev … --fake-comfy` | Dev checks only: managed slots run the fake ComfyUI (with `--custom-nodes` on the slot's `custom_nodes/`), and custom node installs and the trainer install (Settings → Training) use fake downloads, a fake uv and a fake nvidia-smi (`services/comfy/fixtures/fake-install-ops.ts`). Make a slot by hand in the throwaway runtime (`comfyui/<slot>/ComfyUI/main.py` and `.venv/Scripts/python.exe`, both empty) to click through **Install** on a stage or batch notice. The slot gets blombo-bridge on start, so **Edit in ComfyUI** opens the fake ComfyUI page with the bridge's bar (Save to Blombo, Save as copy, Send to Blombo) |
+| `node src/server/main.ts --dev … --fake-trainer` | Dev checks only: training jobs run `services/training/fixtures/fake-trainer.ts` with Node instead of ai-toolkit (no GPU or Python): it writes the control row, curve data, checkpoints and samples like the real one, honors Stop, Save now and Sample now, and resumes from its newest checkpoint. `FAKE_TRAINER_STEP_MS` sets its pace (40 ms per step by default) |
 | `node src/server/main.ts --dev --port 4391 --data <tmp> --runtime <tmp>` + `BLOMBO_API_PORT=4391 BLOMBO_WEB_PORT=4392 vite` | A second, throwaway dev instance (own profiles, slots and caches) next to one that's already running |
 | `node src/server/services/civitai/fixtures/fake-civitai.ts --port 8298 [--slow <bytes/s>] [--file-kb N]` | A fake Civitai and model catalog (API, images, 120 community posts per version, paged, by sort and period (none for versions ending in 3), ranged downloads, an early-access file, the site search that date ranges use, and `/api/v1/enums` with a few base models the built-in list lacks). Start the server with `--civitai http://127.0.0.1:8298 --catalog http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298` to browse and download without the real site (the last one answers the catalog's download counts); its API key is `FAKE_KEY` in that file |
 
@@ -59,7 +60,7 @@ src/
 │   │                 profiles · system · settings · comfy · workflows · jobs · wildcards
 │   │                 gallery · models · fileinfo · civitai · downloads · manager
 │   │                 stages · autocomplete · bridge (/api/bridge, CORS) · scripts · batch
-│   │                 compare · training (the trainer: status, install)
+│   │                 compare · training (the trainer, training folders, jobs and their actions)
 │   │                 history (job log, errors, prompts, stats, snippets, model marks)
 │   ├── services/     profiles · settings · system · window · live (bus) · jobs (queue)
 │   │                 wildcards · models · fileinfo · downloads (queue) · lookup (hash → Civitai)
@@ -81,7 +82,11 @@ src/
 │   │   │                 nodepacks (stage custom nodes into a slot) · packconfig (presets/packs → packs' files) · uv (shared by both installers)
 │   │   │                 bridge (copy blombo-bridge into custom_nodes) · fixtures/fake-comfy(-page)
 │   │   ├── training/     aitk (the pinned ai-toolkit, paths, requirements and CUDA helpers) ·
-│   │   │                 installer (into runtime/trainers/ai-toolkit/<version>-<commit>/, ADR-0023)
+│   │   │                 installer (into runtime/trainers/ai-toolkit/<version>-<commit>/, ADR-0023) ·
+│   │   │                 jobs (job folders in the training folders: job.json, logs/, output/,
+│   │   │                 dataset/<part>_<repeats>/) · config (pure: job + preset → ai-toolkit config) ·
+│   │   │                 runner (one job at a time, detached, control.db, reattach, GPU handoff) ·
+│   │   │                 fixtures/fake-trainer
 │   │   ├── civitai/      api (cached client) · images (proxy) · normalize · fixtures/fake-civitai
 │   │   ├── gallery/      index (sync, search, favorites, trash, libraries) · meta · home ·
 │   │   │                 imports (Add to gallery: imported/, civitai/ + sidecars) · files (reading
@@ -97,6 +102,7 @@ src/
 │                     emitter · imagemeta (header-only PNG/WebP/JPEG) · mediameta (MP4, FLAC, WAV) ·
 │                     exif · thumbs (sharp; video frames through ffmpeg when it's there) · ansi
 │                     grid (labeled script grids, sharp)
+├── trainer/      blombo_run.py: starts ai-toolkit's run.py with the curve log in the job's logs/ (ADR-0023)
 ├── client/       React 19 · Vite 8 · Tailwind 4 · TanStack Router/Query · Zustand · Motion ·
 │   │             Floating UI · CodeMirror 6
 │   ├── app/          router · Shell (keep-alive views) · header/ · theme · commands (actions the
@@ -127,6 +133,7 @@ presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turb
                   source-minimax-h3(-flf), source-*-extend and source-scail2-extend for video;
                   smooth (frame interpolation))
                   · layouts/ (default, swap: the character swaps, captions: Caption images and Dataset prep, upscale: Upscale images) · tags/ (starter list)
+                  · training/models/ (LoRA training presets per model: ai-toolkit's defaults for that arch, ADR-0023)
                   · packs/ (entries merged into installed packs' files before a slot starts: QwenVL's abliterated models)
 tools/            ensure-build · ensure-app · dev-window · sync-rules · make-icons · build-presets ·
                   bench-gallery

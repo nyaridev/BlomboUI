@@ -17,7 +17,7 @@ export const ProfileId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "Invalid 
  */
 export const DEV_PROFILE_ID = "dev";
 
-/** The three main folders the profile wizard picks (each can be empty). */
+/** The main folders the profile wizard picks (each can be empty). */
 export const ProfilePaths = z.object({
   /** ComfyUI models root (checkpoints/, loras/, vae/ …). Also the Models view's root. */
   models: z.string().default(""),
@@ -25,6 +25,9 @@ export const ProfilePaths = z.object({
   outputs: z.string().default(""),
   /** Wildcard .txt / .yaml root. */
   wildcards: z.string().default(""),
+  /** LoRA training: one folder per job, and the datasets library (ADR-0023). Optional: added
+   * after the others, so callers that predate it leave it out. */
+  training: z.string().optional(),
 });
 export type ProfilePaths = z.infer<typeof ProfilePaths>;
 
@@ -33,7 +36,7 @@ export type ProfilePaths = z.infer<typeof ProfilePaths>;
  * only one Blombo saves new things into (generated images, downloaded models, batch results).
  * The others are read, shown and edited in place (renames, model pictures, wildcard edits).
  */
-export const FOLDER_KINDS = ["models", "outputs", "wildcards"] as const;
+export const FOLDER_KINDS = ["models", "outputs", "wildcards", "training"] as const;
 export type FolderKind = (typeof FOLDER_KINDS)[number];
 
 export const FolderId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "Use a-z, 0-9 and dashes");
@@ -60,6 +63,8 @@ export const ProfileFolders = z.object({
   models: folderList("models").default([]),
   outputs: folderList("outputs").default([]),
   wildcards: folderList("wildcards").default([]),
+  /** LoRA training jobs and datasets (ADR-0023); older profiles have none. */
+  training: folderList("training").default([]),
 });
 export type ProfileFolders = z.infer<typeof ProfileFolders>;
 
@@ -88,18 +93,20 @@ export const MAIN_FOLDER_IDS: Record<FolderKind, string> = {
   // The gallery's ratings, tags and collections point at this id (it was the outputs library).
   outputs: "outputs",
   wildcards: "wildcards",
+  training: "training",
 };
 const KIND_LABELS: Record<FolderKind, string> = {
   models: "Models",
   outputs: "Output",
   wildcards: "Wildcards",
+  training: "Training",
 };
 
 /** Folders from the wizard's three paths: one main folder per kind that has a path. */
-export function foldersFromPaths(paths: ProfilePaths): ProfileFolders {
-  const out: ProfileFolders = { models: [], outputs: [], wildcards: [] };
+export function foldersFromPaths(paths: z.input<typeof ProfilePaths>): ProfileFolders {
+  const out: ProfileFolders = { models: [], outputs: [], wildcards: [], training: [] };
   for (const kind of FOLDER_KINDS) {
-    const p = paths[kind].trim();
+    const p = (paths[kind] ?? "").trim();
     if (p)
       out[kind].push({
         id: MAIN_FOLDER_IDS[kind],
@@ -204,6 +211,7 @@ export const UpdateProfileBody = z.object({
       models: folderList("models"),
       outputs: folderList("outputs"),
       wildcards: folderList("wildcards"),
+      training: folderList("training"),
     })
     .partial()
     .optional(),

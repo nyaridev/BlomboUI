@@ -1,0 +1,164 @@
+/**
+ * A job's ai-toolkit config (ADR-0023 §4), pure: ai-toolkit's base process config (its UI's
+ * defaults, ui/src/app/jobs/new/jobConfig.ts at the pinned commit), then the model preset's
+ * `config`, then the job: name, paths, settings, dataset parts and sample prompts.
+ *
+ * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit
+ * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
+ */
+import type { TrainingJobFile, TrainingPreset } from "../../../shared/training.ts";
+
+type Json = Record<string, unknown>;
+
+/** ai-toolkit's UI defaults for a LoRA job (the arch-neutral part). */
+const BASE_PROCESS: Json = {
+  type: "diffusion_trainer",
+  device: "cuda",
+  performance_log_every: 10,
+  network: {
+    type: "lora",
+    linear: 32,
+    linear_alpha: 32,
+    conv: 16,
+    conv_alpha: 16,
+    lokr_full_rank: true,
+    lokr_factor: -1,
+    network_kwargs: { ignore_if_contains: [] },
+  },
+  save: {
+    dtype: "bf16",
+    save_every: 250,
+    max_step_saves_to_keep: 4,
+    save_format: "diffusers",
+    push_to_hub: false,
+  },
+  train: {
+    batch_size: 1,
+    bypass_guidance_embedding: true,
+    steps: 3000,
+    gradient_accumulation: 1,
+    train_unet: true,
+    train_text_encoder: false,
+    gradient_checkpointing: true,
+    noise_scheduler: "flowmatch",
+    optimizer: "adamw8bit",
+    timestep_type: "sigmoid",
+    content_or_style: "balanced",
+    optimizer_params: { weight_decay: 1e-4 },
+    unload_text_encoder: false,
+    cache_text_embeddings: false,
+    lr: 0.0001,
+    ema_config: { use_ema: false, ema_decay: 0.99 },
+    skip_first_sample: false,
+    force_first_sample: false,
+    disable_sampling: false,
+    dtype: "bf16",
+    diff_output_preservation: false,
+    diff_output_preservation_multiplier: 1.0,
+    diff_output_preservation_class: "person",
+    switch_boundary_every: 1,
+    loss_type: "mse",
+  },
+  logging: { log_every: 1, use_ui_logger: true },
+  model: {
+    quantize: true,
+    qtype: "qfloat8",
+    quantize_te: true,
+    qtype_te: "qfloat8",
+    low_vram: false,
+    model_kwargs: {},
+    compile: false,
+  },
+  sample: {
+    sampler: "flowmatch",
+    sample_every: 250,
+    sample_start_step: 0,
+    width: 1024,
+    height: 1024,
+    neg: "",
+    seed: 42,
+    walk_seed: true,
+    guidance_scale: 4,
+    sample_steps: 30,
+    num_frames: 1,
+    fps: 1,
+  },
+};
+
+/** ai-toolkit's UI defaults for one dataset entry. */
+const BASE_DATASET: Json = {
+  mask_path: null,
+  mask_min_value: 0.1,
+  default_caption: "",
+  caption_ext: "txt",
+  caption_dropout_rate: 0.05,
+  // Off on purpose: it would write cache folders into the dataset parts (ADR-0023 §3).
+  cache_latents_to_disk: false,
+  is_reg: false,
+  network_weight: 1,
+  controls: [],
+  shrink_video_to_frames: true,
+  num_frames: 1,
+  flip_x: false,
+  flip_y: false,
+};
+
+const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** `over` deep-merged into `base`; arrays and other values replace. */
+export function mergeConfig(base: Json, over: Json): Json {
+  const out: Json = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    const b = out[k];
+    out[k] = isObject(b) && isObject(v) ? mergeConfig(b, v) : v;
+  }
+  return out;
+}
+
+export interface ConfigInput {
+  name: string;
+  job: TrainingJobFile;
+  preset: TrainingPreset;
+  /** Absolute dataset part folders and their repeats. */
+  parts: Array<{ path: string; repeats: number }>;
+  jobDir: string;
+  controlDb: string;
+}
+
+export function buildAitkConfig({ name, job, preset, parts, jobDir, controlDb }: ConfigInput) {
+  const s = job.settings;
+  const process = mergeConfig(mergeConfig(BASE_PROCESS, preset.config), {
+    training_folder: jobDir,
+    name: "output",
+    sqlite_db_path: controlDb,
+    trigger_word: job.triggerWord || null,
+    network: { linear: s.rank, linear_alpha: s.alpha },
+    save: { save_every: s.saveEvery },
+    datasets: parts.map((p) => ({
+      ...BASE_DATASET,
+      folder_path: p.path,
+      resolution: [s.resolution],
+      num_repeats: p.repeats,
+    })),
+    train: {
+      batch_size: s.batchSize,
+      steps: s.steps,
+      lr: s.lr,
+      disable_sampling: s.samplePrompts.length === 0,
+    },
+    model: {
+      name_or_path: job.baseModel.kind === "local" ? job.baseModel.path : job.baseModel.repo,
+    },
+    sample: {
+      sample_every: s.sampleEvery,
+      width: s.resolution,
+      height: s.resolution,
+      samples: s.samplePrompts.map((prompt) => ({ prompt })),
+    },
+  });
+  return {
+    job: "extension",
+    config: { name, process: [process] },
+    meta: { name: "[name]", version: "1.0" },
+  };
+}

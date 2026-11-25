@@ -1,6 +1,6 @@
 # ADR-0023: LoRA training with ai-toolkit
 
-**Status:** Accepted (being built: M1 done, M2 next)
+**Status:** Accepted (being built: M1 and M2 done, M3 next)
 **Date:** 2026-11-25 (training folder layout and repeats added 2026-11-26)
 **Deciders:** nyaridev
 
@@ -44,7 +44,8 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
   - `python run.py <config.json>` runs a job.
   - Its `diffusion_trainer` process reads a small SQLite control file (`sqlite_db_path`, row `AITK_JOB_ID`, the UI's `Job` table) when one exists. It writes `status`, `info`, `step`, `total_steps` and `speed_string` there, and checks `stop`, `save_now` and `sample_now`. On Windows it polls `stop` itself, because no Ctrl+C can reach a detached process.
   - Without the control file it runs headless and can only be killed.
-- **Learning curves:** `logging.use_ui_logger: true` writes every metric per step to `<save root>/loss_log.db` (tables `steps`, `metric_keys`, `metrics`).
+- **Learning curves:** `logging.use_ui_logger: true` writes every metric per step to `<save root>/loss_log.db` (tables `steps`, `metric_keys`, `metrics`). An SD 1.5 run logs the keys `loss/loss` and `learning_rate` (seen in M2's real run).
+- **Samples** are `samples/<unix ms>__<step, 9 digits>_<prompt index>.jpg`, with a step-0 set before training starts (seen in M2's real run).
 - **Outputs per run:**
   - Everything goes into a save root of `<training_folder>/<process name>`.
   - Checkpoints are named after the **job's** `name` (`<name>_<step>.safetensors`, the last `max_step_saves_to_keep` kept), with the final one as `<name>.safetensors`.
@@ -52,7 +53,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
   - The save root can't be split, but the process `name` can differ from the job `name`. So `training_folder: <job>` with process `name: "output"` gives `<job>/output/minecraft_style_k2_v1_000000250.safetensors`.
   - A start looks for the newest `<name>_*` checkpoint in the save root to resume from (`get_latest_save_path`).
 - **Repeats:** each `datasets` entry has `folder_path` and `num_repeats`. Several entries train together.
-- **SD 1.5:** the arch is `sd15`. `name_or_path` takes a Hugging Face repo, or a single `.safetensors` file (diffusers' `from_single_file`).
+- **SD 1.5:** ai-toolkit's UI lists it as `sd15`, but its backend's arch is `sd1` (`sd15` is refused as unknown), so presets use the backend's names. `name_or_path` takes a Hugging Face repo, or a single `.safetensors` file (diffusers' `from_single_file`).
 - **Newer archs** (FLUX.2, Qwen-Image, Z-Image, Wan…) expect Hugging Face repo layouts, not ComfyUI's single or split files.
 - **Concept knob:** the trainer has `content_or_style` (`balanced`, `content`, `style`).
 
@@ -96,7 +97,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
   3. Spawn the trainer **detached**, with stdout and stderr appended to `<job>/logs/log.txt` (each start begins with a dated line), and `PYTHONUNBUFFERED=1`.
   4. Pass `AITK_JOB_ID`, `HF_TOKEN` (when set) and a cache environment that keeps Hugging Face, torch and temp files in `runtime/cache/training/` (the slot's `slotCacheEnv` pattern).
 - **The curve data goes into `logs/`:**
-  - ai-toolkit would put `loss_log.db` in the save root, next to the LoRAs. So BlomboUI starts it through a small launcher of its own, `src/trainer/blombo_run.py`, copied into the install.
+  - ai-toolkit would put `loss_log.db` in the save root, next to the LoRAs. So BlomboUI starts it through a small launcher of its own, `src/trainer/blombo_run.py`, run from BlomboUI's folder with the install's Python (`python blombo_run.py <ai-toolkit folder> <config>`).
   - The launcher points ai-toolkit's `UILogger` at `<job>/logs/loss_log.db` (from `BLOMBO_LOSS_LOG`), then runs `run.py` as is.
   - ai-toolkit's files stay untouched. If the patch target is gone after a pin bump, the launcher leaves the default and says so in the log, and BlomboUI reads `output/loss_log.db` instead. The pin checklist covers it.
 - **Detached means a run survives BlomboUI closing or the dev server restarting.** The pid goes into `job.json`. On start the runner **reattaches** to a job whose pid is alive and whose control row says `running`.
@@ -241,7 +242,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 - writes `loss_log.db` rows, sample images (sharp) and small checkpoint files at a set pace;
 - honors stop, save_now and sample_now.
 
-`--fake-trainer` points dev mode at it. The installer's fakes come with the existing `--fake-comfy` flag (`fake-install-ops.ts`: a made-up ai-toolkit zip, a fake nvidia-smi and a uv that only prints). Real runs use only the **Dev profile** (models and datasets in `runtime/dev/`), never the user's profiles.
+`--fake-trainer` points dev mode at it (`FAKE_TRAINER_STEP_MS` sets its pace). The installer's fakes come with the existing `--fake-comfy` flag (`fake-install-ops.ts`: a made-up ai-toolkit zip, a fake nvidia-smi and a uv that only prints). Real runs use only the **Dev profile** (models and datasets in `runtime/dev/`), never the user's profiles.
 
 ### Code map
 
@@ -253,7 +254,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 | `src/client/features/training/` | Jobs, Job (Training, Results, Curves, Log), New job, Datasets, Dataset |
 | `src/client/ui/LineChart.tsx` | The curve chart (Design Lab) |
 | `presets/training/` | `models/<id>.json`, `concepts.json` |
-| `src/trainer/blombo_run.py` | The launcher copied into each install: points the curve log at `logs/`, then runs `run.py` |
+| `src/trainer/blombo_run.py` | The launcher: points the curve log at `logs/`, then runs ai-toolkit's `run.py` unchanged |
 
 ## Options considered
 
@@ -288,7 +289,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 | # | Milestone | How it's checked |
 |---|---|---|
 | **M1** ✓ | **Install:** the pinned ai-toolkit into `runtime/trainers/`, Settings → Training (version, install with progress, log), the `training` tab with an empty state | **Done 2026-11-26.** Installer tests with fake ops. One real install on the RTX 5080: cu130 picked from the driver, about a minute with a warm uv cache. PyTorch 2.13.0+cu130 ran a CUDA matmul, and ai-toolkit's `StableDiffusion` and `DiffusionTrainer` import. `npm run check` passes. Newer drivers print `CUDA UMD Version` in nvidia-smi's header; `parseDriverCuda` reads both |
-| **M2** | **First run on SD 1.5:** the `training` folder kind (wizard, Settings → Folders), the job folder layout (`logs/`, `output/`, `dataset/<part>_<repeats>/`), `sd15` preset, config builder, launcher, runner (detached, control row, stop, save now, sample now, reattach), GPU handoff, a bare job form and Training view | Fake-trainer tests for the runner. One real run in the Dev profile: an SD 1.5 checkpoint from `runtime/dev/`, two dataset parts with different repeats (~10 images, 512 px, ~200 steps). The LoRA loads and changes images in Generate. Confirm resume after Stop and that the curves land in `logs/` |
+| **M2** ✓ | **First run on SD 1.5:** the `training` folder kind (wizard, Settings → Folders), the job folder layout (`logs/`, `output/`, `dataset/<part>_<repeats>/`), `sd15` preset, config builder, launcher, runner (detached, control row, stop, save now, sample now, reattach), GPU handoff, a bare job form and Training view | Fake-trainer tests for the runner. One real run in the Dev profile: an SD 1.5 checkpoint from `runtime/dev/`, two dataset parts with different repeats (~10 images, 512 px, ~200 steps). The LoRA loads and changes images in Generate. Confirm resume after Stop and that the curves land in `logs/`. **Done 2026-11-26.** Runner tests on the fake trainer: a full run, Stop, Save now, resume from a checkpoint, a restarted BlomboUI picking a run back up, an empty dataset refused. The Training tab clicked through on the fake trainer in both themes. One real run in the Dev profile: v1-5-pruned-emaonly-fp16, parts `first_10` (6 images) and `second_5` (4 images), 200 steps at 512 px, 2.5–2.8 it/s on the RTX 5080, under 3 minutes with two sample sets. `loss_log.db` landed in `logs/`, checkpoints in `output/`. In ComfyUI 0.44 the LoRA loaded with no missing keys and changed a same-seed image by 30/255 on average at strength 1. The first try showed ai-toolkit's backend wants `sd1`, not its UI's `sd15` |
 | **M3** | **Jobs and views:** create, clone (with the next `_vN`), delete, queue, Open folder; Results, Curves (`LineChart`), Log; concepts and VRAM tiers; copy LoRAs to the models folder | Config snapshot tests per preset × concept. Clicked through in both themes on the fake trainer |
 | **M4** | **Datasets:** the `_datasets/` library (list, create, drop files or folders with `.txt` pairing, caption editing, trash); the job form's dataset rows copied into `dataset/<part>_<repeats>/` on first start | Copy-in, pairing and repeats tests. A real drop of a folder in the browser and the desktop window |
 | **M5** | **Hugging Face:** key in `secrets.json` and Settings, `hf download` with progress, `hf` base-model sources | Key check and download tested against a fake. One real gated-repo download |

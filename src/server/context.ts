@@ -55,6 +55,8 @@ import { SettingsService } from "./services/settings.ts";
 import { SnippetService } from "./services/snippets.ts";
 import { StageService } from "./services/stages.ts";
 import { TrainerInstaller } from "./services/training/installer.ts";
+import { TrainingJobs } from "./services/training/jobs.ts";
+import { TrainingRunner } from "./services/training/runner.ts";
 import { WildcardPictures } from "./services/wildcardpics.ts";
 import { WildcardWatcher } from "./services/wildcardwatch.ts";
 import { WorkflowCheck } from "./services/workflowcheck.ts";
@@ -80,6 +82,10 @@ export interface Services {
   nodePacks: NodePackInstaller;
   /** Installs the pinned ai-toolkit for LoRA training (ADR-0023). */
   trainer: TrainerInstaller;
+  /** Training jobs in the open profile's training folders. */
+  trainingJobs: TrainingJobs;
+  /** Runs training jobs one at a time. */
+  training: TrainingRunner;
   dbs: ProfileDbs;
   civitai: CivitaiService;
   lookup: ModelLookup;
@@ -153,7 +159,7 @@ export function createServices(config: ServerConfig): Services {
   const bus = new LiveBus(() => ({
     t: "hello",
     comfy: supervisor.status(),
-    queue: queue?.snapshot() ?? { jobs: [], loop: false, waiting: false },
+    queue: queue?.snapshot() ?? { jobs: [], loop: false, waiting: false, held: false },
     profileId: profiles.active,
     downloads: downloadQueue?.snapshot(),
   }));
@@ -358,7 +364,29 @@ export function createServices(config: ServerConfig): Services {
     } else record();
   });
 
-  jobs.holdComfy = () => installer.running || nodePacks.running;
+  jobs.holdComfy = () => installer.running || nodePacks.running || training.busy;
+
+  // LoRA training (ADR-0023): one job at a time, and it takes the GPU. A training job waits
+  // for the Generate run on ComfyUI to finish and frees ComfyUI's VRAM; new runs wait for it.
+  const trainingJobs = new TrainingJobs({ profiles, presetsDir: config.presetsDir });
+  const training = new TrainingRunner({
+    jobs: trainingJobs,
+    runtimeDir: config.runtimeDir,
+    root: config.root,
+    fakeTrainer: config.fakeTrainer,
+    claimGpu: async () => {
+      // shortcut: polls once a second while a Generate run finishes; use a JobQueue event if
+      // that second ever matters.
+      while (jobs.busy) await new Promise((resolve) => setTimeout(resolve, 1000));
+      await supervisor.api?.free(true, true).catch(() => undefined);
+    },
+  });
+  jobs.holdRuns = () => training.busy;
+  training.on("job", (job) => bus.publish("training", { t: "training.job", job }));
+  training.on("idle", () => jobs.resume());
+  void training
+    .reattach()
+    .catch((error) => console.warn("Couldn't pick up the last training run:", error));
 
   // Packs Blombo's own packages list: stages, the built-in batch workflows, and SageAttention
   // (Settings → ComfyUI → Attention).
@@ -554,6 +582,8 @@ export function createServices(config: ServerConfig): Services {
     installer,
     nodePacks,
     trainer,
+    trainingJobs,
+    training,
     dbs,
     civitai,
     lookup,
@@ -593,6 +623,7 @@ export function createServices(config: ServerConfig): Services {
       installer.cancel();
       nodePacks.cancel();
       trainer.cancel();
+      training.shutdown();
       downloads.shutdown();
       lookup.stop();
       wildcardWatch.close();

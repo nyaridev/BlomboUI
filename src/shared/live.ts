@@ -13,6 +13,7 @@
  *   downloads the download queue and its progress (the header shows it, so every window follows)
  *   batch   the batch runner's files (while a batch workflow is open)
  *   compare comparisons changing, and each combination's run (while Compare or its script is open)
+ *   training training jobs starting, running and finishing (while the Training tab is open)
  * Errors, profile switches, model-folder and wildcards-folder changes go to everyone.
  */
 import { z } from "zod";
@@ -25,7 +26,7 @@ import { GalleryImage, SyncState } from "./gallery.ts";
 import { InstallState, NodeInstallState } from "./install.ts";
 import { JobImage, JobProgress, QueueSnapshot } from "./jobs.ts";
 import { LookupState } from "./models.ts";
-import { TrainerInstallState } from "./training.ts";
+import { TrainerInstallState, TrainingJob } from "./training.ts";
 
 export const LIVE_TOPICS = [
   "comfy",
@@ -37,6 +38,7 @@ export const LIVE_TOPICS = [
   "downloads",
   "batch",
   "compare",
+  "training",
 ] as const;
 export const LiveTopic = z.enum(LIVE_TOPICS);
 export type LiveTopic = z.infer<typeof LiveTopic>;
@@ -81,6 +83,8 @@ export const ServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("nodes.install"), install: NodeInstallState }),
   /** The LoRA trainer (ai-toolkit) being installed (ADR-0023). */
   z.object({ t: z.literal("trainer.install"), install: TrainerInstallState }),
+  /** A training job's state or progress changed. */
+  z.object({ t: z.literal("training.job"), job: TrainingJob }),
   /** Model files were renamed, moved, downloaded or matched on Civitai. */
   z.object({ t: z.literal("models.changed") }),
   /** Background hashing and Civitai lookup of local models. */

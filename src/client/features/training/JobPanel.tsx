@@ -1,0 +1,196 @@
+/**
+ * One training job: its state and progress, Start / Stop / Save now / Sample now, its dataset
+ * parts (folder, images, captions, repeats) and settings. Progress comes over the live bus
+ * (`training.job`). Results, curves and the log get their own views in the next milestone.
+ */
+import { Icon } from "@client/icons/Icon";
+import { api } from "@client/lib/api";
+import { queryClient } from "@client/lib/queries";
+import { Badge, Button, Notice, Panel, ProgressBar, PropertyList, toast } from "@client/ui";
+import type { JobStatus, TrainingJob, TrainingPreset } from "@shared/training";
+import { useState } from "react";
+
+const STATUS: Record<
+  JobStatus,
+  { label: string; tone: "neutral" | "accent" | "success" | "warning" | "danger" }
+> = {
+  draft: { label: "Not started", tone: "neutral" },
+  queued: { label: "Waiting", tone: "warning" },
+  running: { label: "Training", tone: "accent" },
+  stopped: { label: "Stopped", tone: "neutral" },
+  done: { label: "Done", tone: "success" },
+  error: { label: "Failed", tone: "danger" },
+};
+
+export function StatusBadge({ status }: { status: JobStatus }) {
+  const s = STATUS[status];
+  return <Badge tone={s.tone}>{s.label}</Badge>;
+}
+
+export function JobPanel({
+  job,
+  preset,
+}: {
+  job: TrainingJob;
+  preset: TrainingPreset | undefined;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const { status, settings } = job.job;
+  const running = status === "running";
+  const p = job.progress;
+
+  const act = async (what: string, run: () => Promise<unknown>) => {
+    setBusy(what);
+    try {
+      await run();
+      await queryClient.invalidateQueries({ queryKey: ["training"] });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const images = job.parts.reduce((n, part) => n + part.images, 0);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="font-mono text-lg font-medium text-fg">{job.name}</h2>
+        <StatusBadge status={status} />
+        <div className="ml-auto flex flex-wrap gap-2">
+          {running ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="save"
+                loading={busy === "save"}
+                onClick={() => void act("save", () => api.trainingJobAction(job.name, "save"))}
+              >
+                Save now
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="image"
+                loading={busy === "sample"}
+                onClick={() => void act("sample", () => api.trainingJobAction(job.name, "sample"))}
+              >
+                Sample now
+              </Button>
+            </>
+          ) : null}
+          {running || status === "queued" ? (
+            <Button
+              size="sm"
+              icon="stop"
+              loading={busy === "stop"}
+              onClick={() => void act("stop", () => api.trainingJobAction(job.name, "stop"))}
+            >
+              Stop
+            </Button>
+          ) : status !== "done" ? (
+            // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume).
+            <Button
+              size="sm"
+              variant="primary"
+              icon="play"
+              loading={busy === "start"}
+              disabled={images === 0}
+              onClick={() => void act("start", () => api.startTrainingJob(job.name))}
+            >
+              {status === "draft" ? "Start training" : "Continue training"}
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="folder-open"
+            onClick={() =>
+              void api
+                .trainingJobAction(job.name, "reveal")
+                .catch((e: Error) => toast(e.message, "error"))
+            }
+          >
+            Open folder
+          </Button>
+        </div>
+      </div>
+
+      {job.job.error ? (
+        <Notice tone="danger" title="The last run stopped with a problem">
+          {job.job.error}
+        </Notice>
+      ) : null}
+
+      {running || (p && status !== "draft") ? (
+        <Panel className="flex flex-col gap-2 p-4">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="text-fg">{p?.info || "Starting"}</span>
+            <span className="font-mono text-xs text-fg-3 tabular">
+              {p ? `${p.step} / ${p.totalSteps}` : ""}
+              {p?.speed ? ` · ${p.speed}` : ""}
+            </span>
+          </div>
+          <ProgressBar
+            value={p?.totalSteps ? p.step / p.totalSteps : null}
+            label="Training progress"
+          />
+        </Panel>
+      ) : null}
+
+      <section className="flex flex-col gap-2">
+        <h3 className="label-caps text-fg-3">Dataset</h3>
+        {job.parts.length ? (
+          <Panel className="divide-y divide-line">
+            {job.parts.map((part) => (
+              <div key={part.folder} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <Icon name="folder" size={14} className="text-fg-3" />
+                <span className="font-mono text-fg">{part.folder}</span>
+                <span className="ml-auto text-xs text-fg-3 tabular">
+                  {part.images} images · {part.captioned} captioned · {part.repeats}× repeats
+                </span>
+              </div>
+            ))}
+          </Panel>
+        ) : null}
+        {images === 0 ? (
+          <p className="text-xs text-fg-3">
+            Put images, each with a same-named .txt caption, into the folders in dataset/ (Open
+            folder), then start. A folder named name_100 repeats its images 100 times.
+          </p>
+        ) : null}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="label-caps text-fg-3">Settings</h3>
+        <Panel className="p-4">
+          <PropertyList
+            labelWidth={130}
+            items={[
+              { label: "Model", value: preset?.label ?? job.job.preset },
+              {
+                label: "Base model",
+                value:
+                  job.job.baseModel.kind === "local"
+                    ? job.job.baseModel.path
+                    : job.job.baseModel.repo,
+              },
+              { label: "Trigger word", value: job.job.triggerWord || "none" },
+              { label: "Steps", value: String(settings.steps) },
+              { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
+              { label: "Learning rate", value: String(settings.lr) },
+              { label: "Resolution", value: `${settings.resolution} px` },
+              { label: "Save every", value: `${settings.saveEvery} steps` },
+              { label: "Samples every", value: `${settings.sampleEvery} steps` },
+              {
+                label: "Trained with",
+                value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
+              },
+            ]}
+          />
+        </Panel>
+      </section>
+    </div>
+  );
+}

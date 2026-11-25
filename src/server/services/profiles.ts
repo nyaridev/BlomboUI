@@ -196,8 +196,8 @@ export class ProfileService extends Emitter<ProfileEvents> {
   }
 
   /**
-   * Makes the dev profile (dev mode only) when it isn't there yet, with its models, outputs and
-   * wildcards folders in runtime/dev/ and the newest installed ComfyUI slot (new models need a
+   * Makes the dev profile (dev mode only) when it isn't there yet, with its models, outputs,
+   * wildcards and training folders in runtime/dev/ and the newest installed ComfyUI slot (new models need a
    * recent ComfyUI). Returns whether it was made; an existing one is left as is.
    */
   async ensureDev(): Promise<boolean> {
@@ -207,6 +207,7 @@ export class ProfileService extends Emitter<ProfileEvents> {
       models: path.join(root, "models"),
       outputs: path.join(root, "outputs"),
       wildcards: path.join(root, "wildcards"),
+      training: path.join(root, "training"),
     };
     for (const folder of Object.values(paths)) await fs.mkdir(folder, { recursive: true });
     await fs.mkdir(path.join(this.dir(DEV_PROFILE_ID), "workflows"), { recursive: true });

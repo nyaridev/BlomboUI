@@ -17,12 +17,12 @@
         0
       ],
       "on_true": [
-        "4",
+        "8",
         0
       ]
     },
     "_meta": {
-      "title": "$Qwen-VL captions instead of WD14 tags"
+      "title": "$Sentences instead of WD14 tags"
     }
   },
   "3": {
@@ -99,6 +99,45 @@
     },
     "_meta": {
       "title": "Result"
+    }
+  },
+  "8": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "4",
+        0
+      ],
+      "on_true": [
+        "9",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "$JoyCaption instead of Qwen-VL"
+    }
+  },
+  "9": {
+    "class_type": "JC_GGUF_adv",
+    "inputs": {
+      "image": [
+        "6",
+        0
+      ],
+      "model": "JoyCaption Beta One (Q8_0)",
+      "processing_mode": "Auto",
+      "prompt_style": "Descriptive",
+      "caption_length": "any",
+      "max_new_tokens": 512,
+      "temperature": 0.6,
+      "top_p": 0.9,
+      "top_k": 0,
+      "custom_prompt": "",
+      "memory_management": "Keep in Memory"
+    },
+    "_meta": {
+      "title": "$JoyCaption"
     }
   }
 }

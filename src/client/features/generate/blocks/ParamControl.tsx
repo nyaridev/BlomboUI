@@ -53,7 +53,9 @@ export function optionLabel(binding: Binding, value: string): string {
   if (!/[\\/]/.test(value) && modelDisplayName(value) !== value) return modelDisplayName(value);
   // Some nodes start their choices with an emoji ("🖼️ Detailed Description"); icons are drawn here.
   const text = value.replace(/^\p{Extended_Pictographic}️?\s*/u, "");
-  return text.charAt(0).toUpperCase() + text.slice(1).replace(/_/g, " ");
+  // snake_case ids read as words; a choice that already has spaces is text ("… (Q8_0)").
+  const words = /\s/.test(text) ? text : text.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Model and image inputs with choices behave like enums (a dropdown of files). */

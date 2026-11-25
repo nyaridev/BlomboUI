@@ -5,9 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPresetManifest } from "../../../../tools/build-presets.ts";
-import { allBlocks, LayoutDocument } from "../../../shared/layout/schema.ts";
+import { allBlocks, blockChildren, LayoutDocument } from "../../../shared/layout/schema.ts";
 import { ObjectInfo } from "../../../shared/workflow/graph.ts";
-import { resolveBind } from "../../../shared/workflow/manifest.ts";
+import { resolveBind, whenHolds } from "../../../shared/workflow/manifest.ts";
 import { createConfig, parseFlags } from "../../config.ts";
 import { readPackConfigs } from "../comfy/packconfig.ts";
 import { ProfileService } from "../profiles.ts";
@@ -69,7 +69,7 @@ describe("built-in presets", async () => {
     });
   });
 
-  it("Caption images and Dataset prep caption with WD14 tags, or Qwen-VL when switched", async () => {
+  it("Caption images and Dataset prep caption with WD14 tags, or Qwen-VL or JoyCaption when switched", async () => {
     // The models presets/packs adds to QwenVL's list show by the name QwenVL gives them (the file's).
     const added = (await readPackConfigs(config.presetsDir))
       .filter((c) => c.folder === "ComfyUI-QwenVL")
@@ -87,13 +87,19 @@ describe("built-in presets", async () => {
       expect(model?.options).toContain("Qwen3VL-4B-Instruct-Q8_0.gguf");
       expect(model?.options).toEqual(expect.arrayContaining(added));
       expect(model).not.toHaveProperty("modelKind");
-      const toggle = manifest.bindings.find((b) => b.label.startsWith("Qwen-VL captions"));
+      const toggle = manifest.bindings.find((b) => b.label.startsWith("Sentences instead"));
+      const joyToggle = manifest.bindings.find((b) => b.label.startsWith("JoyCaption instead"));
       expect(toggle).toMatchObject({ type: "bool" });
-      const classes = (on: boolean) => {
+      expect(joyToggle).toMatchObject({ type: "bool" });
+      // JoyCaption's model list is its own too; Q8_0 by default, not the node's first (IQ4_XS).
+      const joyModel = manifest.bindings.find((b) => b.label === "JoyCaption · Model");
+      expect(joyModel).toMatchObject({ type: "enum" });
+      expect(manifest.values[joyModel?.id ?? ""]).toBe("JoyCaption Beta One (Q8_0)");
+      const classes = (on: boolean, joy = false) => {
         const run = compile({
           manifest,
           prompt: preset.prompt,
-          values: { ...manifest.values, [toggle?.id ?? ""]: on },
+          values: { ...manifest.values, [toggle?.id ?? ""]: on, [joyToggle?.id ?? ""]: joy },
           seed: 7,
           wildcards: () => undefined,
           loraFiles: null,
@@ -101,17 +107,32 @@ describe("built-in presets", async () => {
         });
         return Object.values(run.prompt).map((n) => n.class_type);
       };
-      // Off (the default): no QwenVL node, so its pack isn't needed; on: no tagger.
+      // Off (the default): no sentence captioner, so their packs aren't needed; on: no tagger.
       expect(classes(false)).toContain("WD14Tagger|pysssss");
       expect(classes(false)).not.toContain("AILab_QwenVL_GGUF");
+      expect(classes(false, true)).not.toContain("JC_GGUF_adv");
       expect(classes(true)).toContain("AILab_QwenVL_GGUF");
+      expect(classes(true)).not.toContain("JC_GGUF_adv");
       expect(classes(true)).not.toContain("WD14Tagger|pysssss");
       expect(classes(true)).not.toContain("ComfySwitchNode");
-      // The vision wheel installs with the node pack: both are listed for the node that needs it.
+      expect(classes(true, true)).toContain("JC_GGUF_adv");
+      expect(classes(true, true)).not.toContain("AILab_QwenVL_GGUF");
+      expect(classes(true, true)).not.toContain("ComfySwitchNode");
+      // JoyCaption's caption is its second output (the first is the prompt it used).
+      const joy = Object.keys(preset.prompt).find(
+        (k) => preset.prompt[k]?.class_type === "JC_GGUF_adv",
+      );
+      expect(
+        Object.values(preset.prompt).some((n) =>
+          Object.values(n.inputs).some((v) => Array.isArray(v) && v[0] === joy && v[1] === 1),
+        ),
+      ).toBe(true);
+      // The vision wheel installs with the node packs: listed for each node that needs it.
       expect(manifest.packs.map((p) => [p.name, p.nodes, Boolean(p.pip)])).toEqual([
         ["WD14 Tagger", ["WD14Tagger|pysssss"], false],
         ["ComfyUI-QwenVL", ["AILab_QwenVL_GGUF"], false],
-        ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF"], true],
+        ["ComfyUI-JoyCaption", ["JC_GGUF_adv"], false],
+        ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF", "JC_GGUF_adv"], true],
       ]);
     }
   });
@@ -188,6 +209,29 @@ describe("built-in presets", async () => {
         (manifest.id === "caption" && bind.startsWith("id:n6.")) || manifest.layout === "swap";
       expect(missing.filter((bind) => !allowed(bind))).toEqual([]);
     }
+  });
+
+  it("Captions still shows Qwen-VL's settings for a copy made before JoyCaption", () => {
+    const preset = presets.find((p) => p.manifest.id === "dataset-prep");
+    if (!preset) throw new Error("no dataset-prep");
+    const doc = LayoutDocument.parse(
+      JSON.parse(fs.readFileSync(path.join(config.presetsDir, "layouts", "captions.json"), "utf8")),
+    );
+    // A preset copy always shows the current layout; an older copy has no n8 or n9.
+    const old = preset.manifest.bindings.filter((b) => !/^n[89]\./.test(b.id));
+    // A block shows when its own `when` and its card's hold.
+    const shown = (values: Record<string, unknown>, blocks = doc.regions.params): string[] =>
+      blocks
+        .filter((b) => whenHolds(b.when, old, values))
+        .flatMap((b) => [
+          ...(b.type === "param" && resolveBind(old, b.bind) ? [b.bind] : []),
+          ...shown(values, blockChildren(b)),
+        ]);
+    expect(shown({ "n2.switch": true })).toEqual(
+      expect.arrayContaining(["id:n4.model_name", "id:n4.custom_prompt"]),
+    );
+    expect(shown({ "n2.switch": false })).not.toContain("id:n4.model_name");
+    expect(shown({ "n2.switch": false })).toContain("id:n3.model");
   });
 
   for (const preset of presets) {

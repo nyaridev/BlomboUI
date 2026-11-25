@@ -5,12 +5,12 @@
   "kind": "batch",
   "family": "Utility",
   "category": null,
-  "description": "Crops, resizes and captions each image (WD14 tags or a Qwen-VL sentence), ready for LoRA training.",
+  "description": "Crops, resizes and captions each image (WD14 tags, or a sentence from Qwen-VL or JoyCaption), ready for LoRA training.",
   "tags": [],
   "parentId": null,
   "preset": {
     "id": "dataset-prep",
-    "version": 4
+    "version": 5
   },
   "bindings": [
     {
@@ -27,7 +27,7 @@
       "node": "2",
       "input": "switch",
       "type": "bool",
-      "label": "Qwen-VL captions instead of WD14 tags",
+      "label": "Sentences instead of WD14 tags",
       "hidden": false,
       "group": "More from this workflow"
     },
@@ -260,6 +260,165 @@
         "center"
       ],
       "group": "Training size"
+    },
+    {
+      "id": "n8.switch",
+      "node": "8",
+      "input": "switch",
+      "type": "bool",
+      "label": "JoyCaption instead of Qwen-VL",
+      "hidden": false,
+      "group": "More from this workflow"
+    },
+    {
+      "id": "n9.model",
+      "node": "9",
+      "input": "model",
+      "type": "enum",
+      "label": "JoyCaption · Model",
+      "hidden": false,
+      "options": [
+        "JoyCaption Beta One (IQ4_XS)",
+        "JoyCaption Beta One (Q2_K)",
+        "JoyCaption Beta One (Q3_K_L)",
+        "JoyCaption Beta One (Q3_K_M)",
+        "JoyCaption Beta One (Q3_K_S)",
+        "JoyCaption Beta One (Q4_K_M)",
+        "JoyCaption Beta One (Q4_K_S)",
+        "JoyCaption Beta One (Q5_K_M)",
+        "JoyCaption Beta One (Q5_K_S)",
+        "JoyCaption Beta One (Q6_K)",
+        "JoyCaption Beta One (Q8_0)",
+        "JoyCaption Beta One (F16)",
+        "joycaption-beta-one-gguf-q4_k",
+        "joycaption-beta-one-gguf-q8_0",
+        "joycaption-beta-one-gguf-f16"
+      ],
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.processing_mode",
+      "node": "9",
+      "input": "processing_mode",
+      "type": "enum",
+      "label": "JoyCaption · Processing mode",
+      "hidden": false,
+      "options": [
+        "Auto",
+        "GPU",
+        "CPU"
+      ],
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.prompt_style",
+      "node": "9",
+      "input": "prompt_style",
+      "type": "enum",
+      "label": "JoyCaption · Prompt style",
+      "hidden": false,
+      "options": [
+        "Descriptive",
+        "Descriptive (Casual)",
+        "Straightforward",
+        "Stable Diffusion Prompt",
+        "MidJourney",
+        "Danbooru tag list",
+        "e621 tag list",
+        "Rule34 tag list",
+        "Booru-like tag list",
+        "Art Critic",
+        "Product Listing",
+        "Social Media Post"
+      ],
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.caption_length",
+      "node": "9",
+      "input": "caption_length",
+      "type": "enum",
+      "label": "JoyCaption · Caption length",
+      "hidden": false,
+      "options": [
+        "any",
+        "very short",
+        "short",
+        "medium",
+        "long",
+        "very long"
+      ],
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.max_new_tokens",
+      "node": "9",
+      "input": "max_new_tokens",
+      "type": "int",
+      "label": "JoyCaption · Max new tokens",
+      "hidden": false,
+      "min": 1,
+      "max": 2048,
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.temperature",
+      "node": "9",
+      "input": "temperature",
+      "type": "float",
+      "label": "JoyCaption · Temperature",
+      "hidden": false,
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.top_p",
+      "node": "9",
+      "input": "top_p",
+      "type": "float",
+      "label": "JoyCaption · Top p",
+      "hidden": false,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.top_k",
+      "node": "9",
+      "input": "top_k",
+      "type": "int",
+      "label": "JoyCaption · Top k",
+      "hidden": false,
+      "min": 0,
+      "max": 100,
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.custom_prompt",
+      "node": "9",
+      "input": "custom_prompt",
+      "type": "string",
+      "label": "JoyCaption · Custom prompt",
+      "hidden": false,
+      "multiline": true,
+      "group": "JoyCaption"
+    },
+    {
+      "id": "n9.memory_management",
+      "node": "9",
+      "input": "memory_management",
+      "type": "enum",
+      "label": "JoyCaption · Memory management",
+      "hidden": false,
+      "options": [
+        "Keep in Memory",
+        "Clear After Run",
+        "Global Cache"
+      ],
+      "group": "JoyCaption"
     }
   ],
   "values": {
@@ -280,7 +439,18 @@
     "n6.upscale_method": "lanczos",
     "n6.width": 1024,
     "n6.height": 1024,
-    "n6.crop": "center"
+    "n6.crop": "center",
+    "n8.switch": false,
+    "n9.model": "JoyCaption Beta One (Q8_0)",
+    "n9.processing_mode": "Auto",
+    "n9.prompt_style": "Descriptive",
+    "n9.caption_length": "any",
+    "n9.max_new_tokens": 512,
+    "n9.temperature": 0.6,
+    "n9.top_p": 0.9,
+    "n9.top_k": 0,
+    "n9.custom_prompt": "",
+    "n9.memory_management": "Keep in Memory"
   },
   "run": {
     "seedMode": "fixed",
@@ -306,10 +476,19 @@
       "ref": "1b67b443918801f571714bab636edc1845b7002a"
     },
     {
+      "name": "ComfyUI-JoyCaption",
+      "url": "https://github.com/1038lab/ComfyUI-JoyCaption",
+      "nodes": [
+        "JC_GGUF_adv"
+      ],
+      "ref": "a0e9f0a17a5deb933fef341e2c7b0131e4f83c8a"
+    },
+    {
       "name": "llama-cpp-python (vision)",
       "url": "https://github.com/JamePeng/llama-cpp-python",
       "nodes": [
-        "AILab_QwenVL_GGUF"
+        "AILab_QwenVL_GGUF",
+        "JC_GGUF_adv"
       ],
       "ref": "34c1bfbce3ad485d31e67039fa9200e6ab49882e",
       "folder": "llama-cpp-python",

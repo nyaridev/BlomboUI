@@ -74,7 +74,7 @@
             "control": "segmented",
             "choices": [
               "WD14 tags",
-              "Qwen-VL sentences"
+              "Sentences"
             ],
             "label": "hidden"
           },
@@ -137,6 +137,29 @@
               "bind": "id:n2.switch",
               "is": false
             }
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "id": "card-sentences",
+        "title": "Sentences",
+        "icon": "text",
+        "when": {
+          "bind": "id:n2.switch",
+          "is": true
+        },
+        "children": [
+          {
+            "type": "param",
+            "id": "p-sentence-model",
+            "bind": "id:n8.switch",
+            "control": "segmented",
+            "choices": [
+              "Qwen-VL",
+              "JoyCaption"
+            ],
+            "label": "hidden"
           },
           {
             "type": "param",
@@ -144,8 +167,8 @@
             "bind": "id:n4.model_name",
             "title": "Model",
             "when": {
-              "bind": "id:n2.switch",
-              "is": true
+              "bind": "id:n8.switch",
+              "is": false
             }
           },
           {
@@ -155,8 +178,8 @@
             "control": "textarea",
             "title": "Prompt",
             "when": {
-              "bind": "id:n2.switch",
-              "is": true
+              "bind": "id:n8.switch",
+              "is": false
             }
           },
           {
@@ -165,8 +188,8 @@
             "bind": "id:n4.preset_prompt",
             "title": "Preset",
             "when": {
-              "bind": "id:n2.switch",
-              "is": true
+              "bind": "id:n8.switch",
+              "is": false
             }
           },
           {
@@ -175,8 +198,8 @@
             "bind": "id:n4.max_tokens",
             "title": "Longest caption (tokens)",
             "when": {
-              "bind": "id:n2.switch",
-              "is": true
+              "bind": "id:n8.switch",
+              "is": false
             }
           },
           {
@@ -185,8 +208,8 @@
             "bind": "id:n4.keep_model_loaded",
             "title": "Keep the model loaded between images",
             "when": {
-              "bind": "id:n2.switch",
-              "is": true
+              "bind": "id:n8.switch",
+              "is": false
             }
           },
           {
@@ -196,7 +219,111 @@
             "title": "Seed",
             "hidden": true,
             "when": {
-              "bind": "id:n2.switch",
+              "bind": "id:n8.switch",
+              "is": false
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-model",
+            "bind": "id:n9.model",
+            "title": "Model",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-style",
+            "bind": "id:n9.prompt_style",
+            "title": "Style",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-length",
+            "bind": "id:n9.caption_length",
+            "title": "Length",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-prompt",
+            "bind": "id:n9.custom_prompt",
+            "title": "Prompt (replaces the style)",
+            "control": "textarea",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-tokens",
+            "bind": "id:n9.max_new_tokens",
+            "title": "Longest caption (tokens)",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-temperature",
+            "bind": "id:n9.temperature",
+            "title": "Temperature",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-memory",
+            "bind": "id:n9.memory_management",
+            "title": "Between images",
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-mode",
+            "bind": "id:n9.processing_mode",
+            "title": "Run on",
+            "hidden": true,
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-top-p",
+            "bind": "id:n9.top_p",
+            "title": "Top p",
+            "hidden": true,
+            "when": {
+              "bind": "id:n8.switch",
+              "is": true
+            }
+          },
+          {
+            "type": "param",
+            "id": "p-joy-top-k",
+            "bind": "id:n9.top_k",
+            "title": "Top k",
+            "hidden": true,
+            "when": {
+              "bind": "id:n8.switch",
               "is": true
             }
           }

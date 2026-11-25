@@ -6599,5 +6599,89 @@
     "search_aliases": ["duplicate image", "clone image"],
     "essentials_category": null,
     "has_intermediate_output": false
+  },
+  "JC_GGUF_adv": {
+    "input": {
+      "required": {
+        "image": ["IMAGE"],
+        "model": [
+          [
+            "JoyCaption Beta One (IQ4_XS)",
+            "JoyCaption Beta One (Q2_K)",
+            "JoyCaption Beta One (Q3_K_L)",
+            "JoyCaption Beta One (Q3_K_M)",
+            "JoyCaption Beta One (Q3_K_S)",
+            "JoyCaption Beta One (Q4_K_M)",
+            "JoyCaption Beta One (Q4_K_S)",
+            "JoyCaption Beta One (Q5_K_M)",
+            "JoyCaption Beta One (Q5_K_S)",
+            "JoyCaption Beta One (Q6_K)",
+            "JoyCaption Beta One (Q8_0)",
+            "JoyCaption Beta One (F16)",
+            "joycaption-beta-one-gguf-q4_k",
+            "joycaption-beta-one-gguf-q8_0",
+            "joycaption-beta-one-gguf-f16"
+          ],
+          { "default": "JoyCaption Beta One (IQ4_XS)" }
+        ],
+        "processing_mode": [["Auto", "GPU", "CPU"], { "default": "Auto" }],
+        "prompt_style": [
+          [
+            "Descriptive",
+            "Descriptive (Casual)",
+            "Straightforward",
+            "Stable Diffusion Prompt",
+            "MidJourney",
+            "Danbooru tag list",
+            "e621 tag list",
+            "Rule34 tag list",
+            "Booru-like tag list",
+            "Art Critic",
+            "Product Listing",
+            "Social Media Post"
+          ],
+          { "default": "Descriptive" }
+        ],
+        "caption_length": [
+          ["any", "very short", "short", "medium", "long", "very long"],
+          { "default": "any" }
+        ],
+        "max_new_tokens": ["INT", { "default": 512, "min": 1, "max": 2048 }],
+        "temperature": ["FLOAT", { "default": 0.6, "min": 0, "max": 2, "step": 0.05 }],
+        "top_p": ["FLOAT", { "default": 0.9, "min": 0, "max": 1, "step": 0.01 }],
+        "top_k": ["INT", { "default": 0, "min": 0, "max": 100 }],
+        "custom_prompt": ["STRING", { "default": "", "multiline": true }],
+        "memory_management": [
+          ["Keep in Memory", "Clear After Run", "Global Cache"],
+          { "default": "Keep in Memory" }
+        ]
+      },
+      "optional": { "extra_options": ["JOYCAPTION_EXTRA_OPTIONS", {}] }
+    },
+    "input_order": {
+      "required": [
+        "image",
+        "model",
+        "processing_mode",
+        "prompt_style",
+        "caption_length",
+        "max_new_tokens",
+        "temperature",
+        "top_p",
+        "top_k",
+        "custom_prompt",
+        "memory_management"
+      ],
+      "optional": ["extra_options"]
+    },
+    "output": ["STRING", "STRING"],
+    "output_is_list": [false, false],
+    "output_name": ["PROMPT", "STRING"],
+    "name": "JC_GGUF_adv",
+    "display_name": "JoyCaption GGUF (Advanced)",
+    "description": "",
+    "python_module": "custom_nodes.ComfyUI-JoyCaption",
+    "category": "🧪AILab/📝JoyCaption",
+    "output_node": false
   }
 }

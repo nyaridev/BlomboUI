@@ -100,6 +100,13 @@ export const VIDEO_OUTPUT_CLASSES = new Set(["SaveVideo", "SaveWEBM", "VHS_Video
  */
 export const TEXT_OUTPUT_KEYS = ["text", "tags", "caption", "captions", "string"];
 
+/**
+ * How a captioner that hands its failure back as its text says so (ComfyUI-JoyCaption's
+ * JC_GGUF_adv returns "Error: …" instead of raising), so the batch fails that file instead of
+ * writing the error as its caption.
+ */
+export const CAPTION_ERROR = /^(Error|Generation error|Error loading model):/;
+
 /** Image inputs recognized without object_info. */
 export const IMAGE_INPUT_CLASSES = new Set(["LoadImage"]);
 /** Video inputs (role video.input): ComfyUI's Load Video, without object_info. */

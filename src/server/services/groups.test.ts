@@ -14,7 +14,7 @@ import type { ServerMessage } from "../../shared/live.ts";
 import { Script } from "../../shared/scripts.ts";
 import { createConfig, parseFlags } from "../config.ts";
 import { realPng } from "../lib/test-images.ts";
-import { BatchService, captionText, listImages } from "./batch.ts";
+import { BatchService, captionFailure, captionText, listImages } from "./batch.ts";
 import { type FakeComfy, startFakeComfy } from "./comfy/fixtures/fake-comfy.ts";
 import { ComfySupervisor } from "./comfy/supervisor.ts";
 import { JobQueue } from "./jobs.ts";
@@ -459,6 +459,34 @@ describe("batch runner", () => {
       "ComfyUI-QwenVL",
       "llama-cpp-python (vision)",
     ]);
+    // Sentences from JoyCaption: its pack and the same vision wheel, not QwenVL.
+    const { JC_GGUF_adv: _joy, ...noJoy } = info;
+    const joyless = new BatchService({
+      queue,
+      workflows,
+      profiles,
+      supervisor: {
+        api: null,
+        objectInfo: async () => noJoy,
+        status: () => ({ ...supervisor.status(), mode: "managed" }),
+      },
+      publish: () => undefined,
+      runtimeDir: path.join(tmp, "runtime"),
+      trustedPacks: async () => [],
+    });
+    expect((await joyless.check("caption")).problems).toEqual([]);
+    await workflows.patchValues("caption", { values: { "n8.switch": true } });
+    expect((await joyless.check("caption")).problems[0]?.packs?.map((p) => p.name)).toEqual([
+      "ComfyUI-JoyCaption",
+      "llama-cpp-python (vision)",
+    ]);
+  });
+
+  it("fails a file whose captioner handed back an error instead of a caption", () => {
+    expect(captionFailure(["Error: CUDA out of memory"])).toBe("Error: CUDA out of memory");
+    expect(captionFailure(["Error loading model: not found"])).toMatch(/^Error loading/);
+    expect(captionFailure(["Generation error: x"])).toBe("Generation error: x");
+    expect(captionFailure(["A woman in an error-free pose.", "1girl"])).toBeNull();
   });
 
   it("puts the caption prefix first", () => {

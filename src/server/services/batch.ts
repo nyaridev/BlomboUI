@@ -39,6 +39,7 @@ import { type JobQueue, nextSeed } from "./jobs.ts";
 import type { ProfileService } from "./profiles.ts";
 import { outputRoles } from "./workflows/analyze.ts";
 import { withValues } from "./workflows/compile.ts";
+import { CAPTION_ERROR } from "./workflows/nodes.ts";
 import { INSTALL_HERE, INSTALL_IN_COMFY } from "./workflows/stages.ts";
 import type { WorkflowService } from "./workflows/store.ts";
 
@@ -104,6 +105,11 @@ export function captionText(prefix: string, texts: string[]): string {
   const body = [...new Set(texts.map((t) => t.trim()))].join("\n").trim();
   const p = prefix.trim().replace(/,\s*$/, "");
   return p ? (body ? `${p}, ${body}` : p) : body;
+}
+
+/** A captioner's failure handed back as its text (`CAPTION_ERROR`), else null. */
+export function captionFailure(texts: string[]): string | null {
+  return texts.find((t) => CAPTION_ERROR.test(t.trim()))?.trim() ?? null;
 }
 
 export class BatchService {
@@ -428,7 +434,12 @@ export class BatchService {
     const src = a.sources[job.group.index];
     if (!item || !src) return;
     try {
-      if (job.state === "done") {
+      const failed = job.state === "done" ? captionFailure(job.texts) : null;
+      if (failed) {
+        // Nothing is written, so "Skip existing" tries this file again next time.
+        item.state = "error";
+        item.error = `The captioner failed: ${failed.slice(0, 300)}`;
+      } else if (job.state === "done") {
         item.outputs = await this.writeOutputs(a, src, job);
         item.text = job.texts.length ? captionText(a.captionPrefix, job.texts) : null;
         item.state = "done";

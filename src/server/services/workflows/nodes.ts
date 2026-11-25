@@ -107,6 +107,14 @@ export const TEXT_OUTPUT_KEYS = ["text", "tags", "caption", "captions", "string"
  */
 export const CAPTION_ERROR = /^(Error|Generation error|Error loading model):/;
 
+/**
+ * Where a captioner ran past its answer into chat turns it made up. ComfyUI-JoyCaption runs
+ * JoyCaption (Llama 3) in the LLaVA 1.5 chat format and stops only at "User:" / "Assistant:", so it
+ * goes on with "ASSISTANT: Note: …" or "USER: …" and often writes the caption again. Everything
+ * from there is cut.
+ */
+export const CAPTION_CHAT_TAIL = /\s*(?:\b(?:USER|ASSISTANT):|(?:^|\n)\s*Note:)[\s\S]*$/;
+
 /** Image inputs recognized without object_info. */
 export const IMAGE_INPUT_CLASSES = new Set(["LoadImage"]);
 /** Video inputs (role video.input): ComfyUI's Load Video, without object_info. */

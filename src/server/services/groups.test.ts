@@ -496,4 +496,23 @@ describe("batch runner", () => {
     expect(captionText("", ["1girl, smile", "1girl, smile "])).toBe("1girl, smile");
     expect(captionText("only", [])).toBe("only");
   });
+
+  it("cuts the chat turns a captioner made up after its caption", () => {
+    // JoyCaption going on in the same line, then writing the caption again.
+    expect(
+      captionText("", [
+        'Photograph of Subject in a garden. The lighting is soft.  ASSISTANT: Note: I have included the watermark "X". Here is the corrected version:\n\nPhotograph of Subject in a garden',
+      ]),
+    ).toBe("Photograph of Subject in a garden. The lighting is soft.");
+    // A note on its own line, then a whole made-up exchange.
+    expect(
+      captionText("trigger", [
+        "photograph of Subject.\nThe lighting is bright.\n\nNote: The image includes nudity.  USER: Yes, thank you!\nASSISTANT: You're welcome!",
+      ]),
+    ).toBe("trigger, photograph of Subject.\nThe lighting is bright.");
+    // The words inside a caption stay.
+    expect(captionText("", ["A sign reads Note: closed, held by a user assistant."])).toBe(
+      "A sign reads Note: closed, held by a user assistant.",
+    );
+  });
 });

@@ -39,7 +39,7 @@ import { type JobQueue, nextSeed } from "./jobs.ts";
 import type { ProfileService } from "./profiles.ts";
 import { outputRoles } from "./workflows/analyze.ts";
 import { withValues } from "./workflows/compile.ts";
-import { CAPTION_ERROR } from "./workflows/nodes.ts";
+import { CAPTION_CHAT_TAIL, CAPTION_ERROR } from "./workflows/nodes.ts";
 import { INSTALL_HERE, INSTALL_IN_COMFY } from "./workflows/stages.ts";
 import type { WorkflowService } from "./workflows/store.ts";
 
@@ -102,7 +102,9 @@ export async function listImages(folder: string, recursive: boolean): Promise<st
 /** Caption text: the prefix (a trigger word) first, then what the workflow said. */
 export function captionText(prefix: string, texts: string[]): string {
   // A tagger shows its tags and a text preview after it shows them again: write them once.
-  const body = [...new Set(texts.map((t) => t.trim()))].join("\n").trim();
+  const body = [...new Set(texts.map((t) => t.replace(CAPTION_CHAT_TAIL, "").trim()))]
+    .join("\n")
+    .trim();
   const p = prefix.trim().replace(/,\s*$/, "");
   return p ? (body ? `${p}, ${body}` : p) : body;
 }

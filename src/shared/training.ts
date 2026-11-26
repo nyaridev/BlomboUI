@@ -317,8 +317,11 @@ export const TrainingPreset = z.object({
   label: z.string(),
   /** ai-toolkit's arch id ("sd15"). */
   arch: z.string(),
-  /** Base-model group a local checkpoint must belong to (shared/basemodels). */
-  baseGroup: z.string(),
+  /**
+   * The Civitai base models (shared/basemodels' names) a local checkpoint may be; the job form
+   * offers those, and checkpoints whose base model isn't known.
+   */
+  baseModels: z.array(z.string()).min(1),
   /** Where its base model can come from: a local checkpoint only where that's proven. */
   sources: z.array(z.enum(["local", "hf"])).min(1),
   /** The repo `hf` sources default to. */

@@ -22,6 +22,7 @@ import {
   TextField,
   toast,
 } from "@client/ui";
+import { listedBaseModel } from "@shared/basemodels";
 import {
   type BaseModelPick,
   DEFAULT_CONCEPT,
@@ -101,10 +102,15 @@ export function NewJobDialog({
   const [saving, setSaving] = useState(false);
 
   const models = useLocalModels(open).data?.models;
-  const checkpoints = useMemo(
-    () => (models ?? []).filter((m) => m.kind === "checkpoints"),
-    [models],
-  );
+  // The preset's family, and checkpoints whose base model isn't known (they might be).
+  const checkpoints = useMemo(() => {
+    const fits = new Set(preset?.baseModels);
+    return (models ?? []).filter((m) => {
+      if (m.kind !== "checkpoints") return false;
+      const listed = m.baseModel ? listedBaseModel(m.baseModel) : null;
+      return listed ? fits.has(listed) : true;
+    });
+  }, [models, preset]);
 
   const nameError =
     name && !JobName.safeParse(name).success
@@ -210,7 +216,11 @@ export function NewJobDialog({
           <Field label="Model">
             <Select<string>
               value={preset?.id ?? ""}
-              onChange={setPresetId}
+              onChange={(id) => {
+                setPresetId(id);
+                // A checkpoint picked for another model may not fit this one.
+                if (base !== SAME) setBase("");
+              }}
               options={presets.map((p) => ({ value: p.id, label: p.label }))}
             />
           </Field>
@@ -254,7 +264,7 @@ export function NewJobDialog({
               ...checkpoints.map((m) => ({
                 value: `${m.root}|${m.id}`,
                 label: m.name,
-                hint: m.baseModel ?? undefined,
+                hint: m.baseModel ?? "base model unknown",
               })),
             ]}
           />

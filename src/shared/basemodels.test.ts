@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { groupBaseModels } from "./basemodels.ts";
+import { groupBaseModels, listedBaseModel } from "./basemodels.ts";
+
+describe("listedBaseModel", () => {
+  it("reads a local model's label as the Civitai name it stands for", () => {
+    expect(listedBaseModel("IL")).toBe("Illustrious");
+    expect(listedBaseModel("SDXL")).toBe("SDXL 1.0");
+    expect(listedBaseModel("SD1.5")).toBe("SD 1.5");
+    expect(listedBaseModel("Pony")).toBe("Pony");
+    expect(listedBaseModel("noobai")).toBe("NoobAI");
+    // shortBaseModel() cuts unknown names to 10 characters.
+    expect(listedBaseModel("SD 1.5 Hyp")).toBe("SD 1.5 Hyper");
+    expect(listedBaseModel("SD 2.1")).toBe("SD 2.1");
+    expect(listedBaseModel("Mystery")).toBeNull();
+  });
+});
 
 describe("groupBaseModels", () => {
   it("orders by group, keeps the names given and puts unknown ones under Other", () => {

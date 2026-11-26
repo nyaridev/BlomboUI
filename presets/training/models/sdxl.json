@@ -1,0 +1,23 @@
+{
+  "id": "sdxl",
+  "label": "SDXL · Illustrious · Pony",
+  "arch": "sdxl",
+  "baseModels": ["SDXL 1.0", "SDXL Lightning", "SDXL Hyper", "Illustrious", "NoobAI", "Pony"],
+  "sources": ["local", "hf"],
+  "hfRepo": "stabilityai/stable-diffusion-xl-base-1.0",
+  "defaults": {
+    "steps": 3000,
+    "rank": 32,
+    "alpha": 32,
+    "lr": 0.0001,
+    "batchSize": 1,
+    "resolution": 1024,
+    "saveEvery": 250,
+    "sampleEvery": 250
+  },
+  "config": {
+    "model": { "arch": "sdxl", "quantize": false, "quantize_te": false },
+    "train": { "noise_scheduler": "ddpm" },
+    "sample": { "sampler": "ddpm", "guidance_scale": 6 }
+  }
+}

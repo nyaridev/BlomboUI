@@ -119,6 +119,20 @@ const SHORT: Record<string, { like: string; label: string }> = {
 };
 
 /**
+ * The listed (Civitai) name a saved base model stands for: a listed name, shortBaseModel()'s
+ * label ("IL" is Illustrious) or a name it cut to 10 characters; null when none is listed.
+ */
+export function listedBaseModel(name: string): string | null {
+  const low = name.trim().toLowerCase();
+  const short = SHORT[low];
+  if (short) return short.like;
+  const exact = KNOWN_BASE_MODELS.find((n) => n.toLowerCase() === low);
+  if (exact) return exact;
+  if (name.length !== 10) return null;
+  return KNOWN_BASE_MODELS.find((n) => n.toLowerCase().startsWith(low)) ?? null;
+}
+
+/**
  * The base models given (as saved), sorted by group in listed order and labeled; unknown ones
  * last, under "Other".
  */

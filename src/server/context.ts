@@ -368,7 +368,15 @@ export function createServices(config: ServerConfig): Services {
 
   // LoRA training (ADR-0023): one job at a time, and it takes the GPU. A training job waits
   // for the Generate run on ComfyUI to finish and frees ComfyUI's VRAM; new runs wait for it.
-  const trainingJobs = new TrainingJobs({ profiles, presetsDir: config.presetsDir });
+  const trainingJobs = new TrainingJobs({
+    profiles,
+    presetsDir: config.presetsDir,
+    runtimeDir: config.runtimeDir,
+    onLorasCopied: () => {
+      models.invalidate();
+      modelsChanged();
+    },
+  });
   const training = new TrainingRunner({
     jobs: trainingJobs,
     runtimeDir: config.runtimeDir,
@@ -384,6 +392,14 @@ export function createServices(config: ServerConfig): Services {
   jobs.holdRuns = () => training.busy;
   training.on("job", (job) => bus.publish("training", { t: "training.job", job }));
   training.on("idle", () => jobs.resume());
+  training.on("files", (ref) => bus.publish("training", { t: "training.files", name: ref.name }));
+  // The final LoRA goes into the models folder's loras/trained/ by itself (never replacing one).
+  training.on("done", (ref) => {
+    void trainingJobs
+      .copyToLoras(ref, `${ref.name}.safetensors`)
+      .then(() => bus.publish("training", { t: "training.files", name: ref.name }))
+      .catch((error) => console.warn(`Couldn't copy ${ref.name}'s LoRA to the LoRAs:`, error));
+  });
   void training
     .reattach()
     .catch((error) => console.warn("Couldn't pick up the last training run:", error));

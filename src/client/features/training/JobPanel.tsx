@@ -16,10 +16,13 @@ import {
   Panel,
   ProgressBar,
   PropertyList,
+  type TabItem,
+  Tabs,
   toast,
 } from "@client/ui";
 import type { JobStatus, RevealJobBody, TrainingJob, TrainingPreset } from "@shared/training";
 import { useState } from "react";
+import { ResultsTab } from "./ResultsTab";
 
 const STATUS: Record<
   JobStatus,
@@ -37,6 +40,12 @@ export function StatusBadge({ status }: { status: JobStatus }) {
   const s = STATUS[status];
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
+
+type JobTab = "training" | "results";
+const JOB_TABS: TabItem<JobTab>[] = [
+  { value: "training", label: "Training", icon: "activity" },
+  { value: "results", label: "Results", icon: "image" },
+];
 
 const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
 const SUFFIX: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" };
@@ -64,6 +73,7 @@ export function JobPanel({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [tab, setTab] = useState<JobTab>("training");
   const { status, settings } = job.job;
   const running = status === "running";
   const held = running || status === "queued";
@@ -84,6 +94,8 @@ export function JobPanel({
   };
 
   const images = job.parts.reduce((n, part) => n + part.images, 0);
+  // Images one epoch goes through, repeats counted (ai-toolkit counts steps, kohya epochs).
+  const seen = job.parts.reduce((n, part) => n + part.images * part.repeats, 0);
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -224,68 +236,92 @@ export function JobPanel({
         </Panel>
       ) : null}
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="label-caps text-fg-3">Dataset</h3>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="folder-open"
-            onClick={() => reveal(job.name, "dataset")}
-          >
-            Open dataset folder
-          </Button>
-        </div>
-        {job.parts.length ? (
-          <Panel className="divide-y divide-line">
-            {job.parts.map((part) => (
-              <div key={part.folder} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <Icon name="folder" size={14} className="text-fg-3" />
-                <span className="font-mono text-fg">{part.folder}</span>
-                <span className="ml-auto text-xs text-fg-3 tabular">
-                  {part.images} images · {part.captioned} captioned · {part.repeats}× repeats
-                </span>
-              </div>
-            ))}
-          </Panel>
-        ) : null}
-        {images === 0 ? (
-          <p className="text-xs text-fg-3">
-            Put images, each with a same-named .txt caption, into the folders in dataset/ (Open
-            folder), then start. A folder named name_100 repeats its images 100 times.
-          </p>
-        ) : null}
-      </section>
+      <Tabs<JobTab>
+        items={JOB_TABS}
+        value={tab}
+        onChange={setTab}
+        variant="line"
+        label="Job views"
+      />
 
-      <section className="flex flex-col gap-2">
-        <h3 className="label-caps text-fg-3">Settings</h3>
-        <Panel className="p-4">
-          <PropertyList
-            labelWidth={130}
-            items={[
-              { label: "Model", value: preset?.label ?? job.job.preset },
-              {
-                label: "Base model",
-                value:
-                  job.job.baseModel.kind === "local"
-                    ? job.job.baseModel.path
-                    : job.job.baseModel.repo,
-              },
-              { label: "Trigger word", value: job.job.triggerWord || "none" },
-              { label: "Steps", value: String(settings.steps) },
-              { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
-              { label: "Learning rate", value: String(settings.lr) },
-              { label: "Resolution", value: `${settings.resolution} px` },
-              { label: "Save every", value: `${settings.saveEvery} steps` },
-              { label: "Samples every", value: `${settings.sampleEvery} steps` },
-              {
-                label: "Trained with",
-                value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
-              },
-            ]}
-          />
-        </Panel>
-      </section>
+      {tab === "results" ? (
+        <ResultsTab job={job} />
+      ) : (
+        <>
+          <section className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="label-caps text-fg-3">Dataset</h3>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="folder-open"
+                onClick={() => reveal(job.name, "dataset")}
+              >
+                Open dataset folder
+              </Button>
+            </div>
+            {job.parts.length ? (
+              <Panel className="divide-y divide-line">
+                {job.parts.map((part) => (
+                  <div key={part.folder} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <Icon name="folder" size={14} className="text-fg-3" />
+                    <span className="font-mono text-fg">{part.folder}</span>
+                    <span className="ml-auto text-xs text-fg-3 tabular">
+                      {part.images} images · {part.captioned} captioned · {part.repeats}× repeats
+                    </span>
+                  </div>
+                ))}
+              </Panel>
+            ) : null}
+            {images === 0 ? (
+              <p className="text-xs text-fg-3">
+                Put images, each with a same-named .txt caption, into the folders in dataset/ (Open
+                folder), then start. A folder named name_100 repeats its images 100 times.
+              </p>
+            ) : null}
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h3 className="label-caps text-fg-3">Settings</h3>
+            <Panel className="p-4">
+              <PropertyList
+                labelWidth={130}
+                items={[
+                  { label: "Model", value: preset?.label ?? job.job.preset },
+                  {
+                    label: "Base model",
+                    value:
+                      job.job.baseModel.kind === "local"
+                        ? job.job.baseModel.path
+                        : job.job.baseModel.repo,
+                  },
+                  { label: "Trigger word", value: job.job.triggerWord || "none" },
+                  {
+                    label: "Steps",
+                    value: seen
+                      ? `${settings.steps} (about ${formatEpochs((settings.steps * settings.batchSize) / seen)} epochs)`
+                      : String(settings.steps),
+                  },
+                  { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
+                  { label: "Learning rate", value: String(settings.lr) },
+                  { label: "Resolution", value: `${settings.resolution} px` },
+                  { label: "Save every", value: `${settings.saveEvery} steps` },
+                  { label: "Samples every", value: `${settings.sampleEvery} steps` },
+                  {
+                    label: "Trained with",
+                    value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
+                  },
+                ]}
+              />
+            </Panel>
+          </section>
+        </>
+      )}
     </div>
   );
+}
+
+/** "3.3", "12": epochs read like kohya's. */
+function formatEpochs(n: number): string {
+  return n >= 10 ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
 }

@@ -312,6 +312,10 @@ function onJson(text: string): void {
         void queryClient.invalidateQueries({ queryKey: ["training"] });
       break;
     }
+    case "training.files":
+      // New samples or checkpoints: the job's results and the list's covers.
+      void queryClient.invalidateQueries({ queryKey: ["training"] });
+      break;
     case "models.changed":
       void queryClient.invalidateQueries({ queryKey: ["local-models"] });
       // A model you now have can make Civitai images show in the model and LoRA filters.

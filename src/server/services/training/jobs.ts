@@ -9,8 +9,11 @@
  *
  * A "_" folder is never a job (the datasets library is _datasets/). When two training folders
  * hold a job of the same name, the higher folder wins, like models. The training folders are
- * the user's: this only reads them, makes new job folders and rewrites job.json.
+ * the user's: this reads them, makes new job folders, rewrites job.json and moves a deleted
+ * job to the profile's trash. Copy to LoRAs adds files to the models folder's loras/trained/,
+ * never replacing one.
  */
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { folderIdFrom, mainFolder } from "../../../shared/profile.ts";
@@ -23,14 +26,37 @@ import {
   type JobPart,
   parsePartFolder,
   partFolderName,
+  SAMPLE_THUMB,
+  TRAINED_LORAS,
+  type TrainingCheckpoint,
   TrainingJobFile,
   TrainingPreset,
+  type TrainingResults,
+  type TrainingSample,
 } from "../../../shared/training.ts";
-import { exists, freePath, movePath, resolveInside, writeJsonAtomic } from "../../lib/fsx.ts";
+import {
+  commitPart,
+  exists,
+  freePath,
+  movePath,
+  openPartFile,
+  removePart,
+  resolveInside,
+  writeFileIfAbsent,
+  writeJsonAtomic,
+} from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
+import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
+/** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
+const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
+
+/** The job's LoRAs: `<name>_<step, 9 digits>.safetensors` and the final `<name>.safetensors`. */
+function checkpointPattern(name: string): RegExp {
+  return new RegExp(`^${name.replace(/[.-]/g, "\\$&")}(?:_(\\d{9}))?\\.safetensors$`, "i");
+}
 
 /** Where a job is: its folder, the training folder it's in and that folder's profile. */
 export interface JobRef {
@@ -43,11 +69,22 @@ export interface JobRef {
 export class TrainingJobs {
   private readonly profiles: ProfileService;
   private readonly presetsDir: string;
+  private readonly runtimeDir: string;
+  private readonly onLorasCopied: () => void;
   private presetCache: TrainingPreset[] | null = null;
+  private readonly thumbs = new Map<string, ThumbCache>();
 
-  constructor(opts: { profiles: ProfileService; presetsDir: string }) {
+  constructor(opts: {
+    profiles: ProfileService;
+    presetsDir: string;
+    runtimeDir: string;
+    /** A LoRA landed in the models folder: the model list reads it again. */
+    onLorasCopied?: () => void;
+  }) {
     this.profiles = opts.profiles;
     this.presetsDir = opts.presetsDir;
+    this.runtimeDir = opts.runtimeDir;
+    this.onLorasCopied = opts.onLorasCopied ?? (() => {});
   }
 
   /** The open profile's training folders, the main one first. */
@@ -247,5 +284,139 @@ export class TrainingJobs {
       path.join(this.profiles.dir(ref.profileId), "trash", "training", ref.name),
     );
     await movePath(ref.dir, target);
+  }
+
+  /* ── results ──────────────────────────────────────────────────────────── */
+
+  /** The samples in output/samples/, the newest of each step and prompt, by step then prompt. */
+  async samples(ref: JobRef): Promise<TrainingSample[]> {
+    const files = await fs
+      .readdir(path.join(ref.dir, "output", "samples"))
+      .catch(() => [] as string[]);
+    const newest = new Map<string, { file: string; time: number; step: number; index: number }>();
+    for (const file of files) {
+      const m = SAMPLE.exec(file);
+      if (!m) continue;
+      const s = { file, time: Number(m[1]), step: Number(m[2]), index: Number(m[3]) };
+      const had = newest.get(`${s.step}:${s.index}`);
+      if (!had || had.time < s.time) newest.set(`${s.step}:${s.index}`, s);
+    }
+    const base = `/api/training/jobs/${encodeURIComponent(ref.name)}/samples/`;
+    return [...newest.values()]
+      .sort((a, b) => a.step - b.step || a.index - b.index)
+      .map((s) => ({
+        file: s.file,
+        step: s.step,
+        index: s.index,
+        url: base + encodeURIComponent(s.file),
+        thumb: `${base}${encodeURIComponent(s.file)}?size=${SAMPLE_THUMB}`,
+      }));
+  }
+
+  /** The newest step's first sample's thumbnail, for the job list. */
+  async cover(ref: JobRef): Promise<string | null> {
+    const samples = await this.samples(ref);
+    const last = samples.at(-1);
+    return samples.find((s) => s.step === last?.step)?.thumb ?? null;
+  }
+
+  async results(ref: JobRef): Promise<TrainingResults> {
+    const job = await this.read(ref.dir);
+    const loras = await this.lorasFolder(ref.profileId);
+    const out = path.join(ref.dir, "output");
+    const pattern = checkpointPattern(ref.name);
+    const checkpoints: TrainingCheckpoint[] = [];
+    for (const file of await fs.readdir(out).catch(() => [] as string[])) {
+      const m = pattern.exec(file);
+      const stat = m ? await fs.stat(path.join(out, file)).catch(() => null) : null;
+      if (!m || !stat?.isFile()) continue;
+      checkpoints.push({
+        file,
+        step: m[1] ? Number(m[1]) : null,
+        size: stat.size,
+        modifiedAt: stat.mtime.toISOString(),
+        inLoras: loras ? await exists(path.join(loras, file)) : false,
+      });
+    }
+    checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
+    return {
+      prompts: job.settings.samplePrompts.map((p) =>
+        job.triggerWord ? p.replaceAll("[trigger]", job.triggerWord) : p,
+      ),
+      samples: await this.samples(ref),
+      checkpoints,
+      lorasFolder: loras,
+    };
+  }
+
+  /** A sample's file, or its thumbnail `size` px wide (made once, kept in runtime/cache/). */
+  async sampleFile(ref: JobRef, file: string, size: number | null): Promise<string> {
+    if (!SAMPLE.test(file))
+      throw new HttpError(400, "That isn't one of the job's samples.", "file");
+    const abs = resolveInside(path.join(ref.dir, "output", "samples"), file);
+    const stat = await fs.stat(abs).catch(() => null);
+    if (!stat) throw new HttpError(404, "That sample isn't there anymore.", "gone");
+    if (size === null) return abs;
+    let cache = this.thumbs.get(ref.profileId);
+    if (!cache) {
+      cache = new ThumbCache(
+        path.join(this.runtimeDir, "cache", ref.profileId, "thumbs", "training"),
+      );
+      this.thumbs.set(ref.profileId, cache);
+    }
+    return cache.get(abs, `${stat.size}-${stat.mtimeMs}`, size);
+  }
+
+  /** The profile's main models folder's loras/trained/, or null without a models folder. */
+  private async lorasFolder(profileId: string): Promise<string | null> {
+    const profile = await this.profiles.get(profileId).catch(() => null);
+    const models = profile ? mainFolder(profile, "models") : "";
+    return models ? path.join(models, ...TRAINED_LORAS.split("/")) : null;
+  }
+
+  /**
+   * Copy one of the job's LoRAs into the main models folder's loras/trained/, with an A1111
+   * .json (trigger word, base model) so Generate's LoRA picker knows it. Never replaces a
+   * file: returns false when one of that name is already there.
+   */
+  async copyToLoras(ref: JobRef, file: string): Promise<boolean> {
+    if (!checkpointPattern(ref.name).test(file))
+      throw new HttpError(400, `${file} isn't one of this job's LoRAs.`, "file");
+    const source = resolveInside(path.join(ref.dir, "output"), file);
+    if (!(await exists(source)))
+      throw new HttpError(
+        404,
+        `${file} isn't there anymore: ai-toolkit keeps only the newest few checkpoints.`,
+        "gone",
+      );
+    const dir = await this.lorasFolder(ref.profileId);
+    if (!dir)
+      throw new HttpError(409, "Add a models folder first (Settings → Folders).", "no_models");
+    const target = path.join(dir, file);
+    if (await exists(target)) return false;
+    const job = await this.read(ref.dir);
+    const preset = await this.preset(job.preset).catch(() => null);
+    const part = await openPartFile(target, false);
+    try {
+      for await (const chunk of createReadStream(source)) await part.write(chunk as Buffer);
+      await part.close();
+      await commitPart(part.path, target);
+    } catch (error) {
+      await part.close().catch(() => undefined);
+      await removePart(part.path).catch(() => undefined);
+      throw error;
+    }
+    const m = checkpointPattern(ref.name).exec(file);
+    const info: Record<string, unknown> = {
+      description: `Trained in BlomboUI: ${ref.name}${m?.[1] ? `, step ${Number(m[1])}` : ""}.`,
+      "sd version": preset?.label ?? "",
+    };
+    if (job.triggerWord) info["activation text"] = job.triggerWord;
+    await writeFileIfAbsent(
+      path.join(dir, `${file.replace(/\.safetensors$/i, "")}.json`),
+      `${JSON.stringify(info, null, 2)}\n`,
+    );
+    this.onLorasCopied();
+    return true;
   }
 }

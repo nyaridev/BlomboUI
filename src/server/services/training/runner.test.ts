@@ -4,7 +4,12 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrainingJob } from "../../../shared/training.ts";
-import { JobName, nextVersionName, parsePartFolder } from "../../../shared/training.ts";
+import {
+  JobName,
+  nextVersionName,
+  parsePartFolder,
+  SAMPLE_THUMB,
+} from "../../../shared/training.ts";
 import type { ProfileService } from "../profiles.ts";
 import { TrainingJobs } from "./jobs.ts";
 import { TrainingRunner } from "./runner.ts";
@@ -38,7 +43,13 @@ const profiles = {
   }),
 } as unknown as ProfileService;
 
-const jobs = new TrainingJobs({ profiles, presetsDir: path.join(root, "presets") });
+let lorasCopied = 0;
+const jobs = new TrainingJobs({
+  profiles,
+  presetsDir: path.join(root, "presets"),
+  runtimeDir: runtime,
+  onLorasCopied: () => lorasCopied++,
+});
 
 function makeRunner() {
   const runner = new TrainingRunner({
@@ -112,6 +123,60 @@ describe("training jobs", () => {
       "clone_me_v2",
     ]);
     expect((await jobs.list()).some((j) => j.name === "clone_me_v2")).toBe(false);
+  });
+
+  it("lists results like ai-toolkit leaves them, and copies a LoRA into the LoRAs once", async () => {
+    const ref = await newJob("results_v1", 300);
+    const samples = path.join(ref.dir, "output", "samples");
+    await fs.mkdir(path.join(samples, ".thumbs"), { recursive: true });
+    await fs.mkdir(path.join(samples, ".tmp"), { recursive: true });
+    // A continued job made step 0 twice; the newer one is listed.
+    for (const f of [
+      "1795650722652__000000000_0.jpg",
+      "1795650795237__000000076_0.jpg",
+      "1795650850767__000000000_0.jpg",
+      "1795651022901__000000300_0.jpg",
+      "notes.txt",
+    ])
+      await fs.writeFile(path.join(samples, f), PNG);
+    const out = path.join(ref.dir, "output");
+    for (const f of [
+      "results_v1_000000100.safetensors",
+      "results_v1.safetensors",
+      "results_v1_2_000000100.safetensors",
+      "optimizer.pt",
+    ])
+      await fs.writeFile(path.join(out, f), "lora");
+
+    const results = await jobs.results(ref);
+    expect(results.prompts).toEqual(["mcstyle a house"]);
+    expect(results.samples.map((s) => [s.step, s.file])).toEqual([
+      [0, "1795650850767__000000000_0.jpg"],
+      [76, "1795650795237__000000076_0.jpg"],
+      [300, "1795651022901__000000300_0.jpg"],
+    ]);
+    expect(results.checkpoints.map((c) => [c.file, c.step, c.inLoras])).toEqual([
+      ["results_v1.safetensors", null, false],
+      ["results_v1_000000100.safetensors", 100, false],
+    ]);
+    expect(await jobs.cover(ref)).toBe(results.samples[2]?.thumb);
+    const thumb = await jobs.sampleFile(ref, "1795650795237__000000076_0.jpg", SAMPLE_THUMB);
+    expect((await fs.stat(thumb)).size).toBeGreaterThan(0);
+    await expect(jobs.sampleFile(ref, "../job.json", null)).rejects.toMatchObject({ status: 400 });
+
+    expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe(true);
+    expect(lorasCopied).toBe(1);
+    const trained = path.join(modelsDir, "loras", "trained");
+    expect(await fs.readFile(path.join(trained, "results_v1.safetensors"), "utf8")).toBe("lora");
+    expect(
+      JSON.parse(await fs.readFile(path.join(trained, "results_v1.json"), "utf8")),
+    ).toMatchObject({ "activation text": "mcstyle", "sd version": "SD 1.5" });
+    expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe(false);
+    expect((await jobs.results(ref)).checkpoints[0]?.inLoras).toBe(true);
+    await expect(jobs.copyToLoras(ref, "results_v1_000000050.safetensors")).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(jobs.copyToLoras(ref, "optimizer.pt")).rejects.toMatchObject({ status: 400 });
   });
 
   it("keeps its queue through a restart, and stops a job it lost", async () => {

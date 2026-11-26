@@ -134,6 +134,7 @@ import type {
   TrainerStatus,
   TrainingJob,
   TrainingOverview,
+  TrainingResults,
 } from "@shared/training";
 import type {
   WildcardEntryType,
@@ -592,6 +593,11 @@ export const api = {
   /** Moves the job's folder to the profile's trash. */
   deleteTrainingJob: (name: string) =>
     request<{ ok: true }>("DELETE", `/training/jobs/${encodeURIComponent(name)}`),
+  trainingResults: (name: string) =>
+    request<TrainingResults>("GET", `/training/jobs/${encodeURIComponent(name)}/results`),
+  /** Copies one of the job's LoRAs into the models folder's loras/trained/. */
+  copyTrainingLora: (name: string, file: string) =>
+    request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),
   /** What a workflow needs that ComfyUI doesn't have, and its fixes (ADR-0018). */
   workflowHealth: (id: string, values: Record<string, unknown>) =>
     request<WorkflowHealth>("POST", `/workflows/${id}/health`, { values }),

@@ -85,6 +85,8 @@ export const ServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("trainer.install"), install: TrainerInstallState }),
   /** A training job's state or progress changed. */
   z.object({ t: z.literal("training.job"), job: TrainingJob }),
+  /** A running job wrote new samples or checkpoints into its output/. */
+  z.object({ t: z.literal("training.files"), name: z.string() }),
   /** Model files were renamed, moved, downloaded or matched on Civitai. */
   z.object({ t: z.literal("models.changed") }),
   /** Background hashing and Civitai lookup of local models. */

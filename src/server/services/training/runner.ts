@@ -68,7 +68,22 @@ type Events = {
   idle: () => void;
   /** A job trained to its last step (its final LoRA is in output/). */
   done: (ref: JobRef) => void;
+  /** The running job wrote samples or checkpoints (output/ or output/samples/ changed). */
+  files: (ref: JobRef) => void;
 };
+
+/** When output/ and output/samples/ last changed: a new file changes its folder's time. */
+async function outputStamp(dir: string): Promise<string> {
+  const times = await Promise.all(
+    [path.join(dir, "output"), path.join(dir, "output", "samples")].map((d) =>
+      fs.stat(d).then(
+        (s) => s.mtimeMs,
+        () => 0,
+      ),
+    ),
+  );
+  return times.join("|");
+}
 
 export interface RunnerOptions {
   jobs: TrainingJobs;
@@ -211,6 +226,7 @@ export class TrainingRunner extends Emitter<Events> {
   private starting: JobRef | null = null;
   private startCancelled = false;
   private stopAsked: number | null = null;
+  private outputs: string | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(opts: RunnerOptions) {
@@ -470,6 +486,7 @@ export class TrainingRunner extends Emitter<Events> {
 
   private watch(): void {
     if (this.timer) clearInterval(this.timer);
+    this.outputs = null;
     this.timer = setInterval(() => void this.tick(), POLL_MS);
     void this.tick();
   }
@@ -485,6 +502,9 @@ export class TrainingRunner extends Emitter<Events> {
       if (row)
         this.progress = { step: row.step, totalSteps: a.total, speed: row.speed, info: row.info };
       if (JSON.stringify(this.progress) !== before) this.emitActive();
+      const outputs = await outputStamp(a.dir);
+      if (this.outputs !== null && outputs !== this.outputs) this.emit("files", a);
+      this.outputs = outputs;
       if (this.stopAsked && Date.now() - this.stopAsked > STOP_GRACE_MS) killTree(a.pid);
       if (!alive(a.pid)) await this.finish(a, row);
     } finally {

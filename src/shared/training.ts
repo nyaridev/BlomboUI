@@ -284,5 +284,56 @@ export const TrainingOverview = z.object({
   jobs: z.array(TrainingJob),
   /** The waiting jobs' names, next first. */
   queue: z.array(z.string()),
+  /** Each job's newest sample (a thumbnail URL), by job name; jobs without one are left out. */
+  covers: z.record(z.string(), z.string()),
 });
 export type TrainingOverview = z.infer<typeof TrainingOverview>;
+
+/* ── results (a job's output/) ────────────────────────────────────────────── */
+
+/** Sample thumbnails' width; the full picture is the URL without `?size=`. */
+export const SAMPLE_THUMB = 320;
+
+/**
+ * One sample image ai-toolkit made: `output/samples/<unix ms>__<step, 9 digits>_<prompt>.jpg`.
+ * A job that was continued may have made a step twice; only the newest is listed.
+ */
+export const TrainingSample = z.object({
+  file: z.string(),
+  step: z.number().int(),
+  /** Which sample prompt (0-based). */
+  index: z.number().int(),
+  url: z.string(),
+  thumb: z.string(),
+});
+export type TrainingSample = z.infer<typeof TrainingSample>;
+
+/** A LoRA in output/: `<job>_<step, 9 digits>.safetensors`, or the final `<job>.safetensors`. */
+export const TrainingCheckpoint = z.object({
+  file: z.string(),
+  /** Null for the final one. */
+  step: z.number().int().nullable(),
+  size: z.number(),
+  modifiedAt: z.string(),
+  /** A file of that name is already in the main models folder's loras/trained/. */
+  inLoras: z.boolean(),
+});
+export type TrainingCheckpoint = z.infer<typeof TrainingCheckpoint>;
+
+export const TrainingResults = z.object({
+  /** The job's sample prompts, as the sample index counts them. */
+  prompts: z.array(z.string()),
+  /** By step, then prompt. */
+  samples: z.array(TrainingSample),
+  /** Final first, then newest step first. */
+  checkpoints: z.array(TrainingCheckpoint),
+  /** Where Copy to LoRAs puts them, or null without a models folder. */
+  lorasFolder: z.string().nullable(),
+});
+export type TrainingResults = z.infer<typeof TrainingResults>;
+
+/** Where training's LoRAs go in the main models folder. */
+export const TRAINED_LORAS = "loras/trained";
+
+export const CopyLoraBody = z.object({ file: z.string().min(1).max(200) });
+export type CopyLoraBody = z.infer<typeof CopyLoraBody>;

@@ -103,6 +103,9 @@ export const qk = {
   trainer: ["trainer"] as const,
   /** The open profile's training folders, presets and jobs. */
   training: (profileId: string | null) => ["training", profileId] as const,
+  /** A job's samples and LoRAs; `training.files` messages refresh it. */
+  trainingResults: (profileId: string | null, name: string) =>
+    ["training", profileId, "results", name] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -847,6 +850,15 @@ export function useTrainingOverview() {
   return useQuery({
     queryKey: qk.training(profileId),
     queryFn: api.trainingOverview,
+    enabled: profileId !== null,
+  });
+}
+
+export function useTrainingResults(name: string) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.trainingResults(profileId, name),
+    queryFn: () => api.trainingResults(name),
     enabled: profileId !== null,
   });
 }

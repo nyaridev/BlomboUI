@@ -1,14 +1,17 @@
 import path from "node:path";
 import { Hono } from "hono";
 import {
+  CopyLoraBody,
   CreateJobBody,
   RevealJobBody,
+  SAMPLE_THUMB,
   TrainerInstallBody,
   type TrainerStatus,
   type TrainingJob,
   type TrainingOverview,
 } from "../../shared/training.ts";
 import { HttpError, readJson } from "../lib/http.ts";
+import { sendFile } from "../lib/send.ts";
 import { revealInFileManager } from "../services/system.ts";
 import {
   AITK_PIN,
@@ -75,10 +78,13 @@ export function trainingRoutes(deps: {
   r.get("/overview", async (c) => {
     const refs = await jobs.list();
     const listed: TrainingJob[] = [];
+    const covers: Record<string, string> = {};
     for (const ref of refs) {
       // A job.json that can't be read is left out here; opening that job says what's wrong.
       const job = await describe(ref).catch(() => null);
       if (job) listed.push(job);
+      const cover = await jobs.cover(ref);
+      if (cover) covers[ref.name] = cover;
     }
     const body: TrainingOverview = {
       folders: await jobs.folders(),
@@ -87,6 +93,7 @@ export function trainingRoutes(deps: {
       presets: await jobs.presets(),
       jobs: listed,
       queue: runner.queued,
+      covers,
     };
     return c.json(body);
   });
@@ -136,6 +143,29 @@ export function trainingRoutes(deps: {
 
   r.post("/jobs/:name/sample", (c) => {
     runner.flag(c.req.param("name"), "sample_now");
+    return c.json({ ok: true });
+  });
+
+  r.get("/jobs/:name/results", async (c) =>
+    c.json(await jobs.results(await jobs.find(c.req.param("name")))),
+  );
+
+  /** A sample image (?size= for its thumbnail). */
+  r.get("/jobs/:name/samples/:file", async (c) => {
+    const size = c.req.query("size") ? Number(c.req.query("size")) : null;
+    if (size !== null && size !== SAMPLE_THUMB)
+      throw new HttpError(400, `Sample thumbnails are ${SAMPLE_THUMB} px.`, "size");
+    const ref = await jobs.find(c.req.param("name"));
+    return sendFile(await jobs.sampleFile(ref, c.req.param("file"), size), {
+      range: c.req.header("range") ?? null,
+    });
+  });
+
+  /** Copy one of the job's LoRAs into the models folder's loras/trained/. */
+  r.post("/jobs/:name/loras", async (c) => {
+    const { file } = await readJson(c, CopyLoraBody);
+    const copied = await jobs.copyToLoras(await jobs.find(c.req.param("name")), file);
+    if (!copied) throw new HttpError(409, `${file} is already in your LoRAs.`, "exists");
     return c.json({ ok: true });
   });
 

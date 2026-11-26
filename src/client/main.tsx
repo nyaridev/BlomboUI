@@ -27,6 +27,15 @@ function App() {
   );
 }
 
+// A file dropped where nothing takes it would open in place of the app (in the desktop window,
+// with no way back), so refuse it. Drop targets and editors accept their drags before this runs.
+window.addEventListener("dragover", (e) => {
+  const editor = e.target instanceof HTMLElement && e.target.isContentEditable;
+  if (e.defaultPrevented || editor || !e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "none";
+});
+
 // Reuse the root across HMR re-runs of this module instead of creating a second one.
 const container = document.getElementById("root") as (HTMLElement & { __root?: Root }) | null;
 if (container) {

@@ -161,6 +161,19 @@ export function nextVersionName(name: string, taken: string[]): string {
   }
 }
 
+/**
+ * Dataset prep's new dataset beside `name` (its originals stay as they are): `steve_prep`, then
+ * `steve_prep-2`… A `_<number>` ending would read as repeats once it's a job's part.
+ */
+export function prepDatasetName(name: string, taken: string[]): string {
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? "_prep" : `_prep-${n}`;
+    const candidate = name.slice(0, 64 - suffix.length) + suffix;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 /** A Hugging Face repo id ("stable-diffusion-v1-5/stable-diffusion-v1-5"). */
 const HfRepo = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
 

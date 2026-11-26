@@ -76,7 +76,7 @@ async function manifest(profileId: string, id: string): Promise<WorkflowManifest
 }
 
 /** Make `wanted` (when it still exists, else the active workflow) Generate's, loaded; null without any. */
-async function openWorkflow(
+export async function openWorkflow(
   profileId: string,
   wanted: string | null,
 ): Promise<WorkflowManifest | null> {

@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0022 accepted and built; 0023, LoRA training with ai-toolkit, accepted and being built milestone by milestone)
+- `docs/adr/`: decisions and why (0001–0023 accepted and built; 0023 is LoRA training with ai-toolkit)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them
@@ -121,7 +121,8 @@ src/
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the
 │   │                 Civitai and Hugging Face keys) · downloads ·
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log; datasets,
-│   │                 each a grid of images with their captions)
+│   │                 each a grid of images with their captions, whose Auto caption and Dataset prep
+│   │                 open Generate's batch screen filled in: generate/batch/handoff.ts)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·
 │   │                 storage (Saved data: the profile's files, tables, formats and image
 │   │                 metadata, explained; dev only, avatar menu) · preview

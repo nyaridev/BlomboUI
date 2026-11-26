@@ -3,7 +3,10 @@
  * under it, edited in place and saved when the box loses focus, a corner button that moves an
  * image (and its caption) to the trash, and a filter for images without captions. Dropping
  * files or folders anywhere on it, or Add images / Add a folder, adds the images with their
- * same-named .txt captions, one at a time under a progress bar (`pairCaptions`).
+ * same-named .txt captions, one at a time under a progress bar (`pairCaptions`). Auto caption
+ * and Dataset prep open Generate's batch screen on the dataset's folder (ADR-0023 M7): captions
+ * go next to its images (ones that have a caption are skipped), prepped images and their
+ * captions into a new `<name>_prep` dataset, so the originals stay as they are.
  *
  * Captions being typed live in a store outside the grid, so a cell that scrolls out (and
  * unmounts) keeps its unsaved text.
@@ -13,7 +16,7 @@ import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { type DroppedFile, filesFromDrop, filesFromInput } from "@client/lib/dropFiles";
 import { useElementWidth } from "@client/lib/hooks";
-import { qk, queryClient, useTrainingDataset } from "@client/lib/queries";
+import { qk, queryClient, useTrainingDataset, useTrainingDatasets } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
   Button,
@@ -30,10 +33,12 @@ import {
   TextArea,
   toast,
 } from "@client/ui";
-import type { DatasetDetail, DatasetImage } from "@shared/training";
+import { type DatasetDetail, type DatasetImage, prepDatasetName } from "@shared/training";
+import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
+import { openBatch } from "../generate/batch/handoff";
 import { pairCaptions } from "./datasetFiles";
 
 const GAP = 12;
@@ -133,6 +138,24 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   const reveal = () =>
     void api.revealTrainingDataset(name).catch((e: Error) => toast(e.message, "error"));
 
+  // Auto caption and Dataset prep: Generate's batch screen, filled in (the user presses Run).
+  const navigate = useNavigate();
+  const datasets = useTrainingDatasets().data ?? [];
+  const batch = async (preset: "caption" | "dataset-prep") => {
+    const folder = detail.data?.path;
+    if (!folder || !profileId) return;
+    const sep = folder.includes("\\") ? "\\" : "/";
+    const output =
+      preset === "caption"
+        ? folder
+        : `${folder.slice(0, folder.lastIndexOf(sep))}${sep}${prepDatasetName(
+            name,
+            datasets.map((d) => d.name),
+          )}`;
+    if (await openBatch(preset, folder, output))
+      void navigate({ to: "/p/$profileId/$view", params: { profileId, view: "generate" } });
+  };
+
   if (detail.isLoading)
     return (
       <div className="grid h-full place-items-center">
@@ -174,6 +197,24 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           {plural(all.length, "image")} · {captioned} captioned
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="text"
+            disabled={!!adding || !all.length}
+            onClick={() => void batch("caption")}
+          >
+            Auto caption
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="layers"
+            disabled={!!adding || !all.length}
+            onClick={() => void batch("dataset-prep")}
+          >
+            Dataset prep
+          </Button>
           <Button
             size="sm"
             variant="ghost"

@@ -4,7 +4,8 @@
  * images come from and where results go on top, beside the Run batch stack (Generate's button);
  * under them one panel with the workflow's settings on the left and the batch's stage on the
  * right (BatchStage: each file's result, its caption or tags). Each file is one job in the server
- * queue; progress, outputs and errors come over the live bus (`batch`).
+ * queue; progress, outputs and errors come over the live bus (`batch`). The Training tab's Auto
+ * caption and Dataset prep fill in the folders through `handoff.ts`.
  */
 import { FolderField } from "@client/features/profiles/FolderField";
 import { api } from "@client/lib/api";
@@ -42,6 +43,7 @@ import { ParamsColumn } from "../ParamsColumn";
 import { takePendingSave, useValues } from "../state";
 import { MissingModelNotices } from "../WorkflowCheck";
 import { BatchStage, useBatchProgress } from "./BatchStage";
+import { useBatchHandoff } from "./handoff";
 
 const ACCEPT = BATCH_IMAGE_EXTENSIONS.join(",");
 const DEFAULT_SHARE = GenerateSettings.parse({}).paramsShare;
@@ -74,6 +76,19 @@ export function BatchView({ manifest }: { manifest: WorkflowDetail }) {
   const [prefix, setPrefix] = useState("");
   const [staging, setStaging] = useState(0);
   const [starting, setStarting] = useState(false);
+
+  // A batch the Training tab set up (handoff.ts): its folder and output, taken once.
+  const handoff = useBatchHandoff((s) => s.pending);
+  useEffect(() => {
+    if (handoff?.workflowId !== manifest.id) return;
+    useBatchHandoff.setState({ pending: null });
+    setSource("folder");
+    setFolder(handoff.folder);
+    setRecursive(false);
+    setOutput(handoff.output);
+    setOutputTouched(true);
+    setSkipExisting(true);
+  }, [handoff, manifest.id]);
 
   // Results next to the inputs for captions; in a subfolder named after the workflow otherwise.
   useEffect(() => {

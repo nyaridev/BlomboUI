@@ -5,6 +5,7 @@
  * on the live bus (`install` topic, `trainer.install`); the UI only shows it.
  */
 import { z } from "zod";
+import { MODEL_KINDS } from "./constants.ts";
 
 export const TRAINER_INSTALL_STEPS = [
   "tools",
@@ -160,11 +161,21 @@ export function nextVersionName(name: string, taken: string[]): string {
   }
 }
 
+/** A Hugging Face repo id ("stable-diffusion-v1-5/stable-diffusion-v1-5"). */
+const HfRepo = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
+
 export const BaseModel = z.discriminatedUnion("kind", [
-  /** A checkpoint file from the models folders (SD 1.5, SDXL): passed to ai-toolkit as is. */
-  z.object({ kind: z.literal("local"), path: z.string().min(1) }),
-  /** A Hugging Face repo id ("stable-diffusion-v1-5/stable-diffusion-v1-5"). */
-  z.object({ kind: z.literal("hf"), repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/) }),
+  /**
+   * A file from the models folders, passed to ai-toolkit as is: a checkpoint (SD 1.5, SDXL) or a
+   * diffusion model, with a text encoder and VAE file where the preset takes them (`pick`).
+   */
+  z.object({
+    kind: z.literal("local"),
+    path: z.string().min(1),
+    textEncoder: z.string().min(1).nullable().default(null),
+    vae: z.string().min(1).nullable().default(null),
+  }),
+  z.object({ kind: z.literal("hf"), repo: HfRepo }),
 ]);
 export type BaseModel = z.infer<typeof BaseModel>;
 
@@ -270,11 +281,18 @@ export const TrainingJob = z.object({
 });
 export type TrainingJob = z.infer<typeof TrainingJob>;
 
-/** A base model as the New job form picks it: a local model by folder and path, or a repo. */
+/** A file in the models folders: `root` is the profile's models folder id, `id` "checkpoints/v1-5.safetensors". */
+export const LocalFilePick = z.object({ root: z.string().min(1), id: z.string().min(1) });
+export type LocalFilePick = z.infer<typeof LocalFilePick>;
+
+/** A base model as the New job form picks it: local files by folder and path, or a repo. */
 export const BaseModelPick = z.discriminatedUnion("kind", [
-  /** `root`: the profile's models folder id; `id`: "checkpoints/v1-5.safetensors". */
-  z.object({ kind: z.literal("local"), root: z.string().min(1), id: z.string().min(1) }),
-  z.object({ kind: z.literal("hf"), repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/) }),
+  LocalFilePick.extend({
+    kind: z.literal("local"),
+    textEncoder: LocalFilePick.optional(),
+    vae: LocalFilePick.optional(),
+  }),
+  z.object({ kind: z.literal("hf"), repo: HfRepo }),
 ]);
 export type BaseModelPick = z.infer<typeof BaseModelPick>;
 
@@ -337,6 +355,61 @@ export function pickTier(tiers: TrainingTier[], vram: number | null): TrainingTi
   return bySize.find((t) => vram !== null && vram >= t.minVram) ?? bySize.at(-1) ?? null;
 }
 
+/**
+ * One thing a model preset needs, as Get base model lists it (ADR-0023 §5):
+ *  - `models`: a ComfyUI file for the profile's main models folder, the card pickers'
+ *    recommended pick (Generate can use it too);
+ *  - `hub`: files ai-toolkit only reads from a Hugging Face repo, into the trainer's cache;
+ *  - `aitk`: a ComfyUI file ai-toolkit finds by name in its own models folder (`MODELS_PATH`).
+ */
+export const TrainingPart = z.discriminatedUnion("to", [
+  z.object({
+    to: z.literal("models"),
+    /** The card picker it's recommended in. */
+    role: z.enum(["model", "textEncoder", "vae"]),
+    label: z.string(),
+    repo: HfRepo,
+    /** Its path in the repo. */
+    file: z.string(),
+    kind: z.enum(MODEL_KINDS),
+    /** Its name in the models folder, when not the repo's. */
+    name: z.string().optional(),
+  }),
+  z.object({
+    to: z.literal("hub"),
+    label: z.string(),
+    repo: HfRepo,
+    /** Repo folders ("text_encoder/", every file below) and files. */
+    include: z.array(z.string()).min(1),
+  }),
+  z.object({ to: z.literal("aitk"), label: z.string(), repo: HfRepo, file: z.string() }),
+]);
+export type TrainingPart = z.infer<typeof TrainingPart>;
+
+/** A preset's part as the Get base model window shows it. */
+export const TrainingPartStatus = z.object({
+  label: z.string(),
+  to: z.enum(["models", "hub", "aitk"]),
+  role: z.enum(["model", "textEncoder", "vae"]).nullable(),
+  repo: z.string(),
+  /** Where its files go ("diffusion_models/z_image_bf16.safetensors" in the models folder). */
+  dest: z.string(),
+  /** Bytes in all, and bytes already there; null when Hugging Face couldn't list it. */
+  size: z.number().nullable(),
+  have: z.number(),
+  files: z.number(),
+  missing: z.number(),
+  /** A `models` part already in one of the profile's models folders. */
+  found: LocalFilePick.nullable(),
+  /** Why it couldn't be listed (offline, gated without a key). */
+  error: z.string().nullable(),
+});
+export type TrainingPartStatus = z.infer<typeof TrainingPartStatus>;
+
+/** What a part's Download queued (0 when everything was there or queued already). */
+export const PartsQueued = z.object({ queued: z.number().int() });
+export type PartsQueued = z.infer<typeof PartsQueued>;
+
 export const TrainingPreset = z.object({
   id: z.string(),
   label: z.string(),
@@ -345,12 +418,27 @@ export const TrainingPreset = z.object({
   /** ai-toolkit's arch id ("sd15"). */
   arch: z.string(),
   /**
-   * The Civitai base models (shared/basemodels' names) a local checkpoint may be; the job form
-   * offers those, and checkpoints whose base model isn't known. Empty for `hf`-only presets.
+   * The Civitai base models (shared/basemodels' names) a local checkpoint may be; the card
+   * picker marks those. Empty where Civitai has no names for the family.
    */
   baseModels: z.array(z.string()).default([]),
-  /** Where its base model can come from: a local checkpoint only where that's proven. */
+  /** Where its base model can come from: files from the models folders, or the repo. */
   sources: z.array(z.enum(["local", "hf"])).min(1),
+  /**
+   * The card pickers for a `local` base model: the models folder kind of the main file, and
+   * ai-toolkit's model config keys for a text encoder and VAE file where its loader takes one.
+   */
+  pick: z
+    .object({
+      kind: z.enum(["checkpoints", "diffusion_models"]).default("checkpoints"),
+      textEncoder: z.string().nullable().default(null),
+      vae: z.string().nullable().default(null),
+      /** Merged into the config for a local base model (where its other parts come from). */
+      config: z.record(z.string(), z.unknown()).default({}),
+    })
+    .prefault({}),
+  /** What Get base model lists. */
+  parts: z.array(TrainingPart).default([]),
   /** The repo `hf` sources default to. */
   hfRepo: z.string().nullable().default(null),
   /** Sample prompts come from the concept. */

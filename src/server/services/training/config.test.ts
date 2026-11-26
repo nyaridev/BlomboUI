@@ -49,8 +49,16 @@ describe("buildAitkConfig", () => {
     const job = TrainingJobFile.parse({
       preset: preset.id,
       concept: concept.id,
+      // A local pick, with a text encoder and VAE file where the preset takes them.
       baseModel: preset.sources.includes("local")
-        ? { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" }
+        ? {
+            kind: "local",
+            path: `C:/path/to/models/${preset.pick.kind}/base.safetensors`,
+            textEncoder: preset.pick.textEncoder
+              ? "C:/path/to/models/text_encoders/te.safetensors"
+              : null,
+            vae: preset.pick.vae ? "C:/path/to/models/vae/vae.safetensors" : null,
+          }
         : { kind: "hf", repo: preset.hfRepo },
       triggerWord: "blmb",
       tier: tier?.id ?? null,

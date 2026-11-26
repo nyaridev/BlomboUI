@@ -3,8 +3,29 @@
   "label": "FLUX.2 klein 4B",
   "order": 40,
   "arch": "flux2_klein_4b",
-  "sources": ["hf"],
+  "sources": ["local", "hf"],
   "hfRepo": "black-forest-labs/FLUX.2-klein-base-4B",
+  "pick": { "kind": "diffusion_models", "vae": "vae_path" },
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "FLUX.2 klein base 4B model",
+      "repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "file": "flux-2-klein-base-4b.safetensors",
+      "kind": "diffusion_models"
+    },
+    {
+      "to": "models",
+      "role": "vae",
+      "label": "FLUX.2 VAE",
+      "repo": "ai-toolkit/flux2_vae",
+      "file": "ae.safetensors",
+      "kind": "vae",
+      "name": "flux2-vae.safetensors"
+    },
+    { "to": "hub", "label": "Qwen3 4B text encoder", "repo": "Qwen/Qwen3-4B", "include": ["/"] }
+  ],
   "defaults": {
     "steps": 3000,
     "rank": 32,

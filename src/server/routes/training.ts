@@ -8,6 +8,7 @@ import {
   CreateJobBody,
   DATASET_MAX_IMAGE,
   DATASET_THUMB,
+  type PartsQueued,
   RevealJobBody,
   SAMPLE_THUMB,
   SetHuggingFaceKeyBody,
@@ -33,6 +34,7 @@ import type { TrainerInstaller } from "../services/training/installer.ts";
 import type { JobRef, TrainingJobs } from "../services/training/jobs.ts";
 import { readLogTail } from "../services/training/logfile.ts";
 import { readCurves } from "../services/training/metrics.ts";
+import type { TrainingParts } from "../services/training/parts.ts";
 import type { TrainingRunner } from "../services/training/runner.ts";
 
 /** LoRA training (ADR-0023): the trainer install, the Hugging Face key, folders and jobs. */
@@ -40,11 +42,12 @@ export function trainingRoutes(deps: {
   installer: TrainerInstaller;
   hub: TrainingHub;
   jobs: TrainingJobs;
+  parts: TrainingParts;
   runner: TrainingRunner;
   runtimeDir: string;
   fakeTrainer: boolean;
 }) {
-  const { installer, hub, jobs, runner, runtimeDir } = deps;
+  const { installer, hub, jobs, parts, runner, runtimeDir } = deps;
   const r = new Hono();
 
   const describe = async (ref: JobRef): Promise<TrainingJob> => ({
@@ -88,6 +91,16 @@ export function trainingRoutes(deps: {
   /* ── the Hugging Face key (write-only) ───────────────────────────────── */
 
   r.get("/huggingface", async (c) => c.json(await hub.account()));
+
+  /* ── Get base model ──────────────────────────────────────────────────── */
+
+  r.get("/presets/:id/parts", async (c) => c.json(await parts.status(c.req.param("id"))));
+  r.post("/presets/:id/parts/:index/download", async (c) => {
+    const index = Number(c.req.param("index"));
+    if (!Number.isInteger(index) || index < 0)
+      throw new HttpError(400, "That isn't a part of the preset.", "no_part");
+    return c.json({ queued: await parts.download(c.req.param("id"), index) } satisfies PartsQueued);
+  });
 
   r.put("/huggingface/key", async (c) => {
     const body = await readJson(c, SetHuggingFaceKeyBody);

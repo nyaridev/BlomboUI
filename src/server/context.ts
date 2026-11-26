@@ -57,6 +57,7 @@ import { StageService } from "./services/stages.ts";
 import { TrainingHub } from "./services/training/hub.ts";
 import { TrainerInstaller } from "./services/training/installer.ts";
 import { TrainingJobs } from "./services/training/jobs.ts";
+import { TrainingParts } from "./services/training/parts.ts";
 import { TrainingRunner } from "./services/training/runner.ts";
 import { WildcardPictures } from "./services/wildcardpics.ts";
 import { WildcardWatcher } from "./services/wildcardwatch.ts";
@@ -87,6 +88,8 @@ export interface Services {
   trainingHub: TrainingHub;
   /** Training jobs in the open profile's training folders. */
   trainingJobs: TrainingJobs;
+  /** Get base model: a training preset's parts and their downloads. */
+  trainingParts: TrainingParts;
   /** Runs training jobs one at a time. */
   training: TrainingRunner;
   dbs: ProfileDbs;
@@ -252,6 +255,11 @@ export function createServices(config: ServerConfig): Services {
       models.invalidate();
       modelsChanged();
     },
+    training: {
+      root: path.join(config.runtimeDir, "cache", "training"),
+      hfOrigin: new URL(config.huggingfaceUrl ?? "https://huggingface.co").origin,
+      hfKey: async (id) => (await profiles.secrets(id)).huggingface.key,
+    },
   });
   downloadQueue = downloads;
   // The profile picks civitai.com or civitai.red, unless --civitai fixed an address.
@@ -381,6 +389,14 @@ export function createServices(config: ServerConfig): Services {
     },
   });
   const trainingHub = new TrainingHub({ profiles, api: config.huggingfaceUrl ?? undefined });
+  const trainingParts = new TrainingParts({
+    profiles,
+    jobs: trainingJobs,
+    hub: trainingHub,
+    models,
+    downloads,
+    cacheDir: path.join(config.runtimeDir, "cache", "training"),
+  });
   const training = new TrainingRunner({
     jobs: trainingJobs,
     hub: trainingHub,
@@ -606,6 +622,7 @@ export function createServices(config: ServerConfig): Services {
     trainer,
     trainingHub,
     trainingJobs,
+    trainingParts,
     training,
     dbs,
     civitai,

@@ -131,6 +131,7 @@ import type {
   CreateJobBody,
   DatasetDetail,
   HuggingFaceAccount,
+  PartsQueued,
   RevealJobBody,
   TrainerInstallBody,
   TrainerInstallState,
@@ -140,6 +141,7 @@ import type {
   TrainingJob,
   TrainingLog,
   TrainingOverview,
+  TrainingPartStatus,
   TrainingResults,
 } from "@shared/training";
 import type {
@@ -591,6 +593,14 @@ export const api = {
     request<HuggingFaceAccount>("PUT", "/training/huggingface/key", { key, check }),
   removeHuggingFaceKey: () => request<HuggingFaceAccount>("DELETE", "/training/huggingface/key"),
   trainingOverview: () => request<TrainingOverview>("GET", "/training/overview"),
+  /** Get base model: what a preset needs and how much of it is here. */
+  trainingParts: (preset: string) =>
+    request<TrainingPartStatus[]>("GET", `/training/presets/${encodeURIComponent(preset)}/parts`),
+  downloadTrainingPart: (preset: string, index: number) =>
+    request<PartsQueued>(
+      "POST",
+      `/training/presets/${encodeURIComponent(preset)}/parts/${index}/download`,
+    ),
   /** Add the suggested training folder to the open profile. */
   addTrainingFolder: () => request<{ ok: true }>("POST", "/training/folder"),
   revealTraining: () => request<{ ok: true }>("POST", "/training/reveal"),

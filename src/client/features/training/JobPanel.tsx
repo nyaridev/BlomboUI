@@ -328,6 +328,15 @@ export function JobPanel({
                         : job.job.baseModel.repo,
                   },
                   {
+                    label: "Text encoder",
+                    value:
+                      job.job.baseModel.kind === "local" ? job.job.baseModel.textEncoder : null,
+                  },
+                  {
+                    label: "VAE",
+                    value: job.job.baseModel.kind === "local" ? job.job.baseModel.vae : null,
+                  },
+                  {
                     label: "GPU memory",
                     value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
                   },

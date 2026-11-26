@@ -91,6 +91,7 @@ export function createApp(services: Services) {
       installer: services.trainer,
       hub: services.trainingHub,
       jobs: services.trainingJobs,
+      parts: services.trainingParts,
       runner: services.training,
       runtimeDir: config.runtimeDir,
       fakeTrainer: config.fakeTrainer,

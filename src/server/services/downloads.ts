@@ -11,6 +11,9 @@
  *    unless turned off), its hash and Civitai match go into the lookup tables, and the model lists refresh.
  *  - Every download is a row in the profile's database (the History view); unfinished ones come
  *    back paused when the profile opens again.
+ *  - Training's Get base model (ADR-0023 §5) queues Hugging Face files here too: into the main
+ *    models folder, or into the trainer's cache (`root: "training"`), with the profile's
+ *    Hugging Face key sent to Hugging Face's origin only.
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -78,6 +81,12 @@ export interface DownloadDeps {
   publish: (topic: LiveTopic | null, msg: ServerMessage) => void;
   /** A file landed in the models folder (lists should refresh). */
   onFinished: () => void;
+  /** Hugging Face files for training: the trainer's cache folder, the origin and the key. */
+  training?: {
+    root: string;
+    hfOrigin: string;
+    hfKey: (profileId: string) => Promise<string | null>;
+  };
   fetch?: typeof fetch;
 }
 
@@ -94,6 +103,10 @@ interface Job {
   preview: string | null;
   /** What to remember about the file once it's in place. */
   lookup: LookupInfo | null;
+  /** Where `dest` is: the main models folder, or the trainer's cache. */
+  root: "models" | "training";
+  /** Send the profile's Hugging Face key (to Hugging Face's own origin only). */
+  hfAuth: boolean;
 }
 
 interface Item {
@@ -105,14 +118,21 @@ interface Item {
 }
 
 /**
- * A model file a workflow links (ADR-0018). Only the workflow check queues one, with a link it
- * read from the workflow and checked; the /api/downloads route takes Civitai and Manager only.
+ * A model file a workflow links (ADR-0018), or a Hugging Face file training needs (ADR-0023 §5).
+ * Only the workflow check and Get base model queue one, with links they built and checked; the
+ * /api/downloads route takes Civitai and Manager only.
  */
 export interface LinkedFile {
   source: "url";
   url: string;
+  /** The file's name in the models folder's kind folder. */
   file: string;
-  kind: ModelKind;
+  kind: ModelKind | null;
+  /** The queue's name for it (the file's name otherwise). */
+  label?: string;
+  /** A path in the trainer's cache instead of the models folder. */
+  training?: string;
+  hfAuth?: boolean;
 }
 
 interface Prepared {
@@ -176,6 +196,8 @@ function parseJob(text: string): Job {
     info: raw.info && typeof raw.info === "object" ? raw.info : null,
     preview: typeof raw.preview === "string" ? raw.preview : null,
     lookup: raw.lookup ? (LookupInfoSchema.safeParse(raw.lookup).data ?? null) : null,
+    root: raw.root === "training" ? "training" : "models",
+    hfAuth: raw.hfAuth === true,
   };
 }
 
@@ -204,7 +226,9 @@ export class DownloadQueue {
     return id;
   }
 
-  private async rootOf(profileId: string): Promise<string | null> {
+  private async rootOf(profileId: string, job?: Pick<Job, "root">): Promise<string | null> {
+    // The trainer's cache is Blombo's own folder, made as needed.
+    if (job?.root === "training") return this.deps.training?.root ?? null;
     // Downloads only ever go into the main model folder (ADR-0017).
     const root = mainFolder(await this.deps.profiles.get(profileId), "models").trim();
     if (!root) return null;
@@ -334,13 +358,15 @@ export class DownloadQueue {
       ? null
       : "This profile has no models folder yet. Choose one in Settings → Folders.";
     if (body.source === "url") {
-      const kf = kindFolder(body.kind);
-      const rel = `${kf}/${body.file}`;
-      const abs = root ? resolveInside(root, rel) : null;
+      const kf = body.kind ? kindFolder(body.kind) : "";
+      const training = body.training ? (this.deps.training?.root ?? null) : null;
+      const rel = body.training ?? `${kf}/${body.file}`;
+      const into = body.training ? training : root;
+      const abs = into ? resolveInside(into, rel) : null;
       const installed = abs && (await exists(abs)) ? rel : null;
       return {
         plan: {
-          name: body.file,
+          name: body.label ?? body.file,
           kind: body.kind,
           kindFolder: kf,
           folder: "",
@@ -349,11 +375,15 @@ export class DownloadQueue {
           size: null,
           nameTaken: installed !== null,
           installed,
-          blocked: blockedRoot,
+          blocked: body.training
+            ? training
+              ? null
+              : "Training downloads aren't set up in this Blombo."
+            : blockedRoot,
         },
         fields: {
           source: "url",
-          name: body.file,
+          name: body.label ?? body.file,
           dest: rel,
           kind: body.kind,
           size: null,
@@ -369,6 +399,8 @@ export class DownloadQueue {
           info: null,
           preview: null,
           lookup: null,
+          root: body.training ? "training" : "models",
+          hfAuth: body.hfAuth === true,
         },
       };
     }
@@ -418,6 +450,8 @@ export class DownloadQueue {
           info: null,
           preview: null,
           lookup: null,
+          root: "models",
+          hfAuth: false,
         },
       };
     }
@@ -489,6 +523,8 @@ export class DownloadQueue {
         info: infoSidecar(raw, v),
         preview: previewSource(v, civitai.allowedImage),
         lookup,
+        root: "models",
+        hfAuth: false,
       },
     };
   }
@@ -648,7 +684,7 @@ export class DownloadQueue {
   /* ── running one ─────────────────────────────────────────────────────── */
 
   private async removePartOf(item: Item): Promise<void> {
-    const root = await this.rootOf(item.profileId).catch(() => null);
+    const root = await this.rootOf(item.profileId, item.job).catch(() => null);
     if (!root) return;
     await removePart(resolveInside(root, item.d.dest) + PART_SUFFIX).catch(() => undefined);
   }
@@ -660,13 +696,17 @@ export class DownloadQueue {
     let open: PartFile | null = null;
     let target = "";
     try {
-      const root = await this.rootOf(item.profileId);
+      const root = await this.rootOf(item.profileId, item.job);
       if (!root)
         throw new DownloadError(
           "The models folder isn't there. Check it in Settings → Folders, then retry.",
         );
       target = resolveInside(root, item.d.dest);
-      const key = item.job.civitaiAuth ? await this.deps.civitai.key(item.profileId) : null;
+      const key = item.job.civitaiAuth
+        ? await this.deps.civitai.key(item.profileId)
+        : item.job.hfAuth
+          ? ((await this.deps.training?.hfKey(item.profileId)) ?? null)
+          : null;
       let part = await openPartFile(target, true);
       open = part;
       let res = await this.request(item, part.offset, key, abort.signal);
@@ -703,7 +743,9 @@ export class DownloadQueue {
     key: string | null,
     signal: AbortSignal,
   ): Promise<Response> {
-    const origin = this.deps.civitai.api.origin;
+    const origin = item.job.hfAuth
+      ? (this.deps.training?.hfOrigin ?? "")
+      : this.deps.civitai.api.origin;
     return fetchFollow(onSite(item.job.url, origin), {
       headers: offset > 0 ? { range: `bytes=${offset}-` } : {},
       auth: key ? { origin, header: `Bearer ${key}` } : undefined,
@@ -747,6 +789,12 @@ export class DownloadQueue {
     await this.sidecars(item, final).catch((error) =>
       console.warn(`Couldn't save the info files for "${item.d.name}":`, error),
     );
+    if (item.job.root === "training") {
+      // Not a model for the models lists: nothing to hash, look up or rescan.
+      this.update(item, { state: "done", dest, finishedAt: Date.now(), error: null });
+      this.trimFinished();
+      return;
+    }
     try {
       const stat = await fs.stat(final);
       this.deps.lookup.recordHash(item.profileId, dest, stat.size, stat.mtimeMs, sha256);
@@ -798,6 +846,10 @@ export class DownloadQueue {
     key: string | null,
     reason: string | null,
   ): string {
+    if ((status === 401 || status === 403) && item.job.hfAuth)
+      return key
+        ? "Hugging Face refused the download. Accept the model's terms on its Hugging Face page with the account your key belongs to, then retry."
+        : "Hugging Face needs your key for this download. Add it in Settings → Training, then retry.";
     if (status === 401 || status === 403)
       return item.job.civitaiAuth
         ? key
@@ -859,8 +911,8 @@ export class DownloadQueue {
     const profileId = this.active();
     const row = this.deps.dbs
       .get(profileId)
-      .db.prepare("SELECT state, dest FROM downloads WHERE id = ?")
-      .get(id) as { state: string; dest: string } | undefined;
+      .db.prepare("SELECT state, dest, job FROM downloads WHERE id = ?")
+      .get(id) as { state: string; dest: string; job: string } | undefined;
     const item = this.items.find((i) => i.d.id === id);
     const state = (item?.d.state ?? row?.state) as DownloadState | undefined;
     if (!state)
@@ -872,7 +924,8 @@ export class DownloadQueue {
         "active",
       );
     if (state === "error") {
-      const root = await this.rootOf(profileId).catch(() => null);
+      const job = item?.job ?? (row ? parseJob(row.job) : undefined);
+      const root = await this.rootOf(profileId, job).catch(() => null);
       const dest = item?.d.dest ?? row?.dest;
       if (root && dest)
         await removePart(resolveInside(root, dest) + PART_SUFFIX).catch(() => undefined);
@@ -903,7 +956,7 @@ export class DownloadQueue {
     const item =
       this.items.find((i) => i.d.id === id && i.profileId === profileId) ??
       this.loadRow(profileId, id, false);
-    const root = await this.rootOf(profileId);
+    const root = await this.rootOf(profileId, item.job);
     if (!root) throw new HttpError(409, "This profile has no models folder.", "no_models");
     const file = resolveInside(root, item.d.dest);
     if (await exists(file)) return file;

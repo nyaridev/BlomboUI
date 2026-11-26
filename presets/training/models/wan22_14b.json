@@ -5,6 +5,45 @@
   "arch": "wan22_14b",
   "sources": ["hf"],
   "hfRepo": "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16",
+  "parts": [
+    {
+      "to": "aitk",
+      "label": "High-noise model (fp8)",
+      "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+      "file": "split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors"
+    },
+    {
+      "to": "aitk",
+      "label": "Low-noise model (fp8)",
+      "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+      "file": "split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors"
+    },
+    {
+      "to": "aitk",
+      "label": "UMT5 text encoder (fp8)",
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+    },
+    {
+      "to": "hub",
+      "label": "Model configs",
+      "repo": "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16",
+      "include": ["transformer/config.json", "transformer_2/config.json"]
+    },
+    {
+      "to": "hub",
+      "label": "Text encoder config and tokenizer",
+      "repo": "ai-toolkit/umt5_xxl_encoder",
+      "include": ["text_encoder/config.json", "tokenizer/"]
+    },
+    { "to": "hub", "label": "Wan 2.1 VAE", "repo": "ai-toolkit/wan2.1-vae", "include": ["/"] },
+    {
+      "to": "hub",
+      "label": "Accuracy recovery adapter",
+      "repo": "ostris/accuracy_recovery_adapters",
+      "include": ["wan22_14b_t2i_torchao_uint4.safetensors"]
+    }
+  ],
   "defaults": {
     "steps": 2000,
     "rank": 32,

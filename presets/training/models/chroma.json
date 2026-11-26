@@ -3,8 +3,25 @@
   "label": "Chroma",
   "order": 50,
   "arch": "chroma",
-  "sources": ["hf"],
+  "sources": ["local", "hf"],
   "hfRepo": "lodestones/Chroma1-Base",
+  "pick": { "kind": "diffusion_models" },
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "Chroma1-Base model",
+      "repo": "lodestones/Chroma1-Base",
+      "file": "Chroma1-Base.safetensors",
+      "kind": "diffusion_models"
+    },
+    {
+      "to": "hub",
+      "label": "T5 text encoder and VAE",
+      "repo": "ostris/Flex.1-alpha",
+      "include": ["text_encoder_2/", "tokenizer_2/", "vae/"]
+    }
+  ],
   "defaults": {
     "steps": 2000,
     "rank": 16,

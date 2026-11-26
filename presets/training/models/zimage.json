@@ -3,8 +3,34 @@
   "label": "Z-Image",
   "order": 30,
   "arch": "zimage",
-  "sources": ["hf"],
+  "sources": ["local", "hf"],
   "hfRepo": "Tongyi-MAI/Z-Image",
+  "pick": {
+    "kind": "diffusion_models",
+    "config": { "model": { "extras_name_or_path": "Tongyi-MAI/Z-Image" } }
+  },
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "Z-Image model (bf16)",
+      "repo": "Comfy-Org/Z-Image",
+      "file": "split_files/diffusion_models/z_image_bf16.safetensors",
+      "kind": "diffusion_models"
+    },
+    {
+      "to": "hub",
+      "label": "Text encoder, VAE and configs",
+      "repo": "Tongyi-MAI/Z-Image",
+      "include": ["model_index.json", "scheduler/", "text_encoder/", "tokenizer/", "vae/"]
+    },
+    {
+      "to": "hub",
+      "label": "Model config",
+      "repo": "Tongyi-MAI/Z-Image-Turbo",
+      "include": ["transformer/config.json"]
+    }
+  ],
   "defaults": {
     "steps": 3000,
     "rank": 32,

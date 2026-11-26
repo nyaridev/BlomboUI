@@ -3,8 +3,47 @@
   "label": "MOSS-Image",
   "order": 70,
   "arch": "moss_image",
-  "sources": ["hf"],
+  "sources": ["local", "hf"],
   "hfRepo": "OpenMOSS-Team/MOSS-Image-SFT",
+  "pick": { "kind": "diffusion_models", "textEncoder": "te_name_or_path", "vae": "vae_path" },
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "MOSS-Image SFT model (int8)",
+      "repo": "Comfy-Org/MOSS-Image",
+      "file": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+      "kind": "diffusion_models"
+    },
+    {
+      "to": "models",
+      "role": "textEncoder",
+      "label": "Qwen3.5 9B text encoder (int8)",
+      "repo": "Comfy-Org/MOSS-Image",
+      "file": "text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+      "kind": "text_encoders"
+    },
+    {
+      "to": "models",
+      "role": "vae",
+      "label": "FLUX.2 VAE",
+      "repo": "Comfy-Org/MOSS-Image",
+      "file": "vae/flux2-vae.safetensors",
+      "kind": "vae"
+    },
+    {
+      "to": "hub",
+      "label": "Tokenizer",
+      "repo": "OpenMOSS-Team/MOSS-Image-SFT",
+      "include": ["tokenizer/"]
+    },
+    {
+      "to": "hub",
+      "label": "Text encoder config",
+      "repo": "Qwen/Qwen3.5-9B",
+      "include": ["config.json"]
+    }
+  ],
   "defaults": {
     "steps": 3000,
     "rank": 32,

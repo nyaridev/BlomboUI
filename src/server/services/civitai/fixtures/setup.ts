@@ -33,6 +33,8 @@ export async function setupOnline(opts: FakeCivitaiOptions = {}): Promise<Online
       fake.url,
       "--catalog",
       `${fake.url}/catalog/model-list.json`,
+      "--huggingface",
+      fake.url,
     ]),
   );
   const services = createServices(config);

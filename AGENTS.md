@@ -31,7 +31,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 | `node src/server/main.ts --dev … --fake-comfy` | Dev checks only: managed slots run the fake ComfyUI (with `--custom-nodes` on the slot's `custom_nodes/`), and custom node installs and the trainer install (Settings → Training) use fake downloads, a fake uv and a fake nvidia-smi (`services/comfy/fixtures/fake-install-ops.ts`). Make a slot by hand in the throwaway runtime (`comfyui/<slot>/ComfyUI/main.py` and `.venv/Scripts/python.exe`, both empty) to click through **Install** on a stage or batch notice. The slot gets blombo-bridge on start, so **Edit in ComfyUI** opens the fake ComfyUI page with the bridge's bar (Save to Blombo, Save as copy, Send to Blombo) |
 | `node src/server/main.ts --dev … --fake-trainer` | Dev checks only: training jobs run `services/training/fixtures/fake-trainer.ts` with Node instead of ai-toolkit (no GPU or Python): it writes the control row, curve data, checkpoints and samples like the real one, honors Stop, Save now and Sample now, and resumes from its newest checkpoint. `FAKE_TRAINER_STEP_MS` sets its pace (40 ms per step by default) |
 | `node src/server/main.ts --dev --port 4391 --data <tmp> --runtime <tmp>` + `BLOMBO_API_PORT=4391 BLOMBO_WEB_PORT=4392 vite` | A second, throwaway dev instance (own profiles, slots and caches) next to one that's already running |
-| `node src/server/services/civitai/fixtures/fake-civitai.ts --port 8298 [--slow <bytes/s>] [--file-kb N]` | A fake Civitai and model catalog (API, images, 120 community posts per version, paged, by sort and period (none for versions ending in 3), ranged downloads, an early-access file, the site search that date ranges use, and `/api/v1/enums` with a few base models the built-in list lacks). Start the server with `--civitai http://127.0.0.1:8298 --catalog http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298` to browse and download without the real site (the last one answers the catalog's download counts); its API key is `FAKE_KEY` in that file |
+| `node src/server/services/civitai/fixtures/fake-civitai.ts --port 8298 [--slow <bytes/s>] [--file-kb N]` | A fake Civitai and model catalog (API, images, 120 community posts per version, paged, by sort and period (none for versions ending in 3), ranged downloads, an early-access file, the site search that date ranges use, and `/api/v1/enums` with a few base models the built-in list lacks). Start the server with `--civitai http://127.0.0.1:8298 --catalog http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298` to browse and download without the real site (the last one answers the catalog's download counts and serves the training presets' Hugging Face files for Get base model); its API key is `FAKE_KEY` in that file |
 
 ## Architecture map
 
@@ -88,7 +88,9 @@ src/
 │   │   │                 rows copied in on the first start) · datasets (the _datasets/ library:
 │   │   │                 images, captions, stem clashes, trash, copy-in) ·
 │   │   │                 config (pure: job + preset → ai-toolkit config) ·
-│   │   │                 hub (the Hugging Face key: whoami, and the repo access check before a start) ·
+│   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a
+│   │   │                 repo's commit and files) · parts (Get base model: a preset's parts, downloaded
+│   │   │                 into the models folder or the trainer's cache through the download queue) ·
 │   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff,
 │   │   │                 the key only as HF_TOKEN) ·
 │   │   │                 metrics (loss_log.db → curves) · logfile (the log's tail and live pieces) ·

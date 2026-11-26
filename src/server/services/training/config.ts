@@ -1,8 +1,9 @@
 /**
  * A job's ai-toolkit config (ADR-0023 §4), pure: ai-toolkit's base process config (its UI's
  * defaults, ui/src/app/jobs/new/jobConfig.ts at the pinned commit), then the model preset's
- * `config`, then its VRAM tier's, then the concept (timestep bias, caption dropout, flips), then
- * the job: name, paths, settings, dataset parts and sample prompts.
+ * `config`, then its VRAM tier's, then, for a local base model, the preset's `pick.config` and
+ * the picked text encoder and VAE files, then the concept (timestep bias, caption dropout,
+ * flips), then the job: name, paths, settings, dataset parts and sample prompts.
  *
  * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
@@ -162,7 +163,23 @@ export function buildAitkConfig({
 }: ConfigInput) {
   const s = job.settings;
   const tier = preset.tiers.find((t) => t.id === job.tier);
-  const shaped = mergeConfig(mergeConfig(BASE_PROCESS, preset.config), tier?.config ?? {});
+  const base = job.baseModel;
+  // A local base model: its files, and where ai-toolkit takes the parts it has no file for.
+  const files =
+    base.kind === "local"
+      ? mergeConfig(preset.pick.config, {
+          model: {
+            ...(preset.pick.textEncoder && base.textEncoder
+              ? { [preset.pick.textEncoder]: base.textEncoder }
+              : {}),
+            ...(preset.pick.vae && base.vae ? { [preset.pick.vae]: base.vae } : {}),
+          },
+        })
+      : {};
+  const shaped = mergeConfig(
+    mergeConfig(mergeConfig(BASE_PROCESS, preset.config), tier?.config ?? {}),
+    files,
+  );
   const process = mergeConfig(shaped, {
     training_folder: jobDir,
     name: "output",
@@ -185,9 +202,7 @@ export function buildAitkConfig({
       lr: s.lr,
       disable_sampling: s.samplePrompts.length === 0,
     },
-    model: {
-      name_or_path: job.baseModel.kind === "local" ? job.baseModel.path : job.baseModel.repo,
-    },
+    model: { name_or_path: base.kind === "local" ? base.path : base.repo },
     sample: {
       sample_every: s.sampleEvery,
       width: s.resolution,

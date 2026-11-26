@@ -105,6 +105,9 @@ export const qk = {
   huggingFaceAccount: (profileId: string | null) => ["huggingface-account", profileId] as const,
   /** The open profile's training folders, presets and jobs. */
   training: (profileId: string | null) => ["training", profileId] as const,
+  /** Get base model's parts of a preset; finished downloads refresh it. */
+  trainingParts: (profileId: string | null, preset: string) =>
+    ["training", profileId, "parts", preset] as const,
   /** A job's samples and LoRAs; `training.files` messages refresh it. */
   trainingResults: (profileId: string | null, name: string) =>
     ["training", profileId, "results", name] as const,
@@ -863,6 +866,15 @@ export function useTrainingOverview() {
     queryKey: qk.training(profileId),
     queryFn: api.trainingOverview,
     enabled: profileId !== null,
+  });
+}
+
+export function useTrainingParts(preset: string, enabled = true) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.trainingParts(profileId, preset),
+    queryFn: () => api.trainingParts(preset),
+    enabled: enabled && profileId !== null && !!preset,
   });
 }
 

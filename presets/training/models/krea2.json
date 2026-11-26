@@ -3,8 +3,27 @@
   "label": "Krea 2",
   "order": 60,
   "arch": "krea2",
-  "sources": ["hf"],
+  "sources": ["local", "hf"],
   "hfRepo": "krea/Krea-2-Raw",
+  "pick": { "kind": "diffusion_models" },
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "Krea 2 Raw model",
+      "repo": "krea/Krea-2-Raw",
+      "file": "raw.safetensors",
+      "kind": "diffusion_models",
+      "name": "krea-2-raw.safetensors"
+    },
+    {
+      "to": "hub",
+      "label": "Qwen3-VL 4B text encoder",
+      "repo": "Qwen/Qwen3-VL-4B-Instruct",
+      "include": ["/"]
+    },
+    { "to": "hub", "label": "Qwen-Image VAE", "repo": "Qwen/Qwen-Image", "include": ["vae/"] }
+  ],
   "defaults": {
     "steps": 3000,
     "rank": 32,

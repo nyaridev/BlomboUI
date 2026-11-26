@@ -1,7 +1,8 @@
 /**
  * New training job (ADR-0023 §6): a name (its folder and its LoRA's name), the model preset,
- * a base model from the models folders or the preset's Hugging Face repo, the concept, a trigger word (required by some
- * concepts), steps, and the dataset parts. A part is a library dataset, copied into
+ * a base model (files from the models folders, picked as cards, with a text encoder and VAE
+ * where the preset takes them, or the preset's Hugging Face repo; Get base model downloads
+ * them), the concept, a trigger word (required by some concepts), steps, and the dataset parts. A part is a library dataset, copied into
  * `dataset/<name>_<repeats>/` when the job first starts, or an empty folder of that name to drop
  * images and captions into. The rest of the settings come from the preset, the sample prompts
  * from the concept.
@@ -11,7 +12,7 @@
  */
 import { api } from "@client/lib/api";
 import { useLive } from "@client/lib/live";
-import { queryClient, useLocalModels } from "@client/lib/queries";
+import { queryClient } from "@client/lib/queries";
 import {
   Button,
   Dialog,
@@ -23,12 +24,12 @@ import {
   TextField,
   toast,
 } from "@client/ui";
-import { listedBaseModel } from "@shared/basemodels";
 import {
   type BaseModelPick,
   DEFAULT_CONCEPT,
   JobName,
   type JobSettings,
+  type LocalFilePick,
   nextVersionName,
   PartName,
   pickTier,
@@ -37,7 +38,9 @@ import {
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { GetBaseModelDialog } from "./GetBaseModelDialog";
+import { ModelField, type PickSpec } from "./ModelPicker";
 
 interface PartRow {
   key: number;
@@ -48,19 +51,26 @@ interface PartRow {
 }
 
 let nextKey = 0;
-const SAME = "same";
-/** The preset's Hugging Face repo: "hf:<repo>" (a local model is "<root>|<id>"). */
-const HF = "hf:";
 /** No library dataset: an empty folder ("_" can't start a dataset's name). */
 const EMPTY = "_empty";
 
-/** The Base model field's value as the server takes it; SAME keeps the clone's source's. */
-function pickOf(value: string): BaseModelPick | undefined {
-  if (value === SAME) return undefined;
-  if (value.startsWith(HF)) return { kind: "hf", repo: value.slice(HF.length) };
-  const [root, ...rest] = value.split("|");
-  return { kind: "local", root: root ?? "", id: rest.join("|") };
+/** Where the base model comes from: files picked here, the repo, or a clone's source's. */
+type From = "files" | "hf" | "same";
+type Role = "model" | "textEncoder" | "vae";
+
+/** A card picker's kind and the preset's recommended file for a role. */
+function specOf(preset: TrainingPreset, role: Role): PickSpec {
+  const part = preset.parts.find((p) => p.to === "models" && p.role === role);
+  const kind = role === "model" ? preset.pick.kind : role === "vae" ? "vae" : "text_encoders";
+  return {
+    kind,
+    recommended: part?.to === "models" ? (part.name ?? part.file.split("/").at(-1) ?? null) : null,
+    fits: role === "model" ? preset.baseModels : [],
+  };
 }
+
+const fromFor = (preset: TrainingPreset | undefined, clonedPreset?: string): From =>
+  preset?.id === clonedPreset ? "same" : preset?.sources.includes("local") ? "files" : "hf";
 
 export function NewJobDialog({
   open,
@@ -89,11 +99,13 @@ export function NewJobDialog({
   const [presetId, setPresetId] = useState(source?.preset ?? presets[0]?.id ?? "");
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
   const hfRepo = preset?.sources.includes("hf") ? preset.hfRepo : null;
-  const localOk = !!preset?.sources.includes("local");
-  // "root|id" of a local model, HF + repo, or SAME: the clone's source's base model.
-  const [base, setBase] = useState(() =>
-    cloneFrom ? SAME : preset && !localOk && hfRepo ? `${HF}${hfRepo}` : "",
-  );
+  const [from, setFrom] = useState<From>(() => fromFor(preset, source?.preset));
+  const [files, setFiles] = useState<Record<Role, LocalFilePick | null>>({
+    model: null,
+    textEncoder: null,
+    vae: null,
+  });
+  const [getting, setGetting] = useState(false);
   // A tier id the user picked, else the one the GPU's memory reaches (a clone keeps its source's).
   const vram = useLive((s) => s.stats?.gpu?.vramTotal ?? null);
   const [tierId, setTierId] = useState<string | null>(source?.tier ?? null);
@@ -111,17 +123,26 @@ export function NewJobDialog({
     setParts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const [saving, setSaving] = useState(false);
 
-  const models = useLocalModels(open && localOk).data?.models;
-  // The preset's family, and checkpoints whose base model isn't known (they might be).
-  const checkpoints = useMemo(() => {
-    if (!localOk) return [];
-    const fits = new Set(preset?.baseModels);
-    return (models ?? []).filter((m) => {
-      if (m.kind !== "checkpoints") return false;
-      const listed = m.baseModel ? listedBaseModel(m.baseModel) : null;
-      return listed ? fits.has(listed) : true;
-    });
-  }, [models, preset, localOk]);
+  const baseModel: BaseModelPick | undefined =
+    from === "hf" && hfRepo
+      ? { kind: "hf", repo: hfRepo }
+      : from === "files" && files.model
+        ? {
+            kind: "local",
+            ...files.model,
+            textEncoder: files.textEncoder ?? undefined,
+            vae: files.vae ?? undefined,
+          }
+        : undefined;
+  const fromOptions = [
+    ...(preset?.sources.includes("local")
+      ? [{ value: "files" as const, label: "Your files" }]
+      : []),
+    ...(hfRepo ? [{ value: "hf" as const, label: "Hugging Face" }] : []),
+    ...(source && source.preset === preset?.id
+      ? [{ value: "same" as const, label: `Same as ${cloneFrom?.name}` }]
+      : []),
+  ];
 
   const nameError =
     name && !JobName.safeParse(name).success
@@ -136,7 +157,7 @@ export function NewJobDialog({
   const ready =
     !!preset &&
     JobName.safeParse(name).success &&
-    !!base &&
+    (from === "same" || !!baseModel) &&
     !needsTrigger &&
     partErrors.every((e) => !e) &&
     !saving;
@@ -158,7 +179,7 @@ export function NewJobDialog({
         name,
         preset: preset.id,
         concept: conceptId,
-        baseModel: pickOf(base),
+        baseModel,
         triggerWord: trigger.trim(),
         tier: tier?.id,
         parts: cloneFrom
@@ -233,11 +254,14 @@ export function NewJobDialog({
               onChange={(id) => {
                 setPresetId(id);
                 setTierId(id === source?.preset ? source.tier : null);
-                // A base model picked for another model may not fit this one; a model that only
-                // comes from Hugging Face has one choice.
-                const next = presets.find((p) => p.id === id);
-                if (id === source?.preset) setBase(SAME);
-                else setBase(next && !next.sources.includes("local") ? `${HF}${next.hfRepo}` : "");
+                // Files picked for another model don't fit this one.
+                setFrom(
+                  fromFor(
+                    presets.find((p) => p.id === id),
+                    source?.preset,
+                  ),
+                );
+                setFiles({ model: null, textEncoder: null, vae: null });
               }}
               options={presets.map((p) => ({ value: p.id, label: p.label }))}
             />
@@ -253,42 +277,81 @@ export function NewJobDialog({
             />
           </Field>
         </div>
-        <Field
-          label="Base model"
-          hint={
-            !localOk
-              ? "The model on Hugging Face, downloaded on the job's first start"
-              : hfRepo
-                ? "A checkpoint from your models folders, or the model on Hugging Face (downloaded on the job's first start)"
-                : "A checkpoint from your models folders"
-          }
-        >
-          <Select<string>
-            value={base}
-            onChange={setBase}
-            placeholder={models || !localOk ? "Pick a checkpoint" : "Loading models…"}
-            options={[
-              ...(hfRepo ? [{ value: `${HF}${hfRepo}`, label: hfRepo, hint: "Hugging Face" }] : []),
-              ...(source && source.preset === preset?.id
-                ? [
-                    {
-                      value: SAME,
-                      label: `Same as ${cloneFrom?.name}`,
-                      hint:
-                        source.baseModel.kind === "local"
-                          ? source.baseModel.path.split(/[\\/]/).at(-1)
-                          : source.baseModel.repo,
-                    },
-                  ]
-                : []),
-              ...checkpoints.map((m) => ({
-                value: `${m.root}|${m.id}`,
-                label: m.name,
-                hint: m.baseModel ?? "base model unknown",
-              })),
-            ]}
+        {preset ? (
+          <Field
+            label="Base model"
+            hint={
+              from === "hf"
+                ? `${hfRepo} from Hugging Face, downloaded on the job's first start`
+                : from === "same"
+                  ? source?.baseModel.kind === "local"
+                    ? source.baseModel.path
+                    : source?.baseModel.repo
+                  : "Files from your models folders. Get base model downloads what's missing."
+            }
+            action={
+              preset.parts.length ? (
+                <Button size="sm" variant="ghost" icon="download" onClick={() => setGetting(true)}>
+                  Get base model
+                </Button>
+              ) : null
+            }
+          >
+            {fromOptions.length > 1 ? (
+              <Segmented<From>
+                value={from}
+                onChange={setFrom}
+                options={fromOptions}
+                label="Base model from"
+                full
+              />
+            ) : null}
+          </Field>
+        ) : null}
+        {preset && from === "files" ? (
+          <>
+            <ModelField
+              label={preset.pick.kind === "checkpoints" ? "Checkpoint" : "Diffusion model"}
+              spec={specOf(preset, "model")}
+              value={files.model}
+              onChange={(model) => setFiles((f) => ({ ...f, model }))}
+              placeholder="Pick a model"
+            />
+            {preset.pick.textEncoder ? (
+              <ModelField
+                label="Text encoder"
+                hint="Optional: without one, ai-toolkit downloads its own"
+                spec={specOf(preset, "textEncoder")}
+                value={files.textEncoder}
+                onChange={(textEncoder) => setFiles((f) => ({ ...f, textEncoder }))}
+                placeholder="ai-toolkit's own"
+                optional
+              />
+            ) : null}
+            {preset.pick.vae ? (
+              <ModelField
+                label="VAE"
+                hint="Optional: without one, ai-toolkit downloads its own"
+                spec={specOf(preset, "vae")}
+                value={files.vae}
+                onChange={(vae) => setFiles((f) => ({ ...f, vae }))}
+                placeholder="ai-toolkit's own"
+                optional
+              />
+            ) : null}
+          </>
+        ) : null}
+        {preset ? (
+          <GetBaseModelDialog
+            open={getting}
+            onClose={() => setGetting(false)}
+            preset={preset}
+            onUse={(role, file) => {
+              setFrom("files");
+              setFiles((f) => ({ ...f, [role]: file }));
+            }}
           />
-        </Field>
+        ) : null}
         {preset && tier ? (
           <Field
             label="GPU memory"

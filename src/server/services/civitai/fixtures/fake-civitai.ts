@@ -13,6 +13,8 @@
  *   /api/models/:owner/:repo         → Hugging Face's model API (downloadsAllTime) for its repos
  *   /api/whoami-v2, /api/models/:owner/:repo/auth-check → Hugging Face's key and repo access
  *                                      checks (FAKE_HF_KEY, `fakeHub`)
+ *   /api/models/:owner/:repo/revision/main, …/tree/:sha/:folder, /:owner/:repo/resolve/:sha/:file
+ *                                    → the training presets' Hugging Face files (`fakeRepoFiles`)
  *   /api/trpc/model.getAll           → Civitai's site search (the key, a published-date range of
  *                                      31 days at most, a bigint cursor), in its own shape
  *
@@ -22,6 +24,7 @@
  * http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298`. The API keys it accepts are FAKE_KEY (Civitai) and FAKE_HF_KEY.
  */
 import { createHash } from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,8 +36,8 @@ export const FAKE_HF_KEY = "hf_fakeKey1234567890";
 
 /**
  * Hugging Face's whoami and auth-check, as huggingface.co answered on 2026-11-26 (auth-check
- * takes an unknown key as none): fake-org/gated is gated (its terms not accepted),
- * fake-org/accepted is gated and accepted, fake-org/missing isn't there, any other repo is open.
+ * takes an unknown key as none): the GATED repos are gated (fake-org/gated's terms not
+ * accepted), fake-org/missing isn't there, any other repo is open.
  */
 function fakeHub(p: string, auth: string | null, res: http.ServerResponse): void {
   const [status, headers = {}, body = "{}"] = hubAnswer(p, auth?.replace(/^Bearer /, "") ?? null);
@@ -49,9 +52,44 @@ function hubAnswer(p: string, key: string | null): [number, Record<string, strin
   const repo = /^\/api\/models\/([\w.-]+\/[\w.-]+)\/auth-check$/.exec(p)?.[1];
   if (!repo || repo === "fake-org/missing")
     return good ? [404, { "x-error-code": "RepoNotFound" }] : [401];
-  if (repo === "fake-org/gated") return [good ? 403 : 401, { "x-error-code": "GatedRepo" }];
-  if (repo === "fake-org/accepted" && !good) return [401, { "x-error-code": "GatedRepo" }];
+  if (GATED[repo] === "not accepted") return [good ? 403 : 401, { "x-error-code": "GatedRepo" }];
+  if (GATED[repo] === "accepted" && !good) return [401, { "x-error-code": "GatedRepo" }];
   return [200];
+}
+
+/** Gated repos: fake-org/gated's terms aren't accepted; the others' are, for FAKE_HF_KEY. */
+const GATED: Record<string, "accepted" | "not accepted"> = {
+  "fake-org/gated": "not accepted",
+  "fake-org/accepted": "accepted",
+  "krea/Krea-2-Raw": "accepted",
+};
+
+/**
+ * Each fake Hugging Face repo's files, from the training presets' parts (Get base model,
+ * ADR-0023 §5), so the fake has exactly what they ask for: a folder they include holds a
+ * config.json and a model.safetensors, a whole repo also a README.md it should leave out.
+ */
+function fakeRepoFiles(): Map<string, Set<string>> {
+  const dir = fileURLToPath(new URL("../../../../../presets/training/models", import.meta.url));
+  const repos = new Map<string, Set<string>>();
+  const add = (repo: string, ...files: string[]) => {
+    const set = repos.get(repo) ?? new Set<string>();
+    for (const f of files) set.add(f);
+    repos.set(repo, set);
+  };
+  for (const name of fs.readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const preset = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) as {
+      parts?: Array<{ repo: string; file?: string; include?: string[] }>;
+    };
+    for (const part of preset.parts ?? []) {
+      if (part.file) add(part.repo, part.file);
+      for (const inc of part.include ?? [])
+        if (inc === "/") add(part.repo, "config.json", "model.safetensors", "README.md");
+        else if (inc.endsWith("/")) add(part.repo, `${inc}config.json`, `${inc}model.safetensors`);
+        else add(part.repo, inc);
+    }
+  }
+  return repos;
 }
 
 export interface FakeCivitaiOptions {
@@ -425,6 +463,49 @@ export async function startFakeCivitai(opts: FakeCivitaiOptions = {}): Promise<F
     res.end();
   };
 
+  // Hugging Face repos: `main`'s commit, folder listings and files (resolve, with ranges).
+  const repoFiles = fakeRepoFiles();
+  const repoSize = (file: string) => (file.endsWith(".json") ? 200 : fileKb * 1024);
+  const repoBytes = (repo: string, file: string) => {
+    let n = 0;
+    for (const ch of `${repo}/${file}`) n = (n * 31 + ch.charCodeAt(0)) % 1_000_003;
+    return fileBytes(n + 1, repoSize(file));
+  };
+  const fakeRepo = (req: http.IncomingMessage, res: http.ServerResponse, p: string, url: URL) => {
+    const key = req.headers.authorization?.replace(/^Bearer /, "") ?? null;
+    const api =
+      /^\/api\/models\/([\w.-]+\/[\w.-]+)\/(revision\/main|tree\/[0-9a-f]{40})(\/.*)?$/.exec(p);
+    const get = /^\/([\w.-]+\/[\w.-]+)\/resolve\/[0-9a-f]{40}\/(.+)$/.exec(p);
+    const repo = api?.[1] ?? get?.[1] ?? "";
+    const files = repoFiles.get(repo);
+    if (!files || repo === "fake-org/missing")
+      return json(res, 404, { error: "Repository not found" });
+    if (api?.[2] === "revision/main")
+      return json(res, 200, { id: repo, sha: createHash("sha1").update(repo).digest("hex") });
+    if (api) {
+      const folder = decodeURIComponent(api[3]?.slice(1) ?? "");
+      const recursive = url.searchParams.get("recursive") === "true";
+      const list = [...files].filter((f) =>
+        recursive
+          ? !folder || f.startsWith(`${folder}/`)
+          : (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "") === folder,
+      );
+      return json(
+        res,
+        200,
+        list.map((f) => ({ type: "file", path: f, size: repoSize(f) })),
+      );
+    }
+    const file = decodeURIComponent(get?.[2] ?? "");
+    if (!files.has(file)) return json(res, 404, { error: "Entry not found" });
+    // Like huggingface.co: a gated repo refuses without a key (401), and with one whose
+    // account hasn't accepted its terms (403).
+    const gate = GATED[repo];
+    if (gate && key !== FAKE_HF_KEY) return json(res, 401, { error: "Access restricted" });
+    if (gate === "not accepted") return json(res, 403, { error: "Access restricted" });
+    return void sendBytes(req, res, repoBytes(repo, file), file.split("/").at(-1) ?? file, false);
+  };
+
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", base || "http://localhost");
     const p = url.pathname;
@@ -432,6 +513,8 @@ export async function startFakeCivitai(opts: FakeCivitaiOptions = {}): Promise<F
     requests.push({ path: `${p}${url.search}`, auth, range: req.headers.range ?? null });
     const authed = auth === `Bearer ${FAKE_KEY}`;
     if (p === "/api/whoami-v2" || p.endsWith("/auth-check")) return fakeHub(p, auth, res);
+    if (/^\/api\/models\/[\w.-]+\/[\w.-]+\/(revision|tree)\//.test(p) || p.includes("/resolve/"))
+      return fakeRepo(req, res, p, url);
     // Like Civitai, downloads treat a wrong key as no key (see the refusal below).
     if (auth && !authed && p.startsWith("/api/") && !p.startsWith("/api/download/"))
       return json(res, 401, { error: "Unauthorized" });

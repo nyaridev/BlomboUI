@@ -30,6 +30,7 @@ import {
   DEFAULT_CONCEPT,
   fillTrigger,
   type JobPart,
+  type LocalFilePick,
   parsePartFolder,
   partFolderName,
   pickTier,
@@ -293,17 +294,28 @@ export class TrainingJobs {
   }
 
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */
-  private async resolveBase(pick: BaseModelPick): Promise<BaseModel> {
+  private async resolveBase(pick: BaseModelPick, preset: TrainingPreset): Promise<BaseModel> {
     if (pick.kind === "hf") return pick;
     const id = this.profiles.active;
-    const folder = id
-      ? (await this.profiles.get(id)).folders.models.find((f) => f.id === pick.root)
-      : undefined;
-    if (!folder) throw new HttpError(400, "That models folder isn't in this profile.", "base");
-    const file = resolveInside(folder.path, pick.id);
-    if (!(await exists(file)))
-      throw new HttpError(400, `The base model isn't there any more: ${pick.id}`, "base");
-    return { kind: "local", path: file };
+    const folders = id ? (await this.profiles.get(id)).folders.models : [];
+    const resolve = async (file: LocalFilePick, what: string) => {
+      const folder = folders.find((f) => f.id === file.root);
+      if (!folder) throw new HttpError(400, "That models folder isn't in this profile.", "base");
+      const abs = resolveInside(folder.path, file.id);
+      if (!(await exists(abs)))
+        throw new HttpError(400, `The ${what} isn't there any more: ${file.id}`, "base");
+      return abs;
+    };
+    return {
+      kind: "local",
+      path: await resolve(pick, "base model"),
+      // Only where the preset's loader takes one.
+      textEncoder:
+        pick.textEncoder && preset.pick.textEncoder
+          ? await resolve(pick.textEncoder, "text encoder")
+          : null,
+      vae: pick.vae && preset.pick.vae ? await resolve(pick.vae, "VAE") : null,
+    };
   }
 
   /**
@@ -331,7 +343,7 @@ export class TrainingJobs {
       );
     // A clone keeps its source's base model only for the same model preset.
     const baseModel = body.baseModel
-      ? await this.resolveBase(body.baseModel)
+      ? await this.resolveBase(body.baseModel, preset)
       : from?.preset === preset.id
         ? from.baseModel
         : null;

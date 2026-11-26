@@ -6,6 +6,17 @@
   "baseModels": ["SD 1.4", "SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"],
   "sources": ["local", "hf"],
   "hfRepo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+  "pick": { "kind": "checkpoints" },
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "SD 1.5 checkpoint",
+      "repo": "Comfy-Org/stable-diffusion-v1-5-archive",
+      "file": "v1-5-pruned-emaonly-fp16.safetensors",
+      "kind": "checkpoints"
+    }
+  ],
   "defaults": {
     "steps": 2000,
     "rank": 32,

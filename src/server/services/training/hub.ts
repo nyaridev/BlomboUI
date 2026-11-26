@@ -103,6 +103,56 @@ export class TrainingHub {
       );
   }
 
+  /** The commit `main` points at: Get base model files a repo's snapshot under it. */
+  async revision(repo: string, key: string | null): Promise<string> {
+    const body = (await this.json(`/api/models/${repo}/revision/main`, key, repo)) as {
+      sha?: unknown;
+    };
+    if (typeof body.sha !== "string" || !/^[0-9a-f]{40}$/.test(body.sha))
+      throw new HttpError(502, `Hugging Face didn't say which version of ${repo} is current.`);
+    return body.sha;
+  }
+
+  /** The files in a repo folder at a commit ("" is the whole repo), with their sizes. */
+  async tree(
+    repo: string,
+    sha: string,
+    folder: string,
+    recursive: boolean,
+    key: string | null,
+  ): Promise<Array<{ path: string; size: number }>> {
+    const where = folder ? `/${folder.split("/").map(encodeURIComponent).join("/")}` : "";
+    const list = await this.json(
+      `/api/models/${repo}/tree/${sha}${where}${recursive ? "?recursive=true" : ""}`,
+      key,
+      repo,
+    );
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((e: { type?: unknown; path?: unknown; size?: unknown; lfs?: unknown }) =>
+      e.type === "file" && typeof e.path === "string"
+        ? [
+            {
+              path: e.path,
+              size: Number((e.lfs as { size?: unknown } | null)?.size ?? e.size) || 0,
+            },
+          ]
+        : [],
+    );
+  }
+
+  private async json(pathname: string, key: string | null, repo: string): Promise<unknown> {
+    const res = await this.get(pathname, key);
+    if (res.ok) return res.json().catch(() => null);
+    await res.body?.cancel().catch(() => undefined);
+    throw new HttpError(
+      502,
+      res.status === 401 || res.status === 403 || res.status === 404
+        ? `Hugging Face won't list ${repo}${key ? " for your key" : ": it may need your key (Settings → Training)"}.`
+        : `Hugging Face answered ${res.status} for ${repo}. Try again in a moment.`,
+      "hf_list",
+    );
+  }
+
   /** The user a key belongs to. */
   private async whoami(key: string): Promise<string | null> {
     const res = await this.get("/api/whoami-v2", key);

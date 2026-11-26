@@ -109,6 +109,9 @@ export const qk = {
   /** A job's learning curves; the Curves view refreshes it while the job trains. */
   trainingCurves: (profileId: string | null, name: string) =>
     ["training", profileId, "curves", name] as const,
+  /** The end of a job's log; `training.log` messages continue it while the Log view is open. */
+  trainingLog: (profileId: string | null, name: string) =>
+    ["training", profileId, "log", name] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -864,6 +867,15 @@ export function useTrainingCurves(name: string) {
     queryFn: () => api.trainingCurves(name),
     enabled: profileId !== null,
     placeholderData: (previous) => previous,
+  });
+}
+
+export function useTrainingLog(name: string) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.trainingLog(profileId, name),
+    queryFn: () => api.trainingLog(name),
+    enabled: profileId !== null,
   });
 }
 

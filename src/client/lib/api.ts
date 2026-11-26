@@ -134,6 +134,7 @@ import type {
   TrainerStatus,
   TrainingCurves,
   TrainingJob,
+  TrainingLog,
   TrainingOverview,
   TrainingResults,
 } from "@shared/training";
@@ -598,6 +599,8 @@ export const api = {
     request<TrainingResults>("GET", `/training/jobs/${encodeURIComponent(name)}/results`),
   trainingCurves: (name: string) =>
     request<TrainingCurves>("GET", `/training/jobs/${encodeURIComponent(name)}/curves`),
+  trainingLog: (name: string) =>
+    request<TrainingLog>("GET", `/training/jobs/${encodeURIComponent(name)}/log`),
   /** Copies one of the job's LoRAs into the models folder's loras/trained/. */
   copyTrainingLora: (name: string, file: string) =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),

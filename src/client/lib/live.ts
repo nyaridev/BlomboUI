@@ -52,6 +52,8 @@ interface LiveState {
   trainerInstall: TrainerInstallState | null;
   /** Training jobs as they last changed, by name (while the Training tab follows the topic). */
   trainingJobs: Record<string, TrainingJob>;
+  /** The last piece of a running job's log (while a Log view follows `training-log`). */
+  trainingLog: { name: string; from: number; to: number; text: string } | null;
   /** The download queue: running, queued and paused first, then this session's finished ones. */
   downloads: Download[];
   /** Bytes and speed of running downloads, kept apart so ticks don't re-render lists. */
@@ -85,6 +87,7 @@ export const useLive = create<LiveState>(() => ({
   nodeInstall: null,
   trainerInstall: null,
   trainingJobs: {},
+  trainingLog: null,
   downloads: [],
   downloadProgress: {},
   lookup: null,
@@ -165,6 +168,7 @@ const TOPIC_STATE: Partial<Record<LiveTopic, () => void>> = {
   install: () => useLive.setState({ install: null, nodeInstall: null, trainerInstall: null }),
   gallery: () => useLive.setState({ gallerySync: null }),
   training: () => useLive.setState({ trainingJobs: {} }),
+  "training-log": () => useLive.setState({ trainingLog: null }),
   // Not updated while nobody follows: the next view reads the server's list again.
   compare: () => void queryClient.invalidateQueries({ queryKey: ["compare"] }),
 };
@@ -316,6 +320,11 @@ function onJson(text: string): void {
       // New samples or checkpoints: the job's results and the list's covers.
       void queryClient.invalidateQueries({ queryKey: ["training"] });
       break;
+    case "training.log": {
+      const { t: _, ...piece } = msg;
+      useLive.setState({ trainingLog: piece });
+      break;
+    }
     case "models.changed":
       void queryClient.invalidateQueries({ queryKey: ["local-models"] });
       // A model you now have can make Civitai images show in the model and LoRA filters.

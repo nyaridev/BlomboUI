@@ -39,6 +39,8 @@ export const LIVE_TOPICS = [
   "batch",
   "compare",
   "training",
+  /** A training job's log lines as they're written (while its Log view is open). */
+  "training-log",
 ] as const;
 export const LiveTopic = z.enum(LIVE_TOPICS);
 export type LiveTopic = z.infer<typeof LiveTopic>;
@@ -87,6 +89,14 @@ export const ServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("training.job"), job: TrainingJob }),
   /** A running job wrote new samples or checkpoints into its output/. */
   z.object({ t: z.literal("training.files"), name: z.string() }),
+  /** New lines of the running job's logs/log.txt: bytes `from` to `to` of the file. */
+  z.object({
+    t: z.literal("training.log"),
+    name: z.string(),
+    from: z.number(),
+    to: z.number(),
+    text: z.string(),
+  }),
   /** Model files were renamed, moved, downloaded or matched on Civitai. */
   z.object({ t: z.literal("models.changed") }),
   /** Background hashing and Civitai lookup of local models. */

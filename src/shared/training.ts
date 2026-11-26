@@ -345,5 +345,13 @@ export type CurveSeries = z.infer<typeof CurveSeries>;
 export const TrainingCurves = z.object({ series: z.array(CurveSeries) });
 export type TrainingCurves = z.infer<typeof TrainingCurves>;
 
+/** The end of a job's logs/log.txt (terminal colors taken out). */
+export const TrainingLog = z.object({
+  text: z.string(),
+  /** The byte the text ends at: `training.log` messages from there continue it. */
+  size: z.number(),
+});
+export type TrainingLog = z.infer<typeof TrainingLog>;
+
 export const CopyLoraBody = z.object({ file: z.string().min(1).max(200) });
 export type CopyLoraBody = z.infer<typeof CopyLoraBody>;

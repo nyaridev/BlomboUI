@@ -23,6 +23,7 @@ import {
 import type { JobStatus, RevealJobBody, TrainingJob, TrainingPreset } from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
+import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
 
 const STATUS: Record<
@@ -42,11 +43,12 @@ export function StatusBadge({ status }: { status: JobStatus }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-type JobTab = "training" | "results" | "curves";
+type JobTab = "training" | "results" | "curves" | "log";
 const JOB_TABS: TabItem<JobTab>[] = [
   { value: "training", label: "Training", icon: "activity" },
   { value: "results", label: "Results", icon: "image" },
   { value: "curves", label: "Curves", icon: "chart" },
+  { value: "log", label: "Log", icon: "terminal" },
 ];
 
 const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
@@ -250,6 +252,8 @@ export function JobPanel({
         <ResultsTab job={job} />
       ) : tab === "curves" ? (
         <CurvesTab job={job} />
+      ) : tab === "log" ? (
+        <LogTab job={job} />
       ) : (
         <>
           <section className="flex flex-col gap-2">

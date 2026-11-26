@@ -38,6 +38,7 @@ import {
 } from "./aitk.ts";
 import { buildAitkConfig } from "./config.ts";
 import type { JobRef, TrainingJobs } from "./jobs.ts";
+import { LOG_CHUNK, readLogPiece, readLogTail } from "./logfile.ts";
 
 const POLL_MS = 1000;
 const STOP_GRACE_MS = 60_000;
@@ -70,6 +71,8 @@ type Events = {
   done: (ref: JobRef) => void;
   /** The running job wrote samples or checkpoints (output/ or output/samples/ changed). */
   files: (ref: JobRef) => void;
+  /** New lines in the running job's logs/log.txt: its bytes `from` to `to`. */
+  log: (piece: { name: string; from: number; to: number; text: string }) => void;
 };
 
 /** When output/ and output/samples/ last changed: a new file changes its folder's time. */
@@ -227,6 +230,8 @@ export class TrainingRunner extends Emitter<Events> {
   private startCancelled = false;
   private stopAsked: number | null = null;
   private outputs: string | null = null;
+  /** How much of the running job's log.txt went out as `log` events (at a line break). */
+  private logAt: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(opts: RunnerOptions) {
@@ -267,6 +272,11 @@ export class TrainingRunner extends Emitter<Events> {
   /** The progress of `name` while it runs, else null. */
   progressOf(name: string): JobProgress | null {
     return this.active?.name === name ? this.progress : null;
+  }
+
+  /** While `name` runs: the byte of its log.txt the next `log` event starts at. */
+  logOffset(name: string): number | null {
+    return this.active?.name === name ? this.logAt : null;
   }
 
   /** Pick up the run and the queue there were when BlomboUI last stopped. */
@@ -487,6 +497,7 @@ export class TrainingRunner extends Emitter<Events> {
   private watch(): void {
     if (this.timer) clearInterval(this.timer);
     this.outputs = null;
+    this.logAt = null;
     this.timer = setInterval(() => void this.tick(), POLL_MS);
     void this.tick();
   }
@@ -505,11 +516,32 @@ export class TrainingRunner extends Emitter<Events> {
       const outputs = await outputStamp(a.dir);
       if (this.outputs !== null && outputs !== this.outputs) this.emit("files", a);
       this.outputs = outputs;
+      await this.sendLog(a);
       if (this.stopAsked && Date.now() - this.stopAsked > STOP_GRACE_MS) killTree(a.pid);
       if (!alive(a.pid)) await this.finish(a, row);
     } finally {
       this.ticking = false;
     }
+  }
+
+  /** What the trainer added to log.txt since the last tick, as a `log` event. */
+  private async sendLog(a: Active): Promise<void> {
+    const file = path.join(a.dir, "logs", "log.txt");
+    const size = await fs.stat(file).then(
+      (s) => s.size,
+      () => 0,
+    );
+    if (this.logAt === null || size < this.logAt) {
+      this.logAt = (await readLogTail(file)).size;
+      return;
+    }
+    if (size <= this.logAt) return;
+    // Far behind (a burst of output): skip ahead; the view reads the end again.
+    const from = Math.max(this.logAt, size - LOG_CHUNK);
+    const piece = await readLogPiece(file, from, size);
+    if (!piece) return;
+    this.logAt = piece.to;
+    this.emit("log", { name: a.name, from, to: piece.to, text: piece.text });
   }
 
   /** The run ended (or, with `lost`, was found gone): record how, and let go of the GPU. */

@@ -61,13 +61,15 @@ function makeRunner() {
   });
   const events: TrainingJob[] = [];
   runner.on("job", (j) => events.push(j));
+  const logs: Array<{ name: string; from: number; to: number; text: string }> = [];
+  runner.on("log", (piece) => logs.push(piece));
   const until = (name: string, ok: (j: TrainingJob) => boolean) =>
     new Promise<TrainingJob>((resolve) => {
       const hit = events.find((j) => j.name === name && ok(j));
       if (hit) return resolve(hit);
       runner.on("job", (j) => j.name === name && ok(j) && resolve(j));
     });
-  return { runner, until };
+  return { runner, until, logs };
 }
 
 async function newJob(name: string, steps: number) {
@@ -215,14 +217,22 @@ describe("training jobs", () => {
     ]);
     await expect(newJob("minecraft_style_k2_v1", 30)).rejects.toThrow(/already a job/);
 
-    const { runner, until } = makeRunner();
+    process.env.FAKE_TRAINER_STEP_MS = "60";
+    const { runner, until, logs } = makeRunner();
     await runner.start(ref);
     const done = await until(
       ref.name,
       (j) => j.job.status !== "queued" && j.job.status !== "running",
     );
+    process.env.FAKE_TRAINER_STEP_MS = "5";
     expect(done.job.status).toBe("done");
     expect(done.job.error).toBeNull();
+    // The log went out live in pieces that follow each other byte for byte.
+    expect(logs.length).toBeGreaterThan(0);
+    for (const [i, piece] of logs.entries()) if (i) expect(piece.from).toBe(logs[i - 1]?.to);
+    expect(await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8")).toContain(
+      logs.map((p) => p.text).join(""),
+    );
 
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
     const proc = config.config.process[0];

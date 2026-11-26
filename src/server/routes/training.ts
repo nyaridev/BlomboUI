@@ -9,6 +9,7 @@ import {
   type TrainerStatus,
   type TrainingCurves,
   type TrainingJob,
+  type TrainingLog,
   type TrainingOverview,
 } from "../../shared/training.ts";
 import { HttpError, readJson } from "../lib/http.ts";
@@ -23,6 +24,7 @@ import {
 } from "../services/training/aitk.ts";
 import type { TrainerInstaller } from "../services/training/installer.ts";
 import type { JobRef, TrainingJobs } from "../services/training/jobs.ts";
+import { readLogTail } from "../services/training/logfile.ts";
 import { readCurves } from "../services/training/metrics.ts";
 import type { TrainingRunner } from "../services/training/runner.ts";
 
@@ -157,6 +159,16 @@ export function trainingRoutes(deps: {
       series: await readCurves((await jobs.find(c.req.param("name"))).dir),
     };
     return c.json(body);
+  });
+
+  /** The end of the job's log; while it runs, `training.log` messages continue it. */
+  r.get("/jobs/:name/log", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    const log: TrainingLog = await readLogTail(
+      path.join(ref.dir, "logs", "log.txt"),
+      runner.logOffset(ref.name) ?? undefined,
+    );
+    return c.json(log);
   });
 
   /** A sample image (?size= for its thumbnail). */

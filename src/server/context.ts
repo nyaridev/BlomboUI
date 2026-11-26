@@ -393,6 +393,7 @@ export function createServices(config: ServerConfig): Services {
   training.on("job", (job) => bus.publish("training", { t: "training.job", job }));
   training.on("idle", () => jobs.resume());
   training.on("files", (ref) => bus.publish("training", { t: "training.files", name: ref.name }));
+  training.on("log", (piece) => bus.publish("training-log", { t: "training.log", ...piece }));
   // The final LoRA goes into the models folder's loras/trained/ by itself (never replacing one).
   training.on("done", (ref) => {
     void trainingJobs

@@ -7,6 +7,7 @@ import {
   SAMPLE_THUMB,
   TrainerInstallBody,
   type TrainerStatus,
+  type TrainingCurves,
   type TrainingJob,
   type TrainingOverview,
 } from "../../shared/training.ts";
@@ -22,6 +23,7 @@ import {
 } from "../services/training/aitk.ts";
 import type { TrainerInstaller } from "../services/training/installer.ts";
 import type { JobRef, TrainingJobs } from "../services/training/jobs.ts";
+import { readCurves } from "../services/training/metrics.ts";
 import type { TrainingRunner } from "../services/training/runner.ts";
 
 /** LoRA training (ADR-0023): the trainer install, training folders and jobs. */
@@ -149,6 +151,13 @@ export function trainingRoutes(deps: {
   r.get("/jobs/:name/results", async (c) =>
     c.json(await jobs.results(await jobs.find(c.req.param("name")))),
   );
+
+  r.get("/jobs/:name/curves", async (c) => {
+    const body: TrainingCurves = {
+      series: await readCurves((await jobs.find(c.req.param("name"))).dir),
+    };
+    return c.json(body);
+  });
 
   /** A sample image (?size= for its thumbnail). */
   r.get("/jobs/:name/samples/:file", async (c) => {

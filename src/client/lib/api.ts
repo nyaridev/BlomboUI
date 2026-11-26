@@ -132,6 +132,7 @@ import type {
   TrainerInstallBody,
   TrainerInstallState,
   TrainerStatus,
+  TrainingCurves,
   TrainingJob,
   TrainingOverview,
   TrainingResults,
@@ -595,6 +596,8 @@ export const api = {
     request<{ ok: true }>("DELETE", `/training/jobs/${encodeURIComponent(name)}`),
   trainingResults: (name: string) =>
     request<TrainingResults>("GET", `/training/jobs/${encodeURIComponent(name)}/results`),
+  trainingCurves: (name: string) =>
+    request<TrainingCurves>("GET", `/training/jobs/${encodeURIComponent(name)}/curves`),
   /** Copies one of the job's LoRAs into the models folder's loras/trained/. */
   copyTrainingLora: (name: string, file: string) =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),

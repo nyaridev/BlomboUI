@@ -30,6 +30,7 @@ export { type CompareMode, type CompareSide, ImageCompare } from "./ImageCompare
 export { ImageFramer, ZOOM_MAX } from "./ImageFramer";
 export { ImageViewer, type ViewerImage } from "./ImageViewer";
 export { Field, TextArea, TextField } from "./inputs";
+export { LineChart } from "./LineChart";
 export {
   CopyButton,
   DropZone,

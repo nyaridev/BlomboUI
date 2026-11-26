@@ -6,6 +6,7 @@
  */
 import { router } from "@client/app/router";
 import { useSettingsNav } from "@client/features/settings/nav";
+import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
@@ -129,23 +130,37 @@ export function TrainingView() {
                 onClick={() => setPicked(j.name)}
                 aria-current={j.name === job?.name ? "true" : undefined}
                 className={cn(
-                  "focus-ring flex w-full flex-col gap-1 rounded-md px-2.5 py-2 text-left",
+                  "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
                   j.name === job?.name ? "bg-field" : "hover:bg-field/60",
                 )}
               >
-                <span className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
-                    {j.name}
+                {data.covers[j.name] ? (
+                  <img
+                    src={data.covers[j.name]}
+                    alt=""
+                    loading="lazy"
+                    className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
+                  />
+                ) : (
+                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
+                    <Icon name="activity" size={16} />
                   </span>
-                  <StatusBadge status={j.job.status} />
+                )}
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
+                      {j.name}
+                    </span>
+                    <StatusBadge status={j.job.status} />
+                  </span>
+                  {j.progress && j.job.status === "running" ? (
+                    <span className="font-mono text-2xs text-fg-3 tabular">
+                      {j.progress.step} / {j.progress.totalSteps}
+                    </span>
+                  ) : j.job.status === "queued" && placeOf(j.name) ? (
+                    <span className="text-2xs text-fg-3">{queuePlace(placeOf(j.name) ?? 0)}</span>
+                  ) : null}
                 </span>
-                {j.progress && j.job.status === "running" ? (
-                  <span className="font-mono text-2xs text-fg-3 tabular">
-                    {j.progress.step} / {j.progress.totalSteps}
-                  </span>
-                ) : j.job.status === "queued" && placeOf(j.name) ? (
-                  <span className="text-2xs text-fg-3">{queuePlace(placeOf(j.name) ?? 0)}</span>
-                ) : null}
               </button>
             </li>
           ))}

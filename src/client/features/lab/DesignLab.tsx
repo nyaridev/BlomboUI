@@ -77,6 +77,7 @@ import type { BatchRun } from "@shared/batch";
 import { ACCENTS, THEME_LABELS, THEMES } from "@shared/constants";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChartLab } from "./ChartLab";
 import { CompareLab } from "./CompareLab";
 import { FramerLab } from "./FramerLab";
 import { MaskLab } from "./MaskLab";
@@ -93,6 +94,7 @@ const SECTIONS = [
   ["nav", "Navigation"],
   ["overlays", "Overlays"],
   ["feedback", "Feedback"],
+  ["charts", "Charts"],
   ["surfaces", "Surfaces"],
   ["stages", "Stages"],
   ["cards", "Cards"],
@@ -1325,6 +1327,10 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
             </Button>
             <span className="text-xs text-fg-3">The header badge hides when there are none.</span>
           </Row>
+        </Section>
+
+        <Section id="charts" title="Charts" text="Learning curves: one metric per chart">
+          <ChartLab />
         </Section>
 
         <Section id="feedback" title="Feedback">

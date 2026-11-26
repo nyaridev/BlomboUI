@@ -335,5 +335,15 @@ export type TrainingResults = z.infer<typeof TrainingResults>;
 /** Where training's LoRAs go in the main models folder. */
 export const TRAINED_LORAS = "loras/trained";
 
+/** One metric ai-toolkit logs ("loss/loss", "learning_rate"): [step, value] in step order. */
+export const CurveSeries = z.object({
+  key: z.string(),
+  points: z.array(z.tuple([z.number(), z.number()])),
+});
+export type CurveSeries = z.infer<typeof CurveSeries>;
+
+export const TrainingCurves = z.object({ series: z.array(CurveSeries) });
+export type TrainingCurves = z.infer<typeof TrainingCurves>;
+
 export const CopyLoraBody = z.object({ file: z.string().min(1).max(200) });
 export type CopyLoraBody = z.infer<typeof CopyLoraBody>;

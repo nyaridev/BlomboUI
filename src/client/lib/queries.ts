@@ -106,6 +106,9 @@ export const qk = {
   /** A job's samples and LoRAs; `training.files` messages refresh it. */
   trainingResults: (profileId: string | null, name: string) =>
     ["training", profileId, "results", name] as const,
+  /** A job's learning curves; the Curves view refreshes it while the job trains. */
+  trainingCurves: (profileId: string | null, name: string) =>
+    ["training", profileId, "curves", name] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -851,6 +854,16 @@ export function useTrainingOverview() {
     queryKey: qk.training(profileId),
     queryFn: api.trainingOverview,
     enabled: profileId !== null,
+  });
+}
+
+export function useTrainingCurves(name: string) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.trainingCurves(profileId, name),
+    queryFn: () => api.trainingCurves(name),
+    enabled: profileId !== null,
+    placeholderData: (previous) => previous,
   });
 }
 

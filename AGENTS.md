@@ -84,8 +84,10 @@ src/
 │   │   ├── training/     aitk (the pinned ai-toolkit, paths, requirements and CUDA helpers) ·
 │   │   │                 installer (into runtime/trainers/ai-toolkit/<version>-<commit>/, ADR-0023) ·
 │   │   │                 jobs (job folders in the training folders: job.json, logs/, output/,
-│   │   │                 dataset/<part>_<repeats>/) · config (pure: job + preset → ai-toolkit config) ·
-│   │   │                 runner (one job at a time, detached, control.db, reattach, GPU handoff) ·
+│   │   │                 dataset/<part>_<repeats>/; clone, trash, results, Copy to LoRAs) ·
+│   │   │                 config (pure: job + preset → ai-toolkit config) ·
+│   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff) ·
+│   │   │                 metrics (loss_log.db → curves) · logfile (the log's tail and live pieces) ·
 │   │   │                 fixtures/fake-trainer
 │   │   ├── civitai/      api (cached client) · images (proxy) · normalize · fixtures/fake-civitai
 │   │   ├── gallery/      index (sync, search, favorites, trash, libraries) · meta · home ·
@@ -111,7 +113,7 @@ src/
 │   ├── features/     profiles · generate · compare (Generate's sub-view) · gallery · fileinfo ·
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings · downloads ·
-│   │                 history (generations, downloads, Civitai) · training (the Training tab)
+│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·
 │   │                 storage (Saved data: the profile's files, tables, formats and image
 │   │                 metadata, explained; dev only, avatar menu) · preview

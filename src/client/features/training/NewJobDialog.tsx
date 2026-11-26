@@ -10,6 +10,7 @@
  * base model unless another is picked, and copies its dataset/ folders instead of making parts.
  */
 import { api } from "@client/lib/api";
+import { useLive } from "@client/lib/live";
 import { queryClient, useLocalModels } from "@client/lib/queries";
 import {
   Button,
@@ -30,6 +31,7 @@ import {
   type JobSettings,
   nextVersionName,
   PartName,
+  pickTier,
   type TrainingConcept,
   type TrainingDataset,
   type TrainingJob,
@@ -87,8 +89,16 @@ export function NewJobDialog({
   const [presetId, setPresetId] = useState(source?.preset ?? presets[0]?.id ?? "");
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
   const hfRepo = preset?.sources.includes("hf") ? preset.hfRepo : null;
-  // "root|id" of a local model, or SAME: the clone's source's base model.
-  const [base, setBase] = useState(cloneFrom ? SAME : "");
+  const localOk = !!preset?.sources.includes("local");
+  // "root|id" of a local model, HF + repo, or SAME: the clone's source's base model.
+  const [base, setBase] = useState(() =>
+    cloneFrom ? SAME : preset && !localOk && hfRepo ? `${HF}${hfRepo}` : "",
+  );
+  // A tier id the user picked, else the one the GPU's memory reaches (a clone keeps its source's).
+  const vram = useLive((s) => s.stats?.gpu?.vramTotal ?? null);
+  const [tierId, setTierId] = useState<string | null>(source?.tier ?? null);
+  const tiers = preset?.tiers ?? [];
+  const tier = tiers.find((t) => t.id === tierId) ?? pickTier(tiers, vram);
   const [conceptId, setConceptId] = useState(source?.concept ?? DEFAULT_CONCEPT);
   const concept = concepts.find((c) => c.id === conceptId);
   const [trigger, setTrigger] = useState(source?.triggerWord ?? "");
@@ -101,16 +111,17 @@ export function NewJobDialog({
     setParts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const [saving, setSaving] = useState(false);
 
-  const models = useLocalModels(open).data?.models;
+  const models = useLocalModels(open && localOk).data?.models;
   // The preset's family, and checkpoints whose base model isn't known (they might be).
   const checkpoints = useMemo(() => {
+    if (!localOk) return [];
     const fits = new Set(preset?.baseModels);
     return (models ?? []).filter((m) => {
       if (m.kind !== "checkpoints") return false;
       const listed = m.baseModel ? listedBaseModel(m.baseModel) : null;
       return listed ? fits.has(listed) : true;
     });
-  }, [models, preset]);
+  }, [models, preset, localOk]);
 
   const nameError =
     name && !JobName.safeParse(name).success
@@ -136,8 +147,10 @@ export function NewJobDialog({
     // another concept brings its own sample prompts).
     let kept: Partial<JobSettings> = {};
     if (source && source.preset === preset.id) {
-      const { samplePrompts, ...others } = source.settings;
+      const { samplePrompts, resolution, ...others } = source.settings;
       kept = conceptId === source.concept ? { ...others, samplePrompts } : others;
+      // Another tier brings its own resolution.
+      if ((tier?.id ?? null) === source.tier) kept.resolution = resolution;
     }
     setSaving(true);
     try {
@@ -147,6 +160,7 @@ export function NewJobDialog({
         concept: conceptId,
         baseModel: pickOf(base),
         triggerWord: trigger.trim(),
+        tier: tier?.id,
         parts: cloneFrom
           ? []
           : usedParts.map((p) => ({
@@ -218,8 +232,12 @@ export function NewJobDialog({
               value={preset?.id ?? ""}
               onChange={(id) => {
                 setPresetId(id);
-                // A checkpoint picked for another model may not fit this one.
-                if (base !== SAME) setBase("");
+                setTierId(id === source?.preset ? source.tier : null);
+                // A checkpoint picked for another model may not fit this one; a model that only
+                // comes from Hugging Face has one choice.
+                const next = presets.find((p) => p.id === id);
+                if (base === SAME) return;
+                setBase(next && !next.sources.includes("local") ? `${HF}${next.hfRepo}` : "");
               }}
               options={presets.map((p) => ({ value: p.id, label: p.label }))}
             />
@@ -238,15 +256,17 @@ export function NewJobDialog({
         <Field
           label="Base model"
           hint={
-            hfRepo
-              ? "A checkpoint from your models folders, or the model on Hugging Face (downloaded on the job's first start)"
-              : "A checkpoint from your models folders"
+            !localOk
+              ? "The model on Hugging Face, downloaded on the job's first start"
+              : hfRepo
+                ? "A checkpoint from your models folders, or the model on Hugging Face (downloaded on the job's first start)"
+                : "A checkpoint from your models folders"
           }
         >
           <Select<string>
             value={base}
             onChange={setBase}
-            placeholder={models ? "Pick a checkpoint" : "Loading models…"}
+            placeholder={models || !localOk ? "Pick a checkpoint" : "Loading models…"}
             options={[
               ...(hfRepo ? [{ value: `${HF}${hfRepo}`, label: hfRepo, hint: "Hugging Face" }] : []),
               ...(source
@@ -269,6 +289,26 @@ export function NewJobDialog({
             ]}
           />
         </Field>
+        {preset && tier ? (
+          <Field
+            label="GPU memory"
+            hint={
+              vram === null
+                ? "Your GPU's memory isn't known yet, so the smallest is picked"
+                : `Your GPU has ${Math.round(vram)} GB. A smaller size trains at a lower resolution, and may run slower`
+            }
+          >
+            <Select<string>
+              value={tier.id}
+              onChange={setTierId}
+              options={tiers.map((t) => ({
+                value: t.id,
+                label: t.label,
+                hint: `${t.settings.resolution ?? preset.defaults.resolution} px`,
+              }))}
+            />
+          </Field>
+        ) : null}
         <Field label="Concept" hint={concept?.description}>
           <Segmented<string>
             value={conceptId}

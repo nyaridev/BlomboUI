@@ -32,6 +32,7 @@ import {
   type JobPart,
   parsePartFolder,
   partFolderName,
+  pickTier,
   SAMPLE_THUMB,
   TRAINED_LORAS,
   type TrainingCheckpoint,
@@ -149,7 +150,7 @@ export class TrainingJobs {
       const raw = JSON.parse(await fs.readFile(path.join(dir, file), "utf8"));
       out.push(TrainingPreset.parse(raw));
     }
-    this.presetCache = out;
+    this.presetCache = out.sort((a, b) => a.order - b.order);
     return out;
   }
 
@@ -338,6 +339,13 @@ export class TrainingJobs {
         `${preset.label} can't train from that kind of base model.`,
         "source",
       );
+    // A clone of the same model keeps its tier; without one asked for, the smallest is safe.
+    const tierId = body.tier ?? (from?.preset === preset.id ? from.tier : null);
+    const tier = tierId
+      ? (preset.tiers.find((t) => t.id === tierId) ?? null)
+      : pickTier(preset.tiers, null);
+    if (tierId && !tier)
+      throw new HttpError(400, `${preset.label} has no "${tierId}" memory setting.`, "tier");
     const dir = path.join(main.path, body.name);
     if (await exists(dir))
       throw new HttpError(409, `${main.name} already has a "${body.name}" folder.`, "exists");
@@ -351,7 +359,8 @@ export class TrainingJobs {
       concept: concept.id,
       baseModel,
       triggerWord,
-      settings: startSettings(preset, concept, body.settings),
+      tier: tier?.id ?? null,
+      settings: startSettings(preset, concept, body.settings, tier),
       // A clone of a job that never started keeps its library rows too.
       datasets: from
         ? from.datasets

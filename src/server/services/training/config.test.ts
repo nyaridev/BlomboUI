@@ -1,7 +1,8 @@
 /**
- * ai-toolkit's config for every model preset × concept file: a change to the builder, a preset
- * or a concept shows up as a snapshot diff (ADR-0023 §4). The default concept keeps the plain
- * preset key, so its snapshot is the config jobs had before concepts. Paths are made up.
+ * ai-toolkit's config for every model preset × concept file, and each smaller VRAM tier: a change
+ * to the builder, a preset or a concept shows up as a snapshot diff (ADR-0023 §4). The default
+ * concept on the biggest tier keeps the plain preset key, so its snapshot is the config jobs had
+ * before concepts and tiers. Paths are made up.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -9,9 +10,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONCEPT,
+  pickTier,
   TrainingConcept,
   TrainingJobFile,
   TrainingPreset,
+  TrainingTier,
 } from "../../../shared/training.ts";
 import { buildAitkConfig, mergeConfig, startSettings } from "./config.ts";
 
@@ -27,20 +30,31 @@ const concepts = TrainingConcept.array().parse(read("concepts.json"));
 const jobDir = "C:/path/to/training/blmb_test_v1";
 
 describe("buildAitkConfig", () => {
-  const cases = presets.flatMap((preset) =>
-    concepts.map((concept) => {
-      const key = concept.id === DEFAULT_CONCEPT ? preset.id : `${preset.id} · ${concept.id}`;
-      return [key, preset, concept] as const;
-    }),
-  );
+  // Every concept on the biggest tier, and every other tier with the default concept.
+  const cases = presets.flatMap((preset) => {
+    const [top = null, ...smaller] = preset.tiers;
+    const character = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    return [
+      ...concepts.map((concept) => {
+        const key = concept.id === DEFAULT_CONCEPT ? preset.id : `${preset.id} · ${concept.id}`;
+        return [key, preset, concept, top] as const;
+      }),
+      ...(character
+        ? smaller.map((t) => [`${preset.id} @ ${t.id}`, preset, character, t] as const)
+        : []),
+    ];
+  });
 
-  it.each(cases)("%s", (_, preset, concept) => {
+  it.each(cases)("%s", (_, preset, concept, tier) => {
     const job = TrainingJobFile.parse({
       preset: preset.id,
       concept: concept.id,
-      baseModel: { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" },
+      baseModel: preset.sources.includes("local")
+        ? { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" }
+        : { kind: "hf", repo: preset.hfRepo },
       triggerWord: "blmb",
-      settings: startSettings(preset, concept, {}),
+      tier: tier?.id ?? null,
+      settings: startSettings(preset, concept, {}, tier),
       createdAt: "2026-11-26T00:00:00.000Z",
     });
     const config = buildAitkConfig({
@@ -74,6 +88,27 @@ describe("buildAitkConfig", () => {
       createdAt: "2026-11-20T00:00:00.000Z",
     });
     expect(old.concept).toBe(DEFAULT_CONCEPT);
+  });
+});
+
+describe("pickTier", () => {
+  it("picks the biggest tier the GPU reaches, else the smallest", () => {
+    const tiers = TrainingTier.array().parse([
+      { id: "24gb", label: "24 GB and up", minVram: 23 },
+      { id: "low", label: "Under 24 GB", minVram: 0, settings: { resolution: 512 } },
+    ]);
+    expect(pickTier(tiers, 31.8)?.id).toBe("24gb");
+    expect(pickTier(tiers, 15.9)?.id).toBe("low");
+    expect(pickTier(tiers, null)?.id).toBe("low");
+    expect(pickTier([], 24)).toBeNull();
+  });
+
+  it("gives every preset's tiers, biggest first, a smallest one any GPU reaches", () => {
+    for (const preset of presets.filter((p) => p.tiers.length)) {
+      const sizes = preset.tiers.map((t) => t.minVram);
+      expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
+      expect(sizes.at(-1)).toBe(0);
+    }
   });
 });
 

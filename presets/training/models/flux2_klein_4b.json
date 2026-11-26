@@ -1,0 +1,43 @@
+{
+  "id": "flux2_klein_4b",
+  "label": "FLUX.2 klein 4B",
+  "order": 40,
+  "arch": "flux2_klein_4b",
+  "sources": ["hf"],
+  "hfRepo": "black-forest-labs/FLUX.2-klein-base-4B",
+  "defaults": {
+    "steps": 3000,
+    "rank": 32,
+    "alpha": 32,
+    "lr": 0.0001,
+    "batchSize": 1,
+    "resolution": 1024,
+    "saveEvery": 250,
+    "sampleEvery": 250
+  },
+  "config": {
+    "model": {
+      "arch": "flux2_klein_4b",
+      "low_vram": true,
+      "model_kwargs": { "match_target_res": false }
+    },
+    "network": { "conv": null, "conv_alpha": null },
+    "train": { "timestep_type": "weighted" }
+  },
+  "tiers": [
+    { "id": "12gb", "label": "12 GB and up", "minVram": 11.5 },
+    {
+      "id": "8gb",
+      "label": "Under 12 GB",
+      "minVram": 0,
+      "settings": { "resolution": 512 },
+      "config": {
+        "model": {
+          "layer_offloading": true,
+          "layer_offloading_transformer_percent": 1,
+          "layer_offloading_text_encoder_percent": 1
+        }
+      }
+    }
+  ]
+}

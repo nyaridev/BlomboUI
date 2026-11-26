@@ -1,8 +1,8 @@
 /**
  * A job's ai-toolkit config (ADR-0023 §4), pure: ai-toolkit's base process config (its UI's
  * defaults, ui/src/app/jobs/new/jobConfig.ts at the pinned commit), then the model preset's
- * `config`, then the concept (timestep bias, caption dropout, flips), then the job: name,
- * paths, settings, dataset parts and sample prompts.
+ * `config`, then its VRAM tier's, then the concept (timestep bias, caption dropout, flips), then
+ * the job: name, paths, settings, dataset parts and sample prompts.
  *
  * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
@@ -12,6 +12,7 @@ import type {
   TrainingConcept,
   TrainingJobFile,
   TrainingPreset,
+  TrainingTier,
 } from "../../../shared/training.ts";
 
 type Json = Record<string, unknown>;
@@ -121,13 +122,22 @@ export function mergeConfig(base: Json, over: Json): Json {
   return out;
 }
 
-/** A new job's settings: the preset's defaults, the concept's sample prompts, then the form's. */
+/**
+ * A new job's settings: the preset's defaults, its VRAM tier's (a smaller GPU trains at a lower
+ * resolution), the concept's sample prompts, then the form's.
+ */
 export function startSettings(
   preset: TrainingPreset,
   concept: TrainingConcept,
   overrides: Partial<JobSettings>,
+  tier: TrainingTier | null = null,
 ): JobSettings {
-  return { ...preset.defaults, samplePrompts: concept.samplePrompts, ...overrides };
+  return {
+    ...preset.defaults,
+    ...tier?.settings,
+    samplePrompts: concept.samplePrompts,
+    ...overrides,
+  };
 }
 
 export interface ConfigInput {
@@ -151,7 +161,9 @@ export function buildAitkConfig({
   controlDb,
 }: ConfigInput) {
   const s = job.settings;
-  const process = mergeConfig(mergeConfig(BASE_PROCESS, preset.config), {
+  const tier = preset.tiers.find((t) => t.id === job.tier);
+  const shaped = mergeConfig(mergeConfig(BASE_PROCESS, preset.config), tier?.config ?? {});
+  const process = mergeConfig(shaped, {
     training_folder: jobDir,
     name: "output",
     sqlite_db_path: controlDb,

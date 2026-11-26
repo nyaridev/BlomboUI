@@ -1,0 +1,39 @@
+{
+  "id": "krea2",
+  "label": "Krea 2",
+  "order": 60,
+  "arch": "krea2",
+  "sources": ["hf"],
+  "hfRepo": "krea/Krea-2-Raw",
+  "defaults": {
+    "steps": 3000,
+    "rank": 32,
+    "alpha": 32,
+    "lr": 0.0001,
+    "batchSize": 1,
+    "resolution": 1024,
+    "saveEvery": 250,
+    "sampleEvery": 250
+  },
+  "config": {
+    "model": { "arch": "krea2", "low_vram": true },
+    "network": { "conv": null, "conv_alpha": null },
+    "train": { "timestep_type": "linear" }
+  },
+  "tiers": [
+    { "id": "24gb", "label": "24 GB and up", "minVram": 23 },
+    {
+      "id": "low",
+      "label": "Under 24 GB",
+      "minVram": 0,
+      "settings": { "resolution": 512 },
+      "config": {
+        "model": {
+          "layer_offloading": true,
+          "layer_offloading_transformer_percent": 1,
+          "layer_offloading_text_encoder_percent": 1
+        }
+      }
+    }
+  ]
+}

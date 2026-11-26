@@ -1,6 +1,7 @@
 {
   "id": "sdxl",
   "label": "SDXL · Illustrious · Pony",
+  "order": 20,
   "arch": "sdxl",
   "baseModels": ["SDXL 1.0", "SDXL Lightning", "SDXL Hyper", "Illustrious", "NoobAI", "Pony"],
   "sources": ["local", "hf"],

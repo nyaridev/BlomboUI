@@ -220,6 +220,8 @@ export const TrainingJobFile = z.object({
   concept: z.string().min(1).default(DEFAULT_CONCEPT),
   baseModel: BaseModel,
   triggerWord: z.string().trim().max(80).default(""),
+  /** The preset's VRAM tier id, or null (a preset without tiers). */
+  tier: z.string().nullable().default(null),
   settings: JobSettings,
   /** Library datasets still to copy in; emptied on the first start (ADR-0023 §3). */
   datasets: z.array(JobDatasetRow).default([]),
@@ -284,6 +286,8 @@ export const CreateJobBody = z.object({
   /** Required for a new job. */
   baseModel: BaseModelPick.optional(),
   triggerWord: z.string().trim().max(80).optional(),
+  /** The preset's VRAM tier; a clone keeps its source's when the model stays the same. */
+  tier: z.string().optional(),
   /**
    * Dataset parts: a library dataset's, copied in on the first start, or an empty folder to drop
    * images into. More can be added in Explorer later.
@@ -312,16 +316,39 @@ export type RevealJobBody = z.input<typeof RevealJobBody>;
 
 /* ── model presets (presets/training/models/<id>.json) ────────────────────── */
 
+/**
+ * How a preset trains on a GPU of a given size (ADR-0023 §4): settings it changes and config
+ * merged over the preset's. The job form picks the biggest tier the GPU's memory reaches.
+ */
+export const TrainingTier = z.object({
+  id: z.string(),
+  /** "16 GB and up". */
+  label: z.string(),
+  /** GPU memory in GiB, as the stats report it (a 16 GB card reads about 15.9). */
+  minVram: z.number().min(0),
+  settings: JobSettings.pick({ resolution: true }).partial().default({}),
+  config: z.record(z.string(), z.unknown()).default({}),
+});
+export type TrainingTier = z.infer<typeof TrainingTier>;
+
+/** The biggest tier a GPU with `vram` GiB reaches, else the smallest; null without tiers. */
+export function pickTier(tiers: TrainingTier[], vram: number | null): TrainingTier | null {
+  const bySize = [...tiers].sort((a, b) => b.minVram - a.minVram);
+  return bySize.find((t) => vram !== null && vram >= t.minVram) ?? bySize.at(-1) ?? null;
+}
+
 export const TrainingPreset = z.object({
   id: z.string(),
   label: z.string(),
+  /** Its place in the job form's list (the first is picked for a new job). */
+  order: z.number().default(100),
   /** ai-toolkit's arch id ("sd15"). */
   arch: z.string(),
   /**
    * The Civitai base models (shared/basemodels' names) a local checkpoint may be; the job form
-   * offers those, and checkpoints whose base model isn't known.
+   * offers those, and checkpoints whose base model isn't known. Empty for `hf`-only presets.
    */
-  baseModels: z.array(z.string()).min(1),
+  baseModels: z.array(z.string()).default([]),
   /** Where its base model can come from: a local checkpoint only where that's proven. */
   sources: z.array(z.enum(["local", "hf"])).min(1),
   /** The repo `hf` sources default to. */
@@ -330,6 +357,8 @@ export const TrainingPreset = z.object({
   defaults: JobSettings.omit({ samplePrompts: true }),
   /** Merged over ai-toolkit's base process config (from its UI's defaults for this arch). */
   config: z.record(z.string(), z.unknown()).default({}),
+  /** VRAM tiers, biggest first; none where ai-toolkit has nothing to change (SD 1.5, SDXL). */
+  tiers: z.array(TrainingTier).default([]),
 });
 export type TrainingPreset = z.infer<typeof TrainingPreset>;
 

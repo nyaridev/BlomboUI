@@ -1,6 +1,7 @@
 {
   "id": "sd15",
   "label": "SD 1.5",
+  "order": 10,
   "arch": "sd1",
   "baseModels": ["SD 1.4", "SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"],
   "sources": ["local", "hf"],

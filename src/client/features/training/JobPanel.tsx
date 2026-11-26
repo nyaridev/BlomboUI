@@ -327,6 +327,10 @@ export function JobPanel({
                         ? job.job.baseModel.path
                         : job.job.baseModel.repo,
                   },
+                  {
+                    label: "GPU memory",
+                    value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
+                  },
                   { label: "Trigger word", value: job.job.triggerWord || "none" },
                   {
                     label: "Steps",

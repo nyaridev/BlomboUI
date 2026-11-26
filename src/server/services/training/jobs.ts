@@ -134,15 +134,18 @@ export class TrainingJobs {
   }
 
   async read(dir: string): Promise<TrainingJobFile> {
-    const raw = JSON.parse(await fs.readFile(path.join(dir, "job.json"), "utf8"));
-    const { data, fixed } = salvage(TrainingJobFile, raw);
-    if (fixed.includes("*"))
-      throw new HttpError(
-        422,
-        `${path.basename(dir)}/job.json can't be read. Fix it, or make the job again.`,
-        "bad_job",
-      );
-    return data;
+    const text = await fs.readFile(path.join(dir, "job.json"), "utf8");
+    try {
+      const { data, fixed } = salvage(TrainingJobFile, JSON.parse(text));
+      if (!fixed.includes("*")) return data;
+    } catch {
+      // Not JSON, or nothing in it to keep (salvage throws when required fields are gone).
+    }
+    throw new HttpError(
+      422,
+      `${path.basename(dir)}/job.json can't be read. Fix it, or make the job again.`,
+      "bad_job",
+    );
   }
 
   /** Read-modify-write job.json. */

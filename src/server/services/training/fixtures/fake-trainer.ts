@@ -75,7 +75,7 @@ const timer = setInterval(() => {
     .prepare("INSERT OR REPLACE INTO steps (step, wall_time) VALUES (?, ?)")
     .run(step, Date.now() / 1000);
   for (const [key, value] of [
-    ["loss", loss],
+    ["loss/loss", loss],
     ["learning_rate", p.train.lr],
   ] as const) {
     losses

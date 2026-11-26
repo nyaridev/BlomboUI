@@ -439,6 +439,28 @@ describe("job queue against a ComfyUI", () => {
     await settled(res.jobs.map((j) => j.id));
   });
 
+  it("holds new runs while training has the GPU, and starts them once it lets go", async () => {
+    let training = true;
+    queue.holdRuns = () => training;
+    try {
+      const res = await queue.enqueue({
+        workflowId: "sd15",
+        values: { "sampler.steps": 2 },
+        count: 1,
+        loop: false,
+      });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(queue.snapshot()).toMatchObject({ held: true, waiting: true });
+      expect(queue.snapshot().jobs.find((j) => j.id === res.jobs[0]?.id)?.state).toBe("queued");
+      training = false;
+      queue.resume();
+      expect((await settled(res.jobs.map((j) => j.id)))[0]?.state).toBe("done");
+      expect(queue.snapshot().held).toBe(false);
+    } finally {
+      queue.holdRuns = null;
+    }
+  });
+
   it("cancels: interrupts the running image and drops the queue", async () => {
     const res = await queue.enqueue({
       workflowId: "sd15",

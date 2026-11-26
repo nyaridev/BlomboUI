@@ -136,7 +136,9 @@ describe("training jobs", () => {
     expect(output).toContain("minecraft_style_k2_v1.safetensors");
     expect((await fs.readdir(path.join(ref.dir, "output", "samples"))).length).toBeGreaterThan(0);
     const curves = new DatabaseSync(path.join(ref.dir, "logs", "loss_log.db"), { readOnly: true });
-    expect(curves.prepare("SELECT COUNT(*) AS n FROM metrics WHERE key = 'loss'").get()).toEqual({
+    expect(
+      curves.prepare("SELECT COUNT(*) AS n FROM metrics WHERE key = 'loss/loss'").get(),
+    ).toEqual({
       n: 30,
     });
     curves.close();
@@ -162,6 +164,38 @@ describe("training jobs", () => {
     expect(second.runner.busy).toBe(true);
     expect((await second.until(ref.name, (j) => j.job.status === "done")).job.status).toBe("done");
   }, 30_000);
+
+  it("lets go of a run whose PID now belongs to another process", async () => {
+    const ref = await newJob("lost_after_reboot", 300);
+    await jobs.patch(ref.dir, { status: "running" });
+    // This test's own process: alive, but not started when the run was.
+    const active = { ...ref, pid: process.pid, startedAt: Date.now() - 86_400_000, total: 300 };
+    await fs.mkdir(path.join(runtime, "cache", "training"), { recursive: true });
+    await fs.writeFile(
+      path.join(runtime, "cache", "training", "active.json"),
+      JSON.stringify(active),
+    );
+    const { runner } = makeRunner();
+    let idle = false;
+    runner.on("idle", () => {
+      idle = true;
+    });
+    await runner.reattach();
+    expect(runner.busy).toBe(false);
+    expect(idle).toBe(true);
+    expect(await jobs.read(ref.dir)).toMatchObject({
+      status: "error",
+      error: expect.stringMatching(/lost track/),
+    });
+  }, 30_000);
+
+  it("says a job.json that can't be read can't be read", async () => {
+    const ref = await newJob("broken_file", 10);
+    await fs.writeFile(path.join(ref.dir, "job.json"), JSON.stringify({ version: 1 }));
+    await expect(jobs.read(ref.dir)).rejects.toMatchObject({ status: 422 });
+    await fs.writeFile(path.join(ref.dir, "job.json"), "{ not json");
+    await expect(jobs.read(ref.dir)).rejects.toMatchObject({ status: 422 });
+  });
 
   it("won't start without images", async () => {
     const ref = await jobs.create({

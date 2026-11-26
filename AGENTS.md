@@ -102,7 +102,8 @@ src/
 │                     emitter · imagemeta (header-only PNG/WebP/JPEG) · mediameta (MP4, FLAC, WAV) ·
 │                     exif · thumbs (sharp; video frames through ffmpeg when it's there) · ansi
 │                     grid (labeled script grids, sharp)
-├── trainer/      blombo_run.py: starts ai-toolkit's run.py with the curve log in the job's logs/ (ADR-0023)
+├── trainer/      blombo_run.py: starts ai-toolkit's run.py with the curve log in the job's logs/ and
+│                 resume finding the job's checkpoints in output/ (ADR-0023)
 ├── client/       React 19 · Vite 8 · Tailwind 4 · TanStack Router/Query · Zustand · Motion ·
 │   │             Floating UI · CodeMirror 6
 │   ├── app/          router · Shell (keep-alive views) · header/ · theme · commands (actions the

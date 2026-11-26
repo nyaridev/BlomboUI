@@ -13,7 +13,7 @@
  * as `training.job`. Stop, Save now and Sample now set the row's flags; ai-toolkit acts on
  * them at its next step (a run that doesn't stop within a minute is killed).
  */
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -50,6 +50,8 @@ const Active = z.object({
   dir: z.string(),
   folderId: z.string(),
   pid: z.number().int(),
+  /** When it was spawned (ms), to tell it from a later process that got the same PID. */
+  startedAt: z.number().default(0),
   total: z.number().int(),
 });
 type Active = z.infer<typeof Active>;
@@ -143,6 +145,28 @@ function alive(pid: number): boolean {
   }
 }
 
+/** When process `pid` started (ms), or null when that can't be told. */
+function processStart(pid: number): Promise<number | null> {
+  const [command, args] =
+    process.platform === "win32"
+      ? [
+          "powershell",
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`,
+          ],
+        ]
+      : ["ps", ["-o", "lstart=", "-p", String(pid)]];
+  return new Promise((resolve) =>
+    execFile(command, args, { windowsHide: true, timeout: 20_000 }, (error, stdout) => {
+      const ms = error ? Number.NaN : Date.parse(stdout.trim());
+      resolve(Number.isFinite(ms) ? ms : null);
+    }),
+  );
+}
+
 function killTree(pid: number): void {
   if (process.platform === "win32")
     spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }).on(
@@ -205,6 +229,17 @@ export class TrainingRunner extends Emitter<Events> {
     this.active = saved;
     this.activeJob = await this.opts.jobs.read(saved.dir).catch(() => null);
     this.activeParts = await this.opts.jobs.parts(saved.dir);
+    // After a restart of the PC (or a crash) Windows may have given the PID to another
+    // process: never watch, hold Generate for or kill that one.
+    const started = saved.startedAt && alive(saved.pid) ? await processStart(saved.pid) : null;
+    if (started !== null && Math.abs(started - saved.startedAt) > 10_000) {
+      await this.finish(
+        saved,
+        readControl(this.controlDb(saved.dir)),
+        "BlomboUI lost track of this run (the PC restarted, or the trainer was closed). Continue training picks it up from the last saved checkpoint.",
+      );
+      return;
+    }
     this.watch();
   }
 
@@ -267,19 +302,22 @@ export class TrainingRunner extends Emitter<Events> {
     const ref = this.queue.shift();
     if (!ref) return;
     this.starting = true;
+    let failed = false;
     try {
       await this.opts.claimGpu();
       await this.launch(ref);
     } catch (error) {
+      failed = true;
       const message = error instanceof Error ? error.message : String(error);
       const job = await this.opts.jobs
         .patch(ref.dir, { status: "error", error: message, finishedAt: new Date().toISOString() })
         .catch(() => null);
       if (job) this.emitJob(ref, job, await this.opts.jobs.parts(ref.dir), null);
-      this.emit("idle");
     } finally {
       this.starting = false;
     }
+    // Only now: Generate's queue asks `busy` when it hears this.
+    if (failed) this.emit("idle");
     if (!this.active) void this.next();
   }
 
@@ -359,6 +397,7 @@ export class TrainingRunner extends Emitter<Events> {
       dir: ref.dir,
       folderId: ref.folderId,
       pid,
+      startedAt: Date.now(),
       total: job.settings.steps,
     };
     await writeJsonAtomic(this.activeFile(), this.active);
@@ -402,7 +441,8 @@ export class TrainingRunner extends Emitter<Events> {
     }
   }
 
-  private async finish(a: Active, row: ControlRow | null): Promise<void> {
+  /** The run ended (or, with `lost`, was found gone): record how, and let go of the GPU. */
+  private async finish(a: Active, row: ControlRow | null, lost?: string): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     const done = row?.status === "completed";
@@ -410,9 +450,11 @@ export class TrainingRunner extends Emitter<Events> {
     const error =
       done || stopped
         ? null
-        : row?.status === "error" && row.info
-          ? row.info
-          : `The trainer stopped unexpectedly. Last line of logs/log.txt: ${(await lastLogLine(path.join(a.dir, "logs", "log.txt"))) ?? "(empty)"}`;
+        : lost
+          ? lost
+          : row?.status === "error" && row.info
+            ? row.info
+            : `The trainer stopped unexpectedly. Last line of logs/log.txt: ${(await lastLogLine(path.join(a.dir, "logs", "log.txt"))) ?? "(empty)"}`;
     const job = await this.opts.jobs
       .patch(a.dir, {
         status: done ? "done" : stopped ? "stopped" : "error",

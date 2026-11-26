@@ -84,4 +84,21 @@ describe("folders", () => {
     // A version 2 file passes through untouched.
     expect(migrateProfile(profile)).toBe(profile);
   });
+
+  it("reads a profile saved before training folders with none, and saves one sent later", () => {
+    const before = Profile.parse({
+      version: 2,
+      id: "anime",
+      name: "Anime",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      folders: {
+        models: [{ id: "models", name: "Models", path: "B:/AI/Models" }],
+        outputs: [],
+        wildcards: [],
+      },
+    });
+    expect(before.folders.training).toEqual([]);
+    const training = [{ id: "training", name: "Training", path: "B:/AI/Training" }];
+    expect(UpdateProfileBody.parse({ folders: { training } })).toEqual({ folders: { training } });
+  });
 });

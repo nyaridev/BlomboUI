@@ -1,8 +1,9 @@
 /**
- * The Training tab (ADR-0023), last in the header: the jobs in the profile's training folders
- * on the left, the picked one on the right, and New job. Before that it sends you to install
- * the trainer (Settings → Training) and to pick a training folder. Job changes come over the
- * live bus (`training` topic) while the tab is open.
+ * The Training tab (ADR-0023), last in the header, in two views: Jobs (the jobs in the
+ * profile's training folders on the left, the picked one on the right, and New job) and
+ * Datasets (the library in _datasets/, and the picked dataset's images and captions). Before
+ * that it sends you to install the trainer (Settings → Training) and to pick a training folder.
+ * Job changes come over the live bus (`training` topic) while the tab is open.
  */
 import { router } from "@client/app/router";
 import { useSettingsNav } from "@client/features/settings/nav";
@@ -10,13 +11,21 @@ import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
-import { queryClient, useTrainingOverview } from "@client/lib/queries";
+import { queryClient, useTrainingDatasets, useTrainingOverview } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { Button, EmptyState, Spinner, toast } from "@client/ui";
+import { Button, EmptyState, Segmented, Spinner, toast } from "@client/ui";
 import type { TrainingJob } from "@shared/training";
 import { useEffect, useMemo, useState } from "react";
+import { DatasetList } from "./DatasetList";
+import { DatasetPanel } from "./DatasetPanel";
 import { JobPanel, queuePlace, StatusBadge } from "./JobPanel";
 import { NewJobDialog } from "./NewJobDialog";
+
+type TrainingMode = "jobs" | "datasets";
+const MODES = [
+  { value: "jobs" as const, label: "Jobs" },
+  { value: "datasets" as const, label: "Datasets" },
+];
 
 function openSettings(page: "training" | "files"): void {
   const profileId = useSession.getState().profileId;
@@ -33,6 +42,10 @@ export function TrainingView() {
   const [creating, setCreating] = useState(false);
   const [cloning, setCloning] = useState<TrainingJob | null>(null);
   const [adding, setAdding] = useState(false);
+  const [mode, setMode] = useState<TrainingMode>("jobs");
+  const datasets = useTrainingDatasets().data ?? [];
+  const [pickedDataset, setPickedDataset] = useState<string | null>(null);
+  const dataset = datasets.find((d) => d.name === pickedDataset) ?? datasets[0] ?? null;
 
   const jobs = useMemo(
     () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j),
@@ -105,69 +118,106 @@ export function TrainingView() {
   return (
     <div className="flex h-full min-h-0 max-lg:flex-col">
       <aside className="flex w-72 shrink-0 flex-col gap-2 border-r border-line p-3 max-lg:w-full max-lg:border-r-0 max-lg:border-b">
-        <div className="flex items-center gap-2">
-          <Button
-            variant="primary"
-            icon="plus"
-            className="flex-1"
-            onClick={() => setCreating(true)}
-          >
-            New job
-          </Button>
-          <Button
-            variant="ghost"
-            icon="folder-open"
-            onClick={() => void api.revealTraining().catch((e: Error) => toast(e.message, "error"))}
-          >
-            Open folder
-          </Button>
-        </div>
-        <ul className="flex min-h-0 flex-col gap-0.5 overflow-auto">
-          {jobs.map((j) => (
-            <li key={j.name}>
-              <button
-                type="button"
-                onClick={() => setPicked(j.name)}
-                aria-current={j.name === job?.name ? "true" : undefined}
-                className={cn(
-                  "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
-                  j.name === job?.name ? "bg-field" : "hover:bg-field/60",
-                )}
+        <Segmented<TrainingMode>
+          options={MODES}
+          value={mode}
+          onChange={setMode}
+          label="Training views"
+          full
+        />
+        {mode === "datasets" ? (
+          <DatasetList
+            datasets={datasets}
+            picked={dataset?.name ?? null}
+            onPick={setPickedDataset}
+          />
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="primary"
+                icon="plus"
+                className="flex-1"
+                onClick={() => setCreating(true)}
               >
-                {data.covers[j.name] ? (
-                  <img
-                    src={data.covers[j.name]}
-                    alt=""
-                    loading="lazy"
-                    className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                  />
-                ) : (
-                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
-                    <Icon name="activity" size={16} />
-                  </span>
-                )}
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
-                      {j.name}
+                New job
+              </Button>
+              <Button
+                variant="ghost"
+                icon="folder-open"
+                onClick={() =>
+                  void api.revealTraining().catch((e: Error) => toast(e.message, "error"))
+                }
+              >
+                Open folder
+              </Button>
+            </div>
+            <ul className="flex min-h-0 flex-col gap-0.5 overflow-auto">
+              {jobs.map((j) => (
+                <li key={j.name}>
+                  <button
+                    type="button"
+                    onClick={() => setPicked(j.name)}
+                    aria-current={j.name === job?.name ? "true" : undefined}
+                    className={cn(
+                      "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
+                      j.name === job?.name ? "bg-field" : "hover:bg-field/60",
+                    )}
+                  >
+                    {data.covers[j.name] ? (
+                      <img
+                        src={data.covers[j.name]}
+                        alt=""
+                        loading="lazy"
+                        className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
+                      />
+                    ) : (
+                      <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
+                        <Icon name="activity" size={16} />
+                      </span>
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
+                          {j.name}
+                        </span>
+                        <StatusBadge status={j.job.status} />
+                      </span>
+                      {j.progress && j.job.status === "running" ? (
+                        <span className="font-mono text-2xs text-fg-3 tabular">
+                          {j.progress.step} / {j.progress.totalSteps}
+                        </span>
+                      ) : j.job.status === "queued" && placeOf(j.name) ? (
+                        <span className="text-2xs text-fg-3">
+                          {queuePlace(placeOf(j.name) ?? 0)}
+                        </span>
+                      ) : null}
                     </span>
-                    <StatusBadge status={j.job.status} />
-                  </span>
-                  {j.progress && j.job.status === "running" ? (
-                    <span className="font-mono text-2xs text-fg-3 tabular">
-                      {j.progress.step} / {j.progress.totalSteps}
-                    </span>
-                  ) : j.job.status === "queued" && placeOf(j.name) ? (
-                    <span className="text-2xs text-fg-3">{queuePlace(placeOf(j.name) ?? 0)}</span>
-                  ) : null}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </aside>
       <main className="min-h-0 flex-1 overflow-auto p-6 max-lg:p-4">
-        {job ? (
+        {mode === "datasets" ? (
+          dataset ? (
+            <DatasetPanel
+              key={dataset.name}
+              name={dataset.name}
+              onDeleted={() => setPickedDataset(null)}
+            />
+          ) : (
+            <div className="grid h-full place-items-center">
+              <EmptyState
+                icon="image"
+                title="No datasets yet"
+                text="A dataset is a folder of images with a .txt caption each, in your training folder's _datasets/. New jobs copy the ones they use when they first start."
+              />
+            </div>
+          )
+        ) : job ? (
           <JobPanel
             key={job.name}
             job={job}
@@ -197,6 +247,7 @@ export function TrainingView() {
         onClose={() => setCreating(false)}
         presets={data.presets}
         concepts={data.concepts}
+        datasets={datasets}
         onCreated={(j) => setPicked(j.name)}
       />
       {cloning ? (
@@ -206,6 +257,7 @@ export function TrainingView() {
           onClose={() => setCloning(null)}
           presets={data.presets}
           concepts={data.concepts}
+          datasets={datasets}
           onCreated={(j) => setPicked(j.name)}
           cloneFrom={cloning}
           taken={jobs.map((j) => j.name)}

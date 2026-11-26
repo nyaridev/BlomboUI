@@ -1,8 +1,13 @@
 import path from "node:path";
 import { Hono } from "hono";
 import {
+  type AddedDatasetImage,
+  CaptionBody,
   CopyLoraBody,
+  CreateDatasetBody,
   CreateJobBody,
+  DATASET_MAX_IMAGE,
+  DATASET_THUMB,
   RevealJobBody,
   SAMPLE_THUMB,
   TrainerInstallBody,
@@ -12,7 +17,7 @@ import {
   type TrainingLog,
   type TrainingOverview,
 } from "../../shared/training.ts";
-import { HttpError, readJson } from "../lib/http.ts";
+import { HttpError, readBodyToFile, readJson } from "../lib/http.ts";
 import { sendFile } from "../lib/send.ts";
 import { revealInFileManager } from "../services/system.ts";
 import {
@@ -195,6 +200,65 @@ export function trainingRoutes(deps: {
     const ref = await jobs.find(c.req.param("name"));
     const { folder } = await readJson(c, RevealJobBody);
     await revealInFileManager(folder === "job" ? ref.dir : path.join(ref.dir, folder));
+    return c.json({ ok: true });
+  });
+
+  /* ── the dataset library ─────────────────────────────────────────────── */
+
+  const { datasets } = jobs;
+  const dataset = (c: { req: { param: (k: "name") => string } }) =>
+    datasets.find(c.req.param("name"));
+
+  r.get("/datasets", async (c) => c.json(await datasets.list()));
+
+  r.post("/datasets", async (c) => {
+    const { name } = await readJson(c, CreateDatasetBody);
+    return c.json(await datasets.detail(await datasets.create(name)), 201);
+  });
+
+  r.get("/datasets/:name", async (c) => c.json(await datasets.detail(await dataset(c))));
+
+  /** Move the dataset to the profile's trash. */
+  r.delete("/datasets/:name", async (c) => {
+    await datasets.trash(await dataset(c));
+    return c.json({ ok: true });
+  });
+
+  /** An image (the raw body, `?file=` its name); answers with the name it got in the dataset. */
+  r.post("/datasets/:name/images", async (c) => {
+    const ref = await dataset(c);
+    const body: AddedDatasetImage = {
+      file: await datasets.addImage(ref, c.req.query("file") ?? "", (part) =>
+        readBodyToFile(c, part, DATASET_MAX_IMAGE, "That image is over 200 MB."),
+      ),
+    };
+    return c.json(body, 201);
+  });
+
+  r.put("/datasets/:name/captions", async (c) => {
+    const { file, text } = await readJson(c, CaptionBody);
+    await datasets.setCaption(await dataset(c), file, text);
+    return c.json({ ok: true });
+  });
+
+  /** Move an image and its caption to the profile's trash. */
+  r.delete("/datasets/:name/images/:file", async (c) => {
+    await datasets.trashImage(await dataset(c), c.req.param("file"));
+    return c.json({ ok: true });
+  });
+
+  /** An image (?size= for its thumbnail). */
+  r.get("/datasets/:name/images/:file", async (c) => {
+    const size = c.req.query("size") ? Number(c.req.query("size")) : null;
+    if (size !== null && size !== DATASET_THUMB)
+      throw new HttpError(400, `Dataset thumbnails are ${DATASET_THUMB} px.`, "size");
+    return sendFile(await datasets.imageFile(await dataset(c), c.req.param("file"), size), {
+      range: c.req.header("range") ?? null,
+    });
+  });
+
+  r.post("/datasets/:name/reveal", async (c) => {
+    await revealInFileManager((await dataset(c)).dir);
     return c.json({ ok: true });
   });
 

@@ -84,7 +84,9 @@ src/
 │   │   ├── training/     aitk (the pinned ai-toolkit, paths, requirements and CUDA helpers) ·
 │   │   │                 installer (into runtime/trainers/ai-toolkit/<version>-<commit>/, ADR-0023) ·
 │   │   │                 jobs (job folders in the training folders: job.json, logs/, output/,
-│   │   │                 dataset/<part>_<repeats>/; clone, trash, results, Copy to LoRAs) ·
+│   │   │                 dataset/<part>_<repeats>/; clone, trash, results, Copy to LoRAs, library
+│   │   │                 rows copied in on the first start) · datasets (the _datasets/ library:
+│   │   │                 images, captions, stem clashes, trash, copy-in) ·
 │   │   │                 config (pure: job + preset → ai-toolkit config) ·
 │   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff) ·
 │   │   │                 metrics (loss_log.db → curves) · logfile (the log's tail and live pieces) ·
@@ -113,7 +115,8 @@ src/
 │   ├── features/     profiles · generate · compare (Generate's sub-view) · gallery · fileinfo ·
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings · downloads ·
-│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log)
+│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log; datasets,
+│   │                 each a grid of images with their captions)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·
 │   │                 storage (Saved data: the profile's files, tables, formats and image
 │   │                 metadata, explained; dev only, avatar menu) · preview
@@ -121,6 +124,7 @@ src/
 │   ├── icons/        hand-drawn SVG icon set + Logo
 │   ├── lib/          api · queries · session · live (bus client) · motion · platform · hooks
 │   │                 number · seeded · cn · fuzzy (palette matching) · notifications (OS notes)
+│   │                 dropFiles (a drop's files, dropped folders walked)
 │   └── styles/       tokens.css (all raw colors) · index.css (Tailwind theme) · base.css ·
 │                     contrast (+ test: text contrast in every theme × accent)
 └── comfy-bridge/ blombo-bridge, the ComfyUI extension (ADR-0009): __init__.py, nodes_h3.py (the H3 swap's Quality node) + web/blombo.js +

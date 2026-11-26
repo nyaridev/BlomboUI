@@ -398,6 +398,8 @@ export class TrainingRunner extends Emitter<Events> {
   }
 
   private async launch(ref: JobRef): Promise<void> {
+    // The first start copies the job's library datasets into its dataset/ folder.
+    await this.opts.jobs.copyIn(ref);
     const job = await this.opts.jobs.read(ref.dir);
     const preset = await this.opts.jobs.preset(job.preset);
     const concept = await this.opts.jobs.concept(job.concept);
@@ -413,7 +415,7 @@ export class TrainingRunner extends Emitter<Events> {
       preset,
       concept,
       parts: parts
-        .filter((p) => p.images > 0)
+        .filter((p) => p.images > 0 && !p.dataset)
         .map((p) => ({ path: path.join(ref.dir, "dataset", p.folder), repeats: p.repeats })),
       jobDir: ref.dir,
       controlDb,

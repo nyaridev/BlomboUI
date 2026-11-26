@@ -1,9 +1,10 @@
 /**
  * New training job (ADR-0023 §6): a name (its folder and its LoRA's name), the model preset,
  * a base model from the models folders, the concept, a trigger word (required by some
- * concepts), steps, and the dataset parts. Each part becomes an empty
- * `dataset/<name>_<repeats>/` folder to drop images and captions into. The rest of the
- * settings come from the preset, the sample prompts from the concept.
+ * concepts), steps, and the dataset parts. A part is a library dataset, copied into
+ * `dataset/<name>_<repeats>/` when the job first starts, or an empty folder of that name to drop
+ * images and captions into. The rest of the settings come from the preset, the sample prompts
+ * from the concept.
  *
  * Clone (`cloneFrom`) starts from a job's settings under the next free `_vN` name, keeps its
  * base model unless another is picked, and copies its dataset/ folders instead of making parts.
@@ -28,6 +29,7 @@ import {
   nextVersionName,
   PartName,
   type TrainingConcept,
+  type TrainingDataset,
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
@@ -35,18 +37,23 @@ import { useMemo, useState } from "react";
 
 interface PartRow {
   key: number;
+  /** A library dataset's name, or EMPTY for an empty folder. */
+  dataset: string;
   name: string;
   repeats: number;
 }
 
 let nextKey = 0;
 const SAME = "same";
+/** No library dataset: an empty folder ("_" can't start a dataset's name). */
+const EMPTY = "_empty";
 
 export function NewJobDialog({
   open,
   onClose,
   presets,
   concepts,
+  datasets,
   onCreated,
   cloneFrom = null,
   taken = [],
@@ -55,6 +62,8 @@ export function NewJobDialog({
   onClose: () => void;
   presets: TrainingPreset[];
   concepts: TrainingConcept[];
+  /** The library, for the parts. */
+  datasets: TrainingDataset[];
   onCreated: (job: TrainingJob) => void;
   /** Clone this job; mount the dialog with a `key` per source so the fields start from it. */
   cloneFrom?: TrainingJob | null;
@@ -72,7 +81,11 @@ export function NewJobDialog({
   const [trigger, setTrigger] = useState(source?.triggerWord ?? "");
   const needsTrigger = !!concept?.triggerRequired && !trigger.trim();
   const [steps, setSteps] = useState<number | null>(source?.settings.steps ?? null);
-  const [parts, setParts] = useState<PartRow[]>([{ key: ++nextKey, name: "", repeats: 10 }]);
+  const [parts, setParts] = useState<PartRow[]>(() => [
+    { key: ++nextKey, dataset: EMPTY, name: "", repeats: 10 },
+  ]);
+  const editPart = (key: number, patch: Partial<PartRow>) =>
+    setParts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const [saving, setSaving] = useState(false);
 
   const models = useLocalModels(open).data?.models;
@@ -118,7 +131,13 @@ export function NewJobDialog({
         baseModel:
           base === SAME ? undefined : { kind: "local", root: root ?? "", id: rest.join("|") },
         triggerWord: trigger.trim(),
-        parts: cloneFrom ? [] : usedParts.map((p) => ({ name: p.name.trim(), repeats: p.repeats })),
+        parts: cloneFrom
+          ? []
+          : usedParts.map((p) => ({
+              name: p.name.trim(),
+              repeats: p.repeats,
+              dataset: p.dataset === EMPTY ? undefined : p.dataset,
+            })),
         settings: { ...kept, ...(steps ? { steps } : {}) },
         cloneOf: cloneFrom?.name,
       });
@@ -256,6 +275,7 @@ export function NewJobDialog({
                   <li key={p.folder} className="flex justify-between gap-3">
                     <span>dataset/{p.folder}</span>
                     <span className="text-fg-3 tabular">
+                      {p.dataset ? `from ${p.dataset} on the first start · ` : ""}
                       {p.images} image{p.images === 1 ? "" : "s"}
                     </span>
                   </li>
@@ -268,31 +288,45 @@ export function NewJobDialog({
         ) : (
           <Field
             label="Dataset parts"
-            hint="Each part is a folder, dataset/<name>_<repeats>. A part with 100 repeats comes up twice as often as one with 50."
+            hint="Each part is a folder, dataset/<name>_<repeats>: a library dataset, copied in when the job first starts, or an empty folder to fill in Explorer. A part with 100 repeats comes up twice as often as one with 50."
           >
             <div className="flex flex-col gap-2">
               {parts.map((p, i) => (
-                <div key={p.key} className="flex items-center gap-2">
+                <div key={p.key} className="flex flex-wrap items-center gap-2">
+                  <Select<string>
+                    value={p.dataset}
+                    onChange={(dataset) =>
+                      editPart(p.key, {
+                        dataset,
+                        // The part takes the dataset's name unless one was typed.
+                        ...(!p.name || p.name === p.dataset
+                          ? { name: dataset === EMPTY ? "" : dataset }
+                          : {}),
+                      })
+                    }
+                    options={[
+                      { value: EMPTY, label: "Empty folder" },
+                      ...datasets.map((d) => ({
+                        value: d.name,
+                        label: d.name,
+                        hint: `${d.images} image${d.images === 1 ? "" : "s"}`,
+                      })),
+                    ]}
+                    label="Dataset"
+                    className="w-40 max-lg:w-full"
+                  />
                   <TextField
                     value={p.name}
-                    onChange={(e) =>
-                      setParts(
-                        parts.map((x) =>
-                          x.key === p.key ? { ...x, name: e.target.value.toLowerCase() } : x,
-                        ),
-                      )
-                    }
+                    onChange={(e) => editPart(p.key, { name: e.target.value.toLowerCase() })}
                     placeholder={i === 0 ? "steve" : "alex"}
                     mono
                     invalid={!!partErrors[i]}
                     aria-label="Part name"
-                    className="flex-1"
+                    className="min-w-24 flex-1"
                   />
                   <NumberField
                     value={p.repeats}
-                    onChange={(repeats) =>
-                      setParts(parts.map((x) => (x.key === p.key ? { ...x, repeats } : x)))
-                    }
+                    onChange={(repeats) => editPart(p.key, { repeats })}
                     min={1}
                     max={10_000}
                     label="Repeats"
@@ -312,7 +346,9 @@ export function NewJobDialog({
                 variant="ghost"
                 icon="plus"
                 className="self-start"
-                onClick={() => setParts([...parts, { key: ++nextKey, name: "", repeats: 10 }])}
+                onClick={() =>
+                  setParts([...parts, { key: ++nextKey, dataset: EMPTY, name: "", repeats: 10 }])
+                }
               >
                 Add a part
               </Button>

@@ -241,8 +241,8 @@ describe("training jobs", () => {
     for (const sub of ["logs", "output", "dataset/steve_100", "dataset/alex_50"])
       expect((await fs.stat(path.join(ref.dir, sub))).isDirectory()).toBe(true);
     expect(await jobs.parts(ref.dir)).toEqual([
-      { folder: "alex_50", name: "alex", repeats: 50, images: 1, captioned: 0 },
-      { folder: "steve_100", name: "steve", repeats: 100, images: 2, captioned: 1 },
+      { folder: "alex_50", name: "alex", repeats: 50, images: 1, captioned: 0, dataset: null },
+      { folder: "steve_100", name: "steve", repeats: 100, images: 2, captioned: 1, dataset: null },
     ]);
     await expect(newJob("minecraft_style_k2_v1", 30)).rejects.toThrow(/already a job/);
 
@@ -318,6 +318,49 @@ describe("training jobs", () => {
     await second.runner.reattach();
     expect(second.runner.busy).toBe(true);
     expect((await second.until(ref.name, (j) => j.job.status === "done")).job.status).toBe("done");
+  }, 30_000);
+
+  it("copies a library dataset into the job on its first start, not before", async () => {
+    const lib = await jobs.datasets.create("steve");
+    for (const f of ["a.png", "b.png"]) await fs.writeFile(path.join(lib.dir, f), PNG);
+    await fs.writeFile(path.join(lib.dir, "a.txt"), "mcstyle");
+    const ref = await jobs.create({
+      name: "from_library_v1",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "mcstyle",
+      parts: [{ name: "steve", repeats: 20, dataset: "steve" }],
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+    });
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual([]);
+    expect(await jobs.parts(ref.dir)).toEqual([
+      { folder: "steve_20", name: "steve", repeats: 20, images: 2, captioned: 1, dataset: "steve" },
+    ]);
+    // A clone made before the first start keeps the row.
+    const clone = await jobs.create({ name: "from_library_v2", preset: "sd15", cloneOf: ref.name });
+    expect((await jobs.read(clone.dir)).datasets).toEqual([
+      { dataset: "steve", part: "steve", repeats: 20 },
+    ]);
+    // A caption written before the start reaches the job.
+    await jobs.datasets.setCaption(lib, "b.png", "mcstyle, b");
+
+    const { runner, until } = makeRunner();
+    await runner.start(ref);
+    expect((await until(ref.name, (j) => j.job.status === "done")).job.status).toBe("done");
+    expect((await fs.readdir(path.join(ref.dir, "dataset", "steve_20"))).sort()).toEqual([
+      "a.png",
+      "a.txt",
+      "b.png",
+      "b.txt",
+    ]);
+    expect((await jobs.read(ref.dir)).datasets).toEqual([]);
+    const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
+    expect(
+      config.config.process[0].datasets.map((d: { num_repeats: number }) => d.num_repeats),
+    ).toEqual([20]);
+    // From then on the job has its own copy.
+    await jobs.datasets.trashImage(lib, "a.png");
+    expect((await jobs.parts(ref.dir))[0]).toMatchObject({ images: 2, dataset: null });
   }, 30_000);
 
   it("lets go of a run whose PID now belongs to another process", async () => {

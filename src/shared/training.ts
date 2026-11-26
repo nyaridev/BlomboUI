@@ -137,6 +137,17 @@ export function partFolderName(name: string, repeats: number): string {
   return `${name}_${repeats}`;
 }
 
+/** A library dataset's name: its folder in `_datasets/`, and a job part's name by default. */
+export const DatasetName = PartName;
+
+/** A job's part that comes from a library dataset, copied into `dataset/<part>_<repeats>/` on first start. */
+export const JobDatasetRow = z.object({
+  dataset: DatasetName,
+  part: PartName,
+  repeats: z.number().int().min(1).max(10_000),
+});
+export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
+
 /** Clone's suggestion: `style_v1` → `style_v2` (the next free one), `style` → `style_v2`. */
 export function nextVersionName(name: string, taken: string[]): string {
   const m = /^(.*?)_v(\d+)$/.exec(name);
@@ -186,6 +197,8 @@ export const TrainingJobFile = z.object({
   baseModel: BaseModel,
   triggerWord: z.string().trim().max(80).default(""),
   settings: JobSettings,
+  /** Library datasets still to copy in; emptied on the first start (ADR-0023 §3). */
+  datasets: z.array(JobDatasetRow).default([]),
   status: z.enum(JOB_STATUSES).default("draft"),
   /** What went wrong on the last run, or null. */
   error: z.string().nullable().default(null),
@@ -197,13 +210,15 @@ export const TrainingJobFile = z.object({
 });
 export type TrainingJobFile = z.infer<typeof TrainingJobFile>;
 
-/** One folder in a job's dataset/. */
+/** One folder in a job's dataset/, or a library dataset that becomes one on the first start. */
 export const JobPart = z.object({
   folder: z.string(),
   name: z.string(),
   repeats: z.number().int(),
   images: z.number().int(),
   captioned: z.number().int(),
+  /** The library dataset it's copied from on the first start; null once it's a folder. */
+  dataset: z.string().nullable().default(null),
 });
 export type JobPart = z.infer<typeof JobPart>;
 
@@ -245,9 +260,18 @@ export const CreateJobBody = z.object({
   /** Required for a new job. */
   baseModel: BaseModelPick.optional(),
   triggerWord: z.string().trim().max(80).optional(),
-  /** Dataset parts to make (empty folders to drop images into); more can be added later. */
+  /**
+   * Dataset parts: a library dataset's, copied in on the first start, or an empty folder to drop
+   * images into. More can be added in Explorer later.
+   */
   parts: z
-    .array(z.object({ name: PartName, repeats: z.number().int().min(1).max(10_000) }))
+    .array(
+      z.object({
+        name: PartName,
+        repeats: z.number().int().min(1).max(10_000),
+        dataset: DatasetName.optional(),
+      }),
+    )
     .max(20)
     .default([]),
   /** Anything not given comes from the preset's defaults. */
@@ -394,3 +418,53 @@ export type TrainingLog = z.infer<typeof TrainingLog>;
 
 export const CopyLoraBody = z.object({ file: z.string().min(1).max(200) });
 export type CopyLoraBody = z.infer<typeof CopyLoraBody>;
+
+/* ── the dataset library (<main training folder>/_datasets/<name>/) ───────── */
+
+/** Images a dataset takes (with a same-named .txt caption each). */
+export const DATASET_IMAGE = /\.(png|jpe?g|webp)$/i;
+/** Dataset thumbnails' width; the full picture is the URL without `?size=`. */
+export const DATASET_THUMB = 320;
+/** The largest image one upload takes. */
+export const DATASET_MAX_IMAGE = 200 * 1024 * 1024;
+
+/** One library dataset, for the list. */
+export const TrainingDataset = z.object({
+  name: z.string(),
+  images: z.number().int(),
+  captioned: z.number().int(),
+  /** The first image's thumbnail, or null when it's empty. */
+  cover: z.string().nullable(),
+});
+export type TrainingDataset = z.infer<typeof TrainingDataset>;
+
+/** One image in a dataset, with its caption (null without a .txt). */
+export const DatasetImage = z.object({
+  file: z.string(),
+  caption: z.string().nullable(),
+  url: z.string(),
+  thumb: z.string(),
+});
+export type DatasetImage = z.infer<typeof DatasetImage>;
+
+export const DatasetDetail = z.object({
+  name: z.string(),
+  /** Its folder, to show where it is. */
+  path: z.string(),
+  images: z.array(DatasetImage),
+});
+export type DatasetDetail = z.infer<typeof DatasetDetail>;
+
+export const CreateDatasetBody = z.object({ name: DatasetName });
+export type CreateDatasetBody = z.infer<typeof CreateDatasetBody>;
+
+/** A caption written as `<image's name>.txt` next to it. */
+export const CaptionBody = z.object({
+  file: z.string().min(1).max(255),
+  text: z.string().max(10_000),
+});
+export type CaptionBody = z.infer<typeof CaptionBody>;
+
+/** An uploaded image's name in the dataset: its own, or "name (2).png" when the name was taken. */
+export const AddedDatasetImage = z.object({ file: z.string() });
+export type AddedDatasetImage = z.infer<typeof AddedDatasetImage>;

@@ -280,9 +280,22 @@ export function JobPanel({
             {job.parts.length ? (
               <Panel className="divide-y divide-line">
                 {job.parts.map((part) => (
-                  <div key={part.folder} className="flex items-center gap-3 px-3 py-2 text-sm">
-                    <Icon name="folder" size={14} className="text-fg-3" />
+                  <div
+                    key={part.folder}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
+                  >
+                    <Icon
+                      name={part.dataset ? "image" : "folder"}
+                      size={14}
+                      className="text-fg-3"
+                    />
                     <span className="font-mono text-fg">{part.folder}</span>
+                    {part.dataset ? (
+                      <span className="text-xs text-fg-3">
+                        from the dataset <span className="font-mono">{part.dataset}</span>, copied
+                        in when the job first starts
+                      </span>
+                    ) : null}
                     <span className="ml-auto text-xs text-fg-3 tabular">
                       {part.images} image{part.images === 1 ? "" : "s"} · {part.captioned} captioned
                       · {part.repeats}× repeats

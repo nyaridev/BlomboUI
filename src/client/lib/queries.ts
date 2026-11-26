@@ -112,6 +112,10 @@ export const qk = {
   /** The end of a job's log; `training.log` messages continue it while the Log view is open. */
   trainingLog: (profileId: string | null, name: string) =>
     ["training", profileId, "log", name] as const,
+  /** The dataset library: apart from ["training"], which a running job's messages refresh. */
+  trainingDatasets: (profileId: string | null) => ["training-datasets", profileId] as const,
+  trainingDataset: (profileId: string | null, name: string) =>
+    ["training-datasets", profileId, name] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -884,6 +888,24 @@ export function useTrainingResults(name: string) {
   return useQuery({
     queryKey: qk.trainingResults(profileId, name),
     queryFn: () => api.trainingResults(name),
+    enabled: profileId !== null,
+  });
+}
+
+export function useTrainingDatasets() {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.trainingDatasets(profileId),
+    queryFn: api.trainingDatasets,
+    enabled: profileId !== null,
+  });
+}
+
+export function useTrainingDataset(name: string) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.trainingDataset(profileId, name),
+    queryFn: () => api.trainingDataset(name),
     enabled: profileId !== null,
   });
 }

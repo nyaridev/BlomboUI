@@ -7,11 +7,15 @@
  *                           output/     ai-toolkit's save root: the LoRAs, samples/
  *                           dataset/    <part>_<repeats>/ folders of images + .txt captions
  *
- * A "_" folder is never a job (the datasets library is _datasets/). When two training folders
- * hold a job of the same name, the higher folder wins, like models. The training folders are
- * the user's: this reads them, makes new job folders, rewrites job.json and moves a deleted
- * job to the profile's trash. Copy to LoRAs adds files to the models folder's loras/trained/,
- * never replacing one.
+ * A "_" folder is never a job (the datasets library is _datasets/, `datasets`). When two
+ * training folders hold a job of the same name, the higher folder wins, like models. The
+ * training folders are the user's: this reads them, makes new job folders, rewrites job.json
+ * and moves a deleted job to the profile's trash. Copy to LoRAs adds files to the models
+ * folder's loras/trained/, never replacing one.
+ *
+ * A part made from a library dataset waits in job.json (`datasets`) and is copied into its
+ * `dataset/<part>_<repeats>/` on the job's first start (`copyIn`); until then `parts` lists it
+ * with the library's counts, so Start, the epochs and the empty check see it.
  */
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -52,8 +56,8 @@ import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
 import { startSettings } from "./config.ts";
+import { countImages, TrainingDatasets } from "./datasets.ts";
 
-const IMAGE = /\.(png|jpe?g|webp)$/i;
 /** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
 const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
 
@@ -78,6 +82,8 @@ export class TrainingJobs {
   private presetCache: TrainingPreset[] | null = null;
   private conceptCache: TrainingConcept[] | null = null;
   private readonly thumbs = new Map<string, ThumbCache>();
+  /** The dataset library in the training folders' _datasets/. */
+  readonly datasets: TrainingDatasets;
 
   constructor(opts: {
     profiles: ProfileService;
@@ -90,6 +96,7 @@ export class TrainingJobs {
     this.presetsDir = opts.presetsDir;
     this.runtimeDir = opts.runtimeDir;
     this.onLorasCopied = opts.onLorasCopied ?? (() => {});
+    this.datasets = new TrainingDatasets({ profiles: opts.profiles, runtimeDir: opts.runtimeDir });
   }
 
   /** The open profile's training folders, the main one first. */
@@ -212,22 +219,76 @@ export class TrainingJobs {
     return next;
   }
 
-  /** The job's dataset/ folders, with their repeats (from the name) and image counts. */
+  /**
+   * The job's dataset/ folders, with their repeats (from the name) and image counts, and the
+   * library datasets still to copy in (with the library's counts).
+   */
   async parts(dir: string): Promise<JobPart[]> {
     const root = path.join(dir, "dataset");
     const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
     const out: JobPart[] = [];
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith("_") || e.name.startsWith(".")) continue;
-      const files = await fs.readdir(path.join(root, e.name)).catch(() => [] as string[]);
-      const names = new Set(files.map((f) => f.toLowerCase()));
-      const images = files.filter((f) => IMAGE.test(f));
-      const captioned = images.filter((f) =>
-        names.has(`${f.replace(/\.[^.]+$/, "")}.txt`.toLowerCase()),
-      ).length;
-      out.push({ folder: e.name, ...parsePartFolder(e.name), images: images.length, captioned });
+      const { images, captioned } = await countImages(path.join(root, e.name));
+      out.push({
+        folder: e.name,
+        ...parsePartFolder(e.name),
+        images: images.length,
+        captioned,
+        dataset: null,
+      });
+    }
+    const pending = await this.read(dir).then(
+      (j) => j.datasets,
+      () => [],
+    );
+    for (const row of pending) {
+      const lib = await this.datasets.find(row.dataset).then(
+        (d) => countImages(d.dir),
+        () => null,
+      );
+      const folder = partFolderName(row.part, row.repeats);
+      const images = lib?.images.length ?? 0;
+      const captioned = lib?.captioned ?? 0;
+      // A folder of that name made by hand gets the dataset copied into it too.
+      const had = out.find((p) => p.folder === folder);
+      if (had)
+        Object.assign(had, {
+          images: had.images + images,
+          captioned: had.captioned + captioned,
+          dataset: row.dataset,
+        });
+      else
+        out.push({
+          folder,
+          name: row.part,
+          repeats: row.repeats,
+          images,
+          captioned,
+          dataset: row.dataset,
+        });
     }
     return out.sort((a, b) => a.folder.localeCompare(b.folder));
+  }
+
+  /** Copy the library datasets still waiting into the job's dataset/ (its first start). */
+  async copyIn(ref: JobRef): Promise<void> {
+    const job = await this.read(ref.dir);
+    if (!job.datasets.length) return;
+    for (const row of job.datasets) {
+      const lib = await this.datasets.find(row.dataset).catch(() => {
+        throw new HttpError(
+          409,
+          `The dataset "${row.dataset}" isn't in the library any more. Put it back, or make the job again.`,
+          "no_dataset",
+        );
+      });
+      await this.datasets.copyInto(
+        lib,
+        path.join(ref.dir, "dataset", partFolderName(row.part, row.repeats)),
+      );
+    }
+    await this.patch(ref.dir, { datasets: [] });
   }
 
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */
@@ -280,12 +341,23 @@ export class TrainingJobs {
     const dir = path.join(main.path, body.name);
     if (await exists(dir))
       throw new HttpError(409, `${main.name} already has a "${body.name}" folder.`, "exists");
+    const parts = source ? [] : body.parts;
+    const names = parts.map((p) => p.name);
+    const twice = names.find((n, i) => names.indexOf(n) !== i);
+    if (twice) throw new HttpError(400, `Two parts are named "${twice}".`, "parts");
+    for (const p of parts) if (p.dataset) await this.datasets.find(p.dataset);
     const job = TrainingJobFile.parse({
       preset: preset.id,
       concept: concept.id,
       baseModel,
       triggerWord,
       settings: startSettings(preset, concept, body.settings),
+      // A clone of a job that never started keeps its library rows too.
+      datasets: from
+        ? from.datasets
+        : parts.flatMap((p) =>
+            p.dataset ? [{ dataset: p.dataset, part: p.name, repeats: p.repeats }] : [],
+          ),
       createdAt: new Date().toISOString(),
     });
     for (const sub of ["logs", "output"]) await fs.mkdir(path.join(dir, sub), { recursive: true });
@@ -296,8 +368,9 @@ export class TrainingJobs {
         force: false,
       });
     await fs.mkdir(path.join(dir, "dataset"), { recursive: true });
-    if (!source)
-      for (const p of body.parts)
+    // Library parts get their folder when they're copied in; the others start empty.
+    for (const p of parts)
+      if (!p.dataset)
         await fs.mkdir(path.join(dir, "dataset", partFolderName(p.name, p.repeats)), {
           recursive: true,
         });

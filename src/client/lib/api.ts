@@ -127,12 +127,15 @@ import {
 import type { Settings, SettingsPatch } from "@shared/settings";
 import type { SpeedInfo } from "@shared/speed";
 import type {
+  AddedDatasetImage,
   CreateJobBody,
+  DatasetDetail,
   RevealJobBody,
   TrainerInstallBody,
   TrainerInstallState,
   TrainerStatus,
   TrainingCurves,
+  TrainingDataset,
   TrainingJob,
   TrainingLog,
   TrainingOverview,
@@ -604,6 +607,36 @@ export const api = {
   /** Copies one of the job's LoRAs into the models folder's loras/trained/. */
   copyTrainingLora: (name: string, file: string) =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),
+  /** The dataset library in the training folders' _datasets/. */
+  trainingDatasets: () => request<TrainingDataset[]>("GET", "/training/datasets"),
+  trainingDataset: (name: string) =>
+    request<DatasetDetail>("GET", `/training/datasets/${encodeURIComponent(name)}`),
+  createTrainingDataset: (name: string) =>
+    request<DatasetDetail>("POST", "/training/datasets", { name }),
+  /** Moves the dataset to the profile's trash. */
+  deleteTrainingDataset: (name: string) =>
+    request<{ ok: true }>("DELETE", `/training/datasets/${encodeURIComponent(name)}`),
+  revealTrainingDataset: (name: string) =>
+    request<{ ok: true }>("POST", `/training/datasets/${encodeURIComponent(name)}/reveal`),
+  /** Adds an image; answers with the name it got ("a (2).png" when "a.png"'s was taken). */
+  addDatasetImage: (name: string, file: File) =>
+    request<AddedDatasetImage>(
+      "POST",
+      `/training/datasets/${encodeURIComponent(name)}/images?file=${encodeURIComponent(file.name)}`,
+      undefined,
+      file,
+    ),
+  setDatasetCaption: (name: string, file: string, text: string) =>
+    request<{ ok: true }>("PUT", `/training/datasets/${encodeURIComponent(name)}/captions`, {
+      file,
+      text,
+    }),
+  /** Moves an image and its caption to the profile's trash. */
+  deleteDatasetImage: (name: string, file: string) =>
+    request<{ ok: true }>(
+      "DELETE",
+      `/training/datasets/${encodeURIComponent(name)}/images/${encodeURIComponent(file)}`,
+    ),
   /** What a workflow needs that ComfyUI doesn't have, and its fixes (ADR-0018). */
   workflowHealth: (id: string, values: Record<string, unknown>) =>
     request<WorkflowHealth>("POST", `/workflows/${id}/health`, { values }),

@@ -37,8 +37,7 @@ describe("Get base model", () => {
     const before = await parts.status("zimage");
     expect(before.map((p) => [p.to, p.files, p.missing, p.found])).toEqual([
       ["models", 1, 1, null],
-      ["hub", 9, 9, null],
-      ["hub", 1, 1, null],
+      ["hub", 10, 10, null],
     ]);
     expect(before[0]?.dest).toBe(`${kindFolder("diffusion_models")}/z_image_bf16.safetensors`);
 
@@ -49,7 +48,7 @@ describe("Get base model", () => {
       id: `${kindFolder("diffusion_models")}/z_image_bf16.safetensors`,
     });
 
-    expect(await parts.download("zimage", 1)).toBe(9);
+    expect(await parts.download("zimage", 1)).toBe(10);
     await settled("zimage", 1);
     const repo = path.join(cache(), hubRepoFolder("Tongyi-MAI/Z-Image"));
     expect(await fs.readFile(path.join(repo, "refs", "main"), "utf8")).toBe(

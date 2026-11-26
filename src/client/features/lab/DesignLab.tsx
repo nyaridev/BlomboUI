@@ -43,6 +43,7 @@ import {
   NumberField,
   openContextMenu,
   Panel,
+  PickerField,
   Popover,
   ProgressBar,
   ProgressRing,
@@ -1666,6 +1667,19 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
               <Art seed="lab-a" ratio={3 / 4} className="rounded-lg" />
               <span className="text-2xs text-fg-3">Procedural placeholder art</span>
             </div>
+          </div>
+          <div className="mt-4 grid max-w-xl grid-cols-2 gap-3">
+            <PickerField
+              title="z_image_bf16"
+              detail="diffusion_models/z_image_bf16.safetensors"
+              placeholder="Pick a model"
+              onClick={() => toast("The card picker opens here", "info")}
+            />
+            <PickerField
+              title={null}
+              placeholder="Pick a model"
+              onClick={() => toast("The card picker opens here", "info")}
+            />
           </div>
         </Section>
 

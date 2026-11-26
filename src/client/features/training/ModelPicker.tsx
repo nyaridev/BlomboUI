@@ -5,12 +5,18 @@
  * Civitai base model is one the preset trains, then the rest, so a renamed or unknown file can
  * still be picked. Virtualized like Models → Local: checkpoint folders can hold hundreds.
  */
-import { Icon } from "@client/icons/Icon";
-import { cn } from "@client/lib/cn";
 import { useElementWidth } from "@client/lib/hooks";
 import { formatBytes } from "@client/lib/number";
 import { useLocalModels } from "@client/lib/queries";
-import { type CardMark, Dialog, Field, IconButton, ModelCard, TextField } from "@client/ui";
+import {
+  type CardMark,
+  Dialog,
+  Field,
+  IconButton,
+  ModelCard,
+  PickerField,
+  TextField,
+} from "@client/ui";
 import { listedBaseModel } from "@shared/basemodels";
 import type { ModelKind } from "@shared/constants";
 import type { LocalModel } from "@shared/models";
@@ -65,28 +71,14 @@ export function ModelField({
   return (
     <Field label={label} hint={hint} action={action}>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
+        <PickerField
+          title={picked?.name ?? value?.id.split("/").at(-1) ?? null}
+          detail={value?.id}
+          thumb={picture}
+          placeholder={placeholder}
           onClick={() => setOpen(true)}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-md border border-line bg-field px-2 py-1.5 text-left hover:border-line-strong focus-ring"
-        >
-          <span className="grid h-10 w-8 shrink-0 place-items-center overflow-hidden rounded-sm bg-sunken">
-            {picture ? (
-              <img src={picture} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <Icon name="stack" size={14} className="text-fg-4" />
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className={cn("block truncate text-sm", !value && "text-fg-3")}>
-              {picked?.name ?? value?.id.split("/").at(-1) ?? placeholder}
-            </span>
-            {value ? (
-              <span className="block truncate font-mono text-2xs text-fg-3">{value.id}</span>
-            ) : null}
-          </span>
-          <Icon name="chevron-down" size={14} className="shrink-0 text-fg-3" />
-        </button>
+          className="flex-1"
+        />
         {optional && value ? (
           <IconButton
             icon="x"

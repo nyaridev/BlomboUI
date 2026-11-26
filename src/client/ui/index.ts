@@ -46,6 +46,7 @@ export {
 export { MaskPainter, type MaskPainterHandle } from "./MaskPainter";
 export { type CardKind, type CardMark, FallbackFace, KIND_STYLE, ModelCard } from "./ModelCard";
 export { NumberField } from "./NumberField";
+export { PickerField } from "./PickerField";
 export { RangeCalendar } from "./RangeCalendar";
 export { type ResizeAxis, ResizeGrip } from "./ResizeGrip";
 export { MultiSelect, Select, type SelectOption } from "./Select";

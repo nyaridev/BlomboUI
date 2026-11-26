@@ -52,6 +52,13 @@ export function GetBaseModelDialog({
       void queryClient.invalidateQueries({ queryKey: qk.trainingParts(profileId, preset.id) });
   }, [finished, profileId, preset.id]);
 
+  // A model's Use it also takes its text encoder and VAE when they're here: unpicked, ai-toolkit
+  // would download its own copy.
+  const use = (part: TrainingPartStatus) => {
+    const also = part.role === "model" ? (parts.data ?? []).filter((p) => p.role !== "model") : [];
+    for (const p of [part, ...also]) if (p.role && p.found) onUse(p.role, p.found);
+  };
+
   return (
     <Dialog
       open={open}
@@ -77,11 +84,7 @@ export function GetBaseModelDialog({
               part={part}
               queue={downloads.filter((d) => ofPart(d, part))}
               onDownload={() => api.downloadTrainingPart(preset.id, index)}
-              onUse={
-                part.role && part.found
-                  ? () => onUse(part.role as Role, part.found as LocalFilePick)
-                  : undefined
-              }
+              onUse={part.role && part.found ? () => use(part) : undefined}
             />
           ))}
         </ul>

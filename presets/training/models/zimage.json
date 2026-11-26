@@ -22,13 +22,14 @@
       "to": "hub",
       "label": "Text encoder, VAE and configs",
       "repo": "Tongyi-MAI/Z-Image",
-      "include": ["model_index.json", "scheduler/", "text_encoder/", "tokenizer/", "vae/"]
-    },
-    {
-      "to": "hub",
-      "label": "Model config",
-      "repo": "Tongyi-MAI/Z-Image-Turbo",
-      "include": ["transformer/config.json"]
+      "include": [
+        "model_index.json",
+        "scheduler/",
+        "text_encoder/",
+        "tokenizer/",
+        "transformer/config.json",
+        "vae/"
+      ]
     }
   ],
   "defaults": {

@@ -1,9 +1,9 @@
 /**
  * The Design Lab's ImageCompare samples: the three ways to look at two images (flip, slider, side
- * by side) on two drawn pictures that differ in color and in one detail. Kept out of
- * DesignLab.tsx, which is long already.
+ * by side) on two drawn pictures that differ in color and in one detail, and the dialog
+ * (ImageCompareDialog) picked images open in. Kept out of DesignLab.tsx, which is long already.
  */
-import { type CompareMode, ImageCompare, Segmented } from "@client/ui";
+import { Button, type CompareMode, ImageCompare, ImageCompareDialog, Segmented } from "@client/ui";
 import { useState } from "react";
 
 // Lab samples only (data, not UI color): two little scenes, the second warmer with a second moon.
@@ -22,10 +22,15 @@ const MODES: Array<{ value: CompareMode; label: string }> = [
 
 export function CompareLab() {
   const [mode, setMode] = useState<CompareMode>("slider");
+  const [open, setOpen] = useState(false);
   return (
     <div className="flex max-w-2xl flex-col gap-3">
       <Segmented size="sm" label="How to compare" options={MODES} value={mode} onChange={setMode} />
       <ImageCompare mode={mode} a={A} b={B} className="h-80 rounded-lg bg-sunken" />
+      <Button size="sm" icon="compare" className="self-start" onClick={() => setOpen(true)}>
+        Open in the dialog
+      </Button>
+      {open ? <ImageCompareDialog a={A} b={B} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }

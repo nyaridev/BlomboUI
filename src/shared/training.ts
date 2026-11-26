@@ -369,6 +369,11 @@ export type TrainingResults = z.infer<typeof TrainingResults>;
 /** Where training's LoRAs go in the main models folder. */
 export const TRAINED_LORAS = "loras/trained";
 
+/** A copied LoRA's name as LoRA tags and instant LoRAs write it: `trained/<file, no extension>`. */
+export function trainedLoraName(file: string): string {
+  return `trained/${file.replace(/\.safetensors$/i, "")}`;
+}
+
 /** One metric ai-toolkit logs ("loss/loss", "learning_rate"): [step, value] in step order. */
 export const CurveSeries = z.object({
   key: z.string(),

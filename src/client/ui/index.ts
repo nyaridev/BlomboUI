@@ -27,6 +27,7 @@ export {
   Tooltip,
 } from "./floating";
 export { type CompareMode, type CompareSide, ImageCompare } from "./ImageCompare";
+export { ImageCompareDialog } from "./ImageCompareDialog";
 export { ImageFramer, ZOOM_MAX } from "./ImageFramer";
 export { ImageViewer, type ViewerImage } from "./ImageViewer";
 export { Field, TextArea, TextField } from "./inputs";

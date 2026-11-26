@@ -10,6 +10,9 @@
  * A checkpoint's or diffusion model's generation settings (its right-click menu → Use generation
  * settings) go the second way: the model and its settings by role, into the active workflow.
  *
+ * Training → Results' Try in Generate puts a trained LoRA (instant) and the checkpoint it was
+ * trained on into the active workflow.
+ *
  * Values go through `setValue`, so they save into the workflow like any edit.
  */
 import { api } from "@client/lib/api";
@@ -18,6 +21,7 @@ import { useSession } from "@client/lib/session";
 import { toast } from "@client/ui";
 import type { ImageSettings } from "@shared/imageinfo";
 import { generationRoles, type LocalModel } from "@shared/models";
+import { INSTANT_LORAS, readInstantLoras } from "@shared/prompt/instant";
 import type { Binding, WorkflowManifest } from "@shared/workflow/manifest";
 import { useValues } from "./state";
 import { pickWorkflow, useActiveChoice } from "./workflow";
@@ -71,6 +75,29 @@ async function manifest(profileId: string, id: string): Promise<WorkflowManifest
   });
 }
 
+/** Make `wanted` (when it still exists, else the active workflow) Generate's, loaded; null without any. */
+async function openWorkflow(
+  profileId: string,
+  wanted: string | null,
+): Promise<WorkflowManifest | null> {
+  const list = await queryClient.fetchQuery({
+    queryKey: qk.workflows(profileId),
+    queryFn: api.workflows,
+  });
+  const targetId =
+    wanted && list.some((w) => w.id === wanted)
+      ? wanted
+      : pickWorkflow(list, useActiveChoice.getState().byProfile[profileId]);
+  if (!targetId) {
+    toast("Add a workflow first: open Generate and install a preset.", "warning");
+    return null;
+  }
+  const m = await manifest(profileId, targetId);
+  useActiveChoice.getState().choose(profileId, m.id);
+  useValues.getState().load(m);
+  return m;
+}
+
 /** Apply an image's settings to Generate. Resolves with true when anything was applied. */
 export async function applyImageSettings(
   settings: ImageSettings,
@@ -81,21 +108,9 @@ export async function applyImageSettings(
   const profileId = useSession.getState().profileId;
   if (!profileId) return false;
   try {
-    const list = await queryClient.fetchQuery({
-      queryKey: qk.workflows(profileId),
-      queryFn: api.workflows,
-    });
-    const own = settings.workflowId && list.some((w) => w.id === settings.workflowId);
-    const targetId = own
-      ? (settings.workflowId as string)
-      : pickWorkflow(list, useActiveChoice.getState().byProfile[profileId]);
-    if (!targetId) {
-      toast("Add a workflow first: open Generate and install a preset.", "warning");
-      return false;
-    }
-    const m = await manifest(profileId, targetId);
-    useActiveChoice.getState().choose(profileId, m.id);
-    useValues.getState().load(m);
+    const m = await openWorkflow(profileId, settings.workflowId);
+    if (!m) return false;
+    const own = m.id === settings.workflowId;
 
     const applied: string[] = [];
     const skipped: string[] = [];
@@ -135,6 +150,37 @@ export async function applyImageSettings(
         "warning",
       );
     else toast(`Applied ${applied.length} settings to ${where}.${seedNote}`, "success");
+    return true;
+  } catch (error) {
+    toast(error instanceof Error ? error.message : String(error), "error");
+    return false;
+  }
+}
+
+/**
+ * A trained LoRA into the active workflow: instant at strength 1 (its trigger word comes from its
+ * model info), with the checkpoint it was trained on when the workflow can take it.
+ * `lora` is its name in the loras folder without the extension ("trained/style_v1").
+ */
+export async function tryTrainedLora(lora: string, baseModel: string | null): Promise<boolean> {
+  const profileId = useSession.getState().profileId;
+  if (!profileId) return false;
+  try {
+    const m = await openWorkflow(profileId, null);
+    if (!m) return false;
+    const { values, setValue } = useValues.getState();
+    const instant = readInstantLoras(values[INSTANT_LORAS]);
+    if (!instant.some((l) => l.name.toLowerCase() === lora.toLowerCase()))
+      setValue(INSTANT_LORAS, [...instant, { name: lora, strength: 1 }]);
+    const checkpoint = m.bindings.find((b) => b.role === "model.checkpoint");
+    const base = checkpoint && baseModel ? fitValue(checkpoint, baseModel) : undefined;
+    if (checkpoint && typeof base === "string") setValue(checkpoint.id, base);
+    toast(
+      typeof base === "string"
+        ? `Added ${lora} to "${m.name}", on ${stem(base)}, the checkpoint it was trained on.`
+        : `Added ${lora} to "${m.name}". Pick a checkpoint like the one it was trained on.`,
+      typeof base === "string" ? "success" : "warning",
+    );
     return true;
   } catch (error) {
     toast(error instanceof Error ? error.message : String(error), "error");

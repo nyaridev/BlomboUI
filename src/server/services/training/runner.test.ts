@@ -5,10 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrainingJob } from "../../../shared/training.ts";
 import {
+  fillTrigger,
   JobName,
   nextVersionName,
   parsePartFolder,
   SAMPLE_THUMB,
+  trainedLoraName,
 } from "../../../shared/training.ts";
 import type { ProfileService } from "../profiles.ts";
 import { TrainingJobs } from "./jobs.ts";
@@ -101,6 +103,12 @@ describe("training jobs", () => {
     expect(parsePartFolder("steve_100")).toEqual({ name: "steve", repeats: 100 });
     expect(parsePartFolder("big_red_car_5")).toEqual({ name: "big_red_car", repeats: 5 });
     expect(parsePartFolder("bob")).toEqual({ name: "bob", repeats: 1 });
+  });
+
+  it("fills sample prompts as ai-toolkit does, and names a copied LoRA as tags do", () => {
+    expect(fillTrigger("[trigger] a house", "")).toBe("a house");
+    expect(fillTrigger("[name], [trigger] a house", "mc")).toBe("mc, mc a house");
+    expect(trainedLoraName("style_v1_000000250.safetensors")).toBe("trained/style_v1_000000250");
   });
 
   it("suggests the next free version for a clone", () => {

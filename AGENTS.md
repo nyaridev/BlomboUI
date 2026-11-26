@@ -137,6 +137,7 @@ presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turb
                   smooth (frame interpolation))
                   · layouts/ (default, swap: the character swaps, captions: Caption images and Dataset prep, upscale: Upscale images) · tags/ (starter list)
                   · training/models/ (LoRA training presets per model: ai-toolkit's defaults for that arch, ADR-0023)
+                  and training/concepts.json (character, style, object: timestep bias, trigger word, sample prompts)
                   · packs/ (entries merged into installed packs' files before a slot starts: QwenVL's abliterated models)
 tools/            ensure-build · ensure-app · dev-window · sync-rules · make-icons · build-presets ·
                   bench-gallery

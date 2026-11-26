@@ -11,14 +11,11 @@ import { cn } from "@client/lib/cn";
 import { clamp } from "@client/lib/number";
 import {
   Button,
-  type CompareMode,
-  Dialog,
   EmptyState,
   IconButton,
-  ImageCompare,
+  ImageCompareDialog,
   ImageViewer,
   ProgressBar,
-  Segmented,
   Select,
   Slider,
   Spinner,
@@ -475,12 +472,6 @@ function TileView({
   return r?.state === "error" && r.error ? <Tooltip content={r.error}>{body}</Tooltip> : body;
 }
 
-const MODES: Array<{ value: CompareMode; label: string }> = [
-  { value: "flip", label: "Flip" },
-  { value: "slider", label: "Slider" },
-  { value: "side", label: "Side by side" },
-];
-
 function CompareDialog({
   a,
   b,
@@ -490,41 +481,16 @@ function CompareDialog({
   b: { cell: CompareCell; src: string };
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<CompareMode>("flip");
   // Only what differs between them names each side ("euler" vs "heun"), not the whole label.
   const pa = a.cell.label.split(" · ");
   const pb = b.cell.label.split(" · ");
   const diff = (mine: string[], other: string[]) =>
     mine.filter((p, i) => p !== other[i]).join(" · ") || mine.join(" · ");
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title="Compare two images"
-      width={1200}
-    >
-      <div className="flex flex-col gap-3">
-        <Segmented
-          size="sm"
-          label="How to compare"
-          options={MODES}
-          value={mode}
-          onChange={setMode}
-        />
-        <ImageCompare
-          mode={mode}
-          a={{ src: a.src, label: `A · ${diff(pa, pb)}` }}
-          b={{ src: b.src, label: `B · ${diff(pb, pa)}` }}
-          className="h-[62svh]"
-        />
-        <p className="text-xs text-fg-4">
-          {mode === "flip"
-            ? "Click the image (or press Space) to switch between them and see what changes."
-            : mode === "slider"
-              ? "Drag the line, or move it with ← →."
-              : "A on the left, B on the right."}
-        </p>
-      </div>
-    </Dialog>
+    <ImageCompareDialog
+      a={{ src: a.src, label: `A · ${diff(pa, pb)}` }}
+      b={{ src: b.src, label: `B · ${diff(pb, pa)}` }}
+      onClose={onClose}
+    />
   );
 }

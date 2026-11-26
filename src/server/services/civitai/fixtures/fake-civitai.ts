@@ -32,9 +32,9 @@ export const FAKE_KEY = "fakeKey1234567890";
 export const FAKE_HF_KEY = "hf_fakeKey1234567890";
 
 /**
- * Hugging Face's whoami and auth-check, as huggingface_hub 1.23 reads them: fake-org/gated is
- * gated (its terms not accepted), fake-org/accepted is gated and accepted, fake-org/missing
- * isn't there, any other repo is open.
+ * Hugging Face's whoami and auth-check, as huggingface.co answered on 2026-11-26 (auth-check
+ * takes an unknown key as none): fake-org/gated is gated (its terms not accepted),
+ * fake-org/accepted is gated and accepted, fake-org/missing isn't there, any other repo is open.
  */
 function fakeHub(p: string, auth: string | null, res: http.ServerResponse): void {
   const [status, headers = {}, body = "{}"] = hubAnswer(p, auth?.replace(/^Bearer /, "") ?? null);
@@ -43,14 +43,14 @@ function fakeHub(p: string, auth: string | null, res: http.ServerResponse): void
 }
 
 function hubAnswer(p: string, key: string | null): [number, Record<string, string>?, string?] {
-  if (key && key !== FAKE_HF_KEY)
-    return [401, { "x-error-message": "Invalid credentials in Authorization header" }];
+  const good = key === FAKE_HF_KEY;
   if (p === "/api/whoami-v2")
-    return key ? [200, {}, JSON.stringify({ name: "fake-hf-user", type: "user" })] : [401];
+    return good ? [200, {}, JSON.stringify({ name: "fake-hf-user", type: "user" })] : [401];
   const repo = /^\/api\/models\/([\w.-]+\/[\w.-]+)\/auth-check$/.exec(p)?.[1];
-  if (!repo || repo === "fake-org/missing") return [404, { "x-error-code": "RepoNotFound" }];
-  if (repo === "fake-org/gated") return key ? [403, { "x-error-code": "GatedRepo" }] : [401];
-  if (repo === "fake-org/accepted" && !key) return [401];
+  if (!repo || repo === "fake-org/missing")
+    return good ? [404, { "x-error-code": "RepoNotFound" }] : [401];
+  if (repo === "fake-org/gated") return [good ? 403 : 401, { "x-error-code": "GatedRepo" }];
+  if (repo === "fake-org/accepted" && !good) return [401, { "x-error-code": "GatedRepo" }];
   return [200];
 }
 

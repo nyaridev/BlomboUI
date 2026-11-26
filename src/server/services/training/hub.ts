@@ -11,8 +11,6 @@ import { fetchFollow } from "../../lib/remote.ts";
 import type { ProfileService } from "../profiles.ts";
 
 const TIMEOUT_MS = 15_000;
-/** The 401 message for a key Hugging Face doesn't know (its other 401s hide a repo). */
-const BAD_KEY = "Invalid credentials in Authorization header";
 
 export interface HubOptions {
   profiles: ProfileService;
@@ -69,8 +67,8 @@ export class TrainingHub {
 
   /**
    * Before a job on a Hugging Face repo starts: throws what to do when the profile's key can't
-   * read it (gated, missing, a refused key). Hugging Face out of reach, or answering anything
-   * else, lets the start go on: the trainer's cache may already hold the model.
+   * read it (gated, missing). Hugging Face out of reach, or answering anything else, lets the
+   * start go on: the trainer's cache may already hold the model.
    */
   async checkAccess(repo: string, profileId: string): Promise<void> {
     const key = await this.token(profileId);
@@ -82,20 +80,19 @@ export class TrainingHub {
     }
     await res.body?.cancel().catch(() => undefined);
     if (res.ok) return;
+    // A key Hugging Face doesn't know counts as none here (huggingface.co, 2026-11-26), so a
+    // revoked key shows up as a gated or missing repo.
     const code = res.headers.get("x-error-code");
-    if (res.status === 401 && res.headers.get("x-error-message") === BAD_KEY)
-      throw new HttpError(
-        400,
-        "Hugging Face refused your key. Check it in Settings → Training.",
-        "hf_bad_key",
-      );
+    const page = `${this.origin}/${repo}`;
     if (code === "GatedRepo")
       throw new HttpError(
         400,
-        `${repo} is gated: open ${this.origin}/${repo}, accept its terms with your Hugging Face account, then start again.`,
+        key
+          ? `${repo} is gated: accept its terms at ${page} with the account your key belongs to, then start again. If you already have, check the key in Settings → Training.`
+          : `${repo} is gated: it needs your Hugging Face key (Settings → Training), from an account that accepted its terms at ${page}.`,
         "hf_gated",
       );
-    // Hugging Face answers a repo it hides (gated or private, without a key) like a missing one.
+    // A missing repo, and a private one, answer 401 without a key and 404 with one.
     if (code === "RepoNotFound" || res.status === 401 || res.status === 404)
       throw new HttpError(
         400,

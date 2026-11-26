@@ -63,7 +63,7 @@ export const FILE_GROUPS: FileGroup[] = [
 const PROFILE_FILES: Record<string, string> = {
   "profile.json": "Name, theme, accent and folders",
   "settings.json": "Every setting",
-  "secrets.json": "Civitai API key",
+  "secrets.json": "Civitai and Hugging Face keys",
   "snippets.json": "Prompt snippets",
 };
 

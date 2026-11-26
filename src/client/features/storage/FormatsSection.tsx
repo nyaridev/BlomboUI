@@ -43,7 +43,7 @@ const GROUPS: Array<{ title: string; icon: IconName; text: string; formats: Form
         schema: Settings,
       },
       {
-        title: "Civitai key",
+        title: "API keys",
         file: "secrets.json",
         text: "Never sent to the page",
         schema: ProfileSecrets,

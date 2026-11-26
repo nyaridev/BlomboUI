@@ -26,7 +26,11 @@ describe("sortFiles", () => {
       file("blombo.sqlite-wal", 10),
     ]);
     expect(groups.map((g) => [g.group.id, g.entries.map((e) => e.label), g.size])).toEqual([
-      ["profile", ["Name, theme, accent and folders", "Civitai API key", "Profile picture"], 6],
+      [
+        "profile",
+        ["Name, theme, accent and folders", "Civitai and Hugging Face keys", "Profile picture"],
+        6,
+      ],
       ["workflows", ["sdxl"], 12],
       ["layouts", ["mine"], 2],
       ["database", ["The database", "Recent changes, merged in later"], 110],

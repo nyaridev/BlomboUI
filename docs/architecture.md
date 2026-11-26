@@ -95,7 +95,7 @@ data/
     ├── profile.json              name, avatar, accent, folders (models, outputs, wildcards lists), comfy slot
     ├── avatar.webp               uncropped, up to 768 px on the long edge
     ├── settings.json             everything in Settings (Zod-validated, versioned, migrated)
-    ├── secrets.json              the Civitai API key (never sent to the client)
+    ├── secrets.json              the Civitai and Hugging Face keys (never sent to the client)
     ├── workflows/<workflowId>/   workflow.json · graph.json · prompt.json · thumb.webp
     ├── layouts/<layoutId>.json   Generate layouts (workflows link one by id)
     ├── inputs/<sha>.<ext>        ControlNet images, named by content, sent to ComfyUI per run

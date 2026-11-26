@@ -6,7 +6,12 @@ import { TrainingHub } from "./hub.ts";
 const KEY = "hf_good_key_1234";
 const ORIGIN = "https://hf.test";
 
-/** Answers as Hugging Face does (huggingface_hub 1.23's `whoami`, `auth_check`). */
+/**
+ * Answers as huggingface.co did on 2026-11-26: whoami refuses an unknown key with a 401, and
+ * auth-check takes an unknown key as none (an open repo 200, a gated one 401 GatedRepo, a
+ * missing one 401 without a code). With a good key, a gated repo whose terms weren't accepted
+ * is 403 GatedRepo and a missing one 404 RepoNotFound (huggingface_hub 1.23's reading).
+ */
 const sent: Array<{ url: string; auth: string | null }> = [];
 let down = false;
 const fakeFetch = (async (input: URL | string, init?: RequestInit) => {
@@ -14,22 +19,22 @@ const fakeFetch = (async (input: URL | string, init?: RequestInit) => {
   const auth = new Headers(init?.headers).get("authorization");
   sent.push({ url: url.href, auth });
   if (down) throw new TypeError("fetch failed");
-  const key = auth?.replace(/^Bearer /, "") ?? null;
-  const badKey = key !== null && key !== KEY;
-  if (badKey)
-    return new Response("{}", {
-      status: 401,
-      headers: { "x-error-message": "Invalid credentials in Authorization header" },
-    });
-  if (url.pathname === "/api/whoami-v2") return Response.json({ name: "nari", type: "user" });
+  const good = auth === `Bearer ${KEY}`;
+  if (url.pathname === "/api/whoami-v2")
+    return good
+      ? Response.json({ name: "nari", type: "user" })
+      : new Response(null, { status: 401 });
   const repo = /^\/api\/models\/(.+)\/auth-check$/.exec(url.pathname)?.[1];
   if (repo === "org/open") return new Response(null, { status: 200 });
   if (repo === "org/busy") return new Response(null, { status: 503 });
   if (repo === "org/gated")
-    return key
-      ? new Response(null, { status: 403, headers: { "x-error-code": "GatedRepo" } })
-      : new Response(null, { status: 401 });
-  return new Response(null, { status: 404, headers: { "x-error-code": "RepoNotFound" } });
+    return new Response(null, {
+      status: good ? 403 : 401,
+      headers: { "x-error-code": "GatedRepo" },
+    });
+  return good
+    ? new Response(null, { status: 404, headers: { "x-error-code": "RepoNotFound" } })
+    : new Response(null, { status: 401 });
 }) as typeof fetch;
 
 function makeHub() {
@@ -72,13 +77,16 @@ describe("Hugging Face for training", () => {
 
   it("says what to do when the key can't read a repo, and lets a start go on when Hugging Face is out of reach", async () => {
     const { hub } = makeHub();
-    // No key: a gated repo looks missing, so the message asks for the key.
-    await expect(hub.checkAccess("org/gated", "p")).rejects.toThrow(/needs your key/);
+    // No key: a gated repo asks for one, a missing one may need one.
+    await expect(hub.checkAccess("org/gated", "p")).rejects.toThrow(
+      `org/gated is gated: it needs your Hugging Face key (Settings → Training), from an account that accepted its terms at ${ORIGIN}/org/gated.`,
+    );
+    await expect(hub.checkAccess("org/nothing", "p")).rejects.toThrow(/or it needs your key/);
     await expect(hub.checkAccess("org/open", "p")).resolves.toBeUndefined();
 
     await hub.setKey(KEY, false);
     await expect(hub.checkAccess("org/gated", "p")).rejects.toThrow(
-      `org/gated is gated: open ${ORIGIN}/org/gated`,
+      `org/gated is gated: accept its terms at ${ORIGIN}/org/gated with the account your key belongs to`,
     );
     await expect(hub.checkAccess("org/nothing", "p")).rejects.toThrow(/your key can't read it/);
     await expect(hub.checkAccess("org/busy", "p")).resolves.toBeUndefined();
@@ -86,7 +94,9 @@ describe("Hugging Face for training", () => {
     await expect(hub.checkAccess("org/gated", "p")).resolves.toBeUndefined();
     down = false;
 
+    // A revoked key counts as none: the open repo still starts, the gated one says to check it.
     await hub.setKey("hf_stale_key_0000", false);
-    await expect(hub.checkAccess("org/open", "p")).rejects.toThrow(/refused your key/);
+    await expect(hub.checkAccess("org/open", "p")).resolves.toBeUndefined();
+    await expect(hub.checkAccess("org/gated", "p")).rejects.toThrow(/check the key in Settings/);
   });
 });

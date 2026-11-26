@@ -3714,6 +3714,9 @@ exports[`buildAitkConfig > wan22_14b 1`] = `
         "model": {
           "arch": "wan22_14b",
           "compile": false,
+          "layer_offloading": true,
+          "layer_offloading_text_encoder_percent": 1,
+          "layer_offloading_transformer_percent": 0,
           "low_vram": true,
           "model_kwargs": {
             "train_high_noise": true,
@@ -3874,6 +3877,9 @@ exports[`buildAitkConfig > wan22_14b · object 1`] = `
         "model": {
           "arch": "wan22_14b",
           "compile": false,
+          "layer_offloading": true,
+          "layer_offloading_text_encoder_percent": 1,
+          "layer_offloading_transformer_percent": 0,
           "low_vram": true,
           "model_kwargs": {
             "train_high_noise": true,
@@ -4034,6 +4040,9 @@ exports[`buildAitkConfig > wan22_14b · style 1`] = `
         "model": {
           "arch": "wan22_14b",
           "compile": false,
+          "layer_offloading": true,
+          "layer_offloading_text_encoder_percent": 1,
+          "layer_offloading_transformer_percent": 0,
           "low_vram": true,
           "model_kwargs": {
             "train_high_noise": true,

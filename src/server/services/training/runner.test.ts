@@ -169,6 +169,9 @@ describe("training jobs", () => {
     });
     expect(await jobs.parts(clone.dir)).toEqual(await jobs.parts(source.dir));
     expect(await fs.readdir(path.join(clone.dir, "output"))).toEqual([]);
+    await expect(
+      jobs.create({ name: "clone_me_v3", preset: "sdxl", cloneOf: source.name }),
+    ).rejects.toThrow(/Pick a base model/);
 
     await jobs.trash(clone);
     expect(await fs.readdir(path.join(tmp, "profile", "trash", "training"))).toEqual([

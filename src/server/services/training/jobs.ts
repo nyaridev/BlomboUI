@@ -329,9 +329,12 @@ export class TrainingJobs {
         `${concept.label} LoRAs need a trigger word: the word that calls one up in a prompt.`,
         "trigger",
       );
+    // A clone keeps its source's base model only for the same model preset.
     const baseModel = body.baseModel
       ? await this.resolveBase(body.baseModel)
-      : (from?.baseModel ?? null);
+      : from?.preset === preset.id
+        ? from.baseModel
+        : null;
     if (!baseModel) throw new HttpError(400, "Pick a base model.", "base");
     if (!preset.sources.includes(baseModel.kind))
       throw new HttpError(

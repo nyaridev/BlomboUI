@@ -20,6 +20,9 @@
       "arch": "wan22_14b",
       "qtype": "uint4|ostris/accuracy_recovery_adapters/wan22_14b_t2i_torchao_uint4.safetensors",
       "low_vram": true,
+      "layer_offloading": true,
+      "layer_offloading_transformer_percent": 0,
+      "layer_offloading_text_encoder_percent": 1,
       "model_kwargs": { "train_high_noise": true, "train_low_noise": true }
     },
     "network": { "conv": null, "conv_alpha": null },
@@ -33,13 +36,7 @@
       "label": "Under 24 GB",
       "minVram": 0,
       "settings": { "resolution": 512 },
-      "config": {
-        "model": {
-          "layer_offloading": true,
-          "layer_offloading_transformer_percent": 1,
-          "layer_offloading_text_encoder_percent": 1
-        }
-      }
+      "config": { "model": { "layer_offloading_transformer_percent": 1 } }
     }
   ]
 }

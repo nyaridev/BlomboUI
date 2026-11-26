@@ -233,11 +233,11 @@ export function NewJobDialog({
               onChange={(id) => {
                 setPresetId(id);
                 setTierId(id === source?.preset ? source.tier : null);
-                // A checkpoint picked for another model may not fit this one; a model that only
+                // A base model picked for another model may not fit this one; a model that only
                 // comes from Hugging Face has one choice.
                 const next = presets.find((p) => p.id === id);
-                if (base === SAME) return;
-                setBase(next && !next.sources.includes("local") ? `${HF}${next.hfRepo}` : "");
+                if (id === source?.preset) setBase(SAME);
+                else setBase(next && !next.sources.includes("local") ? `${HF}${next.hfRepo}` : "");
               }}
               options={presets.map((p) => ({ value: p.id, label: p.label }))}
             />
@@ -269,7 +269,7 @@ export function NewJobDialog({
             placeholder={models || !localOk ? "Pick a checkpoint" : "Loading models…"}
             options={[
               ...(hfRepo ? [{ value: `${HF}${hfRepo}`, label: hfRepo, hint: "Hugging Face" }] : []),
-              ...(source
+              ...(source && source.preset === preset?.id
                 ? [
                     {
                       value: SAME,

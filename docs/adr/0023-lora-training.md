@@ -208,7 +208,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
   - **Before launch** BlomboUI asks Hugging Face whether the key can read the repo (`auth-check`). A gated repo (no key, or its terms not accepted) or a missing one stops the start with what to do. Hugging Face takes a key it doesn't know as none there, so a revoked key shows up the same way. When Hugging Face can't be reached, the start goes on: the cache may already hold the model.
   - Progress shows in the job's Log, where huggingface_hub's three bars (files, bytes, reconstruction) interleave; the job's own progress says "Loading model". Generate waits through that first download, since the run holds the GPU from launch.
   - Stop works during the download: ai-toolkit reads the stop flag while it loads, and the job ends `stopped` within seconds.
-  - Repos ai-toolkit fetches by itself during a run (adapters, text encoders) land in the same cache.
+  - Repos ai-toolkit fetches by itself during a run (adapters, text encoders) land in the same cache. The ComfyUI-format files it fetches by name (Wan 2.2's two transformers and text encoder, MOSS-Image's files) go to `runtime/cache/training/models` (`MODELS_PATH`); without it they'd land in the versioned install.
   - These aren't models for generating, so they don't go into the models folder.
   - **Get base model** (ahead of time, as an item in the Downloads chip) moves to M6 (decided 2026-11-26). A plain `hf download <repo>` takes the whole repo, 44 GB for SD 1.5, so it needs a file list per preset, and each hf-only preset's real run gives one.
 - **The Hugging Face key** is a new `huggingface` block in `secrets.json`, next to `civitai` (`ProfileSecrets`, `profiles.updateSecrets`).

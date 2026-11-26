@@ -73,11 +73,14 @@ export function trainingTempDir(runtimeDir: string): string {
 /**
  * Where the trainer's libraries keep what they download (Hugging Face models, torch hub),
  * like `slotCacheEnv` for ComfyUI: inside runtime/, never the user's home or AppData.
+ * `MODELS_PATH` is where ai-toolkit saves the ComfyUI-format files it fetches by name (Wan's,
+ * MOSS-Image's); unset, they'd land in the versioned install.
  */
 export function trainingCacheEnv(runtimeDir: string): Record<string, string> {
   const cache = path.join(runtimeDir, "cache", "training");
   return {
     HF_HOME: path.join(cache, "huggingface"),
+    MODELS_PATH: path.join(cache, "models"),
     TORCH_HOME: path.join(cache, "torch"),
     XDG_CACHE_HOME: path.join(cache, "xdg"),
     MPLCONFIGDIR: path.join(cache, "matplotlib"),

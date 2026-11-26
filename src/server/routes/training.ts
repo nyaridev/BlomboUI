@@ -95,6 +95,7 @@ export function trainingRoutes(deps: {
       suggestedFolder: await jobs.suggestedFolder(),
       trainerInstalled: deps.fakeTrainer || (await currentTrainer(runtimeDir)) !== null,
       presets: await jobs.presets(),
+      concepts: await jobs.concepts(),
       jobs: listed,
       queue: runner.queued,
       covers,

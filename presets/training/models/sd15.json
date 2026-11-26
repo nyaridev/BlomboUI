@@ -13,12 +13,7 @@
     "batchSize": 1,
     "resolution": 512,
     "saveEvery": 250,
-    "sampleEvery": 250,
-    "samplePrompts": [
-      "[trigger], portrait, looking at the viewer, simple background",
-      "[trigger] standing in a park, full body, daylight",
-      "[trigger] sitting at a cafe table, holding a coffee cup"
-    ]
+    "sampleEvery": 250
   },
   "config": {
     "model": { "arch": "sd1", "quantize": false, "quantize_te": false },

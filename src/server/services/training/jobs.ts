@@ -23,12 +23,15 @@ import {
   type BaseModelPick,
   type CreateJobBody,
   CreateJobBody as CreateJobSchema,
+  DEFAULT_CONCEPT,
+  fillTrigger,
   type JobPart,
   parsePartFolder,
   partFolderName,
   SAMPLE_THUMB,
   TRAINED_LORAS,
   type TrainingCheckpoint,
+  TrainingConcept,
   TrainingJobFile,
   TrainingPreset,
   type TrainingResults,
@@ -48,6 +51,7 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
+import { startSettings } from "./config.ts";
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 /** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
@@ -72,6 +76,7 @@ export class TrainingJobs {
   private readonly runtimeDir: string;
   private readonly onLorasCopied: () => void;
   private presetCache: TrainingPreset[] | null = null;
+  private conceptCache: TrainingConcept[] | null = null;
   private readonly thumbs = new Map<string, ThumbCache>();
 
   constructor(opts: {
@@ -145,6 +150,19 @@ export class TrainingJobs {
     const p = (await this.presets()).find((x) => x.id === id);
     if (!p) throw new HttpError(400, `There's no "${id}" training preset.`, "preset");
     return p;
+  }
+
+  async concepts(): Promise<TrainingConcept[]> {
+    if (this.conceptCache) return this.conceptCache;
+    const file = path.join(this.presetsDir, "training", "concepts.json");
+    this.conceptCache = TrainingConcept.array().parse(JSON.parse(await fs.readFile(file, "utf8")));
+    return this.conceptCache;
+  }
+
+  async concept(id: string): Promise<TrainingConcept> {
+    const c = (await this.concepts()).find((x) => x.id === id);
+    if (!c) throw new HttpError(400, `There's no "${id}" training concept.`, "concept");
+    return c;
   }
 
   /** Every job in the open profile's training folders. */
@@ -239,11 +257,19 @@ export class TrainingJobs {
       throw new HttpError(409, `There's already a job named "${body.name}".`, "exists");
     const preset = await this.preset(body.preset);
     const source = body.cloneOf ? await this.find(body.cloneOf) : null;
+    const from = source ? await this.read(source.dir) : null;
+    const concept = await this.concept(body.concept ?? from?.concept ?? DEFAULT_CONCEPT);
+    const triggerWord = body.triggerWord ?? from?.triggerWord ?? "";
+    // Only here, not at Start: jobs made before concepts may have no trigger word.
+    if (concept.triggerRequired && !triggerWord)
+      throw new HttpError(
+        400,
+        `${concept.label} LoRAs need a trigger word: the word that calls one up in a prompt.`,
+        "trigger",
+      );
     const baseModel = body.baseModel
       ? await this.resolveBase(body.baseModel)
-      : source
-        ? (await this.read(source.dir)).baseModel
-        : null;
+      : (from?.baseModel ?? null);
     if (!baseModel) throw new HttpError(400, "Pick a base model.", "base");
     if (!preset.sources.includes(baseModel.kind))
       throw new HttpError(
@@ -256,9 +282,10 @@ export class TrainingJobs {
       throw new HttpError(409, `${main.name} already has a "${body.name}" folder.`, "exists");
     const job = TrainingJobFile.parse({
       preset: preset.id,
+      concept: concept.id,
       baseModel,
-      triggerWord: body.triggerWord,
-      settings: { ...preset.defaults, ...body.settings },
+      triggerWord,
+      settings: startSettings(preset, concept, body.settings),
       createdAt: new Date().toISOString(),
     });
     for (const sub of ["logs", "output"]) await fs.mkdir(path.join(dir, sub), { recursive: true });
@@ -340,9 +367,7 @@ export class TrainingJobs {
     }
     checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
     return {
-      prompts: job.settings.samplePrompts.map((p) =>
-        job.triggerWord ? p.replaceAll("[trigger]", job.triggerWord) : p,
-      ),
+      prompts: job.settings.samplePrompts.map((p) => fillTrigger(p, job.triggerWord)),
       samples: await this.samples(ref),
       checkpoints,
       lorasFolder: loras,

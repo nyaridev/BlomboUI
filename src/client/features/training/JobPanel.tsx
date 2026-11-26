@@ -20,7 +20,13 @@ import {
   Tabs,
   toast,
 } from "@client/ui";
-import type { JobStatus, RevealJobBody, TrainingJob, TrainingPreset } from "@shared/training";
+import type {
+  JobStatus,
+  RevealJobBody,
+  TrainingConcept,
+  TrainingJob,
+  TrainingPreset,
+} from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
 import { LogTab } from "./LogTab";
@@ -64,12 +70,14 @@ const reveal = (name: string, folder: RevealJobBody["folder"]) =>
 export function JobPanel({
   job,
   preset,
+  concept,
   place,
   onClone,
   onDeleted,
 }: {
   job: TrainingJob;
   preset: TrainingPreset | undefined;
+  concept: TrainingConcept | undefined;
   /** Its place in the training queue (1 = next), or null. */
   place: number | null;
   onClone: () => void;
@@ -98,8 +106,10 @@ export function JobPanel({
   };
 
   const images = job.parts.reduce((n, part) => n + part.images, 0);
-  // Images one epoch goes through, repeats counted (ai-toolkit counts steps, kohya epochs).
-  const seen = job.parts.reduce((n, part) => n + part.images * part.repeats, 0);
+  // Images one epoch goes through, repeats and flipped copies counted (ai-toolkit counts
+  // steps, kohya epochs).
+  const seen =
+    job.parts.reduce((n, part) => n + part.images * part.repeats, 0) * (concept?.flipX ? 2 : 1);
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -274,7 +284,8 @@ export function JobPanel({
                     <Icon name="folder" size={14} className="text-fg-3" />
                     <span className="font-mono text-fg">{part.folder}</span>
                     <span className="ml-auto text-xs text-fg-3 tabular">
-                      {part.images} images · {part.captioned} captioned · {part.repeats}× repeats
+                      {part.images} image{part.images === 1 ? "" : "s"} · {part.captioned} captioned
+                      · {part.repeats}× repeats
                     </span>
                   </div>
                 ))}
@@ -295,6 +306,7 @@ export function JobPanel({
                 labelWidth={130}
                 items={[
                   { label: "Model", value: preset?.label ?? job.job.preset },
+                  { label: "Concept", value: concept?.label ?? job.job.concept },
                   {
                     label: "Base model",
                     value:

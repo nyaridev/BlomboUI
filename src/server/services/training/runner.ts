@@ -400,6 +400,7 @@ export class TrainingRunner extends Emitter<Events> {
   private async launch(ref: JobRef): Promise<void> {
     const job = await this.opts.jobs.read(ref.dir);
     const preset = await this.opts.jobs.preset(job.preset);
+    const concept = await this.opts.jobs.concept(job.concept);
     const parts = await this.opts.jobs.parts(ref.dir);
     const logs = path.join(ref.dir, "logs");
     await fs.mkdir(logs, { recursive: true });
@@ -410,6 +411,7 @@ export class TrainingRunner extends Emitter<Events> {
       name: ref.name,
       job,
       preset,
+      concept,
       parts: parts
         .filter((p) => p.images > 0)
         .map((p) => ({ path: path.join(ref.dir, "dataset", p.folder), repeats: p.repeats })),

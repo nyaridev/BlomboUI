@@ -1,8 +1,9 @@
 /**
  * New training job (ADR-0023 §6): a name (its folder and its LoRA's name), the model preset,
- * a base model from the models folders, a trigger word, steps, and the dataset parts. Each
- * part becomes an empty `dataset/<name>_<repeats>/` folder to drop images and captions into.
- * The rest of the settings come from the preset.
+ * a base model from the models folders, the concept, a trigger word (required by some
+ * concepts), steps, and the dataset parts. Each part becomes an empty
+ * `dataset/<name>_<repeats>/` folder to drop images and captions into. The rest of the
+ * settings come from the preset, the sample prompts from the concept.
  *
  * Clone (`cloneFrom`) starts from a job's settings under the next free `_vN` name, keeps its
  * base model unless another is picked, and copies its dataset/ folders instead of making parts.
@@ -15,14 +16,18 @@ import {
   Field,
   IconButton,
   NumberField,
+  Segmented,
   Select,
   TextField,
   toast,
 } from "@client/ui";
 import {
+  DEFAULT_CONCEPT,
   JobName,
+  type JobSettings,
   nextVersionName,
   PartName,
+  type TrainingConcept,
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
@@ -41,6 +46,7 @@ export function NewJobDialog({
   open,
   onClose,
   presets,
+  concepts,
   onCreated,
   cloneFrom = null,
   taken = [],
@@ -48,6 +54,7 @@ export function NewJobDialog({
   open: boolean;
   onClose: () => void;
   presets: TrainingPreset[];
+  concepts: TrainingConcept[];
   onCreated: (job: TrainingJob) => void;
   /** Clone this job; mount the dialog with a `key` per source so the fields start from it. */
   cloneFrom?: TrainingJob | null;
@@ -60,7 +67,10 @@ export function NewJobDialog({
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
   // "root|id" of a local model, or SAME: the clone's source's base model.
   const [base, setBase] = useState(cloneFrom ? SAME : "");
+  const [conceptId, setConceptId] = useState(source?.concept ?? DEFAULT_CONCEPT);
+  const concept = concepts.find((c) => c.id === conceptId);
   const [trigger, setTrigger] = useState(source?.triggerWord ?? "");
+  const needsTrigger = !!concept?.triggerRequired && !trigger.trim();
   const [steps, setSteps] = useState<number | null>(source?.settings.steps ?? null);
   const [parts, setParts] = useState<PartRow[]>([{ key: ++nextKey, name: "", repeats: 10 }]);
   const [saving, setSaving] = useState(false);
@@ -82,25 +92,34 @@ export function NewJobDialog({
   );
   const usedParts = parts.filter((p) => p.name.trim());
   const ready =
-    !!preset && JobName.safeParse(name).success && !!base && partErrors.every((e) => !e) && !saving;
+    !!preset &&
+    JobName.safeParse(name).success &&
+    !!base &&
+    !needsTrigger &&
+    partErrors.every((e) => !e) &&
+    !saving;
 
   const create = async () => {
     if (!preset || !ready) return;
     const [root, ...rest] = base.split("|");
+    // A clone keeps every setting of its source (another model starts from its defaults, and
+    // another concept brings its own sample prompts).
+    let kept: Partial<JobSettings> = {};
+    if (source && source.preset === preset.id) {
+      const { samplePrompts, ...others } = source.settings;
+      kept = conceptId === source.concept ? { ...others, samplePrompts } : others;
+    }
     setSaving(true);
     try {
       const job = await api.createTrainingJob({
         name,
         preset: preset.id,
+        concept: conceptId,
         baseModel:
           base === SAME ? undefined : { kind: "local", root: root ?? "", id: rest.join("|") },
         triggerWord: trigger.trim(),
         parts: cloneFrom ? [] : usedParts.map((p) => ({ name: p.name.trim(), repeats: p.repeats })),
-        // A clone keeps every setting of its source (another model starts from its defaults).
-        settings: {
-          ...(source && source.preset === preset.id ? source.settings : {}),
-          ...(steps ? { steps } : {}),
-        },
+        settings: { ...kept, ...(steps ? { steps } : {}) },
         cloneOf: cloneFrom?.name,
       });
       await queryClient.invalidateQueries({ queryKey: ["training"] });
@@ -203,7 +222,23 @@ export function NewJobDialog({
             ]}
           />
         </Field>
-        <Field label="Trigger word" hint="Goes into captions and sample prompts as [trigger]">
+        <Field label="Concept" hint={concept?.description}>
+          <Segmented<string>
+            value={conceptId}
+            onChange={setConceptId}
+            options={concepts.map((c) => ({ value: c.id, label: c.label }))}
+            label="Concept"
+            full
+          />
+        </Field>
+        <Field
+          label="Trigger word"
+          hint={
+            concept?.triggerRequired
+              ? `${concept.label} LoRAs need one: the word that calls the LoRA up in a prompt`
+              : "Optional: goes into captions and sample prompts as [trigger]"
+          }
+        >
           {(id) => (
             <TextField
               id={id}
@@ -220,7 +255,9 @@ export function NewJobDialog({
                 cloneFrom.parts.map((p) => (
                   <li key={p.folder} className="flex justify-between gap-3">
                     <span>dataset/{p.folder}</span>
-                    <span className="text-fg-3 tabular">{p.images} images</span>
+                    <span className="text-fg-3 tabular">
+                      {p.images} image{p.images === 1 ? "" : "s"}
+                    </span>
                   </li>
                 ))
               ) : (

@@ -1,12 +1,18 @@
 /**
  * A job's ai-toolkit config (ADR-0023 §4), pure: ai-toolkit's base process config (its UI's
  * defaults, ui/src/app/jobs/new/jobConfig.ts at the pinned commit), then the model preset's
- * `config`, then the job: name, paths, settings, dataset parts and sample prompts.
+ * `config`, then the concept (timestep bias, caption dropout, flips), then the job: name,
+ * paths, settings, dataset parts and sample prompts.
  *
  * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
-import type { TrainingJobFile, TrainingPreset } from "../../../shared/training.ts";
+import type {
+  JobSettings,
+  TrainingConcept,
+  TrainingJobFile,
+  TrainingPreset,
+} from "../../../shared/training.ts";
 
 type Json = Record<string, unknown>;
 
@@ -115,17 +121,35 @@ export function mergeConfig(base: Json, over: Json): Json {
   return out;
 }
 
+/** A new job's settings: the preset's defaults, the concept's sample prompts, then the form's. */
+export function startSettings(
+  preset: TrainingPreset,
+  concept: TrainingConcept,
+  overrides: Partial<JobSettings>,
+): JobSettings {
+  return { ...preset.defaults, samplePrompts: concept.samplePrompts, ...overrides };
+}
+
 export interface ConfigInput {
   name: string;
   job: TrainingJobFile;
   preset: TrainingPreset;
+  concept: TrainingConcept;
   /** Absolute dataset part folders and their repeats. */
   parts: Array<{ path: string; repeats: number }>;
   jobDir: string;
   controlDb: string;
 }
 
-export function buildAitkConfig({ name, job, preset, parts, jobDir, controlDb }: ConfigInput) {
+export function buildAitkConfig({
+  name,
+  job,
+  preset,
+  concept,
+  parts,
+  jobDir,
+  controlDb,
+}: ConfigInput) {
   const s = job.settings;
   const process = mergeConfig(mergeConfig(BASE_PROCESS, preset.config), {
     training_folder: jobDir,
@@ -136,11 +160,14 @@ export function buildAitkConfig({ name, job, preset, parts, jobDir, controlDb }:
     save: { save_every: s.saveEvery },
     datasets: parts.map((p) => ({
       ...BASE_DATASET,
+      caption_dropout_rate: concept.captionDropout,
+      flip_x: concept.flipX,
       folder_path: p.path,
       resolution: [s.resolution],
       num_repeats: p.repeats,
     })),
     train: {
+      content_or_style: concept.contentOrStyle,
       batch_size: s.batchSize,
       steps: s.steps,
       lr: s.lr,

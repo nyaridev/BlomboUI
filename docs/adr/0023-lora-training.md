@@ -154,7 +154,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 - **ai-toolkit counts steps, not epochs.** Repeats weigh how often each part's images come up: with `steve_100` and `alex_50`, each Steve image comes up twice as often as each Alex image. The Steps field shows the matching epochs (steps × batch ÷ Σ images × repeats), so kohya-style numbers stay readable.
 - **ai-toolkit writes no cache folders** into the dataset parts: `cache_latents_to_disk` stays off.
 - **`job.json`** is a Zod schema in `shared/training.ts`. It holds:
-  - the model preset, concept and VRAM tier ids;
+  - the model preset and concept ids (a VRAM tier id joins them in M6);
   - the dataset rows (library dataset, part name, repeats) until the first start;
   - the base model: `{ kind: "local", path }` or `{ kind: "hf", repo }`;
   - the trigger word;
@@ -176,16 +176,16 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
     - `local` (a checkpoint from the models view, filtered by that base-model group) only for archs proven to load single files: SD 1.5 and the SDXL family;
     - `hf` (a repo id) for the rest;
   - training resolution, defaults for steps, rank, alpha, learning rate, optimizer, noise scheduler, sampler and sample size;
-  - **VRAM tiers** (quantize, low-VRAM, batch, gradient checkpointing), picked from the GPU stats the app already reads, and changeable.
+  - **VRAM tiers** (quantize, low-VRAM, batch, gradient checkpointing), picked from the GPU stats the app already reads, and changeable. They come with the SDXL family in M6, where they change what fits: SD 1.5 trains unquantized on ai-toolkit's defaults, and the pin gives no tier values for it (moved from M3, 2026-11-26).
 - **Values come from ai-toolkit's own defaults for that arch** (`ui/src/app/jobs/new/jobConfig.ts` plus the arch's `defaults` in `extensions_built_in/diffusion_models/ui.tsx`), then get tuned in the preset's real check. Nothing is written from memory.
-- **Concepts** are `presets/training/concepts.json`. Each concept (**character**, **style**, **concept / object**) sets:
-  - `content_or_style`;
-  - whether a trigger word is required;
-  - caption dropout and horizontal flip;
-  - rank and learning-rate factors;
-  - a steps-per-image rule;
-  - the sample prompts' template.
-- **`buildAitkConfig(job, preset, tier, concept, dataset, paths)`** in `services/training/config.ts` is pure. It applies the base, then the preset, the tier, the concept and the user's overrides, in that order, and returns ai-toolkit's config JSON with `type: "diffusion_trainer"` and `logging.use_ui_logger: true`. Snapshot tests cover every preset × concept.
+- **Concepts** are `presets/training/concepts.json`. Each concept (**character**, **style**, **object**: a thing, a creature or an idea) sets only settings the pinned ai-toolkit has (decided 2026-11-26):
+  - `content_or_style`, which ai-toolkit's UI calls Timestep bias. `content` favours high-noise steps (structure, composition) and `style` low-noise ones (detail, texture), on a cubic curve (`BaseSDTrainProcess.py`, after the T2I-Adapter paper, §3.4). Character keeps `balanced`, style takes `style`, object `content`;
+  - caption dropout and horizontal flip: ai-toolkit's defaults (0.05, off) in all three for now. They stay fields, so a real run can tune them per concept. A flip adds a mirrored copy of each image, so it doubles an epoch;
+  - whether a trigger word is required: yes for character and object, checked when the job is made (not at Start, so older jobs keep running);
+  - the sample prompts' templates. `[trigger]` (and `[name]`) is filled in with the trigger word, or left out without one, as ai-toolkit does.
+- **Character is ai-toolkit's defaults unchanged,** and a `job.json` without a concept (made before M3) reads as character, so it trains as before.
+- **No rank or learning-rate factors and no steps-per-image rule:** the pinned ai-toolkit has no values for them, and nothing is written from memory.
+- **`buildAitkConfig(job, preset, concept, dataset, paths)`** in `services/training/config.ts` is pure. It applies the base, then the preset, the concept and the user's overrides, in that order (a VRAM tier goes between the preset and the concept in M6), and returns ai-toolkit's config JSON with `type: "diffusion_trainer"` and `logging.use_ui_logger: true`. Snapshot tests cover every preset × concept.
 - **The first preset is `sd15`,** used for the quick real check. The SDXL family (SDXL, Pony, Illustrious, NoobAI) comes next. Then the archs BlomboUI already generates with that ai-toolkit supports (Z-Image, Chroma, Krea 2, Moss Image, Wan 2.2, LTX), one preset per milestone, each with a real run.
 
 ### 5. Base models: local pick, or downloaded
@@ -217,7 +217,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
   4. datasets: rows of library dataset, part name and repeats;
   5. concept;
   6. trigger word;
-  7. VRAM tier.
+  7. VRAM tier (M6).
 
   The rest (steps with their epochs, rank, learning rate, save and sample every, sample prompts) sits under **Advanced**, filled from the preset. A started job's Training tab lists its `dataset/` parts with their image counts and repeats.
 - **Curves** are a hand-built SVG line chart in `ui/`, in the Design Lab:
@@ -252,7 +252,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 
 | Where | What |
 |---|---|
-| `src/shared/training.ts` | Schemas: model preset, tier, concept, dataset, job, job status, curve series; the base-model source union |
+| `src/shared/training.ts` | Schemas: model preset, concept, tier (M6), dataset, job, job status, curve series; the base-model source union |
 | `src/server/services/training/` | `aitk.ts` (pin, paths) · `installer.ts` · `config.ts` (pure config builder) · `runner.ts` (queue, spawn, control rows, reattach, GPU handoff) · `jobs.ts` (job store: create, clone, trash) · `datasets.ts` (copy-in, captions, trash) · `metrics.ts` (read `loss_log.db`, downsample) · `logfile.ts` (the log's tail and live pieces) · `hub.ts` (`hf download`) · `fixtures/fake-trainer.ts` |
 | `src/server/routes/training.ts` | Thin routes for all of the above |
 | `src/client/features/training/` | Jobs, Job (Training, Results, Curves, Log), New job, Datasets, Dataset |
@@ -294,8 +294,8 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 |---|---|---|
 | **M1** ✓ | **Install:** the pinned ai-toolkit into `runtime/trainers/`, Settings → Training (version, install with progress, log), the `training` tab with an empty state | **Done 2026-11-26.** Installer tests with fake ops. One real install on the RTX 5080: cu130 picked from the driver, about a minute with a warm uv cache. PyTorch 2.13.0+cu130 ran a CUDA matmul, and ai-toolkit's `StableDiffusion` and `DiffusionTrainer` import. `npm run check` passes. Newer drivers print `CUDA UMD Version` in nvidia-smi's header; `parseDriverCuda` reads both |
 | **M2** ✓ | **First run on SD 1.5:** the `training` folder kind (wizard, Settings → Folders), the job folder layout (`logs/`, `output/`, `dataset/<part>_<repeats>/`), `sd15` preset, config builder, launcher, runner (detached, control row, stop, save now, sample now, reattach), GPU handoff, a bare job form and Training view | Fake-trainer tests for the runner. One real run in the Dev profile: an SD 1.5 checkpoint from `runtime/dev/`, two dataset parts with different repeats (~10 images, 512 px, ~200 steps). The LoRA loads and changes images in Generate. Confirm resume after Stop and that the curves land in `logs/`. **Done 2026-11-26.** Runner tests on the fake trainer: a full run, Stop, Save now, resume from a checkpoint, a restarted BlomboUI picking a run back up, an empty dataset refused. The Training tab clicked through on the fake trainer in both themes. One real run in the Dev profile: v1-5-pruned-emaonly-fp16, parts `first_10` (6 images) and `second_5` (4 images), 200 steps at 512 px, 2.5–2.8 it/s on the RTX 5080, under 3 minutes with two sample sets. `loss_log.db` landed in `logs/`, checkpoints in `output/`. In ComfyUI 0.44 the LoRA loaded with no missing keys and changed a same-seed image by 30/255 on average at strength 1. The first try showed ai-toolkit's backend wants `sd1`, not its UI's `sd15`. **Follow-up checks on the real trainer:** Save now at step 61 wrote a checkpoint at 62, Sample now at 75 a sample at 76, and Stop at 120 ended the run as `stopped` within 3 s, keeping the step-100 checkpoint. Continue first started the LoRA over from step 1 (resume looked for checkpoints under the process name); with the launcher's fix it loads the last checkpoint and goes on from its step. On a throwaway instance the trainer kept running when the server shut down, when it was killed, and when its console window was closed, and the next start picked it back up. A saved PID that now belongs to another process is let go |
-| **M3** | **Jobs and views:** create, clone (with the next `_vN`), delete, queue, Open folder; Results, Curves (`LineChart`), Log; concepts and VRAM tiers; copy LoRAs to the models folder | Config snapshot tests per preset × concept. Clicked through in both themes on the fake trainer. **Built so far (2026-11-26):** create; clone (dataset copied, next `_vN`, base model kept); delete to the profile's `trash/training/`; the queue (place in line, Stop takes a job out); Open folder for the job and its folders. Results: samples by step and prompt, opening in the viewer, and the LoRAs with Copy to LoRAs (the final one lands in `loras/trained/` by itself, with an A1111 `.json`). Curves: `LineChart` with smoothing, log scale and a crosshair. Log: live, tqdm redraws folded into one line. Tests for the curve reader, log pieces, chart math, log lines and the queue. Clicked through on the fake trainer in Blombo and Light, and Results, Curves and Log on the real run's folder. **Not built yet:** concepts, VRAM tiers, Try in Generate, `ImageCompare` in Results |
+| **M3** | **Jobs and views:** create, clone (with the next `_vN`), delete, queue, Open folder; Results, Curves (`LineChart`), Log; concepts (VRAM tiers moved to M6); copy LoRAs to the models folder | Config snapshot tests per preset × concept. Clicked through in both themes on the fake trainer. **Built so far (2026-11-26):** create; clone (dataset copied, next `_vN`, base model kept); delete to the profile's `trash/training/`; the queue (place in line, Stop takes a job out); Open folder for the job and its folders. Results: samples by step and prompt, opening in the viewer, and the LoRAs with Copy to LoRAs (the final one lands in `loras/trained/` by itself, with an A1111 `.json`). Curves: `LineChart` with smoothing, log scale and a crosshair. Log: live, tqdm redraws folded into one line. Tests for the curve reader, log pieces, chart math, log lines and the queue. Clicked through on the fake trainer in Blombo and Light, and Results, Curves and Log on the real run's folder. **Not built yet:** concepts, VRAM tiers, Try in Generate, `ImageCompare` in Results |
 | **M4** | **Datasets:** the `_datasets/` library (list, create, drop files or folders with `.txt` pairing, caption editing, trash); the job form's dataset rows copied into `dataset/<part>_<repeats>/` on first start | Copy-in, pairing and repeats tests. A real drop of a folder in the browser and the desktop window |
 | **M5** | **Hugging Face:** key in `secrets.json` and Settings, `hf download` with progress, `hf` base-model sources | Key check and download tested against a fake. One real gated-repo download |
-| **M6** | **More model presets,** one per step: SDXL family first, then the BlomboUI families ai-toolkit supports | One short real run per preset |
+| **M6** | **More model presets and VRAM tiers,** one preset per step: the SDXL family first, with the VRAM tiers, then the BlomboUI families ai-toolkit supports | One short real run per preset, and each tier checked to fit on the RTX 5080 |
 | **M7** | **Auto caption and Dataset prep** buttons on a dataset, through the existing batch presets | Batch runs writing captions into a Dev dataset |

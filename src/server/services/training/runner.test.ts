@@ -116,7 +116,11 @@ describe("training jobs", () => {
     const source = await newJob("clone_me_v1", 30);
     await fs.writeFile(path.join(source.dir, "output", "clone_me_v1.safetensors"), "lora");
     const clone = await jobs.create({ name: "clone_me_v2", preset: "sd15", cloneOf: source.name });
-    expect((await jobs.read(clone.dir)).baseModel).toEqual({ kind: "local", path: base });
+    expect(await jobs.read(clone.dir)).toMatchObject({
+      baseModel: { kind: "local", path: base },
+      concept: "character",
+      triggerWord: "mcstyle",
+    });
     expect(await jobs.parts(clone.dir)).toEqual(await jobs.parts(source.dir));
     expect(await fs.readdir(path.join(clone.dir, "output"))).toEqual([]);
 
@@ -125,6 +129,23 @@ describe("training jobs", () => {
       "clone_me_v2",
     ]);
     expect((await jobs.list()).some((j) => j.name === "clone_me_v2")).toBe(false);
+  });
+
+  it("takes the concept's sample prompts, and asks for a trigger word only where it's needed", async () => {
+    await expect(
+      jobs.create({ name: "no_trigger_v1", preset: "sd15", concept: "character", baseModel: pick }),
+    ).rejects.toThrow(/Character LoRAs need a trigger word/);
+    const style = await jobs.create({
+      name: "a_style_v1",
+      preset: "sd15",
+      concept: "style",
+      baseModel: pick,
+    });
+    const job = await jobs.read(style.dir);
+    const concept = await jobs.concept("style");
+    expect(job.settings.samplePrompts).toEqual(concept.samplePrompts);
+    // Without a trigger word, [trigger] is left out, as ai-toolkit does.
+    expect((await jobs.results(style)).prompts[0]).toBe("a lighthouse on a rocky coast at dusk");
   });
 
   it("lists results like ai-toolkit leaves them, and copies a LoRA into the LoRAs once", async () => {
@@ -328,6 +349,7 @@ describe("training jobs", () => {
       name: "empty",
       preset: "sd15",
       baseModel: pick,
+      triggerWord: "mcstyle",
       parts: [{ name: "nothing", repeats: 1 }],
     });
     await expect(makeRunner().runner.start(ref)).rejects.toThrow(/dataset is empty/);

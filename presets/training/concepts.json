@@ -1,0 +1,44 @@
+[
+  {
+    "id": "character",
+    "label": "Character",
+    "description": "A person or character: face, body and outfit. Trains with ai-toolkit's defaults.",
+    "contentOrStyle": "balanced",
+    "captionDropout": 0.05,
+    "flipX": false,
+    "triggerRequired": true,
+    "samplePrompts": [
+      "[trigger], portrait, looking at the viewer, simple background",
+      "[trigger] standing in a park, full body, daylight",
+      "[trigger] sitting at a cafe table, holding a coffee cup"
+    ]
+  },
+  {
+    "id": "style",
+    "label": "Style",
+    "description": "A look that should work on anything. Leans on low-noise steps, where detail and texture are learned.",
+    "contentOrStyle": "style",
+    "captionDropout": 0.05,
+    "flipX": false,
+    "triggerRequired": false,
+    "samplePrompts": [
+      "[trigger] a lighthouse on a rocky coast at dusk",
+      "[trigger] a woman reading a book by a window",
+      "[trigger] a bowl of fruit on a wooden table"
+    ]
+  },
+  {
+    "id": "object",
+    "label": "Object",
+    "description": "A thing, a creature or an idea that isn't a person. Leans on high-noise steps, where shape and composition are learned.",
+    "contentOrStyle": "content",
+    "captionDropout": 0.05,
+    "flipX": false,
+    "triggerRequired": true,
+    "samplePrompts": [
+      "[trigger] on a wooden table, studio lighting",
+      "a person holding [trigger], outdoors",
+      "[trigger] on a shelf in a cozy room"
+    ]
+  }
+]

@@ -174,10 +174,15 @@ export type JobSettings = z.infer<typeof JobSettings>;
 export const JOB_STATUSES = ["draft", "queued", "running", "stopped", "done", "error"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+/** The concept a job without one trains as: ai-toolkit's defaults unchanged (jobs before M3). */
+export const DEFAULT_CONCEPT = "character";
+
 /** <job>/job.json. Read with `salvage`: it sits in a folder the user edits. */
 export const TrainingJobFile = z.object({
   version: z.literal(1).default(1),
   preset: z.string().min(1),
+  /** A concept id from presets/training/concepts.json. */
+  concept: z.string().min(1).default(DEFAULT_CONCEPT),
   baseModel: BaseModel,
   triggerWord: z.string().trim().max(80).default(""),
   settings: JobSettings,
@@ -235,9 +240,11 @@ export type BaseModelPick = z.infer<typeof BaseModelPick>;
 export const CreateJobBody = z.object({
   name: JobName,
   preset: z.string().min(1),
-  /** Required, except for a clone, which keeps its source's unless another is picked. */
+  /** These three: a clone keeps its source's unless others are given. */
+  concept: z.string().min(1).optional(),
+  /** Required for a new job. */
   baseModel: BaseModelPick.optional(),
-  triggerWord: z.string().trim().max(80).default(""),
+  triggerWord: z.string().trim().max(80).optional(),
   /** Dataset parts to make (empty folders to drop images into); more can be added later. */
   parts: z
     .array(z.object({ name: PartName, repeats: z.number().int().min(1).max(10_000) }))
@@ -268,11 +275,37 @@ export const TrainingPreset = z.object({
   sources: z.array(z.enum(["local", "hf"])).min(1),
   /** The repo `hf` sources default to. */
   hfRepo: z.string().nullable().default(null),
-  defaults: JobSettings,
+  /** Sample prompts come from the concept. */
+  defaults: JobSettings.omit({ samplePrompts: true }),
   /** Merged over ai-toolkit's base process config (from its UI's defaults for this arch). */
   config: z.record(z.string(), z.unknown()).default({}),
 });
 export type TrainingPreset = z.infer<typeof TrainingPreset>;
+
+/**
+ * What a job trains (presets/training/concepts.json, ADR-0023 §4): only settings the pinned
+ * ai-toolkit has. `contentOrStyle` is its Timestep bias: `content` leans on high-noise steps
+ * (shape, composition), `style` on low-noise ones (detail, texture).
+ */
+export const TrainingConcept = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string(),
+  contentOrStyle: z.enum(["balanced", "content", "style"]),
+  captionDropout: z.number().min(0).max(1),
+  /** Adds a mirrored copy of each image, so an epoch is twice as long. */
+  flipX: z.boolean(),
+  /** Checked when a job is made. */
+  triggerRequired: z.boolean(),
+  /** `[trigger]` becomes the trigger word, or nothing without one. */
+  samplePrompts: JobSettings.shape.samplePrompts,
+});
+export type TrainingConcept = z.infer<typeof TrainingConcept>;
+
+/** A sample prompt as ai-toolkit fills it in (`[trigger]` and `[name]` become the trigger word), trimmed to show. */
+export function fillTrigger(prompt: string, trigger: string): string {
+  return prompt.replaceAll("[trigger]", trigger).replaceAll("[name]", trigger).trim();
+}
 
 export const TrainingOverview = z.object({
   /** The open profile's training folders (the first is main), or none yet. */
@@ -281,6 +314,7 @@ export const TrainingOverview = z.object({
   suggestedFolder: z.string(),
   trainerInstalled: z.boolean(),
   presets: z.array(TrainingPreset),
+  concepts: z.array(TrainingConcept),
   jobs: z.array(TrainingJob),
   /** The waiting jobs' names, next first. */
   queue: z.array(z.string()),

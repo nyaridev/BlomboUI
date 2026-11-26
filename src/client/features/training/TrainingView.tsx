@@ -172,6 +172,7 @@ export function TrainingView() {
             key={job.name}
             job={job}
             preset={data.presets.find((p) => p.id === job.job.preset)}
+            concept={data.concepts.find((c) => c.id === job.job.concept)}
             place={placeOf(job.name)}
             onClone={() => setCloning(job)}
             onDeleted={() => setPicked(null)}
@@ -195,6 +196,7 @@ export function TrainingView() {
         open={creating}
         onClose={() => setCreating(false)}
         presets={data.presets}
+        concepts={data.concepts}
         onCreated={(j) => setPicked(j.name)}
       />
       {cloning ? (
@@ -203,6 +205,7 @@ export function TrainingView() {
           open
           onClose={() => setCloning(null)}
           presets={data.presets}
+          concepts={data.concepts}
           onCreated={(j) => setPicked(j.name)}
           cloneFrom={cloning}
           taken={jobs.map((j) => j.name)}

@@ -115,6 +115,9 @@ fn main() {
                 .visible(false)
                 .theme(Some(tauri::Theme::Dark))
                 .data_directory(data.join("webview"))
+                // Files dropped from Explorer reach the page as HTML5 drops (on Windows, Tauri's own
+                // handler would take them instead).
+                .disable_drag_drop_handler()
                 // Image downloads and exports land in the user's Downloads folder.
                 .on_download(|webview, event| {
                     if let DownloadEvent::Requested { destination, .. } = event {

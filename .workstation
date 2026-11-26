@@ -12,7 +12,7 @@
     { "name": "M2 First run on SD 1.5", "done": true, "description": "Training folder, job layout, sd15 preset, runner and a real run." },
     { "name": "M3 Jobs and views", "done": true, "description": "Create, clone, delete, queue; Results, Curves and Log; concepts." },
     { "name": "M4 Datasets", "done": true, "description": "The dataset library, drops with captions, copied into a job on its first start." },
-    { "name": "M5 Hugging Face", "done": false, "description": "The key in Settings, the access check, base models downloaded on a job's first start." },
+    { "name": "M5 Hugging Face", "done": true, "description": "The key in Settings, the access check, base models downloaded on a job's first start." },
     { "name": "M6 More model presets and VRAM tiers", "done": false, "description": "The SDXL family with VRAM tiers, then the other families, and Get base model." },
     { "name": "M7 Auto caption and Dataset prep", "done": false, "description": "Buttons on a dataset, through the existing batch presets." }
   ]

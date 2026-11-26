@@ -19,7 +19,11 @@
         "vite",
         "node src/server/services/civitai/fixtures/fake-civitai.ts --port 8298"
       ],
-      "env": { "BLOMBO_API_PORT": "4391", "BLOMBO_WEB_PORT": "4392" },
+      "env": {
+        "BLOMBO_API_PORT": "4391",
+        "BLOMBO_WEB_PORT": "4392",
+        "FAKE_TRAINER_STEP_MS": "150"
+      },
       "port": 4392
     }
   ]

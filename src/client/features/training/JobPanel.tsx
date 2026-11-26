@@ -1,7 +1,7 @@
 /**
- * One training job: its state and progress, Start / Stop / Save now / Sample now, its dataset
- * parts (folder, images, captions, repeats) and settings. Progress comes over the live bus
- * (`training.job`). Results, curves and the log get their own views in the next milestone.
+ * One training job: its state and progress, Start / Stop / Save now / Sample now, Clone and
+ * Delete, and tabs for its dataset parts and settings, Results, Curves and Log. Progress comes
+ * over the live bus (`training.job`).
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -150,7 +150,7 @@ export function JobPanel({
               disabled={images === 0}
               onClick={() => void act("start", () => api.startTrainingJob(job.name))}
             >
-              {status === "draft" ? "Start training" : "Continue training"}
+              {job.job.startedAt ? "Continue training" : "Start training"}
             </Button>
           ) : null}
           <Button
@@ -168,7 +168,6 @@ export function JobPanel({
                 id: "clone",
                 label: "Clone…",
                 icon: "duplicate",
-                hint: "A new job with these settings and a copy of the dataset",
                 onSelect: onClone,
               },
               { id: "sep", type: "separator" },
@@ -307,7 +306,7 @@ export function JobPanel({
                   {
                     label: "Steps",
                     value: seen
-                      ? `${settings.steps} (about ${formatEpochs((settings.steps * settings.batchSize) / seen)} epochs)`
+                      ? `${settings.steps} (${epochsLabel((settings.steps * settings.batchSize) / seen)})`
                       : String(settings.steps),
                   },
                   { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
@@ -329,7 +328,8 @@ export function JobPanel({
   );
 }
 
-/** "3.3", "12": epochs read like kohya's. */
-function formatEpochs(n: number): string {
-  return n >= 10 ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
+/** "about 3.3 epochs", "about 1 epoch": steps read as kohya's epochs. */
+function epochsLabel(n: number): string {
+  const shown = n >= 10 ? Math.round(n) : Math.round(n * 10) / 10;
+  return `about ${shown} ${shown === 1 ? "epoch" : "epochs"}`;
 }

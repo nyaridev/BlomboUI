@@ -16,8 +16,10 @@ const LABELS: Record<string, string> = { "loss/loss": "Loss", learning_rate: "Le
 /** Schedules, drawn as they are. */
 const UNSMOOTHED = new Set(["learning_rate"]);
 
+// Diffusion loss swings with each step's noise level, so it takes more smoothing than
+// TensorBoard's 0.6 to show the trend.
 const useCurveSettings = create<{ smoothing: number; log: boolean }>(() => ({
-  smoothing: 0.6,
+  smoothing: 0.9,
   log: false,
 }));
 
@@ -70,11 +72,14 @@ export function CurvesTab({ job }: { job: TrainingJob }) {
           label="Smoothing"
           className="w-64 max-lg:w-full"
         />
-        <Switch
-          checked={log}
-          onCheckedChange={(v) => useCurveSettings.setState({ log: v })}
-          label="Log scale"
-        />
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-2">
+          <Switch
+            checked={log}
+            onCheckedChange={(v) => useCurveSettings.setState({ log: v })}
+            label="Log scale"
+          />
+          Log scale
+        </label>
       </div>
       {series.map((s) => (
         <div key={s.key} className="card p-4">

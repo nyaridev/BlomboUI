@@ -105,7 +105,8 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
         ) : (
           <div
             className="grid gap-2"
-            style={{ gridTemplateColumns: `4.5rem repeat(${columns}, minmax(0, 1fr))` }}
+            // Columns share the width, but a lone prompt's samples don't grow past 13rem.
+            style={{ gridTemplateColumns: `4.5rem repeat(${columns}, minmax(0, 13rem))` }}
           >
             <span />
             {Array.from({ length: columns }, (_, i) => (

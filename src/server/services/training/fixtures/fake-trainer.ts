@@ -65,7 +65,7 @@ set("status = 'running', info = ?", "Training");
 const timer = setInterval(() => {
   if (flag("stop")) {
     set("status = 'stopped', info = ?", "Job stopped");
-    console.log("fake trainer: stopped");
+    console.log("\nfake trainer: stopped");
     clearInterval(timer);
     return;
   }
@@ -90,18 +90,25 @@ const timer = setInterval(() => {
       .run(key, step, step);
   }
   set("step = ?, speed_string = ?", step, `${(1000 / stepMs).toFixed(2)} iter/sec`);
+  // A tqdm bar like ai-toolkit's, redrawn with \r (its █ is three bytes).
+  const done = Math.round((step / total) * 10);
+  process.stdout.write(
+    `${name}: ${Math.round((step / total) * 100)}%|${"█".repeat(done)}${" ".repeat(10 - done)}| ${step}/${total} [loss: ${loss.toFixed(3)}]\r`,
+  );
   if (step % p.save.save_every === 0 || flag("save_now")) {
     save(step);
     set("save_now = 0");
+    console.log(`\nSaved checkpoint at step ${step}`);
   }
   if (step % p.sample.sample_every === 0 || flag("sample_now")) {
     sample(step);
     set("sample_now = 0");
+    console.log(`\nGenerated samples at step ${step}`);
   }
   if (step >= total) {
     save(null);
     set("status = 'completed', info = ?", "Training completed");
-    console.log("fake trainer: done");
+    console.log("\nfake trainer: done");
     clearInterval(timer);
   }
 }, stepMs);

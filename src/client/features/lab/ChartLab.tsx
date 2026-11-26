@@ -35,7 +35,10 @@ export function ChartLab() {
           label="Smoothing"
           className="w-64"
         />
-        <Switch checked={log} onCheckedChange={setLog} label="Log scale" />
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-2">
+          <Switch checked={log} onCheckedChange={setLog} label="Log scale" />
+          Log scale
+        </label>
       </div>
       <div className="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
         <div className="card p-4">

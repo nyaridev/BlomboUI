@@ -45,10 +45,15 @@ const CONTROL_ID = "blombo";
 /** ai-toolkit opens the control file with a 30 s timeout; ours wait for its writes too. */
 const BUSY_MS = 5000;
 
-const Active = z.object({
+const Ref = z.object({
   name: z.string(),
   dir: z.string(),
   folderId: z.string(),
+  /** The profile whose training folder holds it: the run can outlive that profile being open. */
+  profileId: z.string().default(""),
+});
+
+const Active = Ref.extend({
   pid: z.number().int(),
   /** When it was spawned (ms), to tell it from a later process that got the same PID. */
   startedAt: z.number().default(0),
@@ -61,6 +66,8 @@ type Events = {
   job: (job: TrainingJob) => void;
   /** Training let go of the GPU (finished, stopped, failed): Generate may run again. */
   idle: () => void;
+  /** A job trained to its last step (its final LoRA is in output/). */
+  done: (ref: JobRef) => void;
 };
 
 export interface RunnerOptions {
@@ -198,8 +205,11 @@ export class TrainingRunner extends Emitter<Events> {
   private activeJob: TrainingJobFile | null = null;
   private activeParts: JobPart[] = [];
   private progress: JobProgress | null = null;
+  /** Waiting jobs, next first; saved in queue.json beside active.json. */
   private queue: JobRef[] = [];
-  private starting = false;
+  /** The job being started (waiting for the GPU, or spawning). */
+  private starting: JobRef | null = null;
+  private startCancelled = false;
   private stopAsked: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -210,11 +220,32 @@ export class TrainingRunner extends Emitter<Events> {
 
   /** Training has (or is about to take) the GPU: Generate's runs wait. */
   get busy(): boolean {
-    return this.active !== null || this.starting;
+    return this.active !== null || this.starting !== null;
+  }
+
+  /** The jobs waiting to run, next first. */
+  get queued(): string[] {
+    return [...(this.starting ? [this.starting] : []), ...this.queue].map((q) => q.name);
+  }
+
+  /** `name` is running, starting or waiting. */
+  holds(name: string): boolean {
+    return this.active?.name === name || this.queued.includes(name);
   }
 
   private activeFile(): string {
     return path.join(this.opts.runtimeDir, "cache", "training", "active.json");
+  }
+
+  private queueFile(): string {
+    return path.join(this.opts.runtimeDir, "cache", "training", "queue.json");
+  }
+
+  private saveQueue(): Promise<void> {
+    return writeJsonAtomic(this.queueFile(), [
+      ...(this.starting ? [this.starting] : []),
+      ...this.queue,
+    ]);
   }
 
   /** The progress of `name` while it runs, else null. */
@@ -222,10 +253,19 @@ export class TrainingRunner extends Emitter<Events> {
     return this.active?.name === name ? this.progress : null;
   }
 
-  /** Pick up a run that was going when BlomboUI last stopped. */
+  /** Pick up the run and the queue there were when BlomboUI last stopped. */
   async reattach(): Promise<void> {
     const saved = await readJsonFile(this.activeFile(), Active.nullable(), null).catch(() => null);
-    if (!saved) return;
+    const queued = await readJsonFile(this.queueFile(), z.array(Ref), []).catch(() => []);
+    for (const ref of queued) {
+      const job = await this.opts.jobs.read(ref.dir).catch(() => null);
+      if (job?.status === "queued" && ref.name !== saved?.name && !this.holds(ref.name))
+        this.queue.push(ref);
+    }
+    if (!saved) {
+      void this.next();
+      return;
+    }
     this.active = saved;
     this.activeJob = await this.opts.jobs.read(saved.dir).catch(() => null);
     this.activeParts = await this.opts.jobs.parts(saved.dir);
@@ -245,7 +285,7 @@ export class TrainingRunner extends Emitter<Events> {
 
   /** Start a job now, or queue it behind the running one. */
   async start(ref: JobRef): Promise<void> {
-    if (this.active?.name === ref.name || this.queue.some((q) => q.name === ref.name))
+    if (this.holds(ref.name))
       throw new HttpError(409, `"${ref.name}" is already running or waiting.`, "busy");
     const parts = await this.opts.jobs.parts(ref.dir);
     if (!parts.some((p) => p.images > 0))
@@ -259,21 +299,29 @@ export class TrainingRunner extends Emitter<Events> {
     const job = await this.opts.jobs.patch(ref.dir, { status: "queued", error: null });
     this.emitJob(ref, job, parts, null);
     this.queue.push(ref);
+    await this.saveQueue();
     void this.next();
   }
 
-  /** Stop the running job (it saves nothing new), or take a waiting one out of the queue. */
-  async stop(name: string): Promise<void> {
-    const waiting = this.queue.find((q) => q.name === name);
-    if (waiting) {
-      this.queue = this.queue.filter((q) => q !== waiting);
-      const job = await this.opts.jobs.patch(waiting.dir, { status: "stopped" });
-      this.emitJob(waiting, job, await this.opts.jobs.parts(waiting.dir), null);
+  /**
+   * Stop the running job (it saves nothing new), or take a waiting one out of the queue. A job
+   * whose job.json still says running or waiting though the runner doesn't have it (it was
+   * lost) is marked stopped.
+   */
+  async stop(ref: JobRef): Promise<void> {
+    if (this.active?.name === ref.name) {
+      this.stopAsked ??= Date.now();
+      setControlFlag(this.controlDb(this.active.dir), "stop");
       return;
     }
-    const a = this.requireActive(name);
-    this.stopAsked ??= Date.now();
-    setControlFlag(this.controlDb(a.dir), "stop");
+    if (this.starting?.name === ref.name) this.startCancelled = true;
+    else if (this.queue.some((q) => q.name === ref.name)) {
+      this.queue = this.queue.filter((q) => q.name !== ref.name);
+      await this.saveQueue();
+    } else if (!["queued", "running"].includes((await this.opts.jobs.read(ref.dir)).status))
+      throw new HttpError(409, `"${ref.name}" isn't running.`, "not_running");
+    const job = await this.opts.jobs.patch(ref.dir, { status: "stopped" });
+    this.emitJob(ref, job, await this.opts.jobs.parts(ref.dir), null);
   }
 
   /** Save a checkpoint, or make samples, at the next step. */
@@ -301,24 +349,26 @@ export class TrainingRunner extends Emitter<Events> {
     if (this.active || this.starting) return;
     const ref = this.queue.shift();
     if (!ref) return;
-    this.starting = true;
-    let failed = false;
+    this.starting = ref;
+    this.startCancelled = false;
     try {
       await this.opts.claimGpu();
-      await this.launch(ref);
+      if (!this.startCancelled) await this.launch(ref);
     } catch (error) {
-      failed = true;
       const message = error instanceof Error ? error.message : String(error);
       const job = await this.opts.jobs
         .patch(ref.dir, { status: "error", error: message, finishedAt: new Date().toISOString() })
         .catch(() => null);
       if (job) this.emitJob(ref, job, await this.opts.jobs.parts(ref.dir), null);
     } finally {
-      this.starting = false;
+      this.starting = null;
+      await this.saveQueue().catch(() => undefined);
     }
-    // Only now: Generate's queue asks `busy` when it hears this.
-    if (failed) this.emit("idle");
-    if (!this.active) void this.next();
+    if (!this.active) {
+      // Failed or stopped before it ran. Only now: Generate's queue asks `busy` when it hears this.
+      this.emit("idle");
+      void this.next();
+    }
   }
 
   private async launch(ref: JobRef): Promise<void> {
@@ -396,6 +446,7 @@ export class TrainingRunner extends Emitter<Events> {
       name: ref.name,
       dir: ref.dir,
       folderId: ref.folderId,
+      profileId: ref.profileId,
       pid,
       startedAt: Date.now(),
       total: job.settings.steps,
@@ -468,6 +519,7 @@ export class TrainingRunner extends Emitter<Events> {
     if (job) this.emitJob(a, job, await this.opts.jobs.parts(a.dir), this.progress);
     this.progress = null;
     this.activeJob = null;
+    if (done) this.emit("done", a);
     this.emit("idle");
     void this.next();
   }

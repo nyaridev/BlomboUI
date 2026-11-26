@@ -2,12 +2,13 @@ import path from "node:path";
 import { Hono } from "hono";
 import {
   CreateJobBody,
+  RevealJobBody,
   TrainerInstallBody,
   type TrainerStatus,
   type TrainingJob,
   type TrainingOverview,
 } from "../../shared/training.ts";
-import { readJson } from "../lib/http.ts";
+import { HttpError, readJson } from "../lib/http.ts";
 import { revealInFileManager } from "../services/system.ts";
 import {
   AITK_PIN,
@@ -85,6 +86,7 @@ export function trainingRoutes(deps: {
       trainerInstalled: deps.fakeTrainer || (await currentTrainer(runtimeDir)) !== null,
       presets: await jobs.presets(),
       jobs: listed,
+      queue: runner.queued,
     };
     return c.json(body);
   });
@@ -114,7 +116,16 @@ export function trainingRoutes(deps: {
   });
 
   r.post("/jobs/:name/stop", async (c) => {
-    await runner.stop(c.req.param("name"));
+    await runner.stop(await jobs.find(c.req.param("name")));
+    return c.json({ ok: true });
+  });
+
+  /** Move the job's folder to the profile's trash. */
+  r.delete("/jobs/:name", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    if (runner.holds(ref.name))
+      throw new HttpError(409, `Stop "${ref.name}" before deleting it.`, "running");
+    await jobs.trash(ref);
     return c.json({ ok: true });
   });
 
@@ -130,7 +141,8 @@ export function trainingRoutes(deps: {
 
   r.post("/jobs/:name/reveal", async (c) => {
     const ref = await jobs.find(c.req.param("name"));
-    await revealInFileManager(path.join(ref.dir, "dataset"));
+    const { folder } = await readJson(c, RevealJobBody);
+    await revealInFileManager(folder === "job" ? ref.dir : path.join(ref.dir, folder));
     return c.json({ ok: true });
   });
 

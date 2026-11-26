@@ -6,8 +6,19 @@
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { queryClient } from "@client/lib/queries";
-import { Badge, Button, Notice, Panel, ProgressBar, PropertyList, toast } from "@client/ui";
-import type { JobStatus, TrainingJob, TrainingPreset } from "@shared/training";
+import {
+  Badge,
+  Button,
+  Dialog,
+  IconButton,
+  Menu,
+  Notice,
+  Panel,
+  ProgressBar,
+  PropertyList,
+  toast,
+} from "@client/ui";
+import type { JobStatus, RevealJobBody, TrainingJob, TrainingPreset } from "@shared/training";
 import { useState } from "react";
 
 const STATUS: Record<
@@ -27,25 +38,46 @@ export function StatusBadge({ status }: { status: JobStatus }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
+const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
+const SUFFIX: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" };
+/** "2nd in line". */
+export function queuePlace(place: number): string {
+  return `${place}${SUFFIX[ORDINAL.select(place)] ?? "th"} in line`;
+}
+
+const reveal = (name: string, folder: RevealJobBody["folder"]) =>
+  void api.revealTrainingJob(name, folder).catch((e: Error) => toast(e.message, "error"));
+
 export function JobPanel({
   job,
   preset,
+  place,
+  onClone,
+  onDeleted,
 }: {
   job: TrainingJob;
   preset: TrainingPreset | undefined;
+  /** Its place in the training queue (1 = next), or null. */
+  place: number | null;
+  onClone: () => void;
+  onDeleted: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const { status, settings } = job.job;
   const running = status === "running";
+  const held = running || status === "queued";
   const p = job.progress;
 
-  const act = async (what: string, run: () => Promise<unknown>) => {
+  const act = async (what: string, run: () => Promise<unknown>): Promise<boolean> => {
     setBusy(what);
     try {
       await run();
       await queryClient.invalidateQueries({ queryKey: ["training"] });
+      return true;
     } catch (e) {
       toast((e as Error).message, "error");
+      return false;
     } finally {
       setBusy(null);
     }
@@ -57,6 +89,9 @@ export function JobPanel({
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="font-mono text-lg font-medium text-fg">{job.name}</h2>
         <StatusBadge status={status} />
+        {status === "queued" && place ? (
+          <span className="text-xs text-fg-3">{queuePlace(place)}</span>
+        ) : null}
         <div className="ml-auto flex flex-wrap gap-2">
           {running ? (
             <>
@@ -106,16 +141,66 @@ export function JobPanel({
             size="sm"
             variant="ghost"
             icon="folder-open"
-            onClick={() =>
-              void api
-                .trainingJobAction(job.name, "reveal")
-                .catch((e: Error) => toast(e.message, "error"))
-            }
+            onClick={() => reveal(job.name, "job")}
           >
             Open folder
           </Button>
+          <Menu
+            trigger={<IconButton icon="more-horizontal" size="sm" label="More for this job" />}
+            items={[
+              {
+                id: "clone",
+                label: "Clone…",
+                icon: "duplicate",
+                hint: "A new job with these settings and a copy of the dataset",
+                onSelect: onClone,
+              },
+              { id: "sep", type: "separator" },
+              {
+                id: "delete",
+                label: "Delete…",
+                icon: "trash",
+                tone: "danger",
+                disabled: held,
+                hint: held ? "Stop it first" : undefined,
+                onSelect: () => setDeleting(true),
+              },
+            ]}
+          />
         </div>
       </div>
+      <Dialog
+        open={deleting}
+        onOpenChange={(o) => !o && setDeleting(false)}
+        title={`Delete ${job.name}?`}
+        width={460}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleting(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              icon="trash"
+              loading={busy === "delete"}
+              onClick={() =>
+                void act("delete", () => api.deleteTrainingJob(job.name)).then((ok) => {
+                  if (!ok) return;
+                  setDeleting(false);
+                  onDeleted();
+                })
+              }
+            >
+              Move to trash
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fg-2">
+          Its whole folder (LoRAs, samples, logs and its copy of the dataset) moves to the profile's
+          trash. Empty the trash yourself to free the space.
+        </p>
+      </Dialog>
 
       {job.job.error ? (
         <Notice tone="danger" title="The last run stopped with a problem">
@@ -140,7 +225,17 @@ export function JobPanel({
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h3 className="label-caps text-fg-3">Dataset</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="label-caps text-fg-3">Dataset</h3>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="folder-open"
+            onClick={() => reveal(job.name, "dataset")}
+          >
+            Open dataset folder
+          </Button>
+        </div>
         {job.parts.length ? (
           <Panel className="divide-y divide-line">
             {job.parts.map((part) => (

@@ -4,7 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrainingJob } from "../../../shared/training.ts";
-import { parsePartFolder } from "../../../shared/training.ts";
+import { JobName, nextVersionName, parsePartFolder } from "../../../shared/training.ts";
 import type { ProfileService } from "../profiles.ts";
 import { TrainingJobs } from "./jobs.ts";
 import { TrainingRunner } from "./runner.ts";
@@ -29,6 +29,7 @@ const PNG = Buffer.from(
 /** Just enough of the profile service: an open profile with one training folder. */
 const profiles = {
   active: "p",
+  dir: () => path.join(tmp, "profile"),
   get: async () => ({
     folders: {
       models: [{ id: "models", name: "Models", path: modelsDir }],
@@ -88,6 +89,56 @@ describe("training jobs", () => {
     expect(parsePartFolder("big_red_car_5")).toEqual({ name: "big_red_car", repeats: 5 });
     expect(parsePartFolder("bob")).toEqual({ name: "bob", repeats: 1 });
   });
+
+  it("suggests the next free version for a clone", () => {
+    expect(nextVersionName("style_k2_v1", [])).toBe("style_k2_v2");
+    expect(nextVersionName("style_k2_v1", ["style_k2_v2", "STYLE_K2_V3"])).toBe("style_k2_v4");
+    expect(nextVersionName("style", ["style"])).toBe("style_v2");
+    const long = nextVersionName(`${"a".repeat(80)}`, []);
+    expect(long).toHaveLength(80);
+    expect(JobName.safeParse(long).success).toBe(true);
+  });
+
+  it("clones a job with its dataset only, and moves a job to the trash", async () => {
+    const source = await newJob("clone_me_v1", 30);
+    await fs.writeFile(path.join(source.dir, "output", "clone_me_v1.safetensors"), "lora");
+    const clone = await jobs.create({ name: "clone_me_v2", preset: "sd15", cloneOf: source.name });
+    expect((await jobs.read(clone.dir)).baseModel).toEqual({ kind: "local", path: base });
+    expect(await jobs.parts(clone.dir)).toEqual(await jobs.parts(source.dir));
+    expect(await fs.readdir(path.join(clone.dir, "output"))).toEqual([]);
+
+    await jobs.trash(clone);
+    expect(await fs.readdir(path.join(tmp, "profile", "trash", "training"))).toEqual([
+      "clone_me_v2",
+    ]);
+    expect((await jobs.list()).some((j) => j.name === "clone_me_v2")).toBe(false);
+  });
+
+  it("keeps its queue through a restart, and stops a job it lost", async () => {
+    const long = await newJob("queue_long", 100_000);
+    const waiting = await newJob("queue_waiting", 30);
+    const first = makeRunner();
+    await first.runner.start(long);
+    await first.until(long.name, (j) => (j.progress?.step ?? 0) > 2);
+    await first.runner.start(waiting);
+    expect(first.runner.queued).toEqual(["queue_waiting"]);
+    first.runner.shutdown();
+
+    const second = makeRunner();
+    await second.runner.reattach();
+    expect(second.runner.queued).toEqual(["queue_waiting"]);
+    await second.runner.stop(waiting);
+    expect(second.runner.queued).toEqual([]);
+    expect((await jobs.read(waiting.dir)).status).toBe("stopped");
+    await second.runner.stop(long);
+    await second.until(long.name, (j) => j.job.status === "stopped");
+
+    // job.json says running, but no runner has it (BlomboUI restarted while it started).
+    await jobs.patch(waiting.dir, { status: "running" });
+    await makeRunner().runner.stop(waiting);
+    expect((await jobs.read(waiting.dir)).status).toBe("stopped");
+    await expect(makeRunner().runner.stop(waiting)).rejects.toThrow(/isn't running/);
+  }, 30_000);
 
   it("makes the job folder, trains it to the end and writes everything in its place", async () => {
     const ref = await newJob("minecraft_style_k2_v1", 30);
@@ -152,7 +203,7 @@ describe("training jobs", () => {
     const first = makeRunner();
     await first.runner.start(stopping);
     await first.until("stop_me", (j) => (j.progress?.step ?? 0) > 3);
-    await first.runner.stop("stop_me");
+    await first.runner.stop(stopping);
     expect((await first.until("stop_me", (j) => j.job.status === "stopped")).job.error).toBeNull();
 
     const ref = await newJob("outlives_the_server", 300);

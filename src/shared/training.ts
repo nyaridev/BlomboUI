@@ -137,6 +137,18 @@ export function partFolderName(name: string, repeats: number): string {
   return `${name}_${repeats}`;
 }
 
+/** Clone's suggestion: `style_v1` → `style_v2` (the next free one), `style` → `style_v2`. */
+export function nextVersionName(name: string, taken: string[]): string {
+  const m = /^(.*?)_v(\d+)$/.exec(name);
+  const stem = m?.[1] || name;
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  for (let n = m ? Number(m[2]) + 1 : 2; ; n++) {
+    const suffix = `_v${n}`;
+    const candidate = stem.slice(0, 80 - suffix.length) + suffix;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 export const BaseModel = z.discriminatedUnion("kind", [
   /** A checkpoint file from the models folders (SD 1.5, SDXL): passed to ai-toolkit as is. */
   z.object({ kind: z.literal("local"), path: z.string().min(1) }),
@@ -223,7 +235,8 @@ export type BaseModelPick = z.infer<typeof BaseModelPick>;
 export const CreateJobBody = z.object({
   name: JobName,
   preset: z.string().min(1),
-  baseModel: BaseModelPick,
+  /** Required, except for a clone, which keeps its source's unless another is picked. */
+  baseModel: BaseModelPick.optional(),
   triggerWord: z.string().trim().max(80).default(""),
   /** Dataset parts to make (empty folders to drop images into); more can be added later. */
   parts: z
@@ -232,8 +245,15 @@ export const CreateJobBody = z.object({
     .default([]),
   /** Anything not given comes from the preset's defaults. */
   settings: JobSettings.partial().default({}),
+  /** Clone: copy this job's dataset/ folders (then `parts` is ignored). */
+  cloneOf: JobName.optional(),
 });
 export type CreateJobBody = z.input<typeof CreateJobBody>;
+
+/** A job's folders, for Open folder. */
+export const JOB_FOLDERS = ["job", "dataset", "output", "logs"] as const;
+export const RevealJobBody = z.object({ folder: z.enum(JOB_FOLDERS).default("job") });
+export type RevealJobBody = z.input<typeof RevealJobBody>;
 
 /* ── model presets (presets/training/models/<id>.json) ────────────────────── */
 
@@ -262,5 +282,7 @@ export const TrainingOverview = z.object({
   trainerInstalled: z.boolean(),
   presets: z.array(TrainingPreset),
   jobs: z.array(TrainingJob),
+  /** The waiting jobs' names, next first. */
+  queue: z.array(z.string()),
 });
 export type TrainingOverview = z.infer<typeof TrainingOverview>;

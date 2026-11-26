@@ -12,8 +12,9 @@ import { followTopic, useLive } from "@client/lib/live";
 import { queryClient, useTrainingOverview } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { Button, EmptyState, Spinner, toast } from "@client/ui";
+import type { TrainingJob } from "@shared/training";
 import { useEffect, useMemo, useState } from "react";
-import { JobPanel, StatusBadge } from "./JobPanel";
+import { JobPanel, queuePlace, StatusBadge } from "./JobPanel";
 import { NewJobDialog } from "./NewJobDialog";
 
 function openSettings(page: "training" | "files"): void {
@@ -29,6 +30,7 @@ export function TrainingView() {
   const live = useLive((s) => s.trainingJobs);
   const [picked, setPicked] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [cloning, setCloning] = useState<TrainingJob | null>(null);
   const [adding, setAdding] = useState(false);
 
   const jobs = useMemo(
@@ -36,6 +38,8 @@ export function TrainingView() {
     [overview.data, live],
   );
   const job = jobs.find((j) => j.name === picked) ?? jobs[0] ?? null;
+  const queue = overview.data?.queue ?? [];
+  const placeOf = (name: string) => (queue.includes(name) ? queue.indexOf(name) + 1 : null);
 
   if (overview.isLoading)
     return (
@@ -139,6 +143,8 @@ export function TrainingView() {
                   <span className="font-mono text-2xs text-fg-3 tabular">
                     {j.progress.step} / {j.progress.totalSteps}
                   </span>
+                ) : j.job.status === "queued" && placeOf(j.name) ? (
+                  <span className="text-2xs text-fg-3">{queuePlace(placeOf(j.name) ?? 0)}</span>
                 ) : null}
               </button>
             </li>
@@ -147,7 +153,14 @@ export function TrainingView() {
       </aside>
       <main className="min-h-0 flex-1 overflow-auto p-6 max-lg:p-4">
         {job ? (
-          <JobPanel job={job} preset={data.presets.find((p) => p.id === job.job.preset)} />
+          <JobPanel
+            key={job.name}
+            job={job}
+            preset={data.presets.find((p) => p.id === job.job.preset)}
+            place={placeOf(job.name)}
+            onClone={() => setCloning(job)}
+            onDeleted={() => setPicked(null)}
+          />
         ) : (
           <div className="grid h-full place-items-center">
             <EmptyState
@@ -169,6 +182,17 @@ export function TrainingView() {
         presets={data.presets}
         onCreated={(j) => setPicked(j.name)}
       />
+      {cloning ? (
+        <NewJobDialog
+          key={cloning.name}
+          open
+          onClose={() => setCloning(null)}
+          presets={data.presets}
+          onCreated={(j) => setPicked(j.name)}
+          cloneFrom={cloning}
+          taken={jobs.map((j) => j.name)}
+        />
+      ) : null}
     </div>
   );
 }

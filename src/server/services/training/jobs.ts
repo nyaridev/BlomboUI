@@ -26,17 +26,18 @@ import {
   TrainingJobFile,
   TrainingPreset,
 } from "../../../shared/training.ts";
-import { exists, resolveInside, writeJsonAtomic } from "../../lib/fsx.ts";
+import { exists, freePath, movePath, resolveInside, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
 import type { ProfileService } from "../profiles.ts";
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 
-/** Where a job is: its folder and the training folder it's in. */
+/** Where a job is: its folder, the training folder it's in and that folder's profile. */
 export interface JobRef {
   name: string;
   dir: string;
   folderId: string;
+  profileId: string;
 }
 
 export class TrainingJobs {
@@ -111,6 +112,7 @@ export class TrainingJobs {
 
   /** Every job in the open profile's training folders. */
   async list(): Promise<JobRef[]> {
+    const profileId = this.profiles.active ?? "";
     const seen = new Set<string>();
     const out: JobRef[] = [];
     for (const folder of await this.folders()) {
@@ -121,7 +123,7 @@ export class TrainingJobs {
         const dir = path.join(folder.path, e.name);
         if (!(await exists(path.join(dir, "job.json")))) continue;
         seen.add(key);
-        out.push({ name: e.name, dir, folderId: folder.id });
+        out.push({ name: e.name, dir, folderId: folder.id, profileId });
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -187,7 +189,10 @@ export class TrainingJobs {
     return { kind: "local", path: file };
   }
 
-  /** Make a job folder with its logs/, output/ and dataset part folders. */
+  /**
+   * Make a job folder with its logs/, output/ and dataset part folders. A clone copies its
+   * source's dataset/ folders instead (only those: not its LoRAs, logs or samples).
+   */
   async create(input: CreateJobBody): Promise<JobRef> {
     const body = CreateJobSchema.parse(input);
     const [main] = await this.folders();
@@ -196,13 +201,19 @@ export class TrainingJobs {
     if ((await this.list()).some((j) => j.name.toLowerCase() === body.name))
       throw new HttpError(409, `There's already a job named "${body.name}".`, "exists");
     const preset = await this.preset(body.preset);
-    if (!preset.sources.includes(body.baseModel.kind))
+    const source = body.cloneOf ? await this.find(body.cloneOf) : null;
+    const baseModel = body.baseModel
+      ? await this.resolveBase(body.baseModel)
+      : source
+        ? (await this.read(source.dir)).baseModel
+        : null;
+    if (!baseModel) throw new HttpError(400, "Pick a base model.", "base");
+    if (!preset.sources.includes(baseModel.kind))
       throw new HttpError(
         400,
         `${preset.label} can't train from that kind of base model.`,
         "source",
       );
-    const baseModel = await this.resolveBase(body.baseModel);
     const dir = path.join(main.path, body.name);
     if (await exists(dir))
       throw new HttpError(409, `${main.name} already has a "${body.name}" folder.`, "exists");
@@ -213,13 +224,28 @@ export class TrainingJobs {
       settings: { ...preset.defaults, ...body.settings },
       createdAt: new Date().toISOString(),
     });
-    for (const sub of ["logs", "output", "dataset"])
-      await fs.mkdir(path.join(dir, sub), { recursive: true });
-    for (const p of body.parts)
-      await fs.mkdir(path.join(dir, "dataset", partFolderName(p.name, p.repeats)), {
+    for (const sub of ["logs", "output"]) await fs.mkdir(path.join(dir, sub), { recursive: true });
+    if (source && (await exists(path.join(source.dir, "dataset"))))
+      await fs.cp(path.join(source.dir, "dataset"), path.join(dir, "dataset"), {
         recursive: true,
+        errorOnExist: true,
+        force: false,
       });
+    await fs.mkdir(path.join(dir, "dataset"), { recursive: true });
+    if (!source)
+      for (const p of body.parts)
+        await fs.mkdir(path.join(dir, "dataset", partFolderName(p.name, p.repeats)), {
+          recursive: true,
+        });
     await writeJsonAtomic(path.join(dir, "job.json"), job);
-    return { name: body.name, dir, folderId: main.id };
+    return { name: body.name, dir, folderId: main.id, profileId: this.profiles.active ?? "" };
+  }
+
+  /** Move a job's whole folder to its profile's trash (the caller makes sure it isn't running). */
+  async trash(ref: JobRef): Promise<void> {
+    const target = await freePath(
+      path.join(this.profiles.dir(ref.profileId), "trash", "training", ref.name),
+    );
+    await movePath(ref.dir, target);
   }
 }

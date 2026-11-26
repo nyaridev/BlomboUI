@@ -128,6 +128,7 @@ import type { Settings, SettingsPatch } from "@shared/settings";
 import type { SpeedInfo } from "@shared/speed";
 import type {
   CreateJobBody,
+  RevealJobBody,
   TrainerInstallBody,
   TrainerInstallState,
   TrainerStatus,
@@ -584,8 +585,13 @@ export const api = {
   createTrainingJob: (body: CreateJobBody) => request<TrainingJob>("POST", "/training/jobs", body),
   startTrainingJob: (name: string) =>
     request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(name)}/start`),
-  trainingJobAction: (name: string, action: "stop" | "save" | "sample" | "reveal") =>
+  trainingJobAction: (name: string, action: "stop" | "save" | "sample") =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/${action}`),
+  revealTrainingJob: (name: string, folder: RevealJobBody["folder"]) =>
+    request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/reveal`, { folder }),
+  /** Moves the job's folder to the profile's trash. */
+  deleteTrainingJob: (name: string) =>
+    request<{ ok: true }>("DELETE", `/training/jobs/${encodeURIComponent(name)}`),
   /** What a workflow needs that ComfyUI doesn't have, and its fixes (ADR-0018). */
   workflowHealth: (id: string, values: Record<string, unknown>) =>
     request<WorkflowHealth>("POST", `/workflows/${id}/health`, { values }),

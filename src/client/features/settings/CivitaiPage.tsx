@@ -9,7 +9,6 @@ import { useLive } from "@client/lib/live";
 import { qk, useCivitaiAccount, useSettings, useUpdateSettings } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
-  Badge,
   Button,
   Chip,
   Field,
@@ -41,6 +40,7 @@ import {
 } from "@shared/settings";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { ApiKeyAccount } from "./ApiKeyAccount";
 import { SettingsSection } from "./common";
 
 const EXAMPLE: PlanInput = {
@@ -275,139 +275,35 @@ function Account({ site, onSite }: { site: CivitaiSite; onSite: (site: CivitaiSi
   const account = useCivitaiAccount();
   const qc = useQueryClient();
   const profileId = useSession((s) => s.profileId);
-  const [key, setKey] = useState("");
-  const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const a = account.data;
-  const done = (next: Awaited<ReturnType<typeof api.civitaiAccount>>) => {
-    qc.setQueryData(qk.civitaiAccount(profileId), next);
-    void qc.invalidateQueries({ queryKey: qk.civitai(profileId) });
-    setKey("");
-    setEditing(false);
-    setError(null);
-  };
-  const submit = async (check: boolean) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await api.setCivitaiKey(key.trim(), check);
-      done(next);
-      toast(next.username ? `Connected as ${next.username}` : "API key saved", "success");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <SettingsSection title="Account" icon="globe">
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-lg bg-field text-accent-ink">
-            <Icon name="globe" size={20} />
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm font-semibold text-fg">Civitai account</span>
-            <span className="text-xs text-fg-3">
-              {a?.keySet
-                ? a.username
-                  ? `Connected as ${a.username} · key ending in ${a.keyHint}`
-                  : `Key ending in ${a.keyHint} saved (not checked)`
-                : "Browsing works without a key. Early-access and some other downloads need one."}
-            </span>
-          </div>
-          {a?.keySet ? (
-            <Badge tone="success">
-              <Icon name="check" size={11} /> Key saved
-            </Badge>
-          ) : null}
-        </div>
-        {!a?.keySet || editing ? (
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit(true);
-            }}
-          >
-            <div className="flex gap-2">
-              <TextField
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                mono
-                icon="lock"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder="Paste your Civitai API key"
-                className="flex-1"
-                invalid={Boolean(error)}
-                aria-label="Civitai API key"
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                loading={busy}
-                disabled={key.trim().length < 8}
-              >
-                Check and save
-              </Button>
-              {editing ? (
-                <Button variant="ghost" onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
-              ) : null}
-            </div>
-            {error ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-danger">
-                <Icon name="errors" size={13} />
-                {error}
-                {/Can't reach|took too long/.test(error) ? (
-                  <Button size="sm" variant="ghost" onClick={() => void submit(false)}>
-                    Save without checking
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              <span className="text-xs text-fg-3">
-                Create one on{" "}
-                <a
-                  href={`${CIVITAI_SITE_URLS[site]}/user/account`}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="text-accent-ink hover:underline"
-                >
-                  civitai.{site} → Account settings → API keys
-                </a>
-                . It stays on this computer, in this profile's folder.
-              </span>
-            )}
-          </form>
-        ) : (
-          <div className="flex gap-1.5">
-            <Button size="sm" icon="edit" onClick={() => setEditing(true)}>
-              Replace key
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="trash"
-              onClick={() =>
-                void api
-                  .removeCivitaiKey()
-                  .then((next) => {
-                    done(next);
-                    toast("API key removed", "success");
-                  })
-                  .catch((e: Error) => toast(e.message, "error"))
-              }
+      <ApiKeyAccount
+        title="Civitai account"
+        icon="globe"
+        account={account.data}
+        idle="Browsing works without a key. Early-access and some other downloads need one."
+        label="Civitai API key"
+        help={
+          <>
+            Create one on{" "}
+            <a
+              href={`${CIVITAI_SITE_URLS[site]}/user/account`}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-accent-ink hover:underline"
             >
-              Remove key
-            </Button>
-          </div>
-        )}
-      </div>
+              civitai.{site} → Account settings → API keys
+            </a>
+            . It stays on this computer, in this profile's folder.
+          </>
+        }
+        save={api.setCivitaiKey}
+        remove={api.removeCivitaiKey}
+        onChange={(next) => {
+          qc.setQueryData(qk.civitaiAccount(profileId), next);
+          void qc.invalidateQueries({ queryKey: qk.civitai(profileId) });
+        }}
+      />
       <Field
         label="Site"
         layout="left"

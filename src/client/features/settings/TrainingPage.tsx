@@ -2,11 +2,13 @@
  * Settings → Training (ADR-0023): the LoRA trainer, ai-toolkit. BlomboUI is pinned to one
  * version (a commit) and installs it into runtime/trainers/ai-toolkit/<version>-<commit>/ with
  * a progress view, like a ComfyUI slot. Progress comes over the live bus, so it survives a
- * reload. A new version installs beside the old ones; removing old ones is up to you.
+ * reload. A new version installs beside the old ones; removing old ones is up to you. Also the
+ * profile's Hugging Face key, which reaches the trainer as HF_TOKEN (ADR-0023 §5).
  */
 import { api } from "@client/lib/api";
 import { followTopic, useLive } from "@client/lib/live";
-import { useTrainer } from "@client/lib/queries";
+import { qk, useHuggingFaceAccount, useTrainer } from "@client/lib/queries";
+import { useSession } from "@client/lib/session";
 import { Button, Field, Panel, PropertyList, Select, toast } from "@client/ui";
 import {
   type CudaBuild,
@@ -14,7 +16,9 @@ import {
   type TrainerInstall,
   type TrainerInstallState,
 } from "@shared/training";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { ApiKeyAccount } from "./ApiKeyAccount";
 import { PageHeader } from "./common";
 import { InstallProgress } from "./InstallProgress";
 
@@ -98,8 +102,50 @@ export function TrainingPage() {
             <OtherInstalls installs={others} />
           </Field>
         ) : null}
+
+        <Field
+          label="Hugging Face"
+          layout="left"
+          hint="A base model from Hugging Face downloads on its job's first start, into the trainer's cache. Gated models need your key, from an account that accepted their terms."
+        >
+          <Panel className="p-4">
+            <HuggingFaceKey />
+          </Panel>
+        </Field>
       </div>
     </>
+  );
+}
+
+function HuggingFaceKey() {
+  const account = useHuggingFaceAccount();
+  const qc = useQueryClient();
+  const profileId = useSession((s) => s.profileId);
+  return (
+    <ApiKeyAccount
+      title="Hugging Face account"
+      icon="lock"
+      account={account.data}
+      idle="Open models download without a key. Gated ones need one."
+      label="Hugging Face key"
+      help={
+        <>
+          Create a Read token on{" "}
+          <a
+            href="https://huggingface.co/settings/tokens"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-accent-ink hover:underline"
+          >
+            huggingface.co → Settings → Access Tokens
+          </a>
+          . It stays on this computer, in this profile's folder, and goes only to the trainer.
+        </>
+      }
+      save={api.setHuggingFaceKey}
+      remove={api.removeHuggingFaceKey}
+      onChange={(next) => qc.setQueryData(qk.huggingFaceAccount(profileId), next)}
+    />
   );
 }
 

@@ -12,6 +12,7 @@ import {
   SAMPLE_THUMB,
   trainedLoraName,
 } from "../../../shared/training.ts";
+import { HttpError } from "../../lib/http.ts";
 import type { ProfileService } from "../profiles.ts";
 import { TrainingJobs } from "./jobs.ts";
 import { TrainingRunner } from "./runner.ts";
@@ -53,9 +54,19 @@ const jobs = new TrainingJobs({
   onLorasCopied: () => lorasCopied++,
 });
 
+/** The profile's Hugging Face key, and one repo it can't read. */
+const HF_KEY = "hf_runner_test_key";
+const hub = {
+  token: async () => HF_KEY,
+  checkAccess: async (repo: string) => {
+    if (repo === "org/gated") throw new HttpError(400, `${repo} is gated.`, "hf_gated");
+  },
+};
+
 function makeRunner() {
   const runner = new TrainingRunner({
     jobs,
+    hub,
     runtimeDir: runtime,
     root,
     fakeTrainer: true,
@@ -118,6 +129,33 @@ describe("training jobs", () => {
     const long = nextVersionName(`${"a".repeat(80)}`, []);
     expect(long).toHaveLength(80);
     expect(JobName.safeParse(long).success).toBe(true);
+  });
+
+  it("starts a Hugging Face job only when the key can read the repo, and gives the key only as HF_TOKEN", async () => {
+    const { runner, until } = makeRunner();
+    const hfJob = async (name: string, repo: string) => {
+      const ref = await jobs.create({
+        name,
+        preset: "sd15",
+        baseModel: { kind: "hf", repo },
+        triggerWord: "mc",
+        parts: [{ name: "steve", repeats: 2 }],
+        settings: { steps: 5 },
+      });
+      await fs.writeFile(path.join(ref.dir, "dataset", "steve_2", "a.png"), PNG);
+      return ref;
+    };
+    const gated = await hfJob("hf_gated_v1", "org/gated");
+    await expect(runner.start(gated)).rejects.toThrow(/gated/);
+    expect((await jobs.read(gated.dir)).status).toBe("draft");
+
+    const open = await hfJob("hf_open_v1", "stable-diffusion-v1-5/stable-diffusion-v1-5");
+    await runner.start(open);
+    await until(open.name, (j) => j.job.status === "done");
+    const log = await fs.readFile(path.join(open.dir, "logs", "log.txt"), "utf8");
+    expect(log).toContain("base model stable-diffusion-v1-5/stable-diffusion-v1-5, HF_TOKEN set");
+    for (const file of ["logs/log.txt", "logs/config.json", "job.json"])
+      expect(await fs.readFile(path.join(open.dir, file), "utf8")).not.toContain(HF_KEY);
   });
 
   it("clones a job with its dataset only, and moves a job to the trash", async () => {

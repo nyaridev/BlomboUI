@@ -9,6 +9,7 @@
  * checkpoint files (`<name>_<step>.safetensors`, then `<name>.safetensors`) and sample images
  * into <training_folder>/output/, and honors stop, save_now and sample_now. A run resumes from
  * the newest checkpoint, as ai-toolkit does. FAKE_TRAINER_STEP_MS sets the pace (default 40).
+ * Its first lines name the base model and whether HF_TOKEN was set.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -60,6 +61,10 @@ for (const f of fs.readdirSync(out)) {
 }
 const total: number = p.train.steps;
 console.log(`fake trainer: ${name}, steps ${step}/${total}`);
+// Whether a Hugging Face key arrived (never the key), so the runner's tests can check the path.
+console.log(
+  `fake trainer: base model ${p.model.name_or_path}, HF_TOKEN ${process.env.HF_TOKEN ? "set" : "unset"}`,
+);
 set("status = 'running', info = ?", "Training");
 
 const timer = setInterval(() => {

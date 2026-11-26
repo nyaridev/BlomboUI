@@ -88,7 +88,9 @@ src/
 │   │   │                 rows copied in on the first start) · datasets (the _datasets/ library:
 │   │   │                 images, captions, stem clashes, trash, copy-in) ·
 │   │   │                 config (pure: job + preset → ai-toolkit config) ·
-│   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff) ·
+│   │   │                 hub (the Hugging Face key: whoami, and the repo access check before a start) ·
+│   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff,
+│   │   │                 the key only as HF_TOKEN) ·
 │   │   │                 metrics (loss_log.db → curves) · logfile (the log's tail and live pieces) ·
 │   │   │                 fixtures/fake-trainer
 │   │   ├── civitai/      api (cached client) · images (proxy) · normalize · fixtures/fake-civitai
@@ -114,7 +116,8 @@ src/
 │   │                 palette and shortcuts run) · Palette (Ctrl+K) · useShortcuts
 │   ├── features/     profiles · generate · compare (Generate's sub-view) · gallery · fileinfo ·
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
-│   │                 wildcards (Models → Wildcards: View, Editor) · settings · downloads ·
+│   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the
+│   │                 Civitai and Hugging Face keys) · downloads ·
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log; datasets,
 │   │                 each a grid of images with their captions)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·

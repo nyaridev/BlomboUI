@@ -168,6 +168,30 @@ export const BaseModel = z.discriminatedUnion("kind", [
 ]);
 export type BaseModel = z.infer<typeof BaseModel>;
 
+/* ── Hugging Face (ADR-0023 §5) ───────────────────────────────────────────── */
+
+/** The profile's Hugging Face key, as the client sees it: never the key itself. */
+export const HuggingFaceAccount = z.object({
+  keySet: z.boolean(),
+  /** The last four characters, to tell keys apart. */
+  keyHint: z.string().nullable(),
+  username: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+});
+export type HuggingFaceAccount = z.infer<typeof HuggingFaceAccount>;
+
+export const SetHuggingFaceKeyBody = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(8, "That's too short for a Hugging Face key.")
+    .max(200)
+    .regex(/^[A-Za-z0-9_-]+$/, "A Hugging Face key has only letters, numbers and _."),
+  /** Check the key with Hugging Face before saving (on by default). */
+  check: z.boolean().default(true),
+});
+export type SetHuggingFaceKeyBody = z.input<typeof SetHuggingFaceKeyBody>;
+
 /** What a job trains with; a new job starts from its preset's `defaults`. */
 export const JobSettings = z.object({
   steps: z.number().int().min(1).max(200_000),

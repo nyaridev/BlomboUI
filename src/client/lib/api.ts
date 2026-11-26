@@ -130,6 +130,7 @@ import type {
   AddedDatasetImage,
   CreateJobBody,
   DatasetDetail,
+  HuggingFaceAccount,
   RevealJobBody,
   TrainerInstallBody,
   TrainerInstallState,
@@ -584,6 +585,11 @@ export const api = {
   cancelTrainerInstall: () =>
     request<TrainerInstallState>("POST", "/training/trainer/install/cancel"),
   revealTrainer: () => request<{ ok: true }>("POST", "/training/trainer/reveal"),
+  /** The profile's Hugging Face key: write-only, the answer says only whether one is set. */
+  huggingFaceAccount: () => request<HuggingFaceAccount>("GET", "/training/huggingface"),
+  setHuggingFaceKey: (key: string, check = true) =>
+    request<HuggingFaceAccount>("PUT", "/training/huggingface/key", { key, check }),
+  removeHuggingFaceKey: () => request<HuggingFaceAccount>("DELETE", "/training/huggingface/key"),
   trainingOverview: () => request<TrainingOverview>("GET", "/training/overview"),
   /** Add the suggested training folder to the open profile. */
   addTrainingFolder: () => request<{ ok: true }>("POST", "/training/folder"),

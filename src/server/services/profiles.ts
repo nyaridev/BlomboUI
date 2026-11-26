@@ -77,7 +77,10 @@ export class ProfileService extends Emitter<ProfileEvents> {
 
   async updateSecrets(
     id: string,
-    patch: { civitai?: Partial<ProfileSecrets["civitai"]> },
+    patch: {
+      civitai?: Partial<ProfileSecrets["civitai"]>;
+      huggingface?: Partial<ProfileSecrets["huggingface"]>;
+    },
   ): Promise<ProfileSecrets> {
     await this.get(id);
     let current: ProfileSecrets;
@@ -94,6 +97,7 @@ export class ProfileService extends Emitter<ProfileEvents> {
     const next = ProfileSecrets.parse({
       ...current,
       civitai: { ...current.civitai, ...patch.civitai },
+      huggingface: { ...current.huggingface, ...patch.huggingface },
     });
     await writeJsonAtomic(this.secretsFile(id), next);
     return next;

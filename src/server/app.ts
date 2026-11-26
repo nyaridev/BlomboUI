@@ -89,6 +89,7 @@ export function createApp(services: Services) {
     "/training",
     trainingRoutes({
       installer: services.trainer,
+      hub: services.trainingHub,
       jobs: services.trainingJobs,
       runner: services.training,
       runtimeDir: config.runtimeDir,

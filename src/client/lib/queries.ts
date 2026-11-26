@@ -101,6 +101,8 @@ export const qk = {
   nodeInstall: ["node-install"] as const,
   /** The LoRA trainer's installs and the pinned version (ADR-0023). */
   trainer: ["trainer"] as const,
+  /** The profile's Hugging Face key, as the server describes it (never the key). */
+  huggingFaceAccount: (profileId: string | null) => ["huggingface-account", profileId] as const,
   /** The open profile's training folders, presets and jobs. */
   training: (profileId: string | null) => ["training", profileId] as const,
   /** A job's samples and LoRAs; `training.files` messages refresh it. */
@@ -932,6 +934,15 @@ export function useNodeInstall() {
 }
 
 /* ── Civitai ─────────────────────────────────────────────────────────────── */
+
+export function useHuggingFaceAccount() {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.huggingFaceAccount(profileId),
+    queryFn: api.huggingFaceAccount,
+    enabled: profileId !== null,
+  });
+}
 
 export function useCivitaiAccount() {
   const profileId = useSession((s) => s.profileId);

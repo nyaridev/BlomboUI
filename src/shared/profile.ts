@@ -255,19 +255,23 @@ export function slugifyProfileName(name: string): string {
 }
 
 /**
- * data/profiles/<id>/secrets.json: the profile's Civitai API key. Kept apart from profile.json so
- * copying or sharing a profile's settings never carries it, and never sent to the client (the
- * API answers only whether a key is set, with its last four characters).
+ * data/profiles/<id>/secrets.json: the profile's Civitai and Hugging Face keys. Kept apart from
+ * profile.json so copying or sharing a profile's settings never carries them, and never sent to
+ * the client (the API answers only whether a key is set, with its last four characters).
  */
+const SavedKey = z
+  .object({
+    key: z.string().nullable().default(null),
+    /** The user the key belongs to, from the last check. */
+    username: z.string().nullable().default(null),
+    checkedAt: z.string().nullable().default(null),
+  })
+  .prefault({});
+
 export const ProfileSecrets = z.object({
   version: z.literal(1).default(1),
-  civitai: z
-    .object({
-      key: z.string().nullable().default(null),
-      /** The Civitai user the key belongs to, from the last check. */
-      username: z.string().nullable().default(null),
-      checkedAt: z.string().nullable().default(null),
-    })
-    .prefault({}),
+  civitai: SavedKey,
+  /** Reaches the trainer only as HF_TOKEN (ADR-0023 §5). */
+  huggingface: SavedKey,
 });
 export type ProfileSecrets = z.infer<typeof ProfileSecrets>;

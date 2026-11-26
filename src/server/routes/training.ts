@@ -10,6 +10,7 @@ import {
   DATASET_THUMB,
   RevealJobBody,
   SAMPLE_THUMB,
+  SetHuggingFaceKeyBody,
   TrainerInstallBody,
   type TrainerStatus,
   type TrainingCurves,
@@ -27,21 +28,23 @@ import {
   listTrainerInstalls,
   trainersRoot,
 } from "../services/training/aitk.ts";
+import type { TrainingHub } from "../services/training/hub.ts";
 import type { TrainerInstaller } from "../services/training/installer.ts";
 import type { JobRef, TrainingJobs } from "../services/training/jobs.ts";
 import { readLogTail } from "../services/training/logfile.ts";
 import { readCurves } from "../services/training/metrics.ts";
 import type { TrainingRunner } from "../services/training/runner.ts";
 
-/** LoRA training (ADR-0023): the trainer install, training folders and jobs. */
+/** LoRA training (ADR-0023): the trainer install, the Hugging Face key, folders and jobs. */
 export function trainingRoutes(deps: {
   installer: TrainerInstaller;
+  hub: TrainingHub;
   jobs: TrainingJobs;
   runner: TrainingRunner;
   runtimeDir: string;
   fakeTrainer: boolean;
 }) {
-  const { installer, jobs, runner, runtimeDir } = deps;
+  const { installer, hub, jobs, runner, runtimeDir } = deps;
   const r = new Hono();
 
   const describe = async (ref: JobRef): Promise<TrainingJob> => ({
@@ -81,6 +84,17 @@ export function trainingRoutes(deps: {
     );
     return c.json({ ok: true });
   });
+
+  /* ── the Hugging Face key (write-only) ───────────────────────────────── */
+
+  r.get("/huggingface", async (c) => c.json(await hub.account()));
+
+  r.put("/huggingface/key", async (c) => {
+    const body = await readJson(c, SetHuggingFaceKeyBody);
+    return c.json(await hub.setKey(body.key, body.check));
+  });
+
+  r.delete("/huggingface/key", async (c) => c.json(await hub.removeKey()));
 
   /* ── folders and jobs ────────────────────────────────────────────────── */
 

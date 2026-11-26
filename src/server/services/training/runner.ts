@@ -37,6 +37,7 @@ import {
   venvPython,
 } from "./aitk.ts";
 import { buildAitkConfig } from "./config.ts";
+import type { TrainingHub } from "./hub.ts";
 import type { JobRef, TrainingJobs } from "./jobs.ts";
 import { LOG_CHUNK, readLogPiece, readLogTail } from "./logfile.ts";
 
@@ -90,6 +91,8 @@ async function outputStamp(dir: string): Promise<string> {
 
 export interface RunnerOptions {
   jobs: TrainingJobs;
+  /** The job's profile's Hugging Face key (HF_TOKEN) and the check that it can read a repo. */
+  hub: Pick<TrainingHub, "token" | "checkAccess">;
   runtimeDir: string;
   /** BlomboUI's folder (src/trainer/blombo_run.py lives there). */
   root: string;
@@ -322,6 +325,9 @@ export class TrainingRunner extends Emitter<Events> {
       );
     if (!this.opts.fakeTrainer && !(await currentTrainer(this.opts.runtimeDir)))
       throw new HttpError(409, "Install the trainer first (Settings → Training).", "no_trainer");
+    // Here, not at launch: a gated repo says so at once and never holds Generate.
+    const { baseModel } = await this.opts.jobs.read(ref.dir);
+    if (baseModel.kind === "hf") await this.opts.hub.checkAccess(baseModel.repo, ref.profileId);
     const job = await this.opts.jobs.patch(ref.dir, { status: "queued", error: null });
     this.emitJob(ref, job, parts, null);
     this.queue.push(ref);
@@ -447,6 +453,7 @@ export class TrainingRunner extends Emitter<Events> {
         configFile,
       ];
     }
+    const hfToken = await this.opts.hub.token(ref.profileId);
     const out = openSync(logFile, "a");
     let pid: number | undefined;
     try {
@@ -463,6 +470,8 @@ export class TrainingRunner extends Emitter<Events> {
           AITK_JOB_ID: CONTROL_ID,
           BLOMBO_LOSS_LOG: path.join(logs, "loss_log.db"),
           CUDA_DEVICE_ORDER: "PCI_BUS_ID",
+          // The only way the key reaches the trainer: never in config.json, job.json or the log.
+          ...(hfToken ? { HF_TOKEN: hfToken } : {}),
         },
       });
       child.on("error", () => {});

@@ -1,6 +1,6 @@
 /**
  * New training job (ADR-0023 §6): a name (its folder and its LoRA's name), the model preset,
- * a base model from the models folders, the concept, a trigger word (required by some
+ * a base model from the models folders or the preset's Hugging Face repo, the concept, a trigger word (required by some
  * concepts), steps, and the dataset parts. A part is a library dataset, copied into
  * `dataset/<name>_<repeats>/` when the job first starts, or an empty folder of that name to drop
  * images and captions into. The rest of the settings come from the preset, the sample prompts
@@ -23,6 +23,7 @@ import {
   toast,
 } from "@client/ui";
 import {
+  type BaseModelPick,
   DEFAULT_CONCEPT,
   JobName,
   type JobSettings,
@@ -45,8 +46,18 @@ interface PartRow {
 
 let nextKey = 0;
 const SAME = "same";
+/** The preset's Hugging Face repo: "hf:<repo>" (a local model is "<root>|<id>"). */
+const HF = "hf:";
 /** No library dataset: an empty folder ("_" can't start a dataset's name). */
 const EMPTY = "_empty";
+
+/** The Base model field's value as the server takes it; SAME keeps the clone's source's. */
+function pickOf(value: string): BaseModelPick | undefined {
+  if (value === SAME) return undefined;
+  if (value.startsWith(HF)) return { kind: "hf", repo: value.slice(HF.length) };
+  const [root, ...rest] = value.split("|");
+  return { kind: "local", root: root ?? "", id: rest.join("|") };
+}
 
 export function NewJobDialog({
   open,
@@ -74,6 +85,7 @@ export function NewJobDialog({
   const [name, setName] = useState(() => (cloneFrom ? nextVersionName(cloneFrom.name, taken) : ""));
   const [presetId, setPresetId] = useState(source?.preset ?? presets[0]?.id ?? "");
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+  const hfRepo = preset?.sources.includes("hf") ? preset.hfRepo : null;
   // "root|id" of a local model, or SAME: the clone's source's base model.
   const [base, setBase] = useState(cloneFrom ? SAME : "");
   const [conceptId, setConceptId] = useState(source?.concept ?? DEFAULT_CONCEPT);
@@ -114,7 +126,6 @@ export function NewJobDialog({
 
   const create = async () => {
     if (!preset || !ready) return;
-    const [root, ...rest] = base.split("|");
     // A clone keeps every setting of its source (another model starts from its defaults, and
     // another concept brings its own sample prompts).
     let kept: Partial<JobSettings> = {};
@@ -128,8 +139,7 @@ export function NewJobDialog({
         name,
         preset: preset.id,
         concept: conceptId,
-        baseModel:
-          base === SAME ? undefined : { kind: "local", root: root ?? "", id: rest.join("|") },
+        baseModel: pickOf(base),
         triggerWord: trigger.trim(),
         parts: cloneFrom
           ? []
@@ -215,12 +225,20 @@ export function NewJobDialog({
             />
           </Field>
         </div>
-        <Field label="Base model" hint="A checkpoint from your models folders">
+        <Field
+          label="Base model"
+          hint={
+            hfRepo
+              ? "A checkpoint from your models folders, or the model on Hugging Face (downloaded on the job's first start)"
+              : "A checkpoint from your models folders"
+          }
+        >
           <Select<string>
             value={base}
             onChange={setBase}
             placeholder={models ? "Pick a checkpoint" : "Loading models…"}
             options={[
+              ...(hfRepo ? [{ value: `${HF}${hfRepo}`, label: hfRepo, hint: "Hugging Face" }] : []),
               ...(source
                 ? [
                     {

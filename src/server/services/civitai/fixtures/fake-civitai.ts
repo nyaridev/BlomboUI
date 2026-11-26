@@ -11,13 +11,15 @@
  *   /catalog/model-list.json         → a small ComfyUI-Manager style catalog of /files/<name>
  *   /catalog/extension-node-map.json → ComfyUI-Manager's node map: a listed pack, a patterned one
  *   /api/models/:owner/:repo         → Hugging Face's model API (downloadsAllTime) for its repos
+ *   /api/whoami-v2, /api/models/:owner/:repo/auth-check → Hugging Face's key and repo access
+ *                                      checks (FAKE_HF_KEY, `fakeHub`)
  *   /api/trpc/model.getAll           → Civitai's site search (the key, a published-date range of
  *                                      31 days at most, a bigint cursor), in its own shape
  *
  * Files are made of deterministic bytes, so their SHA256 is known. Import startFakeCivitai()
  * in-process, or run `node fake-civitai.ts --port 8298 [--slow <bytes/s>] [--file-kb N]` and
  * start Blombo with `--civitai http://127.0.0.1:8298 --catalog
- * http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298`. The API key it accepts is FAKE_KEY.
+ * http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298`. The API keys it accepts are FAKE_KEY (Civitai) and FAKE_HF_KEY.
  */
 import { createHash } from "node:crypto";
 import http from "node:http";
@@ -26,6 +28,31 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 export const FAKE_KEY = "fakeKey1234567890";
+/** The Hugging Face key the fake accepts. */
+export const FAKE_HF_KEY = "hf_fakeKey1234567890";
+
+/**
+ * Hugging Face's whoami and auth-check, as huggingface_hub 1.23 reads them: fake-org/gated is
+ * gated (its terms not accepted), fake-org/accepted is gated and accepted, fake-org/missing
+ * isn't there, any other repo is open.
+ */
+function fakeHub(p: string, auth: string | null, res: http.ServerResponse): void {
+  const [status, headers = {}, body = "{}"] = hubAnswer(p, auth?.replace(/^Bearer /, "") ?? null);
+  res.writeHead(status, { "content-type": "application/json", ...headers });
+  res.end(body);
+}
+
+function hubAnswer(p: string, key: string | null): [number, Record<string, string>?, string?] {
+  if (key && key !== FAKE_HF_KEY)
+    return [401, { "x-error-message": "Invalid credentials in Authorization header" }];
+  if (p === "/api/whoami-v2")
+    return key ? [200, {}, JSON.stringify({ name: "fake-hf-user", type: "user" })] : [401];
+  const repo = /^\/api\/models\/([\w.-]+\/[\w.-]+)\/auth-check$/.exec(p)?.[1];
+  if (!repo || repo === "fake-org/missing") return [404, { "x-error-code": "RepoNotFound" }];
+  if (repo === "fake-org/gated") return key ? [403, { "x-error-code": "GatedRepo" }] : [401];
+  if (repo === "fake-org/accepted" && !key) return [401];
+  return [200];
+}
 
 export interface FakeCivitaiOptions {
   port?: number;
@@ -404,6 +431,7 @@ export async function startFakeCivitai(opts: FakeCivitaiOptions = {}): Promise<F
     const auth = req.headers.authorization ?? null;
     requests.push({ path: `${p}${url.search}`, auth, range: req.headers.range ?? null });
     const authed = auth === `Bearer ${FAKE_KEY}`;
+    if (p === "/api/whoami-v2" || p.endsWith("/auth-check")) return fakeHub(p, auth, res);
     // Like Civitai, downloads treat a wrong key as no key (see the refusal below).
     if (auth && !authed && p.startsWith("/api/") && !p.startsWith("/api/download/"))
       return json(res, 401, { error: "Unauthorized" });
@@ -769,7 +797,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     bytesPerSecond: Number(arg("--slow") ?? 0),
     fileKb: Number(arg("--file-kb") ?? 48),
   });
-  console.log(`Fake Civitai on ${fake.url} (API key: ${FAKE_KEY})`);
+  console.log(
+    `Fake Civitai on ${fake.url} (API key: ${FAKE_KEY}, Hugging Face key: ${FAKE_HF_KEY})`,
+  );
   console.log(
     `  Blombo: --civitai ${fake.url} --catalog ${fake.url}/catalog/model-list.json --huggingface ${fake.url}`,
   );

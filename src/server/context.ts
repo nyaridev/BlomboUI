@@ -54,6 +54,7 @@ import { ScriptService } from "./services/scripts.ts";
 import { SettingsService } from "./services/settings.ts";
 import { SnippetService } from "./services/snippets.ts";
 import { StageService } from "./services/stages.ts";
+import { TrainingHub } from "./services/training/hub.ts";
 import { TrainerInstaller } from "./services/training/installer.ts";
 import { TrainingJobs } from "./services/training/jobs.ts";
 import { TrainingRunner } from "./services/training/runner.ts";
@@ -82,6 +83,8 @@ export interface Services {
   nodePacks: NodePackInstaller;
   /** Installs the pinned ai-toolkit for LoRA training (ADR-0023). */
   trainer: TrainerInstaller;
+  /** The Hugging Face key and repo access checks for training. */
+  trainingHub: TrainingHub;
   /** Training jobs in the open profile's training folders. */
   trainingJobs: TrainingJobs;
   /** Runs training jobs one at a time. */
@@ -377,8 +380,10 @@ export function createServices(config: ServerConfig): Services {
       modelsChanged();
     },
   });
+  const trainingHub = new TrainingHub({ profiles, api: config.huggingfaceUrl ?? undefined });
   const training = new TrainingRunner({
     jobs: trainingJobs,
+    hub: trainingHub,
     runtimeDir: config.runtimeDir,
     root: config.root,
     fakeTrainer: config.fakeTrainer,
@@ -599,6 +604,7 @@ export function createServices(config: ServerConfig): Services {
     installer,
     nodePacks,
     trainer,
+    trainingHub,
     trainingJobs,
     training,
     dbs,

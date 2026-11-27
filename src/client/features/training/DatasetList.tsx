@@ -263,7 +263,6 @@ export function DatasetList({
                 <div className="flex h-7 items-center gap-1.5 pr-0.5 pl-2">
                   <Icon name="folder" size={13} className="shrink-0 text-fg-4" />
                   <span className="label-caps min-w-0 flex-1 truncate">{r.group.name}</span>
-                  {inside ? <span className="text-2xs text-fg-4 tabular">{inside}</span> : null}
                   <Menu
                     trigger={
                       <IconButton

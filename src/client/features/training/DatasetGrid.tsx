@@ -9,6 +9,7 @@
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useElementWidth } from "@client/lib/hooks";
+import { IconButton } from "@client/ui";
 import {
   type DatasetImage,
   type TrainingSize,
@@ -134,15 +135,16 @@ function Cell({
         >
           <CroppedThumb image={image} />
         </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${image.file} and its caption`}
-          title="Remove"
-          className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-md bg-black/55 text-white/85 opacity-0 focus-ring group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-        >
-          <Icon name="trash" size={13} />
-        </button>
+        {/* IconButton is `relative`, so a span places it. */}
+        <span className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <IconButton
+            icon="trash"
+            size="xs"
+            variant="overlay"
+            label={`Remove ${image.file} and its caption`}
+            onClick={onRemove}
+          />
+        </span>
         {/* Over the picture, so one that fills the tile never covers it. */}
         {small ? (
           <span

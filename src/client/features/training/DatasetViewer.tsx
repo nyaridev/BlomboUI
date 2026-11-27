@@ -164,6 +164,7 @@ export function DatasetViewer({
             disabled={!image.saved}
             onClick={() => edit.change(null)}
           />
+          <span aria-hidden className="mx-1 h-5 w-px self-center bg-line" />
           <IconButton icon="maximize" size="sm" label="Full screen" onClick={onFullScreen} />
           <IconButton
             icon="trash"

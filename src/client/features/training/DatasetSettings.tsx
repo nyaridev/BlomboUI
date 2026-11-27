@@ -15,7 +15,13 @@ import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { NumberField, SectionTitle, Select, Switch, TextField, toast } from "@client/ui";
-import type { BALANCE_MODES, DatasetDetail, DatasetSettings } from "@shared/training";
+import type {
+  BALANCE_MODES,
+  DatasetDetail,
+  DatasetSettings,
+  TrainingSize,
+  TrainingSizeMode,
+} from "@shared/training";
 import { type ReactNode, useRef } from "react";
 
 type BalanceMode = (typeof BALANCE_MODES)[number];
@@ -140,9 +146,31 @@ export function DatasetSettingsForm({
   const keepsTags = s.shuffleTags || s.tagDropout > 0;
   const sized = s.trainingSize !== null;
   // Shown while off too, at what turning it on would set: the last size it had, else 512 × 512.
-  const lastSize = useRef({ width: 512, height: 512 });
+  const lastSize = useRef<TrainingSize>({ mode: "size", size: 512, width: 512, height: 512 });
   if (s.trainingSize) lastSize.current = s.trainingSize;
   const size = s.trainingSize ?? lastSize.current;
+  const exact = size.mode === "exact";
+  const sizeField = (key: "size" | "width" | "height", label: string, tip: string) => (
+    <Row
+      key={key}
+      label={label}
+      tip={sized ? tip : "Turn on Train at its own size to use it."}
+      dim={!sized}
+    >
+      <NumberField
+        label={`Training ${key}`}
+        value={size[key]}
+        min={256}
+        max={4096}
+        step={64}
+        unit="px"
+        size="sm"
+        className="w-28"
+        disabled={!sized}
+        onChange={(v) => set({ trainingSize: { ...size, [key]: v } })}
+      />
+    </Row>
+  );
 
   return (
     // A disabled fieldset turns off every control in it (a running job's copy).
@@ -307,7 +335,7 @@ export function DatasetSettingsForm({
       <Section title="Training size" icon="aspect-ratio">
         <Row
           label="Train at its own size"
-          tip="Train these images at this size instead of the job's resolution. Images narrower or shorter than it are marked red: training scales them up, so they may look soft."
+          tip="Train these images at this size instead of the job's resolution. Images under it are marked red: ai-toolkit doesn't scale them up, so they train at their own, smaller size. A job that has started keeps the images it copied in."
           active={sized}
           note={
             sized && under !== null
@@ -324,31 +352,38 @@ export function DatasetSettingsForm({
             size="sm"
           />
         </Row>
-        {(["width", "height"] as const).map((side) => (
-          <Row
-            key={side}
-            label={side === "width" ? "Width" : "Height"}
-            tip={
-              sized
-                ? "ai-toolkit trains each image at about this area, keeping its shape."
-                : "Turn on Train at its own size to use it."
-            }
-            dim={!sized}
-          >
-            <NumberField
-              label={`Training ${side}`}
-              value={size[side]}
-              min={256}
-              max={4096}
-              step={64}
-              unit="px"
-              size="sm"
-              className="w-28"
-              disabled={!sized}
-              onChange={(v) => set({ trainingSize: { ...size, [side]: v } })}
-            />
-          </Row>
-        ))}
+        <Row
+          label="Size by"
+          tip={
+            exact
+              ? "A width and a height: every image trains cut to that shape (its box in the one-by-one view keeps it, filling the picture until you move it), at that size."
+              : "One size for both sides: images keep their shape and train at about that area."
+          }
+          dim={!sized}
+        >
+          <Select<TrainingSizeMode>
+            size="sm"
+            label="Size by"
+            value={size.mode}
+            disabled={!sized}
+            options={[
+              { value: "size", label: "One size" },
+              { value: "exact", label: "Width × height" },
+            ]}
+            onChange={(mode) => set({ trainingSize: { ...size, mode } })}
+            className="w-36"
+          />
+        </Row>
+        {exact
+          ? [
+              sizeField("width", "Width", "Every image trains this wide."),
+              sizeField("height", "Height", "Every image trains this tall."),
+            ]
+          : sizeField(
+              "size",
+              "Size",
+              "Images train at about this area, keeping their shape; one shorter than it on a side is marked.",
+            )}
       </Section>
     </fieldset>
   );

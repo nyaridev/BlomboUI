@@ -1,8 +1,9 @@
 /**
  * A crop box over a picture, like an image editor's: drag inside it to move it, drag a handle to
  * resize it (at a ratio when one is set), drag outside it to draw a new one; the arrow keys move
- * it (Shift for bigger steps). The rest of the picture is dimmed, the box has a rule-of-thirds
- * grid and its size in pixels, and both turn red while it's narrower or shorter than `min`. A drag
+ * it while it has focus (Shift for bigger steps; a pointer never gives it focus). The rest of the
+ * picture is dimmed; a rule-of-thirds grid shows while dragging, its size in pixels while dragging
+ * or pointed at, and both turn red while it's under `min`. A drag
  * shows on screen and is committed on release, so one drag is one change. The picture itself is
  * never changed: the box is in its pixels (cropGeometry.ts). `readOnly` only shows the box.
  */
@@ -58,18 +59,24 @@ export function CropBox({
   ratio = null,
   min = null,
   readOnly = false,
+  placeholder,
   className,
 }: {
   src: string;
   alt: string;
+  /** A small copy shown until `src` loads (a thumbnail). */
+  placeholder?: string;
   /** The picture's size in pixels, upright. */
   size: Bounds;
   value: Rect;
   onChange?: (rect: Rect) => void;
   /** Width / height to keep, or free. */
   ratio?: number | null;
-  /** The size the crop should have at least (the training size); under it, it's red. */
-  min?: Bounds | null;
+  /**
+   * The size the crop should have at least (the training size); under it, it's red. A number is
+   * a short side; a width × height counts each side.
+   */
+  min?: Bounds | number | null;
   readOnly?: boolean;
   className?: string;
 }) {
@@ -91,9 +98,12 @@ export function CropBox({
     return () => ro.disconnect();
   }, []);
 
-  // The picture as large as it fits, centered.
+  // The picture as large as it fits, centered, with room around it for the handles.
+  const pad = readOnly ? 0 : 12;
   const scale =
-    room.width && room.height ? Math.min(room.width / size.width, room.height / size.height) : 0;
+    room.width > pad && room.height > pad
+      ? Math.min((room.width - pad) / size.width, (room.height - pad) / size.height)
+      : 0;
   const shownW = size.width * scale;
   const shownH = size.height * scale;
 
@@ -107,8 +117,8 @@ export function CropBox({
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (readOnly || e.button !== 0 || !scale) return;
     e.preventDefault();
+    // Focus stays where it was, so the view's ← / → keep changing images.
     e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.focus({ preventScroll: true });
     const handle = (e.target as HTMLElement).dataset.handle as Handle | undefined;
     const p = at(e);
     if (handle) drag.current = { kind: "handle", handle, ...p, from: value };
@@ -148,8 +158,18 @@ export function CropBox({
 
   const w = Math.round(shown.w);
   const h = Math.round(shown.h);
-  const under = !!min && (w < min.width || h < min.height);
-  const minText = min ? `${min.width}×${min.height}` : "";
+  const under =
+    min !== null &&
+    (typeof min === "number" ? Math.min(w, h) < min : w < min.width || h < min.height);
+  const minText =
+    min === null ? "" : typeof min === "number" ? `${min}` : `${min.width}×${min.height}`;
+  const dragging = draft !== null;
+  const box = {
+    left: pct(shown.x, size.width),
+    top: pct(shown.y, size.height),
+    width: pct(shown.w, size.width),
+    height: pct(shown.h, size.height),
+  };
   // A small box has its size under it (over it at the picture's bottom), not inside.
   const tight = shown.w * scale < 120 || shown.h * scale < 44;
   const low = (shown.y + shown.h) * scale > shownH - 24;
@@ -171,62 +191,65 @@ export function CropBox({
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
       className={cn(
-        "grid place-items-center select-none focus-ring",
+        "group/crop grid place-items-center select-none focus-ring",
         !readOnly && "cursor-crosshair touch-none",
         className,
       )}
     >
-      <div
-        ref={frame}
-        className="relative overflow-hidden"
-        style={{ width: shownW, height: shownH }}
-      >
+      <div ref={frame} className="relative" style={{ width: shownW, height: shownH }}>
+        {placeholder ? (
+          <img
+            src={placeholder}
+            alt=""
+            draggable={false}
+            className="pointer-events-none absolute inset-0 size-full"
+          />
+        ) : null}
         <img src={src} alt={alt} draggable={false} className="absolute inset-0 size-full" />
+        {/* The dimmed rest of the picture, clipped to it. */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute outline-[200vmax] outline-black/55 outline-solid" style={box} />
+        </div>
         <div
           data-crop="1"
           className={cn(
-            "absolute border outline-[200vmax] outline-black/55 outline-solid",
+            "absolute border",
             under ? "border-danger" : "border-white/90",
             !readOnly && "cursor-move",
           )}
-          style={{
-            left: pct(shown.x, size.width),
-            top: pct(shown.y, size.height),
-            width: pct(shown.w, size.width),
-            height: pct(shown.h, size.height),
-          }}
+          style={box}
         >
           {readOnly ? null : (
             <>
-              {[1, 2].map((n) => (
-                <span
-                  key={`v${n}`}
-                  aria-hidden
-                  className={cn(
-                    "pointer-events-none absolute inset-y-0 w-px",
-                    under ? "bg-danger/80" : "bg-white/45",
-                  )}
-                  style={{ left: `${(n * 100) / 3}%` }}
-                />
-              ))}
-              {[1, 2].map((n) => (
-                <span
-                  key={`h${n}`}
-                  aria-hidden
-                  className={cn(
-                    "pointer-events-none absolute inset-x-0 h-px",
-                    under ? "bg-danger/80" : "bg-white/45",
-                  )}
-                  style={{ top: `${(n * 100) / 3}%` }}
-                />
-              ))}
+              {dragging
+                ? [1, 2].flatMap((n) => [
+                    <span
+                      key={`v${n}`}
+                      aria-hidden
+                      className={cn(
+                        "pointer-events-none absolute inset-y-0 w-px",
+                        under ? "bg-danger/80" : "bg-white/45",
+                      )}
+                      style={{ left: `${(n * 100) / 3}%` }}
+                    />,
+                    <span
+                      key={`h${n}`}
+                      aria-hidden
+                      className={cn(
+                        "pointer-events-none absolute inset-x-0 h-px",
+                        under ? "bg-danger/80" : "bg-white/45",
+                      )}
+                      style={{ top: `${(n * 100) / 3}%` }}
+                    />,
+                  ])
+                : null}
               {HANDLES.map((handle) => (
                 <span
                   key={handle}
                   data-handle={handle}
                   aria-hidden
                   className={cn(
-                    "absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-xs border border-black/40 shadow-pop pointer-coarse:size-5",
+                    "absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-xs border border-black/40 pointer-coarse:size-5",
                     under ? "bg-danger" : "bg-white",
                     CURSORS[handle],
                   )}
@@ -235,13 +258,15 @@ export function CropBox({
               ))}
               <span
                 className={cn(
-                  "pointer-events-none absolute rounded-md px-1.5 py-0.5 font-mono text-2xs tabular whitespace-nowrap",
+                  "pointer-events-none absolute rounded-md px-1.5 py-0.5 font-mono text-2xs tabular whitespace-nowrap transition-opacity",
                   !tight
                     ? "bottom-1.5 left-1.5"
                     : low
                       ? `bottom-full mb-1.5 ${side}`
                       : `top-full mt-1.5 ${side}`,
                   under ? "bg-danger text-white" : "bg-black/65 text-white",
+                  // Quiet until it matters: while dragging, under the size, or pointed at.
+                  !dragging && !under && "opacity-0 group-hover/crop:opacity-100",
                 )}
               >
                 {w} × {h}

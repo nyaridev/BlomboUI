@@ -40,6 +40,8 @@ import {
   RemovedImageId,
   SavedCrop,
   type TrainingDataset,
+  type TrainingSize,
+  trainingCrop,
 } from "../../../shared/training.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import {
@@ -125,6 +127,22 @@ async function readCrops(dir: string): Promise<DatasetCrops> {
   } catch {
     return DatasetCrops.parse({});
   }
+}
+
+/**
+ * Changes to a dataset's crops file, one at a time per folder: each reads, changes and writes the
+ * whole file, and auto-saved crops (with undo) come quickly.
+ */
+const cropQueues = new Map<string, Promise<unknown>>();
+function inCropQueue<T>(dir: string, change: () => Promise<T>): Promise<T> {
+  const run = (cropQueues.get(dir) ?? Promise.resolve()).catch(() => undefined).then(change);
+  cropQueues.set(dir, run);
+  void run
+    .finally(() => {
+      if (cropQueues.get(dir) === run) cropQueues.delete(dir);
+    })
+    .catch(() => undefined);
+  return run;
 }
 
 const writeCrops = (dir: string, crops: DatasetCrops["crops"]) =>
@@ -314,15 +332,15 @@ export class TrainingDatasets extends Emitter<Events> {
     const abs = resolveInside(ref.dir, imageName(file));
     const stat = await fs.stat(abs).catch(() => null);
     if (!stat) throw new HttpError(404, "That image isn't in the dataset any more.", "gone");
-    const { crops } = await readCrops(ref.dir);
-    const { [file]: _old, ...rest } = crops;
-    if (crop) {
-      const { width, height } = await trainingSize(abs);
-      if (!width || !height || crop.x + crop.w > width || crop.y + crop.h > height)
-        throw new HttpError(400, "That crop doesn't fit the picture. Draw it again.", "bad_crop");
-      rest[file] = { ...crop, width, height, bytes: stat.size };
-    }
-    await writeCrops(ref.dir, rest);
+    const { width, height } = await trainingSize(abs);
+    if (crop && (!width || !height || crop.x + crop.w > width || crop.y + crop.h > height))
+      throw new HttpError(400, "That crop doesn't fit the picture. Draw it again.", "bad_crop");
+    await inCropQueue(ref.dir, async () => {
+      const { crops } = await readCrops(ref.dir);
+      const { [file]: _old, ...rest } = crops;
+      if (crop && width && height) rest[file] = { ...crop, width, height, bytes: stat.size };
+      await writeCrops(ref.dir, rest);
+    });
   }
 
   /** Save a dataset's settings into its folder. */
@@ -468,12 +486,13 @@ export class TrainingDatasets extends Emitter<Events> {
     const caption = path.join(ref.dir, `${stemOf(name)}.txt`);
     if (await exists(caption)) await movePath(caption, path.join(dir, `${stemOf(name)}.txt`));
     // Its crop goes along, and comes back with it.
-    const { crops } = await readCrops(ref.dir);
-    const { [name]: crop, ...rest } = crops;
-    if (crop) {
+    await inCropQueue(ref.dir, async () => {
+      const { crops } = await readCrops(ref.dir);
+      const { [name]: crop, ...rest } = crops;
+      if (!crop) return;
       await writeJsonAtomic(path.join(dir, REMOVED_CROP), crop);
       await writeCrops(ref.dir, rest);
-    }
+    });
     return id;
   }
 
@@ -511,10 +530,11 @@ export class TrainingDatasets extends Emitter<Events> {
       .readFile(cropFile, "utf8")
       .then((t) => SavedCrop.parse(JSON.parse(t)))
       .catch(() => null);
-    if (crop) {
-      const { crops } = await readCrops(ref.dir);
-      await writeCrops(ref.dir, { ...crops, [name]: crop });
-    }
+    if (crop)
+      await inCropQueue(ref.dir, async () => {
+        const { crops } = await readCrops(ref.dir);
+        await writeCrops(ref.dir, { ...crops, [name]: crop });
+      });
     await fs.rm(cropFile, { force: true });
     // Its folder is empty now (unless something else was put in it).
     await fs.rmdir(dir).catch(() => undefined);
@@ -595,10 +615,10 @@ export class TrainingDatasets extends Emitter<Events> {
 
   /**
    * Copy a dataset's images and captions into `target`, keeping what's there already. An image
-   * with a crop made on it is written cropped (upright first, in its own format); the library
-   * keeps the original.
+   * with a crop to train with (`trainingCrop`: its own, or the shape of a width × height training
+   * size) is written cropped (upright first, in its own format); the library keeps the original.
    */
-  async copyInto(ref: DatasetRef, target: string): Promise<void> {
+  async copyInto(ref: DatasetRef, target: string, size: TrainingSize | null = null): Promise<void> {
     await fs.mkdir(target, { recursive: true });
     const files = await fs.readdir(ref.dir);
     const names = new Set(files.map((f) => f.toLowerCase()));
@@ -613,9 +633,11 @@ export class TrainingDatasets extends Emitter<Events> {
       const caption = `${stemOf(file)}.txt`;
       if (names.has(caption.toLowerCase())) await copy(caption);
       const src = path.join(ref.dir, file);
-      const crop = crops[file]
-        ? cropFor(crops[file], { ...(await trainingSize(src)), bytes: (await fs.stat(src)).size })
+      const shape = await trainingSize(src);
+      const saved = crops[file]
+        ? cropFor(crops[file], { ...shape, bytes: (await fs.stat(src)).size })
         : null;
+      const crop = trainingCrop(shape, saved, size);
       if (crop) await writeCropped(src, path.join(target, file), crop);
       else await copy(file);
     }

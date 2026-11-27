@@ -438,4 +438,29 @@ describe("the dataset library", () => {
     await datasets.copyInto(lib, again);
     expect(await fs.readFile(path.join(again, "t.jpg"))).toEqual(flat);
   });
+
+  it("copies every image in cut to a width × height shape, a saved crop of it kept", async () => {
+    const lib = await datasets.create("exact");
+    const solid = (w: number, h: number) =>
+      sharp({ create: { width: w, height: h, channels: 3, background: "#808080" } })
+        .png()
+        .toBuffer();
+    await fs.writeFile(path.join(lib.dir, "wide.png"), await solid(400, 200));
+    await fs.writeFile(path.join(lib.dir, "kept.png"), await solid(400, 400));
+    await fs.writeFile(path.join(lib.dir, "square.png"), await solid(300, 300));
+    await datasets.setCrop(lib, "kept.png", { x: 0, y: 0, w: 100, h: 100 });
+    const part = path.join(tmp, "job-exact");
+    await datasets.copyInto(lib, part, { mode: "exact", size: 512, width: 512, height: 512 });
+    const sizeOf = async (f: string) => {
+      const m = await sharp(path.join(part, f)).metadata();
+      return `${m.width}x${m.height}`;
+    };
+    expect(await sizeOf("wide.png")).toBe("200x200");
+    expect(await sizeOf("kept.png")).toBe("100x100");
+    expect(await sizeOf("square.png")).toBe("300x300");
+    // One size: only the saved crop.
+    const one = path.join(tmp, "job-one");
+    await datasets.copyInto(lib, one, { mode: "size", size: 512, width: 512, height: 512 });
+    expect((await sharp(path.join(one, "wide.png")).metadata()).width).toBe(400);
+  });
 });

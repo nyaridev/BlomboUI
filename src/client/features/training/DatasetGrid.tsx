@@ -10,12 +10,17 @@ import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useElementWidth } from "@client/lib/hooks";
 import { TextArea } from "@client/ui";
-import { type DatasetImage, type TrainingSize, trainedSize } from "@shared/training";
+import {
+  type DatasetImage,
+  type TrainingSize,
+  trainedSize,
+  trainingSizeText,
+} from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
 import { cropStyle } from "./DatasetCrop";
-import { sizeText, underSize } from "./imageFacts";
+import { sizeBadge, underSize } from "./imageFacts";
 
 const GAP = 12;
 /** Room around the grid for a picked tile's ring, which the scroller would clip. */
@@ -176,7 +181,7 @@ function Cell({
               className={cn(BADGE, "font-mono tabular", small && "bg-danger text-white")}
               title={
                 small && trainingSize
-                  ? `Under the training size (${sizeText(trainingSize)} px): training scales it up`
+                  ? `Under the training size (${trainingSizeText(trainingSize)}): it trains at its own, smaller size`
                   : image.crop
                     ? "Cropped for training: this is the size it trains at"
                     : undefined
@@ -185,7 +190,7 @@ function Cell({
               {small ? <Icon name="info" size={11} /> : null}
               {image.crop && !small ? <Icon name="crop" size={11} /> : null}
               {w}×{h}
-              {small && trainingSize ? ` < ${trainingSize.width}×${trainingSize.height}` : ""}
+              {small && trainingSize ? ` < ${sizeBadge(trainingSize)}` : ""}
             </span>
           ) : null}
         </div>

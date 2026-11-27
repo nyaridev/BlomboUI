@@ -132,7 +132,7 @@ src/
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training (its parts, the picked one's settings for the job: JobPartSettings), Results, Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
-│   │                 what matters for training (DatasetViewer, imageFacts; Crop draws the image's crop for training: DatasetCrop, ui/CropBox), its duplicates
+│   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared trainingCrop gives the crop it trains with), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates,
 │   │                 duplicateGroups), its removed images (the Removed view: DatasetRemoved) and its training settings
 │   │                 (DatasetSettings); Auto caption opens Generate's batch screen

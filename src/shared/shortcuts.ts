@@ -81,6 +81,7 @@ export const FIXED_SHORTCUTS: Array<{ label: string; where: string; keys: string
   { label: "Move to trash", where: "Lightbox", keys: "Delete" },
   { label: "Close", where: "Lightbox, dialogs, palette", keys: "Escape" },
   { label: "Save", where: "Wildcards", keys: "Ctrl+S" },
+  { label: "Undo / redo a crop", where: "A dataset one by one", keys: "Ctrl+Z / Ctrl+Y" },
   { label: "Open a profile", where: "Profile screen", keys: "1–9" },
 ];
 

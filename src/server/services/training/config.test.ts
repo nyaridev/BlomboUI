@@ -114,13 +114,10 @@ describe("datasetEntry", () => {
 
   it("trains a part at its own size when it has one, else at the job's", () => {
     const sized = DatasetSettings.parse({ trainingSize: { width: 512, height: 768 } });
-    // The same area as 512 × 768, to 64 px.
-    expect(datasetEntry({ ...part, settings: sized }, concept, 1024).resolution).toEqual([640]);
-    // An older file's single size is a square.
-    expect(DatasetSettings.parse({ trainingSize: 768 }).trainingSize).toEqual({
-      width: 768,
-      height: 768,
-    });
+    // The area whose 2:3 bucket is 512 × 768.
+    expect(datasetEntry({ ...part, settings: sized }, concept, 1024).resolution).toEqual([628]);
+    const one = DatasetSettings.parse({ trainingSize: 768 });
+    expect(datasetEntry({ ...part, settings: one }, concept, 1024).resolution).toEqual([768]);
     expect(
       datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024).resolution,
     ).toEqual([1024]);

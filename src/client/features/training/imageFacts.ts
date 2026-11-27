@@ -1,22 +1,25 @@
 /**
  * What matters about one dataset image for training, in words: its size and shape (training
- * buckets images by shape and scales them to the job's resolution), whether it's small enough to
- * be scaled up, its file, its caption's tags, and what the duplicate check found.
+ * buckets images by shape at about the job's resolution), whether it's under the training size
+ * (ai-toolkit doesn't scale those up: they train smaller), its file, its caption's tags, and what
+ * the duplicate check found.
  */
 import { formatBytes } from "@client/lib/number";
-import { type DatasetImage, type TrainingSize, trainedSize } from "@shared/training";
+import {
+  type DatasetImage,
+  type TrainingSize,
+  trainedSize,
+  trainingSizeText,
+  underTrainingSize,
+} from "@shared/training";
 
-/**
- * Shorter than the dataset's training size on a side (when it has one), as it trains (its crop,
- * if it has one): training scales it up.
- */
-export function underSize(image: DatasetImage, size: TrainingSize | null): boolean {
-  const { width: w, height: h } = trainedSize(image);
-  return size !== null && !!w && !!h && (w < size.width || h < size.height);
-}
+/** Under the dataset's training size (when it has one), as it trains (its crop, if it has one). */
+export const underSize = (image: DatasetImage, size: TrainingSize | null): boolean =>
+  underTrainingSize(trainedSize(image), size);
 
-/** 512 × 768 */
-export const sizeText = (size: TrainingSize) => `${size.width} × ${size.height}`;
+/** "512" or "512×768", for a badge. */
+export const sizeBadge = (size: TrainingSize) =>
+  size.mode === "exact" ? `${size.width}×${size.height}` : `${size.size}`;
 
 const RATIOS: [number, number][] = [
   [1, 1],
@@ -80,7 +83,7 @@ export function imageFacts(
     if (size && underSize(image, size))
       facts.push({
         label: "Too small",
-        value: `Under the training size (${sizeText(size)} px): it's scaled up, so it may look soft`,
+        value: `Under the training size (${trainingSizeText(size)}): ai-toolkit doesn't scale it up, so it trains at its own, smaller size`,
         warn: true,
       });
   } else facts.push({ label: "Size", value: "Couldn't read it", warn: true });

@@ -32,6 +32,7 @@ import {
 import type { DatasetImage } from "@shared/training";
 import { type DragEvent, type MouseEvent, useMemo, useRef, useState } from "react";
 import { draftKey, setDraft, useDrafts } from "./captions";
+import { withTrainingCrops } from "./DatasetCrop";
 import {
   DuplicateStatus,
   DuplicatesView,
@@ -80,7 +81,12 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   const folderInput = useRef<HTMLInputElement>(null);
   const drafts = useDrafts((s) => s.drafts);
 
-  const all = detail.data?.images ?? [];
+  const trainingSize = detail.data?.settings.trainingSize ?? null;
+  // Each image with the crop it trains with (a width × height size gives every image one).
+  const all = useMemo(
+    () => withTrainingCrops(detail.data?.images ?? [], trainingSize),
+    [detail.data?.images, trainingSize],
+  );
   const captioned = all.filter((i) => i.caption?.trim()).length;
   const shown = useMemo(
     () =>
@@ -117,7 +123,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     else setViewing(index);
   };
 
-  const trainingSize = detail.data?.settings.trainingSize ?? null;
   const duplicates = useDuplicateCheck(name);
   const checking = duplicates.check?.running ?? false;
   /** Pictures you picked with Keep this, latest first. */

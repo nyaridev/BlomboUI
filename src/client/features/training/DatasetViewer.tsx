@@ -1,22 +1,22 @@
 /**
- * A dataset one image at a time: a toolbar (← / →, where it is, its name, Full screen, Remove), the
- * picture as large as it fits (its thumbnail first, then the file; side buttons on hover), a strip
- * of every image to jump to, then its caption to edit (captions.ts) and what matters about it for
- * training (imageFacts.ts) as two cards. Full screen opens the gallery's viewer. Crop turns the
- * picture into a crop box (DatasetCrop.tsx): the file stays as it is, and a saved crop shows as
- * the picture dimmed around it.
+ * A dataset one image at a time: a toolbar (← / →, where it is, its name, undo, redo and reset of
+ * its crop, Full screen, Remove), the picture with its crop for training always on it (CropBox:
+ * move or resize the box, or draw a new one; each change saved at once, Ctrl+Z / Ctrl+Y step back
+ * and forth, DatasetCrop.tsx; in width × height mode the box keeps that shape), a strip of every
+ * image to jump to, then its caption to edit (captions.ts) and what matters about it for training
+ * (imageFacts.ts) as two cards. Full screen opens the gallery's viewer. The file never changes.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
-import { CropBox, IconButton, TextArea } from "@client/ui";
-import type { DatasetImage, TrainingSize } from "@shared/training";
+import { CropBox, fullRect, IconButton, TextArea } from "@client/ui";
+import { type DatasetImage, type TrainingSize, trainingSizeText } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { CropBar, type CropDraft, cropStyle, ratioOf, startCrop } from "./DatasetCrop";
-import { captionCounts, imageFacts, sizeText, underSize } from "./imageFacts";
+import { cropStyle, type ShownImage, useCropEdit } from "./DatasetCrop";
+import { captionCounts, imageFacts, underSize } from "./imageFacts";
 
-/** Arrow keys belong to a field being typed in. */
+/** Keys belong to a field being typed in. */
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
   (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA");
@@ -34,26 +34,27 @@ export function DatasetViewer({
   onRemove,
 }: {
   dataset: string;
-  images: DatasetImage[];
+  /** With the crops they train with (DatasetCrop.tsx). */
+  images: ShownImage[];
   index: number;
   onIndex: (index: number) => void;
   /** Each image's duplicate note (duplicateGroups.ts). */
   duplicateOf: Map<string, string>;
-  /** The dataset's training size: images shorter than it on a side are marked. */
+  /** The dataset's training size: images under it are marked, and width × height shapes crops. */
   trainingSize: TrainingSize | null;
   onFullScreen: () => void;
   onRemove: (image: DatasetImage) => void;
 }) {
   const at = Math.min(index, images.length - 1);
-  const image = images[at] as DatasetImage;
+  const image = images[at] as ShownImage;
   const key = draftKey(dataset, image.file);
   const draft = useDrafts((s) => s.drafts[key]);
   const saved = image.caption ?? "";
   const size = image.width && image.height ? { width: image.width, height: image.height } : null;
-  const [crop, setCrop] = useState<CropDraft | null>(null);
-  // Another image leaves crop mode.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the image changes
-  useEffect(() => setCrop(null), [image.file]);
+  const exact = trainingSize?.mode === "exact" ? trainingSize : null;
+  const edit = useCropEdit(dataset, image, trainingSize);
+  const latest = useRef(edit);
+  latest.current = edit;
   const go = (step: number) => {
     const next = at + step;
     if (next >= 0 && next < images.length) onIndex(next);
@@ -61,19 +62,22 @@ export function DatasetViewer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (crop || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typing(e.target))
-        return;
+      if (e.defaultPrevented || e.altKey || typing(e.target)) return;
       // A dialog or menu over the page has its own keys.
       if (document.querySelector("[role=dialog], [role=menu]")) return;
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-      if (!step) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === "z" && !e.shiftKey) latest.current.undo();
+      else if (mod && (k === "y" || (k === "z" && e.shiftKey))) latest.current.redo();
+      else if (!mod && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        const next = at + (e.key === "ArrowLeft" ? -1 : 1);
+        if (next >= 0 && next < images.length) onIndex(next);
+      } else return;
       e.preventDefault();
-      const next = at + step;
-      if (next >= 0 && next < images.length) onIndex(next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [at, images.length, onIndex, crop]);
+  }, [at, images.length, onIndex]);
 
   // Focus comes along when it opens, so ← / → work right after picking this view (the view switch
   // would take them otherwise).
@@ -97,115 +101,100 @@ export function DatasetViewer({
       tabIndex={-1}
       className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto outline-none"
     >
-      {crop && size ? (
-        <CropBar
-          dataset={dataset}
-          image={image}
-          size={size}
-          draft={crop}
-          onDraft={setCrop}
-          trainingSize={trainingSize}
-          onDone={() => setCrop(null)}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+        <IconButton
+          icon="chevron-left"
+          size="sm"
+          variant="secondary"
+          label="Previous image"
+          disabled={at === 0}
+          onClick={() => go(-1)}
         />
-      ) : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+        <IconButton
+          icon="chevron-right"
+          size="sm"
+          variant="secondary"
+          label="Next image"
+          disabled={at === images.length - 1}
+          onClick={() => go(1)}
+        />
+        <span className="shrink-0 text-xs text-fg-3 tabular">
+          {at + 1} / {images.length}
+        </span>
+        <span className="min-w-0 truncate font-mono text-xs text-fg" title={image.file}>
+          {image.file}
+        </span>
+        {small && trainingSize ? (
+          <span
+            title={`Under the training size (${trainingSizeText(trainingSize)}): it trains at its own, smaller size`}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger"
+          >
+            <Icon name="info" size={11} />
+            Under {trainingSizeText(trainingSize)}
+          </span>
+        ) : null}
+        {duplicate ? (
+          <span
+            title={duplicate}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-2xs text-warning"
+          >
+            <Icon name="duplicate" size={11} />
+            Duplicate
+          </span>
+        ) : null}
+        <span className="ml-auto flex shrink-0 gap-1">
           <IconButton
-            icon="chevron-left"
+            icon="undo"
             size="sm"
-            variant="secondary"
-            label="Previous image"
-            disabled={at === 0}
-            onClick={() => go(-1)}
+            label="Undo the crop (Ctrl+Z)"
+            disabled={!edit.canUndo}
+            onClick={edit.undo}
           />
           <IconButton
-            icon="chevron-right"
+            icon="redo"
             size="sm"
-            variant="secondary"
-            label="Next image"
-            disabled={at === images.length - 1}
-            onClick={() => go(1)}
+            label="Redo the crop (Ctrl+Y)"
+            disabled={!edit.canRedo}
+            onClick={edit.redo}
           />
-          <span className="shrink-0 text-xs text-fg-3 tabular">
-            {at + 1} / {images.length}
-          </span>
-          <span className="min-w-0 truncate font-mono text-xs text-fg" title={image.file}>
-            {image.file}
-          </span>
-          {small && trainingSize ? (
-            <span
-              title={`Under the training size (${sizeText(trainingSize)} px): training scales it up`}
-              className="flex shrink-0 items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger"
-            >
-              <Icon name="info" size={11} />
-              Under {sizeText(trainingSize)}
-            </span>
-          ) : null}
-          {image.crop ? (
-            <span
-              title={`Trains cropped to ${image.crop.w} × ${image.crop.h} px; the file stays as it is`}
-              className="flex shrink-0 items-center gap-1 rounded-md bg-accent/15 px-1.5 py-0.5 text-2xs text-accent-ink"
-            >
-              <Icon name="crop" size={11} />
-              Cropped
-            </span>
-          ) : null}
-          {duplicate ? (
-            <span
-              title={duplicate}
-              className="flex shrink-0 items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-2xs text-warning"
-            >
-              <Icon name="duplicate" size={11} />
-              Duplicate
-            </span>
-          ) : null}
-          <span className="ml-auto flex shrink-0 gap-1">
-            <IconButton
-              icon="crop"
-              size="sm"
-              label={image.crop ? "Change the crop" : "Crop for training"}
-              disabled={!size}
-              onClick={() => size && setCrop(startCrop(image, size))}
-            />
-            <IconButton icon="maximize" size="sm" label="Full screen" onClick={onFullScreen} />
-            <IconButton
-              icon="trash"
-              size="sm"
-              label={`Remove ${image.file} and its caption`}
-              onClick={() => onRemove(image)}
-            />
-          </span>
-        </div>
-      )}
+          <IconButton
+            icon="restore"
+            size="sm"
+            label={exact ? "Reset the crop to fill the picture" : "Reset the crop"}
+            disabled={!image.saved}
+            onClick={() => edit.change(null)}
+          />
+          <IconButton icon="maximize" size="sm" label="Full screen" onClick={onFullScreen} />
+          <IconButton
+            icon="trash"
+            size="sm"
+            label={`Remove ${image.file} and its caption`}
+            onClick={() => onRemove(image)}
+          />
+        </span>
+      </div>
 
       <div
         className={cn(
           "group relative min-h-64 flex-1 overflow-hidden rounded-lg",
-          small && !crop
-            ? "bg-danger/15 shadow-[inset_0_0_0_2px_var(--color-danger)]"
-            : "bg-sunken",
+          small ? "bg-danger/15 shadow-[inset_0_0_0_2px_var(--color-danger)]" : "bg-sunken",
         )}
       >
-        {crop && size ? (
+        {size ? (
+          // Inset past the side buttons, so the box's side handles stay reachable.
           <CropBox
             key={image.file}
             src={image.url}
+            placeholder={image.thumb}
             alt={image.caption || image.file}
             size={size}
-            value={crop.rect}
-            onChange={(rect) => setCrop({ ...crop, rect })}
-            ratio={ratioOf(crop.ratio, size, crop.rect.w >= crop.rect.h)}
-            min={trainingSize}
-            className="absolute inset-3"
-          />
-        ) : image.crop && size ? (
-          <CropBox
-            key={image.file}
-            readOnly
-            src={image.url}
-            alt={image.caption || image.file}
-            size={size}
-            value={image.crop}
-            className="absolute inset-0"
+            value={image.crop ?? fullRect(size)}
+            onChange={edit.change}
+            ratio={exact ? exact.width / exact.height : null}
+            min={
+              exact ? { width: exact.width, height: exact.height } : (trainingSize?.size ?? null)
+            }
+            className="absolute inset-x-12 inset-y-2"
           />
         ) : (
           <>
@@ -225,21 +214,11 @@ export function DatasetViewer({
             />
           </>
         )}
-        {crop ? null : (
-          <>
-            <NavButton side="left" disabled={at === 0} onClick={() => go(-1)} />
-            <NavButton side="right" disabled={at === images.length - 1} onClick={() => go(1)} />
-          </>
-        )}
+        <NavButton side="left" disabled={at === 0} onClick={() => go(-1)} />
+        <NavButton side="right" disabled={at === images.length - 1} onClick={() => go(1)} />
       </div>
 
-      <Strip
-        images={images}
-        index={at}
-        trainingSize={trainingSize}
-        onPick={onIndex}
-        disabled={!!crop}
-      />
+      <Strip images={images} index={at} trainingSize={trainingSize} onPick={onIndex} />
 
       {/* Side by side while there's room for both, else the details under the caption. */}
       <div className="flex flex-wrap gap-3">
@@ -292,14 +271,11 @@ function Strip({
   index,
   trainingSize,
   onPick,
-  disabled,
 }: {
   images: DatasetImage[];
   index: number;
   trainingSize: TrainingSize | null;
   onPick: (index: number) => void;
-  /** While cropping: the image stays. */
-  disabled: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({
@@ -325,11 +301,7 @@ function Strip({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
   return (
-    <div
-      ref={ref}
-      inert={disabled}
-      className={cn("scroll-quiet shrink-0 overflow-x-auto pb-1.5", disabled && "opacity-40")}
-    >
+    <div ref={ref} className="scroll-quiet shrink-0 overflow-x-auto pb-1.5">
       <div className="relative" style={{ width: v.getTotalSize(), height: TILE }}>
         {v.getVirtualItems().map((col) => {
           const item = images[col.index] as DatasetImage;

@@ -301,8 +301,13 @@ export class TrainingJobs {
         );
       });
       const folder = partFolderName(row.part, row.repeats);
-      await this.datasets.copyInto(lib, path.join(ref.dir, "dataset", folder));
+      // The job's own settings win; their training size decides the crops it's copied in with.
       partSettings[row.part] ??= await readDatasetSettings(lib.dir);
+      await this.datasets.copyInto(
+        lib,
+        path.join(ref.dir, "dataset", folder),
+        partSettings[row.part]?.trainingSize ?? null,
+      );
     }
     await this.patch(ref.dir, { datasets: [], partSettings });
   }

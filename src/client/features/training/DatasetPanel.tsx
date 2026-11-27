@@ -1,41 +1,37 @@
 /**
- * One library dataset (ADR-0023 §6): its images in a virtualized grid, each with its caption
- * under it, edited in place and saved when the box loses focus, a corner button that moves an
- * image (and its caption) to the trash, and a filter for images without captions. Dropping
- * files or folders anywhere on it, or Add images / Add a folder, adds the images with their
- * same-named .txt captions, one at a time under a progress bar (`pairCaptions`). Auto caption
- * and Dataset prep open Generate's batch screen on the dataset's folder (ADR-0023 M7): captions
- * go next to its images (ones that have a caption are skipped), prepped images and their
- * captions into a new `<name>_prep` dataset, so the originals stay as they are.
- *
- * Captions being typed live in a store outside the grid, so a cell that scrolls out (and
- * unmounts) keeps its unsaved text.
+ * One library dataset (ADR-0023 §6): its images as a grid (DatasetGrid) or one at a time with what
+ * matters for training (DatasetViewer), a filter for images without captions, what the duplicate
+ * check found (DatasetDuplicates), and its training settings on the right (DatasetSettings).
+ * Dropping files or folders anywhere on it, or Add images / Add a folder, adds the images with
+ * their same-named .txt captions, one at a time under a progress bar (`pairCaptions`); the
+ * duplicate check runs again whenever the files change. Auto caption and Dataset prep open
+ * Generate's batch screen on the dataset's folder (ADR-0023 M7): captions go next to its images
+ * (ones that have a caption are skipped), prepped images and their captions into a new
+ * `<name>_prep` dataset, so the originals stay as they are.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
-import { cn } from "@client/lib/cn";
 import { type DroppedFile, filesFromDrop, filesFromInput } from "@client/lib/dropFiles";
-import { useElementWidth } from "@client/lib/hooks";
-import { qk, queryClient, useTrainingDataset } from "@client/lib/queries";
-import { useSession } from "@client/lib/session";
+import { useDatasetDuplicates, useTrainingDataset } from "@client/lib/queries";
 import {
   Button,
   EmptyState,
-  IconButton,
   ImageViewer,
-  Menu,
   Notice,
   Panel,
   ProgressBar,
+  Segmented,
   Spinner,
   Switch,
-  TextArea,
   toast,
 } from "@client/ui";
-import type { DatasetDetail, DatasetImage } from "@shared/training";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
-import { create } from "zustand";
+import type { DatasetImage } from "@shared/training";
+import { type DragEvent, useMemo, useRef, useState } from "react";
+import { draftKey, setDraft, useDrafts } from "./captions";
+import { DuplicatesNotice } from "./DatasetDuplicates";
+import { DatasetGrid } from "./DatasetGrid";
+import { DatasetSettingsPanel } from "./DatasetSettings";
+import { DatasetViewer } from "./DatasetViewer";
 import {
   DeleteDatasetDialog,
   refreshDatasets,
@@ -43,27 +39,18 @@ import {
   useDatasetBatch,
 } from "./datasetActions";
 import { pairCaptions } from "./datasetFiles";
+import { duplicateNote, groupDuplicates } from "./duplicateGroups";
 
-const GAP = 12;
-const MIN_CELL = 180;
-/** The caption box under each image (h-16) and the gap above it. */
-const CAPTION_H = 64 + 6;
-
-/** Captions being typed, by "<dataset>/<file>". */
-const useDrafts = create<{ drafts: Record<string, string> }>(() => ({ drafts: {} }));
-const setDraft = (key: string, text: string | null) =>
-  useDrafts.setState((s) => ({
-    drafts:
-      text === null
-        ? Object.fromEntries(Object.entries(s.drafts).filter(([k]) => k !== key))
-        : { ...s.drafts, [key]: text },
-  }));
+type View = "grid" | "one";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () => void }) {
   const detail = useTrainingDataset(name);
+  const [view, setView] = useState<View>("grid");
+  /** The one-by-one view's image, by its place in what's shown. */
+  const [at, setAt] = useState(0);
   const [onlyUncaptioned, setOnlyUncaptioned] = useState(false);
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
   const [over, setOver] = useState(false);
@@ -78,13 +65,30 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   const shown = useMemo(
     () =>
       onlyUncaptioned
-        ? all.filter((i) => !i.caption?.trim() || drafts[`${name}/${i.file}`] !== undefined)
+        ? all.filter((i) => !i.caption?.trim() || drafts[draftKey(name, i.file)] !== undefined)
         : all,
     [all, onlyUncaptioned, drafts, name],
   );
 
-  const add = async (files: DroppedFile[]) => {
-    const { images, skipped } = pairCaptions(files);
+  // The check runs again whenever the files change (added, removed, or changed outside).
+  const files = detail.data
+    ? detail.data.images.map((i) => `${i.file}:${i.bytes}`).join("|")
+    : null;
+  const duplicates = useDatasetDuplicates(name, files);
+  const pairs = duplicates.data?.duplicates ?? [];
+  const groups = useMemo(() => groupDuplicates(pairs, all), [pairs, all]);
+  const duplicateOf = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const g of groups)
+      for (const file of [g.keep, ...g.others.map((o) => o.file)]) {
+        const note = duplicateNote(groups, file);
+        if (note) out.set(file, note);
+      }
+    return out;
+  }, [groups]);
+
+  const add = async (picked: DroppedFile[]) => {
+    const { images, skipped } = pairCaptions(picked);
     if (!images.length) {
       toast(
         skipped
@@ -123,11 +127,22 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   const remove = async (image: DatasetImage) => {
     try {
       await api.deleteDatasetImage(name, image.file);
-      setDraft(`${name}/${image.file}`, null);
+      setDraft(draftKey(name, image.file), null);
       await refreshDatasets();
     } catch (e) {
       toast((e as Error).message, "error");
     }
+  };
+
+  /** Show one image in the one-by-one view (the filter off when it hides it). */
+  const showOne = (file: string) => {
+    let index = shown.findIndex((i) => i.file === file);
+    if (index < 0) {
+      setOnlyUncaptioned(false);
+      index = all.findIndex((i) => i.file === file);
+    }
+    setAt(Math.max(0, index));
+    setView("one");
   };
 
   const batch = useDatasetBatch();
@@ -147,7 +162,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
 
   return (
     <div
-      className="relative flex h-full min-h-0 flex-col gap-4"
+      className="relative flex h-full min-h-0 gap-6 max-lg:h-auto max-lg:flex-col"
       onDragOver={(e) => {
         if (!hasFiles(e) || adding) return;
         e.preventDefault();
@@ -167,139 +182,177 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           .catch((err: Error) => toast(err.message, "error"));
       }}
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-mono text-lg font-medium text-fg">{name}</h2>
-        <span className="text-xs text-fg-3 tabular">
-          {plural(all.length, "image")} · {captioned} captioned
-        </span>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="text"
-            disabled={!!adding || !all.length}
-            onClick={() => void batch(name, "caption")}
-          >
-            Auto caption
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="layers"
-            disabled={!!adding || !all.length}
-            onClick={() => void batch(name, "dataset-prep")}
-          >
-            Dataset prep
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="upload"
-            disabled={!!adding}
-            onClick={() => filesInput.current?.click()}
-          >
-            Add images
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="folder-plus"
-            disabled={!!adding}
-            onClick={() => folderInput.current?.click()}
-          >
-            Add a folder
-          </Button>
-          <Button size="sm" variant="ghost" icon="folder-open" onClick={() => revealDataset(name)}>
-            Open folder
-          </Button>
-          <Menu
-            trigger={<IconButton icon="more-horizontal" size="sm" label="More for this dataset" />}
-            items={[
-              {
-                id: "delete",
-                label: "Delete…",
-                icon: "trash",
-                tone: "danger",
-                disabled: !!adding,
-                onSelect: () => setDeleting(true),
-              },
-            ]}
-          />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 max-lg:min-h-[75svh]">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-mono text-lg font-medium text-fg">{name}</h2>
+          <span className="text-xs text-fg-3 tabular">{plural(all.length, "image")}</span>
+          {all.length ? (
+            <Segmented<View>
+              size="sm"
+              label="How the images show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "grid", icon: "layout-grid", title: "Grid" },
+                { value: "one", icon: "image", title: "One by one" },
+              ]}
+            />
+          ) : null}
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="text"
+              disabled={!!adding || !all.length}
+              onClick={() => void batch(name, "caption")}
+            >
+              Auto caption
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="layers"
+              disabled={!!adding || !all.length}
+              onClick={() => void batch(name, "dataset-prep")}
+            >
+              Dataset prep
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="upload"
+              disabled={!!adding}
+              onClick={() => filesInput.current?.click()}
+            >
+              Add images
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="folder-plus"
+              disabled={!!adding}
+              onClick={() => folderInput.current?.click()}
+            >
+              Add a folder
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="folder-open"
+              onClick={() => revealDataset(name)}
+            >
+              Open folder
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="trash"
+              disabled={!!adding}
+              onClick={() => setDeleting(true)}
+            >
+              Delete
+            </Button>
+          </div>
         </div>
-      </div>
-      <input
-        ref={filesInput}
-        type="file"
-        multiple
-        hidden
-        accept="image/png,image/jpeg,image/webp,.txt"
-        onChange={(e) => {
-          const files = filesFromInput(e.target.files);
-          e.target.value = "";
-          void add(files);
-        }}
-      />
-      <input
-        ref={folderInput}
-        type="file"
-        hidden
-        // Not in React's types: a folder picker whose files carry their paths.
-        {...({ webkitdirectory: "" } as object)}
-        onChange={(e) => {
-          const files = filesFromInput(e.target.files);
-          e.target.value = "";
-          void add(files);
-        }}
-      />
+        <input
+          ref={filesInput}
+          type="file"
+          multiple
+          hidden
+          accept="image/png,image/jpeg,image/webp,.txt"
+          onChange={(e) => {
+            const picked = filesFromInput(e.target.files);
+            e.target.value = "";
+            void add(picked);
+          }}
+        />
+        <input
+          ref={folderInput}
+          type="file"
+          hidden
+          // Not in React's types: a folder picker whose files carry their paths.
+          {...({ webkitdirectory: "" } as object)}
+          onChange={(e) => {
+            const picked = filesFromInput(e.target.files);
+            e.target.value = "";
+            void add(picked);
+          }}
+        />
 
-      {adding ? (
-        <Panel className="flex flex-col gap-2 p-3">
-          <span className="text-sm text-fg">
-            Adding {adding.done} of {plural(adding.total, "image")}…
-          </span>
-          <ProgressBar value={adding.done / adding.total} label="Adding images" />
-        </Panel>
-      ) : null}
+        {adding ? (
+          <Panel className="flex flex-col gap-2 p-3">
+            <span className="text-sm text-fg">
+              Adding {adding.done} of {plural(adding.total, "image")}…
+            </span>
+            <ProgressBar value={adding.done / adding.total} label="Adding images" />
+          </Panel>
+        ) : null}
 
-      {all.length ? (
-        <>
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-2">
-            <Switch
-              checked={onlyUncaptioned}
-              onCheckedChange={setOnlyUncaptioned}
-              label="Only images without a caption"
-            />
-            Only images without a caption ({all.length - captioned})
-          </label>
-          {shown.length ? (
-            <Grid
-              dataset={name}
-              images={shown}
-              onOpen={(i) => setViewing(i)}
-              onRemove={(image) => void remove(image)}
-            />
-          ) : (
+        {all.length > 1 ? (
+          <DuplicatesNotice
+            groups={groups}
+            checking={duplicates.isFetching}
+            images={all}
+            onOpen={showOne}
+            onRemove={(image) => void remove(image)}
+          />
+        ) : null}
+
+        {all.length ? (
+          <>
+            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-2">
+              <Switch
+                checked={onlyUncaptioned}
+                onCheckedChange={setOnlyUncaptioned}
+                label="Only images without a caption"
+              />
+              Only images without a caption ({all.length - captioned})
+            </label>
+            {!shown.length ? (
+              <EmptyState
+                icon="check"
+                title="Every image has a caption"
+                text="Turn the filter off to see them all."
+              />
+            ) : view === "grid" ? (
+              <DatasetGrid
+                dataset={name}
+                images={shown}
+                duplicates={duplicateOf}
+                onOpen={(i) => setViewing(i)}
+                onRemove={(image) => void remove(image)}
+              />
+            ) : (
+              <DatasetViewer
+                dataset={name}
+                images={shown}
+                index={at}
+                onIndex={setAt}
+                duplicateOf={duplicateOf}
+                onFullScreen={() => setViewing(Math.min(at, shown.length - 1))}
+                onRemove={(image) => void remove(image)}
+              />
+            )}
+          </>
+        ) : (
+          <div className="grid min-h-0 flex-1 place-items-center">
             <EmptyState
-              icon="check"
-              title="Every image has a caption"
-              text="Turn the filter off to see them all."
+              icon="image"
+              title="Drop images here"
+              text="PNG, JPEG or WebP, each with a same-named .txt caption next to it if it has one. A dropped folder brings everything in it."
+              action={
+                <Button icon="upload" onClick={() => filesInput.current?.click()}>
+                  Add images
+                </Button>
+              }
             />
-          )}
-        </>
-      ) : (
-        <div className="grid min-h-0 flex-1 place-items-center">
-          <EmptyState
-            icon="image"
-            title="Drop images here"
-            text="PNG, JPEG or WebP, each with a same-named .txt caption next to it if it has one. A dropped folder brings everything in it."
-            action={
-              <Button icon="upload" onClick={() => filesInput.current?.click()}>
-                Add images
-              </Button>
-            }
-          />
-        </div>
-      )}
+          </div>
+        )}
+      </div>
+
+      <aside className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0">
+        <DatasetSettingsPanel name={name} settings={detail.data.settings} />
+      </aside>
 
       {over ? (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-xl border-2 border-accent-ink/70 border-dashed bg-accent/8">
@@ -325,151 +378,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         images={all.length}
         onClose={() => setDeleting(false)}
         onDeleted={onDeleted}
-      />
-    </div>
-  );
-}
-
-function Grid({
-  dataset,
-  images,
-  onOpen,
-  onRemove,
-}: {
-  dataset: string;
-  images: DatasetImage[];
-  onOpen: (index: number) => void;
-  onRemove: (image: DatasetImage) => void;
-}) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(scroller);
-  const columns = Math.max(1, Math.floor((width + GAP) / (MIN_CELL + GAP)));
-  const cell = width > 0 ? Math.floor((width - GAP * (columns - 1)) / columns) : MIN_CELL;
-  const rowHeight = cell + CAPTION_H + GAP;
-  const virtual = useVirtualizer({
-    count: Math.ceil(images.length / columns),
-    getScrollElement: () => scroller.current,
-    estimateSize: () => rowHeight,
-    overscan: 2,
-  });
-  // Row height follows the column width; re-measure when it changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rowHeight is the trigger, not an input
-  useEffect(() => {
-    virtual.measure();
-  }, [rowHeight, virtual]);
-
-  return (
-    <div ref={scroller} className="scroll-quiet min-h-0 flex-1 overflow-auto pr-1">
-      <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
-        {virtual.getVirtualItems().map((row) => (
-          <div
-            key={`${row.key}-${columns}`}
-            className="absolute inset-x-0 grid"
-            style={{
-              top: row.start,
-              gridTemplateColumns: `repeat(${columns}, ${cell}px)`,
-              gap: GAP,
-            }}
-          >
-            {images.slice(row.index * columns, (row.index + 1) * columns).map((image, i) => (
-              <Cell
-                key={image.file}
-                dataset={dataset}
-                image={image}
-                onOpen={() => onOpen(row.index * columns + i)}
-                onRemove={() => onRemove(image)}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Cell({
-  dataset,
-  image,
-  onOpen,
-  onRemove,
-}: {
-  dataset: string;
-  image: DatasetImage;
-  onOpen: () => void;
-  onRemove: () => void;
-}) {
-  const profileId = useSession((s) => s.profileId);
-  const key = `${dataset}/${image.file}`;
-  const draft = useDrafts((s) => s.drafts[key]);
-  const saved = image.caption ?? "";
-
-  const save = async () => {
-    if (draft === undefined) return;
-    if (draft === saved) return setDraft(key, null);
-    try {
-      await api.setDatasetCaption(dataset, image.file, draft);
-      queryClient.setQueryData<DatasetDetail>(qk.trainingDataset(profileId, dataset), (d) =>
-        d
-          ? {
-              ...d,
-              images: d.images.map((i) => (i.file === image.file ? { ...i, caption: draft } : i)),
-            }
-          : d,
-      );
-      setDraft(key, null);
-      // The list's captioned count.
-      void queryClient.invalidateQueries({
-        queryKey: qk.trainingDatasets(profileId),
-        exact: true,
-      });
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
-  };
-
-  return (
-    <div className="group flex flex-col gap-1.5">
-      <div className="relative aspect-square overflow-hidden rounded-md bg-sunken [content-visibility:auto]">
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Open ${image.file}`}
-          className="block size-full focus-ring"
-        >
-          <img
-            src={image.thumb}
-            alt=""
-            loading="lazy"
-            draggable={false}
-            className="size-full object-cover"
-          />
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Move ${image.file} and its caption to the trash`}
-          title="Move to trash"
-          className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-md bg-black/55 text-white/85 opacity-0 focus-ring group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-        >
-          <Icon name="trash" size={13} />
-        </button>
-        {!saved.trim() && draft === undefined ? (
-          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-2xs text-white/90">
-            No caption
-          </span>
-        ) : null}
-      </div>
-      <TextArea
-        autoGrow={false}
-        value={draft ?? saved}
-        onChange={(e) => setDraft(key, e.target.value)}
-        onBlur={() => void save()}
-        placeholder="No caption yet"
-        aria-label={`Caption of ${image.file}`}
-        className={cn(
-          "h-16 text-xs",
-          draft !== undefined && draft !== saved && "border-accent-ink/50",
-        )}
       />
     </div>
   );

@@ -149,6 +149,45 @@ export const JobDatasetRow = z.object({
 });
 export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
 
+/**
+ * How a library dataset trains (ADR-0023 §6, Update 2026-11-27), OneTrainer's concept settings
+ * limited to what ai-toolkit does with a dataset: kept in the dataset's folder
+ * (`DATASET_SETTINGS_FILE`), frozen into a job when it copies the dataset in (`partSettings`), and
+ * turned into the job's dataset entry by `datasetEntry()` in services/training/config.ts. A null
+ * value follows the job's concept.
+ */
+export const DatasetSettings = z.object({
+  version: z.literal(1).default(1),
+  /** A job part's repeats by default; the part's folder name keeps the job's own. */
+  repeats: z.number().int().min(1).max(10_000).default(10),
+  /** How much its images count against the others' (ai-toolkit's loss_multiplier). */
+  lossWeight: z.number().min(0).max(10).default(1),
+  /** The caption of an image without a .txt. */
+  defaultCaption: z.string().max(1000).default(""),
+  /** A mirrored copy of every image (flip_x: twice the images); null follows the concept. */
+  mirrorCopies: z.boolean().nullable().default(null),
+  /** Each step flips a picture or not, at random. */
+  randomFlip: z.boolean().default(false),
+  /** Each step turns a picture by up to this many degrees either way. */
+  rotate: z.number().min(0).max(45).default(0),
+  /** Each step changes these by up to this share either way (0–1); hue as a share of the wheel. */
+  brightness: z.number().min(0).max(1).default(0),
+  contrast: z.number().min(0).max(1).default(0),
+  saturation: z.number().min(0).max(1).default(0),
+  hue: z.number().min(0).max(0.5).default(0),
+  /** How often a step trains without the caption; null follows the concept. */
+  captionDropout: z.number().min(0).max(1).nullable().default(null),
+  /** Shuffle the caption's comma-separated tags each step, after the first `keepTags`. */
+  shuffleTags: z.boolean().default(false),
+  keepTags: z.number().int().min(0).max(50).default(1),
+  /** How often each tag after the first `keepTags` is left out. */
+  tagDropout: z.number().min(0).max(1).default(0),
+});
+export type DatasetSettings = z.infer<typeof DatasetSettings>;
+
+/** A library dataset's settings file, in its folder (images and captions are all a job copies). */
+export const DATASET_SETTINGS_FILE = "blombo-dataset.json";
+
 /** Clone's suggestion: `style_v1` → `style_v2` (the next free one), `style` → `style_v2`. */
 export function nextVersionName(name: string, taken: string[]): string {
   const m = /^(.*?)_v(\d+)$/.exec(name);
@@ -249,6 +288,8 @@ export const TrainingJobFile = z.object({
   settings: JobSettings,
   /** Library datasets still to copy in; emptied on the first start (ADR-0023 §3). */
   datasets: z.array(JobDatasetRow).default([]),
+  /** Each library part's dataset settings, by part folder, as they were when it was copied in. */
+  partSettings: z.record(z.string(), DatasetSettings).default({}),
   status: z.enum(JOB_STATUSES).default("draft"),
   /** What went wrong on the last run, or null. */
   error: z.string().nullable().default(null),
@@ -592,6 +633,8 @@ export const TrainingDataset = z.object({
   captioned: z.number().int(),
   /** The first image's thumbnail, or null when it's empty. */
   cover: z.string().nullable(),
+  /** Its settings' repeats: what a job part takes by default. */
+  repeats: z.number().int(),
 });
 export type TrainingDataset = z.infer<typeof TrainingDataset>;
 
@@ -601,6 +644,11 @@ export const DatasetImage = z.object({
   caption: z.string().nullable(),
   url: z.string(),
   thumb: z.string(),
+  /** Its size as training sees it (EXIF rotation applied); null when it can't be read. */
+  width: z.number().int().nullable(),
+  height: z.number().int().nullable(),
+  /** The file's size in bytes. */
+  bytes: z.number().int(),
 });
 export type DatasetImage = z.infer<typeof DatasetImage>;
 
@@ -609,8 +657,34 @@ export const DatasetDetail = z.object({
   /** Its folder, to show where it is. */
   path: z.string(),
   images: z.array(DatasetImage),
+  settings: DatasetSettings,
 });
 export type DatasetDetail = z.infer<typeof DatasetDetail>;
+
+/* ── duplicates (services/training/duplicates.ts) ─────────────────────────── */
+
+/**
+ * same-file: the same bytes · same-picture: resized, re-saved or a little edited · mirrored: the
+ * same picture flipped · crop: `a` is a part of `b` (any size, mirrored or not).
+ */
+export const DUPLICATE_KINDS = ["same-file", "same-picture", "mirrored", "crop"] as const;
+export type DuplicateKind = (typeof DUPLICATE_KINDS)[number];
+
+export const DatasetDuplicate = z.object({
+  kind: z.enum(DUPLICATE_KINDS),
+  a: z.string(),
+  b: z.string(),
+  /** How alike they are, 0–1. */
+  score: z.number(),
+});
+export type DatasetDuplicate = z.infer<typeof DatasetDuplicate>;
+
+export const DatasetDuplicates = z.object({
+  /** How many images were compared. */
+  checked: z.number().int(),
+  duplicates: z.array(DatasetDuplicate),
+});
+export type DatasetDuplicates = z.infer<typeof DatasetDuplicates>;
 
 export const CreateDatasetBody = z.object({ name: DatasetName });
 export type CreateDatasetBody = z.infer<typeof CreateDatasetBody>;

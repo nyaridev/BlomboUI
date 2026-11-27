@@ -131,6 +131,8 @@ import type {
   AddedDatasetImage,
   CreateJobBody,
   DatasetDetail,
+  DatasetDuplicates,
+  DatasetSettings,
   HuggingFaceAccount,
   PartsQueued,
   RevealJobBody,
@@ -637,6 +639,15 @@ export const api = {
   /** Moves the dataset to the profile's trash. */
   deleteTrainingDataset: (name: string) =>
     request<{ ok: true }>("DELETE", `/training/datasets/${encodeURIComponent(name)}`),
+  /** Its training settings, saved in its folder. */
+  saveDatasetSettings: (name: string, settings: DatasetSettings) =>
+    request<DatasetSettings>(
+      "PUT",
+      `/training/datasets/${encodeURIComponent(name)}/settings`,
+      settings,
+    ),
+  datasetDuplicates: (name: string) =>
+    request<DatasetDuplicates>("GET", `/training/datasets/${encodeURIComponent(name)}/duplicates`),
   revealTrainingDataset: (name: string) =>
     request<{ ok: true }>("POST", `/training/datasets/${encodeURIComponent(name)}/reveal`),
   /** Adds an image; answers with the name it got ("a (2).png" when "a.png"'s was taken). */

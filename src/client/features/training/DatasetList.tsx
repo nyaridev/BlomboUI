@@ -242,7 +242,8 @@ export function DatasetList({
           aria-label="Search datasets"
         />
       ) : null}
-      <ul className="flex min-h-0 flex-col gap-0.5 overflow-auto">
+      {/* Room around the rows, so a dragged row's outline isn't cut off by the scrolling. */}
+      <ul className="scroll-quiet -mx-1 flex min-h-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-1 py-0.5">
         {rows.map((r, i) => {
           if (!shown[i]) return null;
           const item = items[i] as Sortable;
@@ -262,7 +263,7 @@ export function DatasetList({
                 <div className="flex h-7 items-center gap-1.5 pr-0.5 pl-2">
                   <Icon name="folder" size={13} className="shrink-0 text-fg-4" />
                   <span className="label-caps min-w-0 flex-1 truncate">{r.group.name}</span>
-                  <span className="text-2xs text-fg-4 tabular">{inside}</span>
+                  {inside ? <span className="text-2xs text-fg-4 tabular">{inside}</span> : null}
                   <Menu
                     trigger={
                       <IconButton
@@ -275,8 +276,9 @@ export function DatasetList({
                     items={menu}
                   />
                 </div>
+                {/* An empty group's slot: a dataset dragged onto it goes in. */}
                 {!inside && !searching ? (
-                  <p className="px-2 pb-1 text-2xs text-fg-4">Drag datasets here</p>
+                  <div className="mx-2 mt-0.5 mb-1 h-6 rounded-md border border-dashed border-line" />
                 ) : null}
               </li>
             );
@@ -310,14 +312,16 @@ export function DatasetList({
                     className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
                   />
                 ) : (
-                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-sm border border-dashed border-line text-fg-4">
                     <Icon name="image" size={16} />
                   </span>
                 )}
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate font-mono text-sm text-fg">{d.name}</span>
                   <span className="text-2xs text-fg-3 tabular">
-                    {d.images} image{d.images === 1 ? "" : "s"} · {d.captioned} captioned
+                    {d.images
+                      ? `${d.images} image${d.images === 1 ? "" : "s"} · ${d.repeats} repeats`
+                      : "No images yet"}
                   </span>
                 </span>
               </button>

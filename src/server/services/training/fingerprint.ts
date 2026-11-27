@@ -1,0 +1,359 @@
+/**
+ * The math behind the dataset duplicate check (services/training/duplicates.ts): pure functions on
+ * a small grayscale copy of each image (128 px on the long side), so comparing hundreds of
+ * pictures takes a moment and nothing here touches the disk.
+ *
+ * - **The whole picture:** a 64-bit DCT hash (pHash) of it and of its mirror image. It stays the
+ *   same through resizing, re-saving and small edits; a close hash is confirmed by correlating the
+ *   two pictures on a 16×16 grid, so similar but different shots don't count.
+ * - **A part of another picture:** to ask "is A cut out of B", B is cut into windows shaped like A,
+ *   at sizes from 35 % to 100 % of what fits and an eighth of a window apart, each with a 64-bit
+ *   hash of its 8×8 grid. A window whose hash is close to A's (or its mirror's) is nudged into
+ *   place pixel by pixel and confirmed on the 16×16 grid. A crop smaller than about a third of the
+ *   other picture's side isn't looked for.
+ *
+ * Pictures with too little contrast (a blank background) are never matched: on them every
+ * hash and correlation is noise.
+ */
+
+/** The long side of the gray copy everything works on. */
+export const GRAY_SIDE = 128;
+
+export interface Gray {
+  w: number;
+  h: number;
+  /** 0–255, row by row. */
+  px: Float32Array | Uint8Array;
+}
+
+export interface Fingerprint {
+  /** width / height of the picture as training sees it. */
+  aspect: number;
+  w: number;
+  h: number;
+  /** Sums of the gray copy, (w + 1) × (h + 1), for any box's mean in four reads. */
+  integral: Float64Array;
+  phash: Hash;
+  phashMirror: Hash;
+  /** The 8×8 average hash of the whole picture, and of its mirror (for finding it in another). */
+  hash8: Hash;
+  hash8Mirror: Hash;
+  /** The 8×8 grid, zero mean and unit length, and its mirror: a window's cheap first look. */
+  grid8: Float32Array;
+  grid8Mirror: Float32Array;
+  /** The 16×16 grid, zero mean and unit length, and its mirror: their dot product correlates. */
+  grid: Float32Array;
+  gridMirror: Float32Array;
+  /** Too little contrast to judge. */
+  flat: boolean;
+}
+
+/** 64 bits as two 32-bit halves. */
+export type Hash = [number, number];
+
+const GRID = 16;
+/** Gray levels of spread below which a picture or window is "flat". */
+const FLAT_STD = 6;
+/** pHash bits that may differ for the same picture, and the correlation that confirms it. */
+const WHOLE_BITS = 12;
+const WHOLE_NCC = 0.9;
+/** The same for a window of another picture; the 8×8 correlation a window needs to be looked at. */
+const CROP_BITS = 12;
+const CROP_NCC = 0.92;
+const CROP_FIRST_LOOK = 0.8;
+/** A match this good ends the search: nothing better changes the answer. */
+const CROP_SURE = 0.97;
+/** Window sizes, as a share of the largest window of that shape that fits (about 10 % apart). */
+const SCALES = [1, 0.9, 0.81, 0.73, 0.66, 0.59, 0.53, 0.48, 0.43, 0.39, 0.35];
+/** A window narrower or shorter than this (in gray pixels) is too small to judge. */
+const MIN_WINDOW = 14;
+
+export function integralOf({ w, h, px }: Gray): Float64Array {
+  const out = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += px[y * w + x] as number;
+      out[(y + 1) * (w + 1) + x + 1] = (out[y * (w + 1) + x + 1] as number) + row;
+    }
+  }
+  return out;
+}
+
+/** The mean of the box [x0, x1) × [y0, y1), rounded to whole pixels and at least one wide. */
+function boxMean(
+  fp: Pick<Fingerprint, "w" | "integral">,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  const W = fp.w + 1;
+  const a = Math.round(x0);
+  const b = Math.max(a + 1, Math.round(x1));
+  const c = Math.round(y0);
+  const d = Math.max(c + 1, Math.round(y1));
+  const I = fp.integral;
+  const sum =
+    (I[d * W + b] as number) -
+    (I[c * W + b] as number) -
+    (I[d * W + a] as number) +
+    (I[c * W + a] as number);
+  return sum / ((b - a) * (d - c));
+}
+
+/** The n×n grid of means over a box. */
+export function gridMeans(
+  fp: Pick<Fingerprint, "w" | "integral">,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  n: number,
+): Float32Array {
+  const out = new Float32Array(n * n);
+  const cw = w / n;
+  const ch = h / n;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++)
+      out[j * n + i] = boxMean(fp, x + i * cw, y + j * ch, x + (i + 1) * cw, y + (j + 1) * ch);
+  return out;
+}
+
+/** Zero mean, unit length (for correlation by dot product), and the spread before it. */
+export function normalize(v: Float32Array): { v: Float32Array; std: number } {
+  let mean = 0;
+  for (const x of v) mean += x;
+  mean /= v.length;
+  let ss = 0;
+  for (const x of v) ss += (x - mean) ** 2;
+  const norm = Math.sqrt(ss) || 1;
+  const out = new Float32Array(v.length);
+  for (let i = 0; i < v.length; i++) out[i] = ((v[i] as number) - mean) / norm;
+  return { v: out, std: Math.sqrt(ss / v.length) };
+}
+
+export function dot(a: Float32Array, b: Float32Array): number {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += (a[i] as number) * (b[i] as number);
+  return s;
+}
+
+/** A grid's left-right mirror. */
+function mirrorGrid(v: Float32Array, n: number): Float32Array {
+  const out = new Float32Array(v.length);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) out[y * n + x] = v[y * n + (n - 1 - x)] as number;
+  return out;
+}
+
+/** 64 bits: each value above the threshold. */
+function bitsAbove(v: ArrayLike<number>, threshold: number): Hash {
+  let lo = 0;
+  let hi = 0;
+  for (let i = 0; i < 32; i++) if ((v[i] as number) > threshold) lo |= 1 << i;
+  for (let i = 0; i < 32; i++) if ((v[i + 32] as number) > threshold) hi |= 1 << i;
+  return [lo >>> 0, hi >>> 0];
+}
+
+function popcount(x: number): number {
+  let v = x - ((x >>> 1) & 0x55555555);
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+export function hamming(a: Hash, b: Hash): number {
+  return popcount((a[0] ^ b[0]) >>> 0) + popcount((a[1] ^ b[1]) >>> 0);
+}
+
+function averageHash(grid8: Float32Array): Hash {
+  let mean = 0;
+  for (const x of grid8) mean += x;
+  return bitsAbove(grid8, mean / grid8.length);
+}
+
+/** cos(π(2x + 1)k / 64) for the 8 lowest frequencies of a 32-point DCT. */
+const COS = Array.from({ length: 8 }, (_, k) =>
+  Float64Array.from({ length: 32 }, (_, x) => Math.cos((Math.PI * (2 * x + 1) * k) / 64)),
+);
+
+/**
+ * The pHash of a 32×32 grid and of its mirror: the 8×8 lowest DCT frequencies, each above their
+ * median. Mirroring flips the sign of the odd horizontal frequencies, so it needs no second DCT.
+ */
+function phashes(grid32: Float32Array): [Hash, Hash] {
+  const rows = new Float64Array(32 * 8);
+  for (let y = 0; y < 32; y++)
+    for (let k = 0; k < 8; k++) {
+      let s = 0;
+      const c = COS[k] as Float64Array;
+      for (let x = 0; x < 32; x++) s += (grid32[y * 32 + x] as number) * (c[x] as number);
+      rows[y * 8 + k] = s;
+    }
+  const coef = new Float64Array(64);
+  const mirrored = new Float64Array(64);
+  for (let v = 0; v < 8; v++)
+    for (let u = 0; u < 8; u++) {
+      let s = 0;
+      const c = COS[v] as Float64Array;
+      for (let y = 0; y < 32; y++) s += (rows[y * 8 + u] as number) * (c[y] as number);
+      coef[v * 8 + u] = s;
+      mirrored[v * 8 + u] = u % 2 ? -s : s;
+    }
+  const median = (c: Float64Array) => {
+    const sorted = Array.from(c.subarray(1)).sort((a, b) => a - b);
+    return sorted[31] as number;
+  };
+  return [bitsAbove(coef, median(coef)), bitsAbove(mirrored, median(mirrored))];
+}
+
+export function fingerprint(gray: Gray, aspect = gray.w / gray.h): Fingerprint {
+  const integral = integralOf(gray);
+  const base = { w: gray.w, integral };
+  const grid32 = gridMeans(base, 0, 0, gray.w, gray.h, 32);
+  const [phash, phashMirror] = phashes(grid32);
+  const grid8 = gridMeans(base, 0, 0, gray.w, gray.h, 8);
+  const { v: grid, std } = normalize(gridMeans(base, 0, 0, gray.w, gray.h, GRID));
+  return {
+    aspect,
+    w: gray.w,
+    h: gray.h,
+    integral,
+    phash,
+    phashMirror,
+    hash8: averageHash(grid8),
+    hash8Mirror: averageHash(mirrorGrid(grid8, 8)),
+    grid8: normalize(grid8).v,
+    grid8Mirror: normalize(mirrorGrid(grid8, 8)).v,
+    grid,
+    gridMirror: mirrorGrid(grid, GRID),
+    flat: std < FLAT_STD,
+  };
+}
+
+const closeAspect = (a: number, b: number, within: number) => Math.abs(Math.log(a / b)) <= within;
+
+/** Two whole pictures: the same one (resized, re-saved, a little edited), mirrored, or neither. */
+export function compareWhole(
+  a: Fingerprint,
+  b: Fingerprint,
+): { kind: "same-picture" | "mirrored"; score: number } | null {
+  if (a.flat || b.flat || !closeAspect(a.aspect, b.aspect, 0.08)) return null;
+  if (hamming(a.phash, b.phash) <= WHOLE_BITS) {
+    const score = dot(a.grid, b.grid);
+    if (score >= WHOLE_NCC) return { kind: "same-picture", score };
+  }
+  if (hamming(a.phash, b.phashMirror) <= WHOLE_BITS) {
+    const score = dot(a.gridMirror, b.grid);
+    if (score >= WHOLE_NCC) return { kind: "mirrored", score };
+  }
+  return null;
+}
+
+/** A picture's windows of one shape: their 8×8 hashes and boxes (x, y, w, h in gray pixels). */
+export interface Windows {
+  hashes: Uint32Array;
+  boxes: Float32Array;
+  count: number;
+}
+
+/** Shapes are bucketed 4 % apart, so pictures of about the same shape share one set of windows. */
+export const aspectBucket = (aspect: number) => Math.round(Math.log(aspect) / Math.log(1.04));
+
+/** B's windows shaped like bucket `bucket`, skipping ones that are all of B. */
+export function windowsFor(b: Fingerprint, bucket: number): Windows {
+  const aspect = 1.04 ** bucket;
+  const hashes: number[] = [];
+  const boxes: number[] = [];
+  const fit = Math.min(b.w, b.h * aspect);
+  const sameShape = closeAspect(aspect, b.aspect, 0.06);
+  for (const r of SCALES) {
+    // The whole of B is a near-duplicate's job, not a crop's.
+    if (sameShape && r > 0.85) continue;
+    const w = fit * r;
+    const h = w / aspect;
+    if (w < MIN_WINDOW || h < MIN_WINDOW) continue;
+    const stepX = w / 8;
+    const stepY = h / 8;
+    const xs = positions(b.w - w, stepX);
+    const ys = positions(b.h - h, stepY);
+    for (const y of ys)
+      for (const x of xs) {
+        const [lo, hi] = averageHash(gridMeans(b, x, y, w, h, 8));
+        hashes.push(lo, hi);
+        boxes.push(x, y, w, h);
+      }
+  }
+  return {
+    hashes: Uint32Array.from(hashes),
+    boxes: Float32Array.from(boxes),
+    count: hashes.length / 2,
+  };
+}
+
+/** 0, step, 2·step… up to `room`, always ending on `room` itself. */
+function positions(room: number, step: number): number[] {
+  if (room <= 0.5) return [0];
+  const out: number[] = [];
+  for (let p = 0; p < room - step / 2; p += step) out.push(p);
+  out.push(room);
+  return out;
+}
+
+/** The 16×16 correlation of `grid` with B's box at (x, y); -1 where it's flat or off the edge. */
+function scoreAt(b: Fingerprint, x: number, y: number, w: number, h: number, grid: Float32Array) {
+  if (x < 0 || y < 0 || x + w > b.w + 0.5 || y + h > b.h + 0.5) return -1;
+  const { v, std } = normalize(gridMeans(b, x, y, w, h, GRID));
+  return std < FLAT_STD ? -1 : dot(grid, v);
+}
+
+/**
+ * A window nudged to where it correlates best with `grid`: within half a step (a sixteenth of the
+ * window) each way, every other pixel first, then the pixels around the best of those.
+ */
+function settle(b: Fingerprint, box: ArrayLike<number>, grid: Float32Array): number {
+  const [x0, y0, w, h] = Array.from(box) as [number, number, number, number];
+  const reachX = Math.ceil(w / 16);
+  const reachY = Math.ceil(h / 16);
+  let best = { score: -1, x: x0, y: y0 };
+  for (let dy = -reachY; dy <= reachY; dy += 2)
+    for (let dx = -reachX; dx <= reachX; dx += 2) {
+      const score = scoreAt(b, x0 + dx, y0 + dy, w, h, grid);
+      if (score > best.score) best = { score, x: x0 + dx, y: y0 + dy };
+    }
+  const { x: bx, y: by } = best;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const score = scoreAt(b, bx + dx, by + dy, w, h, grid);
+      if (score > best.score) best = { score, x: bx + dx, y: by + dy };
+    }
+  return best.score;
+}
+
+/** Whether A is a part of B, given B's windows shaped like A: the best match, or null. */
+export function findCrop(
+  a: Fingerprint,
+  b: Fingerprint,
+  windows: Windows,
+): { score: number; mirrored: boolean } | null {
+  if (a.flat || b.flat) return null;
+  let best: { score: number; mirrored: boolean } | null = null;
+  for (let i = 0; i < windows.count; i++) {
+    const win: Hash = [windows.hashes[2 * i] as number, windows.hashes[2 * i + 1] as number];
+    const box = windows.boxes.subarray(4 * i, 4 * i + 4);
+    let look: Float32Array | null = null;
+    for (const mirrored of [false, true]) {
+      if (hamming(mirrored ? a.hash8Mirror : a.hash8, win) > CROP_BITS) continue;
+      // A cheap first look on the 8×8 grid before nudging it into place.
+      look ??= normalize(
+        gridMeans(b, box[0] as number, box[1] as number, box[2] as number, box[3] as number, 8),
+      ).v;
+      if (dot(mirrored ? a.grid8Mirror : a.grid8, look) < CROP_FIRST_LOOK) continue;
+      const score = settle(b, box, mirrored ? a.gridMirror : a.grid);
+      if (score >= CROP_NCC && (!best || score > best.score)) best = { score, mirrored };
+      if (best && best.score >= CROP_SURE) return best;
+    }
+  }
+  return best;
+}

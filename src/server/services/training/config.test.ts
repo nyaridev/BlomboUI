@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  DatasetSettings,
   DEFAULT_CONCEPT,
   pickTier,
   TrainingConcept,
@@ -16,7 +17,7 @@ import {
   TrainingPreset,
   TrainingTier,
 } from "../../../shared/training.ts";
-import { buildAitkConfig, mergeConfig, startSettings } from "./config.ts";
+import { buildAitkConfig, datasetEntry, mergeConfig, startSettings } from "./config.ts";
 
 const dir = fileURLToPath(new URL("../../../../presets/training", import.meta.url));
 const read = (file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
@@ -96,6 +97,54 @@ describe("buildAitkConfig", () => {
       createdAt: "2026-11-20T00:00:00.000Z",
     });
     expect(old.concept).toBe(DEFAULT_CONCEPT);
+  });
+});
+
+describe("datasetEntry", () => {
+  const concept = { captionDropout: 0.05, flipX: false };
+  const part = { path: "C:/path/to/job/dataset/steve_10", repeats: 10 };
+
+  it("follows the concept for a part that isn't from the library", () => {
+    const entry = datasetEntry(part, concept, 1024);
+    expect(entry).toMatchObject({ caption_dropout_rate: 0.05, flip_x: false, num_repeats: 10 });
+    expect(entry).not.toHaveProperty("augmentations");
+    expect(entry).not.toHaveProperty("loss_multiplier");
+  });
+
+  it("turns a library part's settings into ai-toolkit's dataset options", () => {
+    const settings = DatasetSettings.parse({
+      lossWeight: 0.5,
+      defaultCaption: "steve",
+      mirrorCopies: true,
+      randomFlip: true,
+      rotate: 10,
+      hue: 0.05,
+      captionDropout: 0.1,
+      shuffleTags: true,
+      keepTags: 2,
+      tagDropout: 0.2,
+    });
+    expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
+      caption_dropout_rate: 0.1,
+      flip_x: true,
+      default_caption: "steve",
+      loss_multiplier: 0.5,
+      shuffle_tokens: true,
+      keep_tokens: 2,
+      token_dropout_rate: 0.2,
+      augmentations: [
+        { method: "HorizontalFlip", params: { p: 0.5 } },
+        { method: "Rotate", params: { limit: 10, p: 1 } },
+        {
+          method: "ColorJitter",
+          params: { brightness: 0, contrast: 0, saturation: 0, hue: 0.05, p: 1 },
+        },
+      ],
+    });
+    // Unset (null) values follow the concept; no random changes, no augmentations.
+    const plain = datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024);
+    expect(plain).toMatchObject({ caption_dropout_rate: 0.05, flip_x: false, loss_multiplier: 1 });
+    expect(plain).not.toHaveProperty("augmentations");
   });
 });
 

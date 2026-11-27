@@ -58,7 +58,7 @@ import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
 import { startSettings } from "./config.ts";
-import { countImages, TrainingDatasets } from "./datasets.ts";
+import { countImages, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
 
 /** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
 const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
@@ -273,10 +273,14 @@ export class TrainingJobs {
     return out.sort((a, b) => a.folder.localeCompare(b.folder));
   }
 
-  /** Copy the library datasets still waiting into the job's dataset/ (its first start). */
+  /**
+   * Copy the library datasets still waiting into the job's dataset/ (its first start), and their
+   * settings into job.json: from then on the job trains with them as they were.
+   */
   async copyIn(ref: JobRef): Promise<void> {
     const job = await this.read(ref.dir);
     if (!job.datasets.length) return;
+    const partSettings = { ...job.partSettings };
     for (const row of job.datasets) {
       const lib = await this.datasets.find(row.dataset).catch(() => {
         throw new HttpError(
@@ -285,12 +289,11 @@ export class TrainingJobs {
           "no_dataset",
         );
       });
-      await this.datasets.copyInto(
-        lib,
-        path.join(ref.dir, "dataset", partFolderName(row.part, row.repeats)),
-      );
+      const folder = partFolderName(row.part, row.repeats);
+      await this.datasets.copyInto(lib, path.join(ref.dir, "dataset", folder));
+      partSettings[folder] = await readDatasetSettings(lib.dir);
     }
-    await this.patch(ref.dir, { datasets: [] });
+    await this.patch(ref.dir, { datasets: [], partSettings });
   }
 
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */
@@ -376,7 +379,8 @@ export class TrainingJobs {
       triggerWord,
       tier: tier?.id ?? null,
       settings: startSettings(preset, concept, body.settings, tier),
-      // A clone of a job that never started keeps its library rows too.
+      // A clone keeps its source's dataset settings, and its library rows if it never started.
+      partSettings: from?.partSettings ?? {},
       datasets: from
         ? from.datasets
         : parts.flatMap((p) =>

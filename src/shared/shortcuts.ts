@@ -69,7 +69,11 @@ export const FIXED_SHORTCUTS: Array<{ label: string; where: string; keys: string
   { label: "Suggestions", where: "Prompt editor", keys: "Ctrl+Space" },
   { label: "Insert the selected suggestion", where: "Prompt editor", keys: "Tab / Enter" },
   { label: "Weight up / down", where: "Prompt editor", keys: "Ctrl+↑ / Ctrl+↓" },
-  { label: "Previous / next image", where: "Lightbox, Generate's results", keys: "← / →" },
+  {
+    label: "Previous / next image",
+    where: "Lightbox, Generate's results, a dataset one by one",
+    keys: "← / →",
+  },
   { label: "Favorite", where: "Lightbox, Generate's viewer", keys: "F" },
   { label: "Rate 1–5 stars (0 clears)", where: "Lightbox, Generate's viewer", keys: "1–5 / 0" },
   { label: "Zoom to 100%", where: "Lightbox", keys: "Z" },

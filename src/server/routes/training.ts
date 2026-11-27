@@ -9,6 +9,7 @@ import {
   CreateJobBody,
   DATASET_MAX_IMAGE,
   DATASET_THUMB,
+  DatasetSettings,
   type PartsQueued,
   RevealJobBody,
   SAMPLE_THUMB,
@@ -268,6 +269,16 @@ export function trainingRoutes(deps: {
     };
     return c.json(body, 201);
   });
+
+  /** Its training settings (repeats, flips, color changes…), saved in its folder. */
+  r.put("/datasets/:name/settings", async (c) =>
+    c.json(await datasets.saveSettings(await dataset(c), await readJson(c, DatasetSettings))),
+  );
+
+  /** Its duplicates (compared in the background of the event loop; images read once). */
+  r.get("/datasets/:name/duplicates", async (c) =>
+    c.json(await datasets.duplicates(await dataset(c))),
+  );
 
   r.put("/datasets/:name/captions", async (c) => {
     const { file, text } = await readJson(c, CaptionBody);

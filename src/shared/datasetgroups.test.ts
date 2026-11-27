@@ -13,7 +13,13 @@ import {
 } from "./datasetgroups.ts";
 import type { TrainingDataset } from "./training.ts";
 
-const ds = (name: string): TrainingDataset => ({ name, images: 1, captioned: 0, cover: null });
+const ds = (name: string): TrainingDataset => ({
+  name,
+  images: 1,
+  captioned: 0,
+  cover: null,
+  repeats: 10,
+});
 const anime = { id: "aaaaaaaaaaaa", name: "Anime" };
 const styles = { id: "bbbbbbbbbbbb", name: "Styles" };
 const names = (rows: DatasetRow[]) =>

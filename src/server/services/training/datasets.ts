@@ -8,14 +8,21 @@
  * The training folders are the user's: this adds images and captions, rewrites captions, and
  * moves deleted images and datasets to the profile's trash. A name clash is judged by stem (the
  * caption's name), so `a.png` and `a.jpg` never share `a.txt`: the second becomes `a (2).jpg`.
+ * Each dataset's training settings live in its folder (`DATASET_SETTINGS_FILE`), written only when
+ * they're changed; a job copies only the images and captions.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
+import { salvage } from "../../../shared/salvage.ts";
 import {
   DATASET_IMAGE,
+  DATASET_SETTINGS_FILE,
   DATASET_THUMB,
   type DatasetDetail,
+  type DatasetDuplicates,
   type DatasetImage,
+  DatasetSettings,
   type TrainingDataset,
 } from "../../../shared/training.ts";
 import {
@@ -27,10 +34,12 @@ import {
   removePart,
   resolveInside,
   writeFileAtomic,
+  writeJsonAtomic,
 } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
+import { DuplicateCheck } from "./duplicates.ts";
 import { DatasetGroups } from "./groups.ts";
 
 /** The library's folder in a training folder (a "_" folder is never a job). */
@@ -67,6 +76,30 @@ export function freeImageName(file: string, taken: string[]): string {
   }
 }
 
+/** A dataset's settings; the defaults when it has none, or for values that are bad. */
+export async function readDatasetSettings(dir: string): Promise<DatasetSettings> {
+  const text = await fs.readFile(path.join(dir, DATASET_SETTINGS_FILE), "utf8").catch(() => null);
+  if (text === null) return DatasetSettings.parse({});
+  try {
+    return salvage(DatasetSettings, JSON.parse(text)).data;
+  } catch {
+    return DatasetSettings.parse({});
+  }
+}
+
+/** An image's size as training sees it (a JPEG's EXIF rotation applied), from its header. */
+async function trainingSize(
+  file: string,
+): Promise<{ width: number | null; height: number | null }> {
+  const meta = await sharp(file, { failOn: "none" })
+    .metadata()
+    .catch(() => null);
+  if (!meta?.width || !meta.height) return { width: null, height: null };
+  return (meta.orientation ?? 1) >= 5
+    ? { width: meta.height, height: meta.width }
+    : { width: meta.width, height: meta.height };
+}
+
 /** A plain image file name from a request, or a 400. */
 function imageName(file: string): string {
   if (path.basename(file) !== file || !DATASET_IMAGE.test(file))
@@ -80,6 +113,7 @@ export class TrainingDatasets {
   private readonly thumbs = new Map<string, ThumbCache>();
   /** The list's groups and order, in the profile. */
   readonly groups: DatasetGroups;
+  private readonly duplicateCheck = new DuplicateCheck();
 
   constructor(opts: { profiles: ProfileService; runtimeDir: string }) {
     this.profiles = opts.profiles;
@@ -106,12 +140,14 @@ export class TrainingDatasets {
         const key = e.name.toLowerCase();
         if (!e.isDirectory() || e.name.startsWith(".") || seen.has(key)) continue;
         seen.add(key);
-        const { images, captioned } = await countImages(path.join(root, e.name));
+        const dir = path.join(root, e.name);
+        const { images, captioned } = await countImages(dir);
         out.push({
           name: e.name,
           images: images.length,
           captioned,
           cover: images[0] ? this.urls(e.name, images[0]).thumb : null,
+          repeats: (await readDatasetSettings(dir)).repeats,
         });
       }
     }
@@ -156,15 +192,34 @@ export class TrainingDatasets {
       name: ref.name,
       path: ref.dir,
       images: await Promise.all(
-        images.map(async (file) => ({
-          file,
-          caption: await fs
-            .readFile(path.join(ref.dir, `${stemOf(file)}.txt`), "utf8")
-            .catch(() => null),
-          ...this.urls(ref.name, file),
-        })),
+        images.map(async (file) => {
+          const abs = path.join(ref.dir, file);
+          return {
+            file,
+            caption: await fs
+              .readFile(path.join(ref.dir, `${stemOf(file)}.txt`), "utf8")
+              .catch(() => null),
+            ...this.urls(ref.name, file),
+            ...(await trainingSize(abs)),
+            bytes: (await fs.stat(abs).catch(() => null))?.size ?? 0,
+          };
+        }),
       ),
+      settings: await readDatasetSettings(ref.dir),
     };
+  }
+
+  /** Save a dataset's settings into its folder. */
+  async saveSettings(ref: DatasetRef, settings: DatasetSettings): Promise<DatasetSettings> {
+    const clean = DatasetSettings.parse(settings);
+    await writeJsonAtomic(path.join(ref.dir, DATASET_SETTINGS_FILE), clean);
+    return clean;
+  }
+
+  /** The dataset's duplicates: the same file, the same picture resized or mirrored, or a part. */
+  async duplicates(ref: DatasetRef): Promise<DatasetDuplicates> {
+    const { images } = await countImages(ref.dir);
+    return this.duplicateCheck.check(ref.dir, images);
   }
 
   /**

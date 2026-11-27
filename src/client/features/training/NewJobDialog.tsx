@@ -433,6 +433,13 @@ export function NewJobDialog({
                         ...(!p.name || p.name === p.dataset
                           ? { name: dataset === EMPTY ? "" : dataset }
                           : {}),
+                        // …and its repeats (its settings').
+                        ...(datasets.find((d) => d.name === dataset)
+                          ? {
+                              repeats:
+                                datasets.find((d) => d.name === dataset)?.repeats ?? p.repeats,
+                            }
+                          : {}),
                       })
                     }
                     options={[

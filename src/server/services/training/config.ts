@@ -9,6 +9,7 @@
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
 import type {
+  DatasetSettings,
   JobSettings,
   TrainingConcept,
   TrainingJobFile,
@@ -111,6 +112,53 @@ const BASE_DATASET: Json = {
   flip_y: false,
 };
 
+/**
+ * One dataset part's entry: ai-toolkit's defaults, the job's concept (caption dropout, mirrored
+ * copies), then the part's dataset settings when it came from the library (`partSettings`). The
+ * random image changes are albumentations transforms (ai-toolkit's `augmentations`), applied as
+ * each image loads; they turn off latent caching for that dataset, which Blombo doesn't use.
+ */
+export function datasetEntry(
+  part: { path: string; repeats: number; settings?: DatasetSettings },
+  concept: Pick<TrainingConcept, "captionDropout" | "flipX">,
+  resolution: number,
+): Json {
+  const s = part.settings;
+  const entry: Json = {
+    ...BASE_DATASET,
+    caption_dropout_rate: s?.captionDropout ?? concept.captionDropout,
+    flip_x: s?.mirrorCopies ?? concept.flipX,
+    folder_path: part.path,
+    resolution: [resolution],
+    num_repeats: part.repeats,
+  };
+  if (!s) return entry;
+  const augmentations: Json[] = [];
+  if (s.randomFlip) augmentations.push({ method: "HorizontalFlip", params: { p: 0.5 } });
+  if (s.rotate > 0) augmentations.push({ method: "Rotate", params: { limit: s.rotate, p: 1 } });
+  if (s.brightness || s.contrast || s.saturation || s.hue)
+    // Every value given: albumentations' ColorJitter changes each by 0.2 when one is left out.
+    augmentations.push({
+      method: "ColorJitter",
+      params: {
+        brightness: s.brightness,
+        contrast: s.contrast,
+        saturation: s.saturation,
+        hue: s.hue,
+        p: 1,
+      },
+    });
+  return {
+    ...entry,
+    default_caption: s.defaultCaption,
+    loss_multiplier: s.lossWeight,
+    shuffle_tokens: s.shuffleTags,
+    keep_tokens: s.keepTags,
+    token_dropout_rate: s.tagDropout,
+    ...(augmentations.length ? { augmentations } : {}),
+  };
+}
+
 const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** `over` deep-merged into `base`; arrays and other values replace. */
@@ -146,8 +194,8 @@ export interface ConfigInput {
   job: TrainingJobFile;
   preset: TrainingPreset;
   concept: TrainingConcept;
-  /** Absolute dataset part folders and their repeats. */
-  parts: Array<{ path: string; repeats: number }>;
+  /** Absolute dataset part folders, their repeats and, for library parts, their settings. */
+  parts: Array<{ path: string; repeats: number; settings?: DatasetSettings }>;
   jobDir: string;
   controlDb: string;
 }
@@ -187,14 +235,7 @@ export function buildAitkConfig({
     trigger_word: job.triggerWord || null,
     network: { linear: s.rank, linear_alpha: s.alpha },
     save: { save_every: s.saveEvery },
-    datasets: parts.map((p) => ({
-      ...BASE_DATASET,
-      caption_dropout_rate: concept.captionDropout,
-      flip_x: concept.flipX,
-      folder_path: p.path,
-      resolution: [s.resolution],
-      num_repeats: p.repeats,
-    })),
+    datasets: parts.map((p) => datasetEntry(p, concept, s.resolution)),
     train: {
       content_or_style: concept.contentOrStyle,
       batch_size: s.batchSize,

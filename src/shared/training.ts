@@ -687,6 +687,8 @@ export const DatasetDuplicates = z.object({
   /** The images that were compared: ones added since aren't in the answer. */
   files: z.array(z.string()),
   duplicates: z.array(DatasetDuplicate),
+  /** How long the check took. */
+  seconds: z.number(),
 });
 export type DatasetDuplicates = z.infer<typeof DatasetDuplicates>;
 

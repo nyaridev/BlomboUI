@@ -5,12 +5,16 @@
  *
  * Two steps: gray fingerprints find candidates by shape (fingerprint.ts), and each candidate is
  * judged on a color copy, lined up and compared cell by cell (likeness.ts), so pictures that are
- * only framed alike don't count. It never stalls the server: each image is read once (128 px,
+ * only framed alike don't count. Pairs are never compared one by one: candidates come from hash
+ * indexes (hashindex.ts, as Scrappy finds its copies), so the work grows with the images, not with
+ * their pairs: exact copies by file size, whole copies and mirrors by their DCT hashes, cut-outs by
+ * the hashes of every other picture's windows shaped like them. It never stalls the server: each
+ * image is read once (128 px,
  * EXIF rotation applied, transparency on white) into its gray fingerprint and a 64 px color copy,
  * kept by path, size and time; a candidate gets a quick look on the small copies first, and only
  * one that passes reads larger color copies, a few kept at a time; the comparing gives the event
- * loop back every few milliseconds; and every pair compared is remembered, so a second check only
- * compares new images. Byte-for-byte copies are only hashed when two files are the same size.
+ * loop back every few milliseconds; and every candidate judged is remembered, so a second check
+ * only judges new ones. Byte-for-byte copies are only hashed when two files are the same size.
  */
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -20,15 +24,18 @@ import sharp from "sharp";
 import type { DatasetDuplicate, DatasetDuplicates } from "../../../shared/training.ts";
 import {
   aspectBucket,
+  CROP_BITS,
   type CropMatch,
   compareWhole,
   type Fingerprint,
   findCrop,
   fingerprint,
   GRAY_SIDE,
+  WHOLE_BITS,
   type Windows,
   windowsFor,
 } from "./fingerprint.ts";
+import { HashIndex } from "./hashindex.ts";
 import {
   COLOR_SIDE,
   fittedBox,
@@ -55,6 +62,8 @@ interface Entry {
 }
 
 const ORDER: DatasetDuplicate["kind"][] = ["same-file", "same-picture", "mirrored", "crop"];
+/** Images read at once (each decoded through sharp's own threads). */
+const READ_AT_ONCE = 8;
 /** How long one slice of comparing may run before the event loop gets a turn. */
 const SLICE_MS = 8;
 /** A part that covers this much of the other picture is a trimmed copy of it. */
@@ -210,8 +219,18 @@ export class DuplicateCheck {
     return w;
   }
 
-  /** Compare one pair (a's id is the lower one); null when they're not duplicates. */
-  private async compare(fileA: string, a: Entry, fileB: string, b: Entry) {
+  /**
+   * Compare one candidate pair (a's id is the lower one); null when they're not duplicates. `aInB`
+   * and `bInA`: the windows of the other picture the crop index found near each one's hashes.
+   */
+  private async compare(
+    fileA: string,
+    a: Entry,
+    fileB: string,
+    b: Entry,
+    aInBAt: number[],
+    bInAAt: number[],
+  ) {
     if (a.size === b.size) {
       a.sha ??= sha256(fileA);
       b.sha ??= sha256(fileB);
@@ -220,8 +239,12 @@ export class DuplicateCheck {
     }
     if (!a.fp || !b.fp) return null;
     const whole = compareWhole(a.fp, b.fp);
-    const aInB = findCrop(a.fp, b.fp, this.windows(b, aspectBucket(a.fp.aspect)) as Windows);
-    const bInA = findCrop(b.fp, a.fp, this.windows(a, aspectBucket(b.fp.aspect)) as Windows);
+    const aInB = aInBAt.length
+      ? findCrop(a.fp, b.fp, this.windows(b, aspectBucket(a.fp.aspect)) as Windows, aInBAt)
+      : null;
+    const bInA = bInAAt.length
+      ? findCrop(b.fp, a.fp, this.windows(a, aspectBucket(b.fp.aspect)) as Windows, bInAAt)
+      : null;
     if (!a.small || !b.small) return null;
     // Candidates by shape: now the colors decide, a quick look on the small copies first.
     const sa = a.small;
@@ -229,13 +252,26 @@ export class DuplicateCheck {
     // Both ways round: a picture alike left and right can look like its mirror image in shape
     // (or the other way), so the colors decide which it is.
     const turns = whole ? (whole.kind === "mirrored" ? [true, false] : [false, true]) : [];
-    const wholeTurns = turns.filter((m) => roughlySame(sa, sb, fittedBox(sa, sb), m));
-    const wholeLooks = wholeTurns.length > 0;
-    /** A part worth a look: not nearly all of the other when the whole passed already. */
+    // Of another shape, one may be the other with an edge trimmed off (either one): look both ways,
+    // nudge the centered box, which is a little off, and allow a part's room.
+    const trimmed = Math.abs(Math.log(a.fp.aspect / b.fp.aspect)) > 0.01;
+    const wholeTries: { mirrored: boolean; swap: boolean }[] = [];
+    for (const mirrored of turns)
+      for (const swap of trimmed ? [false, true] : [false]) {
+        const [p, o] = swap ? [sb, sa] : [sa, sb];
+        if (roughlySame(p, o, fittedBox(p, o), mirrored, trimmed, trimmed))
+          wholeTries.push({ mirrored, swap });
+      }
+    const wholeLooks = wholeTries.length > 0;
+    /**
+     * A part worth a look: not nearly all of the other when the whole pictures were looked at
+     * already (that look lines up a trimmed copy itself). Nudging such a part for every pair of
+     * pictures framed alike would cost more than all the rest.
+     */
     const part = (m: CropMatch | null, part: Picture, of: Picture, ofFp: Fingerprint) => {
       if (!m) return false;
       const nearWhole = (m.box.w * m.box.h) / (ofFp.w * ofFp.h) >= WHOLE_SHARE;
-      if (wholeLooks && nearWhole) return false;
+      if (whole && nearWhole) return false;
       return roughlySame(part, of, moveBox(m.box, ofFp, of), m.mirrored, true, !nearWhole);
     };
     const tries = [
@@ -245,13 +281,14 @@ export class DuplicateCheck {
     if (!wholeLooks && !tries.length) return null;
     const [pa, pb] = await Promise.all([this.color(fileA, a), this.color(fileB, b)]);
     if (!pa || !pb) return null;
-    for (const mirrored of wholeTurns) {
-      const r = judge(pa, pb, fittedBox(pa, pb), mirrored);
+    for (const t of wholeTries) {
+      const [p, o] = t.swap ? [pb, pa] : [pa, pb];
+      const r = judge(p, o, fittedBox(p, o), t.mirrored);
       if (r.same)
         return {
-          kind: mirrored ? ("mirrored" as const) : ("same-picture" as const),
+          kind: t.mirrored ? ("mirrored" as const) : ("same-picture" as const),
           score: r.alike,
-          swap: false,
+          swap: t.swap,
         };
     }
     /** A crop found on the gray copies, its box moved to the color copy's pixels. */
@@ -275,6 +312,88 @@ export class DuplicateCheck {
   }
 
   /**
+   * The pairs worth judging among `read` (by their place in it, i < j), found through indexes:
+   * files of the same size (maybe the same bytes), whole pictures whose hashes (or mirror hashes)
+   * are close, and pictures whose hash is close to a window of the other's (a cut-out), with the
+   * windows each was found in. Null once `breather` says it was stopped.
+   */
+  private async candidates(
+    read: { file: string; entry: Entry }[],
+    breather: () => Promise<boolean>,
+  ): Promise<{ i: number; j: number; iInJ: number[]; jInI: number[] }[] | null> {
+    const pairs = new Map<number, { i: number; j: number; iInJ: number[]; jInI: number[] }>();
+    const pair = (p: number, q: number) => {
+      const [i, j] = p < q ? [p, q] : [q, p];
+      const key = i * read.length + j;
+      let c = pairs.get(key);
+      if (!c) {
+        c = { i, j, iInJ: [], jInI: [] };
+        pairs.set(key, c);
+      }
+      return c;
+    };
+    // The same bytes: only files of the same size can be.
+    const bySize = new Map<number, number[]>();
+    for (const [i, r] of read.entries())
+      bySize.set(r.entry.size, [...(bySize.get(r.entry.size) ?? []), i]);
+    for (const same of bySize.values())
+      for (let p = 0; p < same.length; p++)
+        for (let q = p + 1; q < same.length; q++) pair(same[p] as number, same[q] as number);
+
+    const withFp = read.flatMap((r, i) => (r.entry.fp ? [{ i, fp: r.entry.fp }] : []));
+    // Whole pictures and mirror images: close DCT hashes.
+    const whole = new HashIndex(Uint32Array.from(withFp.flatMap((w) => w.fp.phash)));
+    for (const [k, w] of withFp.entries()) {
+      for (const hash of [w.fp.phash, w.fp.phashMirror])
+        whole.query(hash[0], hash[1], WHOLE_BITS, (id) => {
+          if (id !== k) pair(w.i, (withFp[id] as (typeof withFp)[number]).i);
+        });
+      if (!(await breather())) return null;
+    }
+
+    // Cut-outs: each shape's windows of every picture, filed by hash, looked up by the pictures
+    // of that shape.
+    const parts = withFp.filter((w) => !w.fp.flat);
+    const buckets = new Set(parts.map((w) => aspectBucket(w.fp.aspect)));
+    for (const bucket of buckets) {
+      const hashes: number[] = [];
+      const owner: number[] = [];
+      const at: number[] = [];
+      for (const w of parts) {
+        const windows = this.windows((read[w.i] as (typeof read)[number]).entry, bucket) as Windows;
+        for (let n = 0; n < windows.count; n++) {
+          hashes.push(windows.hashes[2 * n] as number, windows.hashes[2 * n + 1] as number);
+          owner.push(w.i);
+          at.push(n);
+        }
+        if (!(await breather())) return null;
+      }
+      const index = new HashIndex(Uint32Array.from(hashes));
+      for (const w of parts) {
+        if (aspectBucket(w.fp.aspect) !== bucket) continue;
+        const near = new Map<number, Set<number>>();
+        for (const hash of [w.fp.hash8, w.fp.hash8Mirror])
+          index.query(hash[0], hash[1], CROP_BITS, (id) => {
+            const of = owner[id] as number;
+            if (of === w.i) return;
+            let set = near.get(of);
+            if (!set) {
+              set = new Set();
+              near.set(of, set);
+            }
+            set.add(at[id] as number);
+          });
+        for (const [of, windows] of near) {
+          const c = pair(w.i, of);
+          (w.i === c.i ? c.iInJ : c.jInI).push(...[...windows].sort((p, q) => p - q));
+        }
+        if (!(await breather())) return null;
+      }
+    }
+    return [...pairs.values()];
+  }
+
+  /**
    * The duplicates among `files` (names in `dir`), or null once `stopped` says so. `progress`
    * hears about every few images read and every slice of pairs compared.
    */
@@ -283,19 +402,20 @@ export class DuplicateCheck {
     files: string[],
     opts: { progress?: (p: CheckProgress) => void; stopped?: () => boolean } = {},
   ): Promise<DatasetDuplicates | null> {
+    const started = performance.now();
     const stopped = opts.stopped ?? (() => false);
     const read: { file: string; entry: Entry }[] = [];
     // A few at a time: sharp has its own threads, and this keeps memory flat.
-    for (let i = 0; i < files.length; i += 4) {
+    for (let i = 0; i < files.length; i += READ_AT_ONCE) {
       if (stopped()) return null;
-      const batch = files.slice(i, i + 4);
+      const batch = files.slice(i, i + READ_AT_ONCE);
       const entries = await Promise.all(batch.map((f) => this.entry(path.join(dir, f))));
       entries.forEach((entry, j) => {
         if (entry) read.push({ file: batch[j] as string, entry });
       });
       opts.progress?.({
         phase: "reading",
-        done: Math.min(i + 4, files.length),
+        done: Math.min(i + READ_AT_ONCE, files.length),
         total: files.length,
       });
     }
@@ -303,43 +423,57 @@ export class DuplicateCheck {
     const present = new Set(files.map((f) => path.join(dir, f)));
     for (const file of this.entries.keys())
       if (path.dirname(file) === dir && !present.has(file)) this.entries.delete(file);
-    const found: DatasetDuplicate[] = [];
-    const pairCount = (read.length * (read.length - 1)) / 2;
-    let done = 0;
     let slice = performance.now();
-    for (let i = 0; i < read.length; i++)
-      for (let j = i + 1; j < read.length; j++) {
-        let [x, y] = [read[i], read[j]] as [(typeof read)[number], (typeof read)[number]];
-        if (x.entry.id > y.entry.id) [x, y] = [y, x];
-        const key = `${x.entry.id}:${y.entry.id}`;
-        let result = this.pairs.get(key);
-        if (result === undefined) {
-          result = await this.compare(
-            path.join(dir, x.file),
-            x.entry,
-            path.join(dir, y.file),
-            y.entry,
-          );
-          this.pairs.set(key, result);
-        }
-        if (result) {
-          const [a, b] = result.swap ? [y.file, x.file] : [x.file, y.file];
-          found.push({ kind: result.kind, score: Math.round(result.score * 1000) / 1000, a, b });
-        }
-        done++;
-        if (performance.now() - slice > SLICE_MS) {
-          opts.progress?.({ phase: "comparing", done, total: pairCount });
-          await breathe();
-          if (stopped()) return null;
-          slice = performance.now();
-        }
+    /** A turn for the event loop every few milliseconds; false once stopped. */
+    const breather = async () => {
+      if (performance.now() - slice <= SLICE_MS) return true;
+      await breathe();
+      slice = performance.now();
+      return !stopped();
+    };
+    opts.progress?.({ phase: "comparing", done: 0, total: 0 });
+    const candidates = await this.candidates(read, breather);
+    if (!candidates) return null;
+
+    const found: DatasetDuplicate[] = [];
+    let done = 0;
+    for (const c of candidates) {
+      let [x, y] = [read[c.i], read[c.j]] as [(typeof read)[number], (typeof read)[number]];
+      let [xInY, yInX] = [c.iInJ, c.jInI];
+      if (x.entry.id > y.entry.id) [x, y, xInY, yInX] = [y, x, yInX, xInY];
+      const key = `${x.entry.id}:${y.entry.id}`;
+      let result = this.pairs.get(key);
+      if (result === undefined) {
+        result = await this.compare(
+          path.join(dir, x.file),
+          x.entry,
+          path.join(dir, y.file),
+          y.entry,
+          xInY,
+          yInX,
+        );
+        this.pairs.set(key, result);
       }
-    opts.progress?.({ phase: "comparing", done, total: pairCount });
+      if (result) {
+        const [a, b] = result.swap ? [y.file, x.file] : [x.file, y.file];
+        found.push({ kind: result.kind, score: Math.round(result.score * 1000) / 1000, a, b });
+      }
+      done++;
+      if (performance.now() - slice > SLICE_MS) {
+        opts.progress?.({ phase: "comparing", done, total: candidates.length });
+        if (!(await breather())) return null;
+      }
+    }
+    opts.progress?.({ phase: "comparing", done, total: candidates.length });
     found.sort(
       (p, q) =>
         ORDER.indexOf(p.kind) - ORDER.indexOf(q.kind) ||
         p.a.localeCompare(q.a, undefined, { numeric: true }),
     );
-    return { files: read.map((r) => r.file), duplicates: found };
+    return {
+      files: read.map((r) => r.file),
+      duplicates: found,
+      seconds: Math.round((performance.now() - started) / 100) / 10,
+    };
   }
 }

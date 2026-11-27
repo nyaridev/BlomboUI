@@ -59,10 +59,10 @@ const GRID = 16;
 /** Gray levels of spread below which a picture or window is "flat". */
 const FLAT_STD = 6;
 /** pHash bits that may differ for the same picture, and the correlation that confirms it. */
-const WHOLE_BITS = 12;
+export const WHOLE_BITS = 12;
 const WHOLE_NCC = 0.9;
 /** The same for a window of another picture; the 8×8 correlation a window needs to be looked at. */
-const CROP_BITS = 12;
+export const CROP_BITS = 12;
 const CROP_NCC = 0.92;
 const CROP_FIRST_LOOK = 0.8;
 /** A match this good ends the search: nothing better changes the answer. */
@@ -264,6 +264,13 @@ export interface Windows {
 /** Shapes are bucketed 4 % apart, so pictures of about the same shape share one set of windows. */
 export const aspectBucket = (aspect: number) => Math.round(Math.log(aspect) / Math.log(1.04));
 
+/** Scratch for windowsFor: one window's 8 × 8 means and its cell edges. */
+const cell8 = new Float32Array(64);
+const rowA = new Int32Array(8);
+const rowB = new Int32Array(8);
+const colA = new Int32Array(8);
+const colB = new Int32Array(8);
+
 /**
  * B's windows shaped like bucket `bucket`. The largest can be all of B: a copy with an edge
  * trimmed off is found that way, and the duplicate check calls such a part a copy.
@@ -281,12 +288,46 @@ export function windowsFor(b: Fingerprint, bucket: number): Windows {
     const stepY = h / 12;
     const xs = positions(b.w - w, stepX);
     const ys = positions(b.h - h, stepY);
-    for (const y of ys)
+    // The 8 × 8 means read straight from the sums, cell edges rounded as boxMean rounds them:
+    // gridMeans' numbers without its allocations (this runs for every window of every picture).
+    const W = b.w + 1;
+    const I = b.integral;
+    for (const y of ys) {
+      for (let j = 0; j < 8; j++) {
+        rowA[j] = Math.round(y + (j * h) / 8);
+        rowB[j] = Math.max((rowA[j] as number) + 1, Math.round(y + ((j + 1) * h) / 8));
+      }
       for (const x of xs) {
-        const [lo, hi] = averageHash(gridMeans(b, x, y, w, h, 8));
+        for (let i = 0; i < 8; i++) {
+          colA[i] = Math.round(x + (i * w) / 8);
+          colB[i] = Math.max((colA[i] as number) + 1, Math.round(x + ((i + 1) * w) / 8));
+        }
+        let sum = 0;
+        let sq = 0;
+        for (let j = 0; j < 8; j++) {
+          const c = rowA[j] as number;
+          const d = rowB[j] as number;
+          for (let i = 0; i < 8; i++) {
+            const a = colA[i] as number;
+            const e = colB[i] as number;
+            const m =
+              ((I[d * W + e] as number) -
+                (I[c * W + e] as number) -
+                (I[d * W + a] as number) +
+                (I[c * W + a] as number)) /
+              ((e - a) * (d - c));
+            cell8[j * 8 + i] = m;
+            sum += m;
+            sq += m * m;
+          }
+        }
+        // A flat window never matches (scoreAt): not worth filing.
+        if (Math.sqrt(Math.max(0, sq / 64 - (sum / 64) ** 2)) < FLAT_STD) continue;
+        const [lo, hi] = averageHash(cell8);
         hashes.push(lo, hi);
         boxes.push(x, y, w, h);
       }
+    }
   }
   return {
     hashes: Uint32Array.from(hashes),
@@ -364,11 +405,21 @@ export interface CropMatch {
   box: { x: number; y: number; w: number; h: number };
 }
 
-/** Whether A may be a part of B, given B's windows shaped like A: the best match, or null. */
-export function findCrop(a: Fingerprint, b: Fingerprint, windows: Windows): CropMatch | null {
+/**
+ * Whether A may be a part of B, given B's windows shaped like A: the best match, or null. `only`
+ * (ascending) limits it to the windows a hash index found near A's hashes.
+ */
+export function findCrop(
+  a: Fingerprint,
+  b: Fingerprint,
+  windows: Windows,
+  only?: ArrayLike<number>,
+): CropMatch | null {
   if (a.flat || b.flat) return null;
   let best: CropMatch | null = null;
-  for (let i = 0; i < windows.count; i++) {
+  const count = only ? only.length : windows.count;
+  for (let n = 0; n < count; n++) {
+    const i = only ? (only[n] as number) : n;
     const win: Hash = [windows.hashes[2 * i] as number, windows.hashes[2 * i + 1] as number];
     const box = windows.boxes.subarray(4 * i, 4 * i + 4);
     let look: Float32Array | null = null;

@@ -94,6 +94,7 @@ src/
 │   │   │                 color copies kept per file, pairs remembered, compared in slices) ·
 │   │   │                 fingerprint (pure: pHash, mirror hash, crop windows: candidates by shape) ·
 │   │   │                 likeness (pure: candidates judged on their colors, lined up) ·
+│   │   │                 hashindex (pure: 64-bit hashes filed by quarters, close ones found fast) ·
 │   │   │                 config (pure: job + preset → ai-toolkit config; a part's dataset settings
 │   │   │                 → its dataset entry, datasetEntry) ·
 │   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a

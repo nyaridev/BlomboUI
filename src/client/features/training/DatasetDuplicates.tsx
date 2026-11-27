@@ -115,9 +115,7 @@ export function DuplicateStatus({
   if (!result) return null;
   const checked = new Set(result.files);
   const added = images.filter((i) => !checked.has(i.file)).length;
-  const since = added
-    ? ` ${plural(added, "image")} added since the check: Find duplicates again to include ${added === 1 ? "it" : "them"}.`
-    : "";
+  const since = `Checked in ${result.seconds} s.${added ? ` ${plural(added, "image")} added since: Find duplicates again to include ${added === 1 ? "it" : "them"}.` : ""}`;
   if (!groups.length)
     return (
       <Notice
@@ -125,7 +123,7 @@ export function DuplicateStatus({
         icon="check-circle"
         title={`No duplicates in ${plural(images.length - added, "image")}`}
       >
-        {since.trim() || null}
+        {since}
       </Notice>
     );
   const copies = groups.reduce((n, g) => n + g.others.length, 0);
@@ -149,7 +147,7 @@ export function DuplicateStatus({
         </div>
       }
     >
-      Copies, mirror images and cut-outs train the same picture more than once.{since}
+      Copies, mirror images and cut-outs train the same picture more than once. {since}
     </Notice>
   );
 }

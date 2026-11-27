@@ -11,7 +11,8 @@
  *
  * While it runs, the control row (status, info, step, speed) is read once a second and sent
  * as `training.job`. Stop, Save now and Sample now set the row's flags; ai-toolkit acts on
- * them at its next step (a run that doesn't stop within a minute is killed).
+ * them at its next step (a run that doesn't stop within a minute is killed). Stop with a save
+ * first sets save_now and sets stop only once the save is finished (`SaveThenStop`).
  */
 import { execFile, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
@@ -46,6 +47,8 @@ const STOP_GRACE_MS = 60_000;
 const CONTROL_ID = "blombo";
 /** ai-toolkit opens the control file with a 30 s timeout; ours wait for its writes too. */
 const BUSY_MS = 5000;
+/** A save before stopping that hasn't finished by then is given up on: the run stops anyway. */
+const SAVE_GRACE_MS = 10 * 60_000;
 
 const Ref = z.object({
   name: z.string(),
@@ -130,6 +133,25 @@ interface ControlRow {
   info: string;
   step: number;
   speed: string;
+  saveNow: boolean;
+}
+
+/**
+ * A stop that saves first. ai-toolkit clears save_now when its save starts, before it writes the
+ * LoRA and optimizer.pt, and on Windows a stop interrupts within 2 s even mid-save; so stop is set
+ * only once the step counter has moved on past the save. ai-toolkit writes the step and clears
+ * the flag through one queue, in that order, so the step seen with the flag cleared is the save's
+ * (`savedAt`); the next step is written after the save, and one more is the margin.
+ */
+interface SaveThenStop {
+  askedAt: number;
+  /** The step seen when save_now was cleared (its save started), or null while it's still set. */
+  savedAt: number | null;
+}
+
+/** Whether a save-then-stop can stop now: the run moved two steps past the save. */
+export function saveFinished(row: ControlRow, wait: SaveThenStop): boolean {
+  return wait.savedAt !== null && row.step >= wait.savedAt + 2;
 }
 
 export function readControl(file: string): ControlRow | null {
@@ -137,7 +159,7 @@ export function readControl(file: string): ControlRow | null {
     const db = new DatabaseSync(file, { readOnly: true, timeout: BUSY_MS });
     try {
       const row = db
-        .prepare("SELECT status, info, step, speed_string FROM Job WHERE id = ?")
+        .prepare("SELECT status, info, step, speed_string, save_now FROM Job WHERE id = ?")
         .get(CONTROL_ID) as Record<string, unknown> | undefined;
       return row
         ? {
@@ -145,6 +167,7 @@ export function readControl(file: string): ControlRow | null {
             info: String(row.info ?? ""),
             step: Number(row.step ?? 0),
             speed: String(row.speed_string ?? ""),
+            saveNow: Number(row.save_now ?? 0) === 1,
           }
         : null;
     } finally {
@@ -232,6 +255,8 @@ export class TrainingRunner extends Emitter<Events> {
   private starting: JobRef | null = null;
   private startCancelled = false;
   private stopAsked: number | null = null;
+  /** Stop asked with a save first, while that save hasn't finished. */
+  private saveThenStop: SaveThenStop | null = null;
   private outputs: string | null = null;
   /** How much of the running job's log.txt went out as `log` events (at a line break). */
   private logAt: number | null = null;
@@ -321,6 +346,7 @@ export class TrainingRunner extends Emitter<Events> {
   async start(ref: JobRef): Promise<void> {
     if (this.holds(ref.name))
       throw new HttpError(409, `"${ref.name}" is already running or waiting.`, "busy");
+    const { baseModel } = await this.opts.jobs.notDone(ref);
     const parts = await this.opts.jobs.parts(ref.dir);
     if (!parts.some((p) => p.images > 0))
       throw new HttpError(
@@ -331,7 +357,6 @@ export class TrainingRunner extends Emitter<Events> {
     if (!this.opts.fakeTrainer && !(await currentTrainer(this.opts.runtimeDir)))
       throw new HttpError(409, "Install the trainer first (Settings → Training).", "no_trainer");
     // Here, not at launch: a gated repo says so at once and never holds Generate.
-    const { baseModel } = await this.opts.jobs.read(ref.dir);
     if (baseModel.kind === "hf") await this.opts.hub.checkAccess(baseModel.repo, ref.profileId);
     const job = await this.opts.jobs.patch(ref.dir, { status: "queued", error: null });
     this.emitJob(ref, job, parts, null);
@@ -341,14 +366,21 @@ export class TrainingRunner extends Emitter<Events> {
   }
 
   /**
-   * Stop the running job (it saves nothing new), or take a waiting one out of the queue. A job
-   * whose job.json still says running or waiting though the runner doesn't have it (it was
-   * lost) is marked stopped.
+   * Stop the running job, or take a waiting one out of the queue. A running job saves nothing new
+   * unless `save`: then it saves a checkpoint first, so Continue picks up there (a run that isn't
+   * training yet stops at once, and Stop again without `save` stops at once too). A job whose
+   * job.json still says running or waiting though the runner doesn't have it (it was lost) is
+   * marked stopped.
    */
-  async stop(ref: JobRef): Promise<void> {
+  async stop(ref: JobRef, { save = false } = {}): Promise<void> {
     if (this.active?.name === ref.name) {
-      this.stopAsked ??= Date.now();
-      setControlFlag(this.controlDb(this.active.dir), "stop");
+      if (this.stopAsked) return;
+      // Step 0: still loading or caching, and save_now is only read while it trains.
+      if (save && !this.saveThenStop && (this.progress?.step ?? 0) > 0) {
+        this.saveThenStop = { askedAt: Date.now(), savedAt: null };
+        setControlFlag(this.controlDb(this.active.dir), "save_now");
+      } else if (!save || !this.saveThenStop) this.stopNow(this.active);
+      this.markStopping();
       return;
     }
     if (this.starting?.name === ref.name) this.startCancelled = true;
@@ -359,6 +391,22 @@ export class TrainingRunner extends Emitter<Events> {
       throw new HttpError(409, `"${ref.name}" isn't running.`, "not_running");
     const job = await this.opts.jobs.patch(ref.dir, { status: "stopped" });
     this.emitJob(ref, job, await this.opts.jobs.parts(ref.dir), null);
+  }
+
+  private stopNow(a: Active): void {
+    this.saveThenStop = null;
+    this.stopAsked ??= Date.now();
+    setControlFlag(this.controlDb(a.dir), "stop");
+  }
+
+  /** Tell the windows the running job is stopping (and whether it saves first). */
+  private markStopping(): void {
+    if (!this.progress) return;
+    this.progress = {
+      ...this.progress,
+      stopping: this.stopAsked ? "now" : this.saveThenStop ? "save" : null,
+    };
+    this.emitActive();
   }
 
   /** Save a checkpoint, or make samples, at the next step. */
@@ -511,8 +559,15 @@ export class TrainingRunner extends Emitter<Events> {
         : { version: AITK_PIN.version, commit: AITK_PIN.commit },
     });
     this.activeParts = parts;
-    this.progress = { step: 0, totalSteps: job.settings.steps, speed: "", info: "Starting" };
+    this.progress = {
+      step: 0,
+      totalSteps: job.settings.steps,
+      speed: "",
+      info: "Starting",
+      stopping: null,
+    };
     this.stopAsked = null;
+    this.saveThenStop = null;
     this.emitActive();
     this.watch();
   }
@@ -533,8 +588,19 @@ export class TrainingRunner extends Emitter<Events> {
     try {
       const row = readControl(this.controlDb(a.dir));
       const before = JSON.stringify(this.progress);
+      const wait = this.saveThenStop;
+      if (row && wait) {
+        if (wait.savedAt === null && !row.saveNow) wait.savedAt = row.step;
+        if (saveFinished(row, wait) || Date.now() - wait.askedAt > SAVE_GRACE_MS) this.stopNow(a);
+      }
       if (row)
-        this.progress = { step: row.step, totalSteps: a.total, speed: row.speed, info: row.info };
+        this.progress = {
+          step: row.step,
+          totalSteps: a.total,
+          speed: row.speed,
+          info: row.info,
+          stopping: this.stopAsked ? "now" : this.saveThenStop ? "save" : null,
+        };
       if (JSON.stringify(this.progress) !== before) this.emitActive();
       const outputs = await outputStamp(a.dir);
       if (this.outputs !== null && outputs !== this.outputs) this.emit("files", a);
@@ -590,8 +656,10 @@ export class TrainingRunner extends Emitter<Events> {
       .catch(() => null);
     this.active = null;
     this.stopAsked = null;
+    this.saveThenStop = null;
     await fs.rm(this.activeFile(), { force: true });
-    if (job) this.emitJob(a, job, await this.opts.jobs.parts(a.dir), this.progress);
+    const last = this.progress && { ...this.progress, stopping: null };
+    if (job) this.emitJob(a, job, await this.opts.jobs.parts(a.dir), last);
     this.progress = null;
     this.activeJob = null;
     if (done) this.emit("done", a);

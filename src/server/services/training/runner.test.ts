@@ -16,7 +16,7 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import type { ProfileService } from "../profiles.ts";
 import { TrainingJobs } from "./jobs.ts";
-import { TrainingRunner } from "./runner.ts";
+import { saveFinished, TrainingRunner } from "./runner.ts";
 
 const root = path.resolve(import.meta.dirname, "../../../..");
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-training-"));
@@ -365,6 +365,39 @@ describe("training jobs", () => {
     expect((await second.until(ref.name, (j) => j.job.status === "done")).job.status).toBe("done");
   }, 30_000);
 
+  it("saves before it stops when asked, and stops only once the save is written", async () => {
+    const ref = await newJob("save_then_stop", 100_000);
+    const r = makeRunner();
+    // Saves take a while and clear save_now first, as ai-toolkit's do.
+    process.env.FAKE_TRAINER_SAVE_MS = "1500";
+    try {
+      await r.runner.start(ref);
+      await r.until(ref.name, (j) => (j.progress?.step ?? 0) > 3);
+    } finally {
+      delete process.env.FAKE_TRAINER_SAVE_MS;
+    }
+    const out = path.join(ref.dir, "output");
+    const saves = async () =>
+      (await fs.readdir(out)).filter((f) => /_\d{9}\.safetensors$/.test(f)).sort();
+    const before = await saves();
+    await r.runner.stop(ref, { save: true });
+    await r.until(ref.name, (j) => j.progress?.stopping === "save");
+    const stopped = await r.until(ref.name, (j) => j.job.status === "stopped");
+    expect(stopped.job.error).toBeNull();
+    const added = (await saves()).filter((f) => !before.includes(f));
+    expect(added.length).toBeGreaterThan(0);
+    for (const f of added) expect(await fs.readFile(path.join(out, f), "utf8")).toBe("fake lora");
+    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8");
+    expect(log).not.toContain("stopped while saving");
+  }, 30_000);
+
+  it("waits two steps past a save before it stops", () => {
+    const row = { status: "running", info: "", speed: "", saveNow: false };
+    expect(saveFinished({ ...row, step: 9 }, { askedAt: 0, savedAt: null })).toBe(false);
+    expect(saveFinished({ ...row, step: 11 }, { askedAt: 0, savedAt: 10 })).toBe(false);
+    expect(saveFinished({ ...row, step: 12 }, { askedAt: 0, savedAt: 10 })).toBe(true);
+  });
+
   it("copies a library dataset into the job on its first start, not before", async () => {
     const lib = await jobs.datasets.create("steve");
     for (const f of ["a.png", "b.png"]) await fs.writeFile(path.join(lib.dir, f), PNG);
@@ -483,6 +516,9 @@ describe("training jobs", () => {
     expect((await jobs.read(ref.dir)).settings).toMatchObject({ steps: 20, lrScheduler: "cosine" });
     await edit({ status: "done" });
     await expect(jobs.setSettings(ref, { ...now, steps: 30 })).rejects.toThrow(/done/);
+    // Its datasets (the routes ask notDone) and training again are locked too.
+    await expect(jobs.notDone(ref)).rejects.toThrow(/Clone it/);
+    await expect(makeRunner().runner.start(ref)).rejects.toThrow(/done/);
   });
 
   it("adds a dataset to a job and takes parts out, its copy to the trash", async () => {

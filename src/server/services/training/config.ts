@@ -10,15 +10,18 @@
  */
 
 import { BASE_PROCESS, type Json, mergeConfig } from "../../../shared/aitk.ts";
-import type {
-  DatasetSettings,
-  JobSettings,
-  TrainingConcept,
-  TrainingJobFile,
-  TrainingPreset,
-  TrainingTier,
+import {
+  type DatasetSettings,
+  epochImageCount,
+  epochRepeats,
+  everySteps,
+  type JobSettings,
+  type TrainingConcept,
+  type TrainingJobFile,
+  type TrainingPreset,
+  type TrainingTier,
+  trainingResolution,
 } from "../../../shared/training.ts";
-import { epochRepeats, trainingResolution } from "../../../shared/training.ts";
 
 export { mergeConfig };
 
@@ -204,6 +207,13 @@ export function buildAitkConfig({
   const repeats = parts.some((p) => p.images === undefined)
     ? parts.map((p) => p.repeats)
     : epochRepeats(parts.map((p) => ({ ...p, images: p.images ?? 0 })));
+  // Save every / Sample every in epochs: the steps an epoch takes with these parts.
+  const seen = parts.some((p) => p.images === undefined)
+    ? 0
+    : epochImageCount(
+        parts.map((p) => ({ images: p.images ?? 0, repeats: p.repeats, settings: p.settings })),
+        concept.flipX,
+      );
   const tier = preset.tiers.find((t) => t.id === job.tier);
   const base = job.baseModel;
   // A local base model: its files, and where ai-toolkit takes the parts it has no file for.
@@ -229,7 +239,7 @@ export function buildAitkConfig({
     sqlite_db_path: controlDb,
     trigger_word: job.triggerWord || null,
     network: { linear: s.rank, linear_alpha: s.alpha },
-    save: { save_every: s.saveEvery },
+    save: { save_every: everySteps(s.saveEvery, s.saveEveryUnit, seen, s) },
     datasets: parts.map((p, i) =>
       datasetEntry({ ...p, repeats: repeats[i] ?? p.repeats }, concept, s.resolution),
     ),
@@ -242,7 +252,7 @@ export function buildAitkConfig({
     },
     model: { name_or_path: base.kind === "local" ? base.path : base.repo },
     sample: {
-      sample_every: s.sampleEvery,
+      sample_every: everySteps(s.sampleEvery, s.sampleEveryUnit, seen, s),
       width: s.resolution,
       height: s.resolution,
       samples: s.samplePrompts.map((prompt) => ({ prompt })),

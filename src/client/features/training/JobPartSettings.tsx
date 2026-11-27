@@ -15,12 +15,12 @@ import { DatasetSettingsForm } from "./DatasetSettings";
 export function JobPartSettings({
   job,
   part,
-  held,
+  lock,
 }: {
   job: string;
   part: JobPart;
-  /** The job is running or queued. */
-  held: boolean;
+  /** Why it can't change now (the job runs, waits or is done), or null. */
+  lock: string | null;
 }) {
   const [draft, setDraft] = useState(part.settings);
   const [own, setOwn] = useState(part.own);
@@ -68,7 +68,7 @@ export function JobPartSettings({
           icon="sliders"
           actions={
             own && part.dataset ? (
-              <Button size="sm" variant="ghost" icon="undo" disabled={held} onClick={reset}>
+              <Button size="sm" variant="ghost" icon="undo" disabled={!!lock} onClick={reset}>
                 Use the dataset's
               </Button>
             ) : null
@@ -78,8 +78,8 @@ export function JobPartSettings({
         </SectionTitle>
         <span className="font-mono text-sm text-fg">{part.name}</span>
         <p className="text-2xs text-fg-3">
-          {held
-            ? "Stop the job to change these."
+          {lock
+            ? lock
             : own
               ? "This job's own settings; the dataset's stay as they are."
               : part.dataset
@@ -87,7 +87,7 @@ export function JobPartSettings({
                 : "The defaults. A change here is for this job only."}
         </p>
       </div>
-      <DatasetSettingsForm settings={draft} images={part.images} disabled={held} onChange={set} />
+      <DatasetSettingsForm settings={draft} images={part.images} disabled={!!lock} onChange={set} />
     </div>
   );
 }

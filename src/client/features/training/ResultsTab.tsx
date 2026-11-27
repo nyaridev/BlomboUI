@@ -28,6 +28,7 @@ import {
 import { type TrainingJob, type TrainingSample, trainedLoraName } from "@shared/training";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { everyText } from "./jobFacts";
 
 export function ResultsTab({ job }: { job: TrainingJob }) {
   const results = useTrainingResults(job.name);
@@ -139,7 +140,7 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
             title="No samples yet"
             text={
               job.job.settings.samplePrompts.length
-                ? `The trainer makes samples every ${job.job.settings.sampleEvery} steps (and Sample now makes some at once). They show up here.`
+                ? `The trainer makes samples ${everyText(job.job.settings.sampleEvery, job.job.settings.sampleEveryUnit)} (and Sample now makes some at once). They show up here.`
                 : "This job has no sample prompts, so the trainer makes no samples."
             }
           />
@@ -235,8 +236,9 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
           </Panel>
         ) : (
           <p className="text-xs text-fg-3">
-            The trainer saves a LoRA every {job.job.settings.saveEvery} steps (Save now saves one at
-            once), and the final one when it's done. It keeps the newest few.
+            The trainer saves a LoRA{" "}
+            {everyText(job.job.settings.saveEvery, job.job.settings.saveEveryUnit)} (Save now saves
+            one at once), and the final one when it's done. It keeps the newest few.
           </p>
         )}
         <p className="text-xs text-fg-3">

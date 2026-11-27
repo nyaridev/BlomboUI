@@ -18,6 +18,7 @@ import {
   SAMPLE_THUMB,
   SetCropBody,
   SetHuggingFaceKeyBody,
+  StopJobBody,
   TrainerInstallBody,
   type TrainerStatus,
   type TrainingCurves,
@@ -160,7 +161,8 @@ export function trainingRoutes(deps: {
   });
 
   r.post("/jobs/:name/stop", async (c) => {
-    await runner.stop(await jobs.find(c.req.param("name")));
+    const ref = await jobs.find(c.req.param("name"));
+    await runner.stop(ref, await readJson(c, StopJobBody));
     return c.json({ ok: true });
   });
 
@@ -173,11 +175,12 @@ export function trainingRoutes(deps: {
     return c.json({ ok: true });
   });
 
-  /** A dataset part's settings for this job only (its repeats rename its folder). */
+  /** A job's datasets and their settings for it (its repeats rename its folder); a done job keeps its own. */
   const editPart = async (name: string) => {
     const ref = await jobs.find(name);
     if (runner.holds(ref.name))
       throw new HttpError(409, `Stop "${ref.name}" before changing its datasets.`, "running");
+    await jobs.notDone(ref);
     return ref;
   };
   const changed = async (ref: JobRef) => {

@@ -402,18 +402,27 @@ export class TrainingJobs {
   }
 
   /**
+   * The job, refused once it's done: a done job keeps the settings and datasets it trained with
+   * (clone it to train again).
+   */
+  async notDone(ref: JobRef): Promise<TrainingJobFile> {
+    const job = await this.read(ref.dir);
+    if (job.status === "done")
+      throw new HttpError(
+        409,
+        "This job is done and stays as it trained. Clone it to train again with other settings or datasets.",
+        "job_done",
+      );
+    return job;
+  }
+
+  /**
    * The job's training settings. A done job keeps the ones it trained with (clone it to train
    * again), and one that has trained keeps its LoRA's shape (`SHAPE_SETTINGS`): its checkpoints
    * resume only into the same network. The caller makes sure it isn't running or queued.
    */
   async setSettings(ref: JobRef, settings: JobSettings): Promise<void> {
-    const job = await this.read(ref.dir);
-    if (job.status === "done")
-      throw new HttpError(
-        409,
-        "This job is done. Clone it to train again with other settings.",
-        "job_done",
-      );
+    const job = await this.notDone(ref);
     if (job.startedAt && SHAPE_SETTINGS.some((k) => settings[k] !== job.settings[k]))
       throw new HttpError(
         409,

@@ -53,6 +53,9 @@ export function JobOverview({
 }) {
   const { settings, baseModel, status } = job.job;
   const held = status === "running" || status === "queued";
+  // A done job keeps the datasets it trained with (clone it to train again).
+  const done = status === "done";
+  const lockHint = held ? "Stop it first" : done ? "The job is done" : undefined;
   const library = useTrainingDatasets().data ?? [];
   const [removing, setRemoving] = useState<JobPart | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,8 +126,8 @@ export function JobOverview({
         label: p.dataset ? "Remove from the job" : "Remove from the job…",
         icon: "trash",
         tone: "danger",
-        disabled: held,
-        hint: held ? "Stop it first" : undefined,
+        disabled: held || done,
+        hint: lockHint,
         onSelect: () => askRemove(p),
       },
     ];
@@ -175,7 +178,7 @@ export function JobOverview({
         <div className="flex items-center justify-between gap-2">
           <h3 className="label-caps text-fg-3">Datasets</h3>
           <div className="flex items-center gap-1.5">
-            {job.parts.length ? addButton("ghost") : null}
+            {job.parts.length && !done ? addButton("ghost") : null}
             <Button
               size="sm"
               variant="ghost"
@@ -195,16 +198,18 @@ export function JobOverview({
                 onContextMenu={(e) => openContextMenu(e, cardMenu(p))}
               >
                 <PartCard part={p} picked={p === picked} onPick={() => onPick(p.name)} />
-                <span className="absolute top-1.5 right-1.5 opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
-                  <IconButton
-                    icon="trash"
-                    size="xs"
-                    variant="overlay"
-                    label={`Remove ${p.name} from the job`}
-                    disabled={held || busy}
-                    onClick={() => askRemove(p)}
-                  />
-                </span>
+                {done ? null : (
+                  <span className="absolute top-1.5 right-1.5 opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                    <IconButton
+                      icon="trash"
+                      size="xs"
+                      variant="overlay"
+                      label={`Remove ${p.name} from the job`}
+                      disabled={held || busy}
+                      onClick={() => askRemove(p)}
+                    />
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -215,7 +220,7 @@ export function JobOverview({
               Add one from your library: it's copied into the job when it starts. A job trains only
               once it has images.
             </span>
-            {addButton("primary")}
+            {done ? null : addButton("primary")}
           </Panel>
         )}
         {job.parts.length && images === 0 ? (

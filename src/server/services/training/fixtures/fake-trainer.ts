@@ -9,6 +9,8 @@
  * checkpoint files (`<name>_<step>.safetensors`, then `<name>.safetensors`) and sample images
  * into <training_folder>/output/, and honors stop, save_now and sample_now. A run resumes from
  * the newest checkpoint, as ai-toolkit does. FAKE_TRAINER_STEP_MS sets the pace (default 40).
+ * FAKE_TRAINER_SAVE_MS makes a save_now save take that long, as ai-toolkit's does: the flag is
+ * cleared first, the file is partial until the save ends, and a stop meanwhile leaves it partial.
  * Its first lines name the base model and whether HF_TOKEN was set.
  */
 import fs from "node:fs";
@@ -37,11 +39,14 @@ losses.exec(`CREATE TABLE IF NOT EXISTS steps (step INTEGER PRIMARY KEY, wall_ti
   CREATE TABLE IF NOT EXISTS metrics (step INTEGER, key TEXT, value_real REAL, value_text TEXT, PRIMARY KEY (step, key));`);
 
 const pad = (n: number) => String(n).padStart(9, "0");
-const save = (step: number | null) =>
+const saveMs = Number(process.env.FAKE_TRAINER_SAVE_MS) || 0;
+const save = (step: number | null, content = "fake lora") =>
   fs.writeFileSync(
     path.join(out, `${name}${step === null ? "" : `_${pad(step)}`}.safetensors`),
-    "fake lora",
+    content,
   );
+/** A slow save_now save under way (FAKE_TRAINER_SAVE_MS): steps wait until it ends. */
+let saving: { step: number; until: number } | null = null;
 // A 1×1 PNG: enough for lists and thumbnails.
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -69,10 +74,20 @@ set("status = 'running', info = ?", "Training");
 
 const timer = setInterval(() => {
   if (flag("stop")) {
+    if (saving)
+      console.log(`
+fake trainer: stopped while saving step ${saving.step}`);
     set("status = 'stopped', info = ?", "Job stopped");
     console.log("\nfake trainer: stopped");
     clearInterval(timer);
     return;
+  }
+  if (saving) {
+    if (Date.now() < saving.until) return;
+    save(saving.step);
+    console.log(`
+Saved checkpoint at step ${saving.step}`);
+    saving = null;
   }
   step++;
   const loss = 0.2 * Math.exp(-step / Math.max(1, total / 3)) + 0.02 * Math.random();
@@ -100,7 +115,11 @@ const timer = setInterval(() => {
   process.stdout.write(
     `${name}: ${Math.round((step / total) * 100)}%|${"█".repeat(done)}${" ".repeat(10 - done)}| ${step}/${total} [loss: ${loss.toFixed(3)}]\r`,
   );
-  if (step % p.save.save_every === 0 || flag("save_now")) {
+  if (flag("save_now") && saveMs) {
+    set("save_now = 0");
+    save(step, "fake lora (partial)");
+    saving = { step, until: Date.now() + saveMs };
+  } else if (step % p.save.save_every === 0 || flag("save_now")) {
     save(step);
     set("save_now = 0");
     console.log(`\nSaved checkpoint at step ${step}`);

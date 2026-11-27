@@ -5,12 +5,15 @@
  * config comes to (`processDefaults`: ai-toolkit's base, the preset's and its tier's), and a set one
  * has a button that hands it back. Changes save a moment later. Locked while the job runs or waits
  * and once it's done; a job that has trained keeps its LoRA's type, rank and alpha (its checkpoints).
- * Epochs is another way to set the steps: from the images an epoch goes through.
+ * Epochs is another way to set the steps: from the images an epoch goes through. Save every and
+ * Sample every count steps or epochs (`everySteps`: the config gets steps).
  */
 import { api } from "@client/lib/api";
 import { IconButton, NumberField, Select, Switch, TextArea, TextField, toast } from "@client/ui";
 import { configValue, processDefaults } from "@shared/aitk";
 import {
+  type EveryUnit,
+  everySteps,
   imagesPerStep,
   JobSettings,
   type LOSS_TYPES,
@@ -73,6 +76,10 @@ const DTYPE_LABELS: Record<(typeof SAVE_DTYPES)[number], string> = {
   fp32: "FP32",
 };
 const LOKR_FACTORS = [-1, 4, 8, 16, 32];
+const EVERY_OPTIONS: { value: EveryUnit; label: string }[] = [
+  { value: "steps", label: "Steps" },
+  { value: "epochs", label: "Epochs" },
+];
 
 /** The settings that can be left to the model (null). */
 const OPTIONAL = new Set(
@@ -213,6 +220,59 @@ export function JobSettingsForm({
         <span className="flex items-center gap-1">
           {reset(k, fallback ? "on" : "off")}
           <Switch checked={on} onCheckedChange={(v) => set({ [k]: v })} label={label} size="sm" />
+        </span>
+      </Row>
+    );
+  };
+
+  /** Save every / Sample every: a number and what it counts; epochs show the steps they come to. */
+  const every = (
+    k: "saveEvery" | "sampleEvery",
+    unitKey: "saveEveryUnit" | "sampleEveryUnit",
+    label: string,
+    tip: string,
+  ): ReactNode => {
+    const unit = draft[unitKey];
+    const value = draft[k];
+    // Switching keeps about the same interval.
+    const convert = (to: EveryUnit) =>
+      to === "steps"
+        ? everySteps(value, unit, seen, draft)
+        : seen
+          ? Math.max(1, Math.round((value * imagesPerStep(draft)) / seen))
+          : 1;
+    return (
+      <Row
+        key={k}
+        label={label}
+        tip={tip}
+        note={
+          unit === "epochs"
+            ? seen
+              ? `${everySteps(value, unit, seen, draft).toLocaleString()} steps`
+              : "No images yet"
+            : null
+        }
+      >
+        <span className="flex items-center gap-1">
+          <NumberField
+            label={label}
+            value={value}
+            min={1}
+            max={unit === "epochs" ? 10_000 : 200_000}
+            step={unit === "epochs" ? 1 : 50}
+            size="sm"
+            className="w-24"
+            onChange={(v) => set({ [k]: v })}
+          />
+          <Select<EveryUnit>
+            size="sm"
+            label={`${label}: steps or epochs`}
+            value={unit}
+            options={EVERY_OPTIONS}
+            onChange={(u) => u !== unit && set({ [unitKey]: u, [k]: convert(u) })}
+            className="w-24"
+          />
         </span>
       </Row>
     );
@@ -492,13 +552,12 @@ export function JobSettingsForm({
           </Section>
 
           <Section title="Saving" icon="save">
-            {num("saveEvery", "Save every", "A LoRA file every this many steps.", {
-              fallback: draft.saveEvery,
-              min: 1,
-              max: 200_000,
-              step: 50,
-              unit: "steps",
-            })}
+            {every(
+              "saveEvery",
+              "saveEveryUnit",
+              "Save every",
+              "A LoRA file every this many steps or epochs.",
+            )}
             {num("maxSaves", "Keep", "How many of the newest step files to keep.", {
               fallback: modelValue("save.max_step_saves_to_keep", 4),
               min: 1,
@@ -515,17 +574,11 @@ export function JobSettingsForm({
           </Section>
 
           <Section title="Samples" icon="image">
-            {num(
+            {every(
               "sampleEvery",
+              "sampleEveryUnit",
               "Sample every",
-              "Pictures from the sample prompts every this many steps.",
-              {
-                fallback: draft.sampleEvery,
-                min: 1,
-                max: 200_000,
-                step: 50,
-                unit: "steps",
-              },
+              "Pictures from the sample prompts every this many steps or epochs.",
             )}
             {num("sampleSteps", "Sample steps", "Steps each sample picture takes.", {
               fallback: modelValue("sample.sample_steps", 30),

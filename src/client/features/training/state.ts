@@ -1,7 +1,7 @@
 /**
  * Training tab UI state that outlives the view (it unmounts when you leave the tab): Jobs or
  * Datasets, the picked job and dataset, each job's tab and each dataset's view, and the side lists'
- * folded groups. Names are only
+ * folded groups, and Stop's save choice. Names are only
  * unique within a profile, so a profile switch starts over.
  */
 import { onProfileSwitch } from "@client/lib/session";
@@ -22,6 +22,9 @@ interface TrainingUi {
   /** Folded groups in the side lists: "datasets:<group id>", "jobs:<group id>". */
   collapsed: Record<string, boolean>;
   toggleGroup: (key: string) => void;
+  /** Stop's "Save the training state first" (kept across profiles). */
+  saveOnStop: boolean;
+  setSaveOnStop: (save: boolean) => void;
   setMode: (mode: TrainingMode) => void;
   setJob: (name: string | null) => void;
   setDataset: (name: string | null) => void;
@@ -42,6 +45,8 @@ const START = {
 
 export const useTrainingUi = create<TrainingUi>((set) => ({
   ...START,
+  saveOnStop: true,
+  setSaveOnStop: (saveOnStop) => set({ saveOnStop }),
   toggleGroup: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
   setMode: (mode) => set({ mode }),
   setJob: (job) => set({ job }),

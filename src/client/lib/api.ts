@@ -613,7 +613,10 @@ export const api = {
   createTrainingJob: (body: CreateJobBody) => request<TrainingJob>("POST", "/training/jobs", body),
   startTrainingJob: (name: string) =>
     request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(name)}/start`),
-  trainingJobAction: (name: string, action: "stop" | "save" | "sample") =>
+  /** `save`: a checkpoint first, then it stops (Continue picks up there). */
+  stopTrainingJob: (name: string, save: boolean) =>
+    request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/stop`, { save }),
+  trainingJobAction: (name: string, action: "save" | "sample") =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/${action}`),
   revealTrainingJob: (name: string, folder: RevealJobBody["folder"]) =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/reveal`, { folder }),

@@ -31,6 +31,7 @@ import { JobOverview } from "./JobOverview";
 import { JobPartSettings } from "./JobPartSettings";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
+import { StopJobDialog, stopNeedsQuestion } from "./StopJobDialog";
 import { type JobTab, useTrainingUi } from "./state";
 
 const STATUS: Record<
@@ -85,6 +86,7 @@ export function JobPanel({
   onDelete: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [stopping, setStopping] = useState<TrainingJob | null>(null);
   const tab = useTrainingUi((s) => s.jobTabs[job.name] ?? "training");
   const setJobTab = useTrainingUi((s) => s.setJobTab);
   const setTab = (t: JobTab) => setJobTab(job.name, t);
@@ -149,10 +151,15 @@ export function JobPanel({
               <Button
                 size="sm"
                 icon="stop"
-                loading={busy === "stop"}
-                onClick={() => void act("stop", () => api.trainingJobAction(job.name, "stop"))}
+                loading={busy === "stop" || p?.stopping === "now"}
+                onClick={() =>
+                  stopNeedsQuestion(job)
+                    ? setStopping(job)
+                    : void act("stop", () => api.stopTrainingJob(job.name, false))
+                }
               >
-                Stop
+                {/* While it saves before stopping, Stop again stops at once. */}
+                {p?.stopping === "save" ? "Stop now" : "Stop"}
               </Button>
             ) : status !== "done" ? (
               // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume).
@@ -208,7 +215,13 @@ export function JobPanel({
         {running || (p && status !== "draft") ? (
           <Panel className="flex flex-col gap-2 p-4">
             <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="text-fg">{p?.info || "Starting"}</span>
+              <span className="text-fg">
+                {p?.stopping === "save"
+                  ? "Saving, then stopping"
+                  : p?.stopping === "now"
+                    ? "Stopping"
+                    : p?.info || "Starting"}
+              </span>
               <span className="font-mono text-xs text-fg-3 tabular">
                 {p ? `${p.step} / ${p.totalSteps}` : ""}
                 {p?.speed ? ` · ${p.speed}` : ""}
@@ -251,10 +264,17 @@ export function JobPanel({
             key={`${job.name}:${part.name}`}
             job={job.name}
             part={part}
-            held={held}
+            lock={
+              held
+                ? "Stop the job to change these."
+                : status === "done"
+                  ? "The job is done and keeps the settings it trained with."
+                  : null
+            }
           />
         </aside>
       ) : null}
+      <StopJobDialog job={stopping} onClose={() => setStopping(null)} />
     </div>
   );
 }

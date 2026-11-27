@@ -264,6 +264,25 @@ export function epochRepeats(
   );
 }
 
+/**
+ * Images one epoch goes through: each part's images times its repeats (`epochRepeats`), twice
+ * when mirrored. A part without settings (a folder made by hand) mirrors as the concept says.
+ */
+export function epochImageCount(
+  parts: Array<{ images: number; repeats: number; settings?: DatasetSettings | null }>,
+  flipX: boolean | undefined,
+): number {
+  const repeats = epochRepeats(parts);
+  return parts.reduce(
+    (n, p, i) =>
+      n +
+      p.images *
+        (repeats[i] ?? p.repeats) *
+        ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1),
+    0,
+  );
+}
+
 /** A library dataset's settings file, in its folder (images and captions are all a job copies). */
 export const DATASET_SETTINGS_FILE = "blombo-dataset.json";
 
@@ -357,6 +376,10 @@ export const TIMESTEP_BIASES = ["balanced", "content", "style"] as const;
 export const LOSS_TYPES = ["mse", "mae", "wavelet", "stepped"] as const;
 export const SAVE_DTYPES = ["bf16", "fp16", "fp32"] as const;
 
+/** What Save every and Sample every count. */
+export const EVERY_UNITS = ["steps", "epochs"] as const;
+export type EveryUnit = (typeof EVERY_UNITS)[number];
+
 /** Left to the model (null): its preset, tier and ai-toolkit's defaults decide. */
 const unset = <T extends z.ZodType>(t: T) => t.nullable().default(null);
 
@@ -374,6 +397,9 @@ export const JobSettings = z.object({
   resolution: z.number().int().min(256).max(2048),
   saveEvery: z.number().int().min(1),
   sampleEvery: z.number().int().min(1),
+  /** What `saveEvery` and `sampleEvery` count; epochs become steps in the config (`everySteps`). */
+  saveEveryUnit: z.enum(EVERY_UNITS).default("steps"),
+  sampleEveryUnit: z.enum(EVERY_UNITS).default("steps"),
   samplePrompts: z.array(z.string().trim().min(1).max(1000)).max(20),
   optimizer: unset(z.enum(OPTIMIZERS)),
   weightDecay: unset(z.number().min(0).max(1)),
@@ -420,6 +446,20 @@ export type JobSettings = z.infer<typeof JobSettings>;
 /** Images one training step goes through: its batch, times the accumulated batches. */
 export const imagesPerStep = (s: Pick<JobSettings, "batchSize" | "gradientAccumulation">): number =>
   s.batchSize * (s.gradientAccumulation ?? 1);
+
+/**
+ * Save every / Sample every in steps: epochs times the steps an epoch takes (`epochImages`
+ * images, `imagesPerStep` a step), at least 1. Without images an epoch has no size: `n` as is.
+ */
+export function everySteps(
+  n: number,
+  unit: EveryUnit,
+  epochImages: number,
+  s: Pick<JobSettings, "batchSize" | "gradientAccumulation">,
+): number {
+  if (unit === "steps" || epochImages <= 0) return n;
+  return Math.max(1, Math.round((n * epochImages) / imagesPerStep(s)));
+}
 
 /** What fixes the LoRA's shape: a job that has trained can't change them (its checkpoints). */
 export const SHAPE_SETTINGS = ["networkType", "rank", "alpha", "lokrFactor"] as const;
@@ -488,6 +528,8 @@ export const JobProgress = z.object({
   speed: z.string(),
   /** What it's doing ("Loading model", "Caching latents", "Training"…). */
   info: z.string(),
+  /** Asked to stop: "save" while it saves first, "now" once it's stopping. */
+  stopping: z.enum(["save", "now"]).nullable().default(null),
 });
 export type JobProgress = z.infer<typeof JobProgress>;
 
@@ -834,7 +876,6 @@ export const DatasetCrops = z.object({
 export type DatasetCrops = z.infer<typeof DatasetCrops>;
 export const DATASET_CROPS_FILE = "blombo-crops.json";
 
-/** Set an image's crop, or drop it (null). */
 /** Add a library dataset to a job: a part named after it, copied in on the job's next start. */
 export const AddJobPartBody = z.object({
   dataset: DatasetName,
@@ -843,6 +884,11 @@ export const AddJobPartBody = z.object({
 });
 export type AddJobPartBody = z.infer<typeof AddJobPartBody>;
 
+/** Stop a job; `save` first saves a checkpoint (and its optimizer state), so Continue picks up there. */
+export const StopJobBody = z.object({ save: z.boolean().default(false) });
+export type StopJobBody = z.infer<typeof StopJobBody>;
+
+/** Set an image's crop, or drop it (null). */
 export const SetCropBody = z.object({
   file: z.string().min(1).max(255),
   crop: ImageCrop.nullable(),

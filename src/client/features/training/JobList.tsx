@@ -16,6 +16,7 @@ import { Fragment, useState } from "react";
 import { GroupHeader } from "./GroupHeader";
 import { queuePlace, revealJob, StatusBadge } from "./JobPanel";
 import { epochsText, type JobGroup, jobDate, jobEpochs } from "./jobFacts";
+import { StopJobDialog, stopJob, stopNeedsQuestion } from "./StopJobDialog";
 import { useTrainingUi } from "./state";
 
 const act = (run: () => Promise<unknown>) =>
@@ -44,6 +45,7 @@ export function JobList({
 }) {
   const collapsed = useTrainingUi((s) => s.collapsed);
   const toggleGroup = useTrainingUi((s) => s.toggleGroup);
+  const [stopping, setStopping] = useState<TrainingJob | null>(null);
   const menu = (j: TrainingJob): MenuEntry[] => {
     const { status } = j.job;
     const held = status === "running" || status === "queued";
@@ -52,9 +54,9 @@ export function JobList({
       ? [
           {
             id: "stop",
-            label: "Stop",
+            label: stopNeedsQuestion(j) ? "Stop…" : "Stop",
             icon: "stop",
-            onSelect: () => void act(() => api.trainingJobAction(j.name, "stop")),
+            onSelect: () => (stopNeedsQuestion(j) ? setStopping(j) : void stopJob(j)),
           },
         ]
       : status === "done"
@@ -93,73 +95,76 @@ export function JobList({
   };
 
   return (
-    <ul className="scroll-quiet flex min-h-0 flex-col gap-1.5 overflow-auto">
-      {groups.map((g) => (
-        <Fragment key={g.id}>
-          {g.label ? (
-            <li className="pt-2">
-              <GroupHeader
-                name={g.label}
-                open={!collapsed[`jobs:${g.id}`]}
-                onToggle={() => toggleGroup(`jobs:${g.id}`)}
-              />
-            </li>
-          ) : null}
-          {(collapsed[`jobs:${g.id}`] ? [] : g.jobs).map((j) => {
-            const { status, settings } = j.job;
-            const p = j.progress;
-            const place = status === "queued" ? placeOf(j.name) : null;
-            const epochs = jobEpochs(j, concepts.find((c) => c.id === j.job.concept)?.flipX);
-            return (
-              <li key={j.name}>
-                <button
-                  type="button"
-                  onClick={() => onPick(j.name)}
-                  onContextMenu={(e) => openContextMenu(e, menu(j))}
-                  aria-current={j.name === picked ? "true" : undefined}
-                  className={cn(
-                    "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left",
-                    j.name === picked ? "bg-field" : "hover:bg-field/60",
-                  )}
-                >
-                  {covers[j.name] ? (
-                    <img
-                      src={covers[j.name]}
-                      alt=""
-                      loading="lazy"
-                      className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                    />
-                  ) : (
-                    <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
-                      <Icon name="activity" size={16} />
-                    </span>
-                  )}
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
-                        {j.name}
-                      </span>
-                      <StatusBadge status={status} />
-                    </span>
-                    <span className="truncate text-2xs text-fg-3 tabular">
-                      {place
-                        ? queuePlace(place)
-                        : // How far a run got while it runs (or just stopped), else what it trains.
-                          p && status !== "draft" && status !== "done"
-                          ? `${p.step} / ${p.totalSteps} steps`
-                          : `${settings.steps} steps${epochs ? ` · ${epochsText(epochs)}` : ""}`}
-                    </span>
-                    <span className="truncate text-2xs text-fg-4 tabular">
-                      {jobDate(j.job.createdAt)}
-                    </span>
-                  </span>
-                </button>
+    <>
+      <ul className="scroll-quiet flex min-h-0 flex-col gap-1.5 overflow-auto">
+        {groups.map((g) => (
+          <Fragment key={g.id}>
+            {g.label ? (
+              <li className="pt-2">
+                <GroupHeader
+                  name={g.label}
+                  open={!collapsed[`jobs:${g.id}`]}
+                  onToggle={() => toggleGroup(`jobs:${g.id}`)}
+                />
               </li>
-            );
-          })}
-        </Fragment>
-      ))}
-    </ul>
+            ) : null}
+            {(collapsed[`jobs:${g.id}`] ? [] : g.jobs).map((j) => {
+              const { status, settings } = j.job;
+              const p = j.progress;
+              const place = status === "queued" ? placeOf(j.name) : null;
+              const epochs = jobEpochs(j, concepts.find((c) => c.id === j.job.concept)?.flipX);
+              return (
+                <li key={j.name}>
+                  <button
+                    type="button"
+                    onClick={() => onPick(j.name)}
+                    onContextMenu={(e) => openContextMenu(e, menu(j))}
+                    aria-current={j.name === picked ? "true" : undefined}
+                    className={cn(
+                      "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left",
+                      j.name === picked ? "bg-field" : "hover:bg-field/60",
+                    )}
+                  >
+                    {covers[j.name] ? (
+                      <img
+                        src={covers[j.name]}
+                        alt=""
+                        loading="lazy"
+                        className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
+                      />
+                    ) : (
+                      <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
+                        <Icon name="activity" size={16} />
+                      </span>
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
+                          {j.name}
+                        </span>
+                        <StatusBadge status={status} />
+                      </span>
+                      <span className="truncate text-2xs text-fg-3 tabular">
+                        {place
+                          ? queuePlace(place)
+                          : // How far a run got while it runs (or just stopped), else what it trains.
+                            p && status !== "draft" && status !== "done"
+                            ? `${p.step} / ${p.totalSteps} steps`
+                            : `${settings.steps} steps${epochs ? ` · ${epochsText(epochs)}` : ""}`}
+                      </span>
+                      <span className="truncate text-2xs text-fg-4 tabular">
+                        {jobDate(j.job.createdAt)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </Fragment>
+        ))}
+      </ul>
+      <StopJobDialog job={stopping} onClose={() => setStopping(null)} />
+    </>
   );
 }
 

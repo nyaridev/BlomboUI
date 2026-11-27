@@ -3,19 +3,14 @@
  * and mirrored copies counted; ai-toolkit counts steps, kohya epochs), its steps read as epochs,
  * when it was made, and the list's fixed groups.
  */
-import { epochRepeats, imagesPerStep, type TrainingJob } from "@shared/training";
+import { type EveryUnit, epochImageCount, imagesPerStep, type TrainingJob } from "@shared/training";
 
 /** Images one epoch goes through. `flipX`: the concept's mirroring, for parts without settings. */
 export function epochImages(job: TrainingJob, flipX: boolean | undefined): number {
-  const repeats = epochRepeats(job.parts);
-  return job.parts.reduce(
-    (n, part, i) =>
-      n +
-      part.images *
-        (repeats[i] ?? part.repeats) *
-        // A part without settings of its own (a folder made by hand) mirrors as the concept says.
-        ((part.own || part.dataset ? part.settings.mirrorCopies : flipX) ? 2 : 1),
-    0,
+  return epochImageCount(
+    // A part without settings of its own (a folder made by hand) mirrors as the concept says.
+    job.parts.map((p) => ({ ...p, settings: p.own || p.dataset ? p.settings : null })),
+    flipX,
   );
 }
 
@@ -37,6 +32,12 @@ export function epochsText(n: number): string {
 
 /** "about 3.3 epochs", "about 1 epoch". */
 export const epochsLabel = (n: number): string => `about ${epochsText(n)}`;
+
+/** "every 200 steps", "every epoch", "every 2 epochs". */
+export function everyText(n: number, unit: EveryUnit): string {
+  const word = unit === "steps" ? "step" : "epoch";
+  return n === 1 ? `every ${word}` : `every ${n.toLocaleString()} ${word}s`;
+}
 
 /** "Nov 27, 14:05" ("Nov 27" without the time), with the year when it isn't this one. */
 export function jobDate(iso: string, { time = true, now = new Date() } = {}): string {

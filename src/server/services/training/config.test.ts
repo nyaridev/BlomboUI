@@ -90,6 +90,45 @@ describe("buildAitkConfig", () => {
     expect(config).toMatchSnapshot();
   });
 
+  it("saves and samples every so many epochs in the steps an epoch takes", () => {
+    const preset = presets.find((p) => p.sources.includes("hf"));
+    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    if (!preset || !concept) throw new Error("no preset");
+    const job = TrainingJobFile.parse({
+      preset: preset.id,
+      baseModel: { kind: "hf", repo: preset.hfRepo },
+      settings: {
+        ...startSettings(preset, concept, {}, preset.tiers[0] ?? null),
+        batchSize: 2,
+        gradientAccumulation: null,
+        saveEvery: 2,
+        saveEveryUnit: "epochs",
+        sampleEvery: 3,
+        sampleEveryUnit: "steps",
+      },
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const config = buildAitkConfig({
+      name: "every_v1",
+      job,
+      preset,
+      concept,
+      // 10 × 2 + 5 × 4 = 40 images an epoch: 20 steps of 2.
+      parts: [
+        { path: `${jobDir}/dataset/steve_2`, repeats: 2, images: 10 },
+        { path: `${jobDir}/dataset/alex_4`, repeats: 4, images: 5 },
+      ],
+      jobDir,
+      controlDb: `${jobDir}/logs/control.db`,
+    });
+    const process = config.config.process[0] as {
+      save: { save_every: number };
+      sample: { sample_every: number };
+    };
+    expect(process.save.save_every).toBe(40);
+    expect(process.sample.sample_every).toBe(3);
+  });
+
   it("has the default concept, with ai-toolkit's own defaults", () => {
     expect(concepts.find((c) => c.id === DEFAULT_CONCEPT)).toMatchObject({
       contentOrStyle: "balanced",

@@ -322,10 +322,29 @@ export function trainingRoutes(deps: {
     return c.json({ ok: true });
   });
 
-  /** Move an image and its caption to the profile's trash. */
-  r.delete("/datasets/:name/images/:file", async (c) => {
-    await datasets.trashImage(await dataset(c), c.req.param("file"));
-    return c.json({ ok: true });
+  /** Move an image and its caption to the dataset's Removed view; its id puts it back. */
+  r.delete("/datasets/:name/images/:file", async (c) =>
+    c.json({ id: await datasets.trashImage(await dataset(c), c.req.param("file")) }),
+  );
+
+  /** The dataset's Removed view, newest first; put one back, or clear them for good. */
+  r.get("/datasets/:name/removed", async (c) => c.json(await datasets.removed(await dataset(c))));
+  r.post("/datasets/:name/removed/:id/restore", async (c) =>
+    c.json({ file: await datasets.restore(await dataset(c), c.req.param("id")) }),
+  );
+  r.delete("/datasets/:name/removed/:id", async (c) =>
+    c.json({ deleted: await datasets.clearRemoved(await dataset(c), c.req.param("id")) }),
+  );
+  r.delete("/datasets/:name/removed", async (c) =>
+    c.json({ deleted: await datasets.clearRemoved(await dataset(c)) }),
+  );
+  r.get("/datasets/:name/removed/:id/image", async (c) => {
+    const size = c.req.query("size") ? Number(c.req.query("size")) : null;
+    if (size !== null && size !== DATASET_THUMB)
+      throw new HttpError(400, `Dataset thumbnails are ${DATASET_THUMB} px.`, "size");
+    return sendFile(await datasets.removedFile(await dataset(c), c.req.param("id"), size), {
+      range: c.req.header("range") ?? null,
+    });
   });
 
   /** An image (?size= for its thumbnail). */

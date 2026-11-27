@@ -665,8 +665,28 @@ export const DatasetDetail = z.object({
   path: z.string(),
   images: z.array(DatasetImage),
   settings: DatasetSettings,
+  /** How many of its images are in its Removed view. */
+  removed: z.number().int(),
 });
 export type DatasetDetail = z.infer<typeof DatasetDetail>;
+
+/** A removal's id: when it happened (ms) and a few random letters, `1795770000000-k3f9`. */
+export const RemovedImageId = z.string().regex(/^\d{13}-[0-9a-z]{4}$/);
+
+/**
+ * An image moved out of a dataset into its Removed view (the profile's trash) with its caption,
+ * until it's put back or cleared.
+ */
+export const RemovedDatasetImage = z.object({
+  id: RemovedImageId,
+  file: z.string(),
+  caption: z.string().nullable(),
+  /** When it was removed (ms). */
+  removedAt: z.number(),
+  url: z.string(),
+  thumb: z.string(),
+});
+export type RemovedDatasetImage = z.infer<typeof RemovedDatasetImage>;
 
 /* ── duplicates (services/training/duplicates.ts) ─────────────────────────── */
 

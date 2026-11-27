@@ -122,6 +122,8 @@ export const qk = {
   datasetGroups: (profileId: string | null) => ["dataset-groups", profileId] as const,
   trainingDataset: (profileId: string | null, name: string) =>
     ["training-datasets", profileId, name] as const,
+  datasetRemoved: (profileId: string | null, name: string) =>
+    ["training-datasets", profileId, name, "removed"] as const,
   /** By the dataset's files (names and sizes): a change to them, from anywhere, checks again. */
   // Not under "training-datasets": refreshing the datasets mustn't refetch it (a late answer
   // could land after the live message that says the check finished).
@@ -938,6 +940,16 @@ export function useDatasetDuplicates(name: string) {
     queryFn: () => api.datasetDuplicates(name),
     enabled: profileId !== null,
     staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+/** A dataset's Removed view, newest first. */
+export function useDatasetRemoved(name: string) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.datasetRemoved(profileId, name),
+    queryFn: () => api.datasetRemoved(name),
+    enabled: profileId !== null,
   });
 }
 

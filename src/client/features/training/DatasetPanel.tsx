@@ -2,13 +2,13 @@
  * One library dataset (ADR-0023 §6): its images as a grid (DatasetGrid) or one at a time with what
  * matters for training (DatasetViewer), a filter for images without captions, the duplicate check
  * (Find duplicates, its progress, and what it found as the Duplicates view: DatasetDuplicates),
- * and its training settings on the right (DatasetSettings).
- * Dropping files or folders anywhere on it, or Add images / Add a folder, adds the images with
- * their same-named .txt captions, one at a time under a progress bar (`pairCaptions`). Auto
- * caption and Dataset prep open
- * Generate's batch screen on the dataset's folder (ADR-0023 M7): captions go next to its images
- * (ones that have a caption are skipped), prepped images and their captions into a new
- * `<name>_prep` dataset, so the originals stay as they are.
+ * the images removed from it (the Removed view: DatasetRemoved; a removal's toast has Undo), and
+ * its training settings on the right (DatasetSettings). The header holds the dataset's actions
+ * (Add, Auto caption, Find duplicates, and a menu for the rest); the row under it picks the view.
+ * Dropping files or folders anywhere on it, or Add, adds the images with their same-named .txt
+ * captions, one at a time under a progress bar (`pairCaptions`). Auto caption opens Generate's
+ * batch screen on the dataset's folder (ADR-0023 M7): captions go next to its images (ones that
+ * have a caption are skipped).
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -17,7 +17,9 @@ import { useSettings, useTrainingDataset, useUpdateSettings } from "@client/lib/
 import {
   Button,
   EmptyState,
+  IconButton,
   ImageViewer,
+  Menu,
   Notice,
   Panel,
   ProgressBar,
@@ -38,6 +40,7 @@ import {
 } from "./DatasetDuplicates";
 import { DatasetGrid } from "./DatasetGrid";
 import { NO_PICKS, PickedBar, type Picks, pickClick } from "./DatasetPicks";
+import { RemovedView, restoreRemoved } from "./DatasetRemoved";
 import { DatasetSettingsPanel } from "./DatasetSettings";
 import { DatasetViewer } from "./DatasetViewer";
 import {
@@ -98,7 +101,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   };
 
   const [allPicks, setPicks] = useState<Picks>(NO_PICKS);
-  // Only the picked images still here (one moved to the trash on its own drops out).
+  // Only the picked images still here (one removed on its own drops out).
   const picks = useMemo(() => {
     const files = new Set(all.map((i) => i.file));
     const ids = [...allPicks.ids].filter((f) => files.has(f));
@@ -183,16 +186,20 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
 
   const remove = async (image: DatasetImage) => {
     try {
-      await api.deleteDatasetImage(name, image.file);
+      const { id } = await api.deleteDatasetImage(name, image.file);
       setDraft(draftKey(name, image.file), null);
       await refreshDatasets();
+      toast(`Moved ${image.file} to Removed.`, "success", {
+        label: "Undo",
+        run: () => void restoreRemoved(name, [id]),
+      });
     } catch (e) {
       toast((e as Error).message, "error");
     }
   };
 
   /**
-   * Move the copies to the trash; a kept picture without a caption first takes the caption of a
+   * Move the copies to Removed; a kept picture without a caption first takes the caption of a
    * copy that has one.
    */
   const removeCopies = async (copies: { file: string; keep: string }[]) => {
@@ -224,7 +231,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       setRemoving(null);
       await refreshDatasets();
     }
-    const summary = `Moved ${plural(moved, "duplicate")} to the trash.`;
+    const summary = `Moved ${plural(moved, "duplicate")} to Removed.`;
     if (firstFailure) toast(`${summary} Some didn't move: ${firstFailure}`, "error");
     else toast(summary, "success");
   };
@@ -278,44 +285,34 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       }}
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 max-lg:min-h-[75svh]">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h2 className="font-mono text-lg font-medium text-fg">{name}</h2>
-          <span className="text-xs text-fg-3 tabular">{plural(all.length, "image")}</span>
-          {all.length ? (
-            <Segmented<DatasetView>
-              size="sm"
-              label="How the images show"
-              value={shownView}
-              onChange={setView}
-              options={[
-                { value: "grid", icon: "layout-grid", title: "Grid" },
-                { value: "one", icon: "image", title: "One by one" },
-                ...(groups.length
-                  ? [
-                      {
-                        value: "duplicates" as const,
-                        icon: "duplicate" as const,
-                        title: "Duplicates",
-                      },
-                    ]
-                  : []),
+          <span className="text-xs text-fg-3 tabular">
+            {plural(all.length, "image")}
+            {all.length ? ` · ${captioned} captioned` : ""}
+          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <Menu
+              trigger={
+                <Button size="sm" variant="secondary" icon="upload" disabled={!!adding}>
+                  Add
+                </Button>
+              }
+              items={[
+                {
+                  id: "files",
+                  label: "Images…",
+                  icon: "image",
+                  onSelect: () => filesInput.current?.click(),
+                },
+                {
+                  id: "folder",
+                  label: "A folder…",
+                  icon: "folder-plus",
+                  onSelect: () => folderInput.current?.click(),
+                },
               ]}
             />
-          ) : null}
-          {all.length && shownView === "grid" ? (
-            <div className="w-28 max-lg:hidden" title="Tile size">
-              <Slider
-                value={size ?? savedSize}
-                onChange={changeSize}
-                min={120}
-                max={400}
-                step={10}
-                size="sm"
-                ariaLabel="Tile size"
-              />
-            </div>
-          ) : null}
-          <div className="ml-auto flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="ghost"
@@ -328,15 +325,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             <Button
               size="sm"
               variant="ghost"
-              icon="layers"
-              disabled={!!adding || !all.length}
-              onClick={() => void batch(name, "dataset-prep")}
-            >
-              Dataset prep
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
               icon="duplicate"
               loading={checking}
               disabled={!!adding || checking || all.length < 2}
@@ -344,43 +332,83 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             >
               Find duplicates
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="upload"
-              disabled={!!adding}
-              onClick={() => filesInput.current?.click()}
-            >
-              Add images
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="folder-plus"
-              disabled={!!adding}
-              onClick={() => folderInput.current?.click()}
-            >
-              Add a folder
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="folder-open"
-              onClick={() => revealDataset(name)}
-            >
-              Open folder
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="trash"
-              disabled={!!adding}
-              onClick={() => setDeleting(true)}
-            >
-              Delete
-            </Button>
+            <Menu
+              trigger={<IconButton icon="more-horizontal" size="sm" label={`More for ${name}`} />}
+              items={[
+                {
+                  id: "reveal",
+                  label: "Open folder",
+                  icon: "folder-open",
+                  onSelect: () => revealDataset(name),
+                },
+                { id: "sep", type: "separator" },
+                {
+                  id: "delete",
+                  label: "Delete dataset…",
+                  icon: "trash",
+                  tone: "danger",
+                  disabled: !!adding,
+                  onSelect: () => setDeleting(true),
+                },
+              ]}
+            />
           </div>
         </div>
+        {all.length || detail.data.removed ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Segmented<DatasetView>
+              size="sm"
+              label="How the images show"
+              value={shownView}
+              onChange={setView}
+              options={[
+                { value: "grid", icon: "layout-grid", label: "Grid" },
+                { value: "one", icon: "image", label: "One by one" },
+                ...(groups.length
+                  ? [
+                      {
+                        value: "duplicates" as const,
+                        icon: "duplicate" as const,
+                        label: "Duplicates",
+                      },
+                    ]
+                  : []),
+                {
+                  value: "removed",
+                  icon: "trash",
+                  label: detail.data.removed ? `Removed ${detail.data.removed}` : "Removed",
+                },
+              ]}
+            />
+            {all.length && (shownView === "grid" || shownView === "one") ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+                <Switch
+                  checked={onlyUncaptioned}
+                  onCheckedChange={setOnlyUncaptioned}
+                  label="Only images without a caption"
+                  size="sm"
+                />
+                Only without a caption ({all.length - captioned})
+              </label>
+            ) : null}
+            {all.length && shownView === "grid" ? (
+              <div className="ml-auto flex w-40 items-center gap-2 max-lg:hidden" title="Tile size">
+                <Icon name="layout-grid" size={13} className="shrink-0 text-fg-3" />
+                <div className="min-w-0 flex-1">
+                  <Slider
+                    value={size ?? savedSize}
+                    onChange={changeSize}
+                    min={120}
+                    max={400}
+                    step={10}
+                    size="sm"
+                    ariaLabel="Tile size"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <input
           ref={filesInput}
           type="file"
@@ -425,7 +453,9 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           onRemoveAll={() => askRemove(groups)}
         />
 
-        {shownView === "duplicates" ? (
+        {shownView === "removed" ? (
+          <RemovedView name={name} />
+        ) : shownView === "duplicates" ? (
           <DuplicatesView
             groups={groups}
             images={all}
@@ -435,43 +465,33 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             onRemoveCopies={(g) => askRemove([g])}
           />
         ) : all.length ? (
-          <>
-            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-2">
-              <Switch
-                checked={onlyUncaptioned}
-                onCheckedChange={setOnlyUncaptioned}
-                label="Only images without a caption"
-              />
-              Only images without a caption ({all.length - captioned})
-            </label>
-            {!shown.length ? (
-              <EmptyState
-                icon="check"
-                title="Every image has a caption"
-                text="Turn the filter off to see them all."
-              />
-            ) : shownView === "grid" ? (
-              <DatasetGrid
-                dataset={name}
-                images={shown}
-                duplicates={duplicateOf}
-                size={size ?? savedSize}
-                picked={picks.ids}
-                onClick={clickTile}
-                onRemove={(image) => void remove(image)}
-              />
-            ) : (
-              <DatasetViewer
-                dataset={name}
-                images={shown}
-                index={at}
-                onIndex={setAt}
-                duplicateOf={duplicateOf}
-                onFullScreen={() => setViewing(Math.min(at, shown.length - 1))}
-                onRemove={(image) => void remove(image)}
-              />
-            )}
-          </>
+          !shown.length ? (
+            <EmptyState
+              icon="check"
+              title="Every image has a caption"
+              text="Turn the filter off to see them all."
+            />
+          ) : shownView === "grid" ? (
+            <DatasetGrid
+              dataset={name}
+              images={shown}
+              duplicates={duplicateOf}
+              size={size ?? savedSize}
+              picked={picks.ids}
+              onClick={clickTile}
+              onRemove={(image) => void remove(image)}
+            />
+          ) : (
+            <DatasetViewer
+              dataset={name}
+              images={shown}
+              index={at}
+              onIndex={setAt}
+              duplicateOf={duplicateOf}
+              onFullScreen={() => setViewing(Math.min(at, shown.length - 1))}
+              onRemove={(image) => void remove(image)}
+            />
+          )
         ) : (
           <div className="grid min-h-0 flex-1 place-items-center">
             <EmptyState

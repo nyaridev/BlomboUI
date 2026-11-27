@@ -1,7 +1,7 @@
 /**
  * Picking several of a dataset's images in its grid, as the gallery does (its `clicked`): Ctrl
  * (⌘) + click adds or removes one, Shift + click takes a range, and while any are picked a plain
- * click picks too. A floating bar says how many and moves them to the trash with their captions,
+ * click picks too. A floating bar says how many and moves them to Removed with their captions,
  * after asking. Keys while the grid shows: Ctrl+A picks all shown, Esc clears, Delete asks.
  */
 import { clicked } from "@client/features/gallery/selection";
@@ -70,7 +70,7 @@ export function PickedBar({
     setAsking(false);
     onPicks(NO_PICKS);
     await refreshDatasets();
-    const summary = `Moved ${plural(moved, "image")} to the trash.`;
+    const summary = `Moved ${plural(moved, "image")} to Removed.`;
     if (firstFailure) toast(`${summary} Some didn't move: ${firstFailure}`, "error");
     else toast(summary, "success");
   };
@@ -120,7 +120,7 @@ export function PickedBar({
               Clear
             </Button>
             <Button size="sm" variant="danger" icon="trash" onClick={() => setAsking(true)}>
-              Move to trash
+              Remove
             </Button>
           </span>
         </FloatingBar>
@@ -128,7 +128,7 @@ export function PickedBar({
       <Dialog
         open={asking && count > 0}
         onOpenChange={(o) => !o && !busy && setAsking(false)}
-        title={`Move ${plural(count, "image")} to the trash?`}
+        title={`Remove ${plural(count, "image")}?`}
         width={440}
         footer={
           <>
@@ -136,14 +136,14 @@ export function PickedBar({
               Cancel
             </Button>
             <Button variant="danger" icon="trash" loading={busy} onClick={() => void remove()}>
-              Move to trash
+              Remove
             </Button>
           </>
         }
       >
         <p className="text-sm text-fg-2">
-          They go to the profile's trash with their captions. Jobs that already copied this dataset
-          keep their copies.
+          They move to this dataset's Removed view with their captions, where you can put them back.
+          Jobs that already copied this dataset keep their copies.
         </p>
       </Dialog>
     </>

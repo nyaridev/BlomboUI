@@ -145,14 +145,33 @@ describe("the dataset library", () => {
     ]);
     expect(list[1]?.cover).toContain("/api/training/datasets/steve/images/");
 
-    await datasets.trashImage(steve, "a (2).jpg");
-    const trash = path.join(tmp, "profile", "trash", "training", LIBRARY);
-    expect((await fs.readdir(path.join(trash, "steve"))).sort()).toEqual([
-      "a (2).jpg",
-      "a (2).txt",
+    // Removed images wait in the dataset's Removed view, newest first, each with its caption.
+    const older = await datasets.trashImage(steve, "a (2).jpg");
+    await new Promise((r) => setTimeout(r, 5));
+    const newer = await datasets.trashImage(steve, "a.png");
+    expect(await fs.readdir(steve.dir)).toEqual([]);
+    expect((await datasets.detail(steve)).removed).toBe(2);
+    const removed = await datasets.removed(steve);
+    expect(removed.map((r) => [r.id, r.file, r.caption])).toEqual([
+      [newer, "a.png", null],
+      [older, "a (2).jpg", "steve, smiling"],
     ]);
-    expect(await fs.readdir(steve.dir)).toEqual(["a.png"]);
+    expect(await fs.stat(await datasets.removedFile(steve, older, null))).toBeTruthy();
+    // Put back under a free name (its caption follows); one that's gone, or a bad id, is refused.
+    await fs.writeFile(path.join(steve.dir, "a (2).png"), PNG);
+    expect(await datasets.restore(steve, older)).toBe("a (2) (2).jpg");
+    expect((await fs.readdir(steve.dir)).sort()).toEqual([
+      "a (2) (2).jpg",
+      "a (2) (2).txt",
+      "a (2).png",
+    ]);
+    await expect(datasets.restore(steve, older)).rejects.toMatchObject({ status: 404 });
+    await expect(datasets.restore(steve, "../../x")).rejects.toMatchObject({ status: 400 });
+    // Clear deletes for good, only what's in Removed.
+    expect(await datasets.clearRemoved(steve)).toBe(1);
+    expect(await datasets.removed(steve)).toEqual([]);
 
+    const trash = path.join(tmp, "profile", "trash", "training", LIBRARY);
     await datasets.trash(await datasets.find("alex"));
     await expect(datasets.find("alex")).rejects.toMatchObject({ status: 404 });
     expect(await fs.readdir(trash)).toContain("alex");

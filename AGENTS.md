@@ -134,8 +134,8 @@ src/
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates,
-│   │                 duplicateGroups) and its training settings
-│   │                 (DatasetSettings); Auto caption and Dataset prep open Generate's batch screen
+│   │                 duplicateGroups), its removed images (the Removed view: DatasetRemoved) and its training settings
+│   │                 (DatasetSettings); Auto caption opens Generate's batch screen
 │   │                 filled in: generate/batch/handoff.ts)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·
 │   │                 storage (Saved data: the profile's files, tables, formats and image

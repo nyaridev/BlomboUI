@@ -135,6 +135,7 @@ import type {
   DuplicateCheckState,
   HuggingFaceAccount,
   PartsQueued,
+  RemovedDatasetImage,
   RevealJobBody,
   TrainerInstallBody,
   TrainerInstallState,
@@ -684,10 +685,24 @@ export const api = {
       text,
     }),
   /** Moves an image and its caption to the profile's trash. */
+  /** Move an image to the dataset's Removed view; the id puts it back. */
   deleteDatasetImage: (name: string, file: string) =>
-    request<{ ok: true }>(
+    request<{ id: string }>(
       "DELETE",
       `/training/datasets/${encodeURIComponent(name)}/images/${encodeURIComponent(file)}`,
+    ),
+  datasetRemoved: (name: string) =>
+    request<RemovedDatasetImage[]>("GET", `/training/datasets/${encodeURIComponent(name)}/removed`),
+  restoreDatasetImage: (name: string, id: string) =>
+    request<{ file: string }>(
+      "POST",
+      `/training/datasets/${encodeURIComponent(name)}/removed/${encodeURIComponent(id)}/restore`,
+    ),
+  /** Delete removed images for good: one, or all of the dataset's. */
+  clearDatasetRemoved: (name: string, id?: string) =>
+    request<{ deleted: number }>(
+      "DELETE",
+      `/training/datasets/${encodeURIComponent(name)}/removed${id ? `/${encodeURIComponent(id)}` : ""}`,
     ),
   /** What a workflow needs that ComfyUI doesn't have, and its fixes (ADR-0018). */
   workflowHealth: (id: string, values: Record<string, unknown>) =>

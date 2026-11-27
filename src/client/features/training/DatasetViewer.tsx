@@ -105,7 +105,7 @@ export function DatasetViewer({
             icon="trash"
             size="sm"
             variant="secondary"
-            label={`Move ${image.file} and its caption to the trash`}
+            label={`Remove ${image.file} and its caption`}
             onClick={() => onRemove(image)}
           />
         </div>

@@ -8,7 +8,7 @@ import { create } from "zustand";
 
 export type TrainingMode = "jobs" | "datasets";
 export type JobTab = "training" | "results" | "curves" | "log";
-export type DatasetView = "grid" | "one" | "duplicates";
+export type DatasetView = "grid" | "one" | "duplicates" | "removed";
 
 interface TrainingUi {
   mode: TrainingMode;

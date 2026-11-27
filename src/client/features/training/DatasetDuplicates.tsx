@@ -3,8 +3,8 @@
  * starts it on the server; its progress (images read, then pairs compared) comes over the live bus
  * into `useDatasetDuplicates`, and Stop ends it. What it found shows as a notice above the images
  * and as the Duplicates view: each group (duplicateGroups.ts) as the picture to keep and every copy
- * or cut-out of it, large enough to judge, with Keep this, Compare and the trash. Remove all
- * duplicates and a group's Remove copies move the plain copies of the kept pictures to the trash
+ * or cut-out of it, large enough to judge, with Keep this, Compare and Remove. Remove all
+ * duplicates and a group's Remove copies move the plain copies of the kept pictures to Removed
  * (removableCopies) after asking.
  */
 import { Icon } from "@client/icons/Icon";
@@ -318,7 +318,7 @@ function Tile({
           icon="trash"
           size="sm"
           className="ml-auto"
-          label={`Move ${image.file} and its caption to the trash`}
+          label={`Remove ${image.file} and its caption`}
           onClick={onRemove}
         />
       </div>
@@ -348,7 +348,7 @@ export function RemoveCopiesDialog({
     <Dialog
       open={copies !== null}
       onOpenChange={(o) => !o && !busy && onClose()}
-      title={`Move ${plural(n, "duplicate")} to the trash?`}
+      title={`Remove ${plural(n, "duplicate")}?`}
       width={480}
       footer={
         <>
@@ -356,16 +356,16 @@ export function RemoveCopiesDialog({
             Cancel
           </Button>
           <Button variant="danger" icon="trash" loading={busy} onClick={onConfirm}>
-            Move to trash
+            Remove
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-2 text-sm text-fg-2">
         <p>
-          The exact, resized and mirrored copies of {plural(keeps, "picture")} go to the profile's
-          trash with their captions; each picture marked Keep stays. A kept picture without a
-          caption gets the caption of a copy that has one.
+          The exact, resized and mirrored copies of {plural(keeps, "picture")} move to Removed with
+          their captions (you can put them back); each picture marked Keep stays. A kept picture
+          without a caption gets the caption of a copy that has one.
         </p>
         {staying ? (
           <p>

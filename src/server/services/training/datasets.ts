@@ -6,7 +6,10 @@
  * editing a dataset afterwards doesn't change a job that has started.
  *
  * The training folders are the user's: this adds images and captions, rewrites captions, and
- * moves deleted images and datasets to the profile's trash. A name clash is judged by stem (the
+ * moves deleted images and datasets to the profile's trash. A removed image (with its caption) gets
+ * a folder of its own there, `trash/training/_removed/<dataset>/<id>/`, named by when it went, so
+ * the dataset's Removed view lists them newest first and puts one back under a free name; Clear
+ * deletes them for good (only from there). A name clash is judged by stem (the
  * caption's name), so `a.png` and `a.jpg` never share `a.txt`: the second becomes `a (2).jpg`.
  * Each dataset's training settings live in its folder (`DATASET_SETTINGS_FILE`), written only when
  * they're changed; a job copies only the images and captions.
@@ -29,6 +32,8 @@ import {
   type DatasetImage,
   DatasetSettings,
   type DuplicateCheckState,
+  type RemovedDatasetImage,
+  RemovedImageId,
   type TrainingDataset,
 } from "../../../shared/training.ts";
 import { Emitter } from "../../lib/emitter.ts";
@@ -238,6 +243,7 @@ export class TrainingDatasets extends Emitter<Events> {
         }),
       ),
       settings: await readDatasetSettings(ref.dir),
+      removed: (await this.removalIds(ref)).length,
     };
   }
 
@@ -345,17 +351,94 @@ export class TrainingDatasets extends Emitter<Events> {
     return path.join(this.profiles.dir(ref.profileId), "trash", "training", LIBRARY, ref.name);
   }
 
-  /** Move an image and its caption to the profile's trash. */
-  async trashImage(ref: DatasetRef, file: string): Promise<void> {
+  /** Where a dataset's removed images wait, one folder per removal. */
+  private removedDir(ref: DatasetRef): string {
+    return path.join(this.profiles.dir(ref.profileId), "trash", "training", "_removed", ref.name);
+  }
+
+  /** The removals' ids, newest first. */
+  private async removalIds(ref: DatasetRef): Promise<string[]> {
+    const names = await fs.readdir(this.removedDir(ref)).catch(() => [] as string[]);
+    return names
+      .filter((n) => RemovedImageId.safeParse(n).success)
+      .sort()
+      .reverse();
+  }
+
+  /** A removal's folder and the image in it; 404 when it's gone. */
+  private async removal(ref: DatasetRef, id: string): Promise<{ dir: string; file: string }> {
+    if (!RemovedImageId.safeParse(id).success)
+      throw new HttpError(400, "That isn't a removed image's id.", "bad_id");
+    const dir = path.join(this.removedDir(ref), id);
+    const file = (await fs.readdir(dir).catch(() => [] as string[])).find((f) =>
+      DATASET_IMAGE.test(f),
+    );
+    if (!file) throw new HttpError(404, "That image isn't in Removed any more.", "gone");
+    return { dir, file };
+  }
+
+  /** Move an image and its caption to the dataset's Removed view; returns the removal's id. */
+  async trashImage(ref: DatasetRef, file: string): Promise<string> {
     const image = resolveInside(ref.dir, imageName(file));
     if (!(await exists(image)))
       throw new HttpError(404, "That image isn't in the dataset any more.", "gone");
-    const trash = this.trashDir(ref);
-    await fs.mkdir(trash, { recursive: true });
-    await movePath(image, await freePath(path.join(trash, file)));
-    const caption = path.join(ref.dir, `${stemOf(file)}.txt`);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
+    const dir = path.join(this.removedDir(ref), id);
+    await fs.mkdir(dir, { recursive: true });
+    const name = path.basename(image);
+    await movePath(image, path.join(dir, name));
+    const caption = path.join(ref.dir, `${stemOf(name)}.txt`);
+    if (await exists(caption)) await movePath(caption, path.join(dir, `${stemOf(name)}.txt`));
+    return id;
+  }
+
+  /** The dataset's removed images, newest first. */
+  async removed(ref: DatasetRef): Promise<RemovedDatasetImage[]> {
+    const out: RemovedDatasetImage[] = [];
+    for (const id of await this.removalIds(ref)) {
+      const found = await this.removal(ref, id).catch(() => null);
+      if (!found) continue;
+      const url = `/api/training/datasets/${encodeURIComponent(ref.name)}/removed/${id}/image`;
+      out.push({
+        id,
+        file: found.file,
+        caption: await fs
+          .readFile(path.join(found.dir, `${stemOf(found.file)}.txt`), "utf8")
+          .catch(() => null),
+        removedAt: Number(id.slice(0, 13)),
+        url,
+        thumb: `${url}?size=${DATASET_THUMB}`,
+      });
+    }
+    return out;
+  }
+
+  /** Put a removed image (and its caption) back, under a free name; returns the name it got. */
+  async restore(ref: DatasetRef, id: string): Promise<string> {
+    const { dir, file } = await this.removal(ref, id);
+    const name = freeImageName(file, await fs.readdir(ref.dir).catch(() => []));
+    const caption = path.join(dir, `${stemOf(file)}.txt`);
     if (await exists(caption))
-      await movePath(caption, await freePath(path.join(trash, `${stemOf(file)}.txt`)));
+      await movePath(caption, resolveInside(ref.dir, `${stemOf(name)}.txt`));
+    await movePath(path.join(dir, file), resolveInside(ref.dir, name));
+    // Its folder is empty now (unless something else was put in it).
+    await fs.rmdir(dir).catch(() => undefined);
+    return name;
+  }
+
+  /** Delete removed images for good: one, or all of the dataset's. Returns how many. */
+  async clearRemoved(ref: DatasetRef, id?: string): Promise<number> {
+    if (id) await this.removal(ref, id); // 404 for one that's gone
+    const ids = id ? [id] : await this.removalIds(ref);
+    for (const one of ids)
+      await fs.rm(path.join(this.removedDir(ref), one), { recursive: true, force: true });
+    return ids.length;
+  }
+
+  /** A removed image's file, or its thumbnail. */
+  async removedFile(ref: DatasetRef, id: string, size: number | null): Promise<string> {
+    const { dir, file } = await this.removal(ref, id);
+    return this.fileOrThumb(ref, path.join(dir, file), size);
   }
 
   /** Move a whole dataset to the profile's trash; it leaves its group. */
@@ -365,12 +448,18 @@ export class TrainingDatasets extends Emitter<Events> {
     const target = await freePath(this.trashDir(ref));
     await fs.mkdir(path.dirname(target), { recursive: true });
     await movePath(ref.dir, target);
+    // Its removed images go with it, so a new dataset of that name starts with none.
+    if (await exists(this.removedDir(ref)))
+      await movePath(this.removedDir(ref), path.join(target, "_removed"));
     await this.groups.forget(ref.name);
   }
 
   /** An image's file, or its thumbnail (made once, kept in runtime/cache/). */
   async imageFile(ref: DatasetRef, file: string, size: number | null): Promise<string> {
-    const abs = resolveInside(ref.dir, imageName(file));
+    return this.fileOrThumb(ref, resolveInside(ref.dir, imageName(file)), size);
+  }
+
+  private async fileOrThumb(ref: DatasetRef, abs: string, size: number | null): Promise<string> {
     const stat = await fs.stat(abs).catch(() => null);
     if (!stat) throw new HttpError(404, "That image isn't in the dataset any more.", "gone");
     if (size === null) return abs;

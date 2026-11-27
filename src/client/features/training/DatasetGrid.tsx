@@ -2,7 +2,7 @@
  * A dataset's images as a virtualized grid of square tiles `size` wide, each picture whole (not
  * cropped, so its framing shows as training sees it) with its pixel size, and its caption under it
  * (edited in place, saved when the box loses focus: captions.ts). A corner button moves an image
- * and its caption to the trash; marks show images the duplicate check found and ones small enough
+ * and its caption to Removed; marks show images the duplicate check found and ones small enough
  * to be scaled up (an empty caption box says it has none). A click goes to `onClick` with its keys, which
  * opens or picks (Ctrl / Shift), and picked tiles get a ring and a check.
  */
@@ -142,8 +142,8 @@ function Cell({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`Move ${image.file} and its caption to the trash`}
-          title="Move to trash"
+          aria-label={`Remove ${image.file} and its caption`}
+          title="Remove"
           className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-md bg-black/55 text-white/85 opacity-0 focus-ring group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
         >
           <Icon name="trash" size={13} />

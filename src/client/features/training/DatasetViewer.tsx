@@ -312,25 +312,41 @@ function Strip({
   useEffect(() => {
     v.scrollToIndex(index, { align: "auto" });
   }, [index, v]);
+  // The mouse wheel scrolls it sideways (native, so it can keep the page from scrolling too).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   return (
     <div
       ref={ref}
       inert={disabled}
-      className={cn("scroll-quiet shrink-0 overflow-x-auto pb-1", disabled && "opacity-40")}
+      className={cn("scroll-quiet shrink-0 overflow-x-auto pb-1.5", disabled && "opacity-40")}
     >
       <div className="relative" style={{ width: v.getTotalSize(), height: TILE }}>
         {v.getVirtualItems().map((col) => {
           const item = images[col.index] as DatasetImage;
           return (
+            // The tiles never take focus: ← / → move through the images, and Enter or a focus
+            // ring left on the tile first clicked would point back at it.
             <button
               key={col.key}
               type="button"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(col.index)}
               aria-label={`Show ${item.file}`}
               aria-pressed={col.index === index}
               title={item.file}
               className={cn(
-                "absolute top-0 overflow-hidden rounded-md border-2 bg-sunken transition-opacity focus-ring",
+                "absolute top-0 overflow-hidden rounded-md border-2 bg-sunken transition-opacity",
                 col.index === index
                   ? "border-accent"
                   : "border-transparent opacity-70 hover:opacity-100",
@@ -342,7 +358,7 @@ function Strip({
                 alt=""
                 loading="lazy"
                 draggable={false}
-                className="size-full object-cover"
+                className="size-full object-contain"
                 style={cropStyle(item)}
               />
               {underSize(item, trainingSize) ? (

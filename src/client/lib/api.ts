@@ -608,7 +608,6 @@ export const api = {
     ),
   /** Add the suggested training folder to the open profile. */
   addTrainingFolder: () => request<{ ok: true }>("POST", "/training/folder"),
-  revealTraining: () => request<{ ok: true }>("POST", "/training/reveal"),
   createTrainingJob: (body: CreateJobBody) => request<TrainingJob>("POST", "/training/jobs", body),
   startTrainingJob: (name: string) =>
     request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(name)}/start`),

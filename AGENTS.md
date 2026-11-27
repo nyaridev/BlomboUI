@@ -129,7 +129,7 @@ src/
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the
 │   │                 Civitai and Hugging Face keys) · downloads ·
-│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training (its parts, the picked one's settings for the job: JobPartSettings), Results, Curves and Log; datasets
+│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs (JobList: newest first, steps, epochs and date, a right-click menu; jobFacts), each with Training (its parts, the picked one's settings for the job: JobPartSettings), Results, Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared trainingCrop gives the crop it trains with), its duplicates

@@ -1,15 +1,13 @@
 /**
  * The Training tab (ADR-0023), last in the header, in two views: Jobs (the jobs in the
- * profile's training folders on the left, the picked one on the right, and New job) and
+ * profile's training folders on the left, newest first (JobList), the picked one on the right, and New job) and
  * Datasets (the library in _datasets/, and the picked dataset's images and captions). Before
  * that it sends you to install the trainer (Settings → Training) and to pick a training folder.
  * Job changes come over the live bus (`training` topic) while the tab is open.
  */
 import { router } from "@client/app/router";
 import { useSettingsNav } from "@client/features/settings/nav";
-import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
-import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
 import {
   queryClient,
@@ -24,7 +22,9 @@ import type { TrainingJob } from "@shared/training";
 import { useEffect, useMemo, useState } from "react";
 import { DatasetList } from "./DatasetList";
 import { DatasetPanel } from "./DatasetPanel";
-import { JobPanel, queuePlace, StatusBadge } from "./JobPanel";
+import { DeleteJobDialog, JobList } from "./JobList";
+import { JobPanel } from "./JobPanel";
+import { newestFirst } from "./jobFacts";
 import { NewJobDialog } from "./NewJobDialog";
 import { type TrainingMode, useTrainingUi } from "./state";
 
@@ -48,6 +48,7 @@ export function TrainingView() {
   const setPicked = useTrainingUi((s) => s.setJob);
   const [creating, setCreating] = useState(false);
   const [cloning, setCloning] = useState<TrainingJob | null>(null);
+  const [deleting, setDeleting] = useState<TrainingJob | null>(null);
   const [adding, setAdding] = useState(false);
   const mode = useTrainingUi((s) => s.mode);
   const setMode = useTrainingUi((s) => s.setMode);
@@ -72,7 +73,7 @@ export function TrainingView() {
   }, [groups, dataset, pickedDataset, setPickedDataset]);
 
   const jobs = useMemo(
-    () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j),
+    () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j).sort(newestFirst),
     [overview.data, live],
   );
   const job = jobs.find((j) => j.name === picked) ?? jobs[0] ?? null;
@@ -157,70 +158,19 @@ export function TrainingView() {
           />
         ) : (
           <>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="primary"
-                icon="plus"
-                className="flex-1"
-                onClick={() => setCreating(true)}
-              >
-                New job
-              </Button>
-              <Button
-                variant="ghost"
-                icon="folder-open"
-                onClick={() =>
-                  void api.revealTraining().catch((e: Error) => toast(e.message, "error"))
-                }
-              >
-                Open folder
-              </Button>
-            </div>
-            <ul className="flex min-h-0 flex-col gap-0.5 overflow-auto">
-              {jobs.map((j) => (
-                <li key={j.name}>
-                  <button
-                    type="button"
-                    onClick={() => setPicked(j.name)}
-                    aria-current={j.name === job?.name ? "true" : undefined}
-                    className={cn(
-                      "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
-                      j.name === job?.name ? "bg-field" : "hover:bg-field/60",
-                    )}
-                  >
-                    {data.covers[j.name] ? (
-                      <img
-                        src={data.covers[j.name]}
-                        alt=""
-                        loading="lazy"
-                        className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
-                        <Icon name="activity" size={16} />
-                      </span>
-                    )}
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
-                          {j.name}
-                        </span>
-                        <StatusBadge status={j.job.status} />
-                      </span>
-                      {j.progress && j.job.status === "running" ? (
-                        <span className="font-mono text-2xs text-fg-3 tabular">
-                          {j.progress.step} / {j.progress.totalSteps}
-                        </span>
-                      ) : j.job.status === "queued" && placeOf(j.name) ? (
-                        <span className="text-2xs text-fg-3">
-                          {queuePlace(placeOf(j.name) ?? 0)}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
+              New job
+            </Button>
+            <JobList
+              jobs={jobs}
+              picked={job?.name ?? null}
+              covers={data.covers}
+              concepts={data.concepts}
+              placeOf={placeOf}
+              onPick={setPicked}
+              onClone={setCloning}
+              onDelete={setDeleting}
+            />
           </>
         )}
       </aside>
@@ -249,7 +199,7 @@ export function TrainingView() {
             concept={data.concepts.find((c) => c.id === job.job.concept)}
             place={placeOf(job.name)}
             onClone={() => setCloning(job)}
-            onDeleted={() => setPicked(null)}
+            onDelete={() => setDeleting(job)}
           />
         ) : (
           <div className="grid h-full place-items-center">
@@ -273,6 +223,11 @@ export function TrainingView() {
         concepts={data.concepts}
         datasets={datasets}
         onCreated={(j) => setPicked(j.name)}
+      />
+      <DeleteJobDialog
+        job={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={(j) => j.name === job?.name && setPicked(null)}
       />
       {cloning ? (
         <NewJobDialog

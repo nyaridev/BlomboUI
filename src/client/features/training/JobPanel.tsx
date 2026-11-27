@@ -11,7 +11,6 @@ import { queryClient } from "@client/lib/queries";
 import {
   Badge,
   Button,
-  Dialog,
   IconButton,
   Menu,
   Notice,
@@ -22,17 +21,17 @@ import {
   Tabs,
   toast,
 } from "@client/ui";
-import {
-  epochRepeats,
-  type JobStatus,
-  type RevealJobBody,
-  type TrainingConcept,
-  type TrainingJob,
-  type TrainingPreset,
+import type {
+  JobStatus,
+  RevealJobBody,
+  TrainingConcept,
+  TrainingJob,
+  TrainingPreset,
 } from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
 import { JobPartSettings } from "./JobPartSettings";
+import { epochsLabel, jobEpochs } from "./jobFacts";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
 import { type JobTab, useTrainingUi } from "./state";
@@ -68,7 +67,7 @@ export function queuePlace(place: number): string {
   return `${place}${SUFFIX[ORDINAL.select(place)] ?? "th"} in line`;
 }
 
-const reveal = (name: string, folder: RevealJobBody["folder"]) =>
+export const revealJob = (name: string, folder: RevealJobBody["folder"]) =>
   void api.revealTrainingJob(name, folder).catch((e: Error) => toast(e.message, "error"));
 
 export function JobPanel({
@@ -77,7 +76,7 @@ export function JobPanel({
   concept,
   place,
   onClone,
-  onDeleted,
+  onDelete,
 }: {
   job: TrainingJob;
   preset: TrainingPreset | undefined;
@@ -85,10 +84,10 @@ export function JobPanel({
   /** Its place in the training queue (1 = next), or null. */
   place: number | null;
   onClone: () => void;
-  onDeleted: () => void;
+  /** Asks before moving it to the trash (the view's dialog). */
+  onDelete: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const tab = useTrainingUi((s) => s.jobTabs[job.name] ?? "training");
   const setJobTab = useTrainingUi((s) => s.setJobTab);
   const setTab = (t: JobTab) => setJobTab(job.name, t);
@@ -114,18 +113,7 @@ export function JobPanel({
   };
 
   const images = job.parts.reduce((n, part) => n + part.images, 0);
-  // Images one epoch goes through, repeats and flipped copies counted (ai-toolkit counts
-  // steps, kohya epochs).
-  const repeats = epochRepeats(job.parts);
-  const seen = job.parts.reduce(
-    (n, part, i) =>
-      n +
-      part.images *
-        (repeats[i] ?? part.repeats) *
-        // A part without settings of its own (a folder made by hand) mirrors as the concept says.
-        ((part.own || part.dataset ? part.settings.mirrorCopies : concept?.flipX) ? 2 : 1),
-    0,
-  );
+  const epochs = jobEpochs(job, concept?.flipX);
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -183,7 +171,7 @@ export function JobPanel({
             size="sm"
             variant="ghost"
             icon="folder-open"
-            onClick={() => reveal(job.name, "job")}
+            onClick={() => revealJob(job.name, "job")}
           >
             Open folder
           </Button>
@@ -204,44 +192,12 @@ export function JobPanel({
                 tone: "danger",
                 disabled: held,
                 hint: held ? "Stop it first" : undefined,
-                onSelect: () => setDeleting(true),
+                onSelect: onDelete,
               },
             ]}
           />
         </div>
       </div>
-      <Dialog
-        open={deleting}
-        onOpenChange={(o) => !o && setDeleting(false)}
-        title={`Delete ${job.name}?`}
-        width={460}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setDeleting(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              icon="trash"
-              loading={busy === "delete"}
-              onClick={() =>
-                void act("delete", () => api.deleteTrainingJob(job.name)).then((ok) => {
-                  if (!ok) return;
-                  setDeleting(false);
-                  onDeleted();
-                })
-              }
-            >
-              Move to trash
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-fg-2">
-          Its whole folder (LoRAs, samples, logs and its copy of the dataset) moves to the profile's
-          trash. Empty the trash yourself to free the space.
-        </p>
-      </Dialog>
 
       {job.job.error ? (
         <Notice tone="danger" title="The last run stopped with a problem">
@@ -289,7 +245,7 @@ export function JobPanel({
                   size="sm"
                   variant="ghost"
                   icon="folder-open"
-                  onClick={() => reveal(job.name, "dataset")}
+                  onClick={() => revealJob(job.name, "dataset")}
                 >
                   Open dataset folder
                 </Button>
@@ -362,8 +318,8 @@ export function JobPanel({
                     { label: "Trigger word", value: job.job.triggerWord || "none" },
                     {
                       label: "Steps",
-                      value: seen
-                        ? `${settings.steps} (${epochsLabel((settings.steps * settings.batchSize) / seen)})`
+                      value: epochs
+                        ? `${settings.steps} (${epochsLabel(epochs)})`
                         : String(settings.steps),
                     },
                     { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
@@ -394,10 +350,4 @@ export function JobPanel({
       )}
     </div>
   );
-}
-
-/** "about 3.3 epochs", "about 1 epoch": steps read as kohya's epochs. */
-function epochsLabel(n: number): string {
-  const shown = n >= 10 ? Math.round(n) : Math.round(n * 10) / 10;
-  return `about ${shown} ${shown === 1 ? "epoch" : "epochs"}`;
 }

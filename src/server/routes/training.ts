@@ -144,12 +144,6 @@ export function trainingRoutes(deps: {
     return c.json({ ok: true });
   });
 
-  r.post("/reveal", async (c) => {
-    const [main] = await jobs.folders();
-    if (main) await revealInFileManager(main.path);
-    return c.json({ ok: true });
-  });
-
   r.post("/jobs", async (c) => {
     const ref = await jobs.create(await readJson(c, CreateJobBody));
     return c.json(await describe(ref), 201);

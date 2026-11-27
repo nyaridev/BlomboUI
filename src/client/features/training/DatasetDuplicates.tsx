@@ -338,34 +338,51 @@ export function RemoveCopiesDialog({
   copies: { file: string; keep: string }[] | null;
   /** The other duplicates in those groups, which stay: cut-outs, and ones linked through another. */
   staying: number;
-  busy: boolean;
+  /** Which choice is under way, or null. */
+  busy: "move" | "delete" | null;
   onClose: () => void;
-  onConfirm: () => void;
+  /** `forever`: delete them for good, not into Removed. */
+  onConfirm: (forever: boolean) => void;
 }) {
   const n = copies?.length ?? 0;
   const keeps = new Set(copies?.map((c) => c.keep)).size;
   return (
     <Dialog
       open={copies !== null}
-      onOpenChange={(o) => !o && !busy && onClose()}
+      onOpenChange={(o) => !o && busy === null && onClose()}
       title={`Remove ${plural(n, "duplicate")}?`}
       width={480}
       footer={
         <>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
+          <Button variant="ghost" disabled={busy !== null} onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="danger" icon="trash" loading={busy} onClick={onConfirm}>
-            Remove
+          <Button
+            variant="secondary"
+            icon="trash"
+            loading={busy === "move"}
+            disabled={busy !== null}
+            onClick={() => onConfirm(false)}
+          >
+            Move to Removed
+          </Button>
+          <Button
+            variant="danger"
+            icon="x"
+            loading={busy === "delete"}
+            disabled={busy !== null}
+            onClick={() => onConfirm(true)}
+          >
+            Delete for good
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-2 text-sm text-fg-2">
         <p>
-          The exact, resized and mirrored copies of {plural(keeps, "picture")} move to Removed with
-          their captions (you can put them back); each picture marked Keep stays. A kept picture
-          without a caption gets the caption of a copy that has one.
+          The exact, resized and mirrored copies of {plural(keeps, "picture")} go with their
+          captions: into Removed, where you can put them back, or deleted for good. Each picture
+          marked Keep stays; one without a caption gets the caption of a copy that has one.
         </p>
         {staying ? (
           <p>

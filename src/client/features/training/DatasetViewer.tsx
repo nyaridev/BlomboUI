@@ -1,20 +1,24 @@
 /**
- * A dataset one image at a time: the picture as large as it fits (its thumbnail first, then the
- * file), ← / → or the side buttons to go through them, its caption to edit (captions.ts), and
- * what matters about it for training (imageFacts.ts). Full screen opens the gallery's viewer.
+ * A dataset one image at a time: a toolbar (← / →, where it is, its name, Full screen, Remove), the
+ * picture as large as it fits (its thumbnail first, then the file; side buttons on hover), a strip
+ * of every image to jump to, then its caption to edit (captions.ts) and what matters about it for
+ * training (imageFacts.ts) as two cards. Full screen opens the gallery's viewer.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { IconButton, TextArea } from "@client/ui";
 import type { DatasetImage } from "@shared/training";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { imageFacts } from "./imageFacts";
+import { captionCounts, imageFacts } from "./imageFacts";
 
 /** Arrow keys belong to a field being typed in. */
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
   (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA");
+
+const TILE = 56;
 
 export function DatasetViewer({
   dataset,
@@ -66,7 +70,10 @@ export function DatasetViewer({
     root.current?.focus({ preventScroll: true });
   }, []);
 
-  const facts = imageFacts(image, duplicateOf.get(image.file) ?? null);
+  const duplicate = duplicateOf.get(image.file);
+  // The caption's counts sit on its own card.
+  const facts = imageFacts(image, duplicate ?? null).filter((f) => f.label !== "Caption");
+  const { tags, words } = captionCounts(draft ?? saved);
 
   return (
     // In a short window the picture keeps 16 rem and the view scrolls.
@@ -75,6 +82,49 @@ export function DatasetViewer({
       tabIndex={-1}
       className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto outline-none"
     >
+      <div className="flex min-w-0 items-center gap-2">
+        <IconButton
+          icon="chevron-left"
+          size="sm"
+          variant="secondary"
+          label="Previous image"
+          disabled={at === 0}
+          onClick={() => go(-1)}
+        />
+        <IconButton
+          icon="chevron-right"
+          size="sm"
+          variant="secondary"
+          label="Next image"
+          disabled={at === images.length - 1}
+          onClick={() => go(1)}
+        />
+        <span className="shrink-0 text-xs text-fg-3 tabular">
+          {at + 1} / {images.length}
+        </span>
+        <span className="min-w-0 truncate font-mono text-xs text-fg" title={image.file}>
+          {image.file}
+        </span>
+        {duplicate ? (
+          <span
+            title={duplicate}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-2xs text-warning"
+          >
+            <Icon name="duplicate" size={11} />
+            Duplicate
+          </span>
+        ) : null}
+        <span className="ml-auto flex shrink-0 gap-1">
+          <IconButton icon="maximize" size="sm" label="Full screen" onClick={onFullScreen} />
+          <IconButton
+            icon="trash"
+            size="sm"
+            label={`Remove ${image.file} and its caption`}
+            onClick={() => onRemove(image)}
+          />
+        </span>
+      </div>
+
       <div className="group relative min-h-64 flex-1 overflow-hidden rounded-lg bg-sunken">
         <img
           key={`${image.file}-thumb`}
@@ -90,34 +140,21 @@ export function DatasetViewer({
           draggable={false}
           className="absolute inset-0 size-full object-contain"
         />
-        <span className="absolute top-2 left-2 rounded-md bg-black/60 px-2 py-0.5 text-xs text-white/90 tabular">
-          {at + 1} / {images.length}
-        </span>
-        <div className="absolute top-2 right-2 flex gap-1">
-          <IconButton
-            icon="maximize"
-            size="sm"
-            variant="secondary"
-            label="Full screen"
-            onClick={onFullScreen}
-          />
-          <IconButton
-            icon="trash"
-            size="sm"
-            variant="secondary"
-            label={`Remove ${image.file} and its caption`}
-            onClick={() => onRemove(image)}
-          />
-        </div>
         <NavButton side="left" disabled={at === 0} onClick={() => go(-1)} />
         <NavButton side="right" disabled={at === images.length - 1} onClick={() => go(1)} />
       </div>
-      {/* Side by side while there's room for both, else the facts under the caption. */}
-      <div className="flex flex-wrap gap-x-5 gap-y-3">
-        <div className="flex min-w-0 flex-[2_1_16rem] flex-col gap-1.5">
-          <span className="truncate font-mono text-xs text-fg-2" title={image.file}>
-            {image.file}
-          </span>
+
+      <Strip images={images} index={at} onPick={onIndex} />
+
+      {/* Side by side while there's room for both, else the details under the caption. */}
+      <div className="flex flex-wrap gap-3">
+        <section className="flex min-w-0 flex-[2_1_18rem] flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+          <div className="flex items-center gap-2">
+            <h3 className="label-caps flex-1">Caption</h3>
+            <span className="text-2xs text-fg-3 tabular">
+              {tags ? `${tags} tag${tags === 1 ? "" : "s"} · ${words} words` : "Empty"}
+            </span>
+          </div>
           <TextArea
             autoGrow={false}
             value={draft ?? saved}
@@ -126,26 +163,86 @@ export function DatasetViewer({
             placeholder="No caption yet"
             aria-label={`Caption of ${image.file}`}
             className={cn(
-              "h-24 text-sm",
+              "h-28 text-sm",
               draft !== undefined && draft !== saved && "border-accent-ink/50",
             )}
           />
-        </div>
-        <dl className="grid min-w-0 flex-[1_1_15rem] grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1.5 text-xs">
-          {facts.map((f) => (
-            <div key={`${f.label}-${f.value}`} className="contents">
-              <dt className="text-fg-3">{f.label}</dt>
-              <dd
-                className={cn("min-w-0 break-words tabular", f.warn ? "text-warning" : "text-fg")}
-              >
-                {f.warn ? (
-                  <Icon name="info" size={12} className="mr-1 inline-block align-[-2px]" />
-                ) : null}
-                {f.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        </section>
+        <section className="flex min-w-0 flex-[1_1_14rem] flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+          <h3 className="label-caps">Details</h3>
+          <dl className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1.5 text-xs">
+            {facts.map((f) => (
+              <div key={`${f.label}-${f.value}`} className="contents">
+                <dt className="text-fg-3">{f.label}</dt>
+                <dd
+                  className={cn("min-w-0 break-words tabular", f.warn ? "text-warning" : "text-fg")}
+                >
+                  {f.warn ? (
+                    <Icon name="info" size={12} className="mr-1 inline-block align-[-2px]" />
+                  ) : null}
+                  {f.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Every image as a small tile, the one on screen marked; only the tiles in view are drawn. */
+function Strip({
+  images,
+  index,
+  onPick,
+}: {
+  images: DatasetImage[];
+  index: number;
+  onPick: (index: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const v = useVirtualizer({
+    horizontal: true,
+    count: images.length,
+    getScrollElement: () => ref.current,
+    estimateSize: () => TILE + 6,
+    overscan: 8,
+  });
+  useEffect(() => {
+    v.scrollToIndex(index, { align: "auto" });
+  }, [index, v]);
+  return (
+    <div ref={ref} className="scroll-quiet shrink-0 overflow-x-auto pb-1">
+      <div className="relative" style={{ width: v.getTotalSize(), height: TILE }}>
+        {v.getVirtualItems().map((col) => {
+          const item = images[col.index] as DatasetImage;
+          return (
+            <button
+              key={col.key}
+              type="button"
+              onClick={() => onPick(col.index)}
+              aria-label={`Show ${item.file}`}
+              aria-pressed={col.index === index}
+              title={item.file}
+              className={cn(
+                "absolute top-0 overflow-hidden rounded-md border-2 bg-sunken transition-opacity focus-ring",
+                col.index === index
+                  ? "border-accent"
+                  : "border-transparent opacity-70 hover:opacity-100",
+              )}
+              style={{ left: col.start, width: TILE, height: TILE }}
+            >
+              <img
+                src={item.thumb}
+                alt=""
+                loading="lazy"
+                draggable={false}
+                className="size-full object-cover"
+              />
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -167,7 +264,8 @@ function NavButton({
       disabled={disabled}
       aria-label={side === "left" ? "Previous image" : "Next image"}
       className={cn(
-        "absolute top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md bg-black/55 text-white/90 transition-opacity focus-ring hover:bg-black/70 disabled:opacity-0",
+        // Shown on hover (always on touch), gone at either end.
+        "absolute top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md bg-black/55 text-white/90 opacity-0 transition-opacity focus-ring group-hover:opacity-100 hover:bg-black/70 focus-visible:opacity-100 disabled:invisible pointer-coarse:opacity-100",
         side === "left" ? "left-2" : "right-2",
       )}
     >

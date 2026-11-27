@@ -131,7 +131,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     copies: { file: string; keep: string }[];
     staying: number;
   } | null>(null);
-  const [removingBusy, setRemovingBusy] = useState(false);
+  const [removingBusy, setRemovingBusy] = useState<"move" | "delete" | null>(null);
   const askRemove = (from: DuplicateGroup[]) => {
     const copies = removableCopies(from);
     const others = from.reduce((n, g) => n + g.others.length, 0);
@@ -184,7 +184,8 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     else toast(summary, "success");
   };
 
-  const remove = async (image: DatasetImage) => {
+  /** Move one image to Removed (Undo on the toast); false when it didn't go. */
+  const remove = async (image: DatasetImage): Promise<boolean> => {
     try {
       const { id } = await api.deleteDatasetImage(name, image.file);
       setDraft(draftKey(name, image.file), null);
@@ -193,20 +194,36 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         label: "Undo",
         run: () => void restoreRemoved(name, [id]),
       });
+      return true;
     } catch (e) {
       toast((e as Error).message, "error");
+      return false;
     }
   };
 
+  /** Remove the image the full-screen viewer shows, then show the next one (or close at none). */
+  const [removingOne, setRemovingOne] = useState(false);
+  const removeViewed = async (index: number) => {
+    const image = shown[index];
+    if (!image || removingOne) return;
+    const left = shown.length - 1;
+    setRemovingOne(true);
+    const gone = await remove(image);
+    setRemovingOne(false);
+    if (!gone) return;
+    // The list has refreshed: the next image now sits where this one was.
+    setViewing(left ? Math.min(index, left - 1) : null);
+  };
+
   /**
-   * Move the copies to Removed; a kept picture without a caption first takes the caption of a
-   * copy that has one.
+   * Move the copies to Removed, or (`forever`) delete them for good; a kept picture without a
+   * caption first takes the caption of a copy that has one.
    */
-  const removeCopies = async (copies: { file: string; keep: string }[]) => {
+  const removeCopies = async (copies: { file: string; keep: string }[], forever: boolean) => {
     const byFile = new Map(all.map((i) => [i.file, i]));
     let moved = 0;
     let firstFailure = "";
-    setRemovingBusy(true);
+    setRemovingBusy(forever ? "delete" : "move");
     try {
       for (const keep of new Set(copies.map((c) => c.keep))) {
         const kept = byFile.get(keep);
@@ -217,8 +234,9 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       }
       for (const { file } of copies) {
         try {
-          await api.deleteDatasetImage(name, file);
+          const { id } = await api.deleteDatasetImage(name, file);
           setDraft(draftKey(name, file), null);
+          if (forever) await api.clearDatasetRemoved(name, id);
           moved++;
         } catch (e) {
           firstFailure ||= `${file}: ${(e as Error).message}`;
@@ -227,11 +245,13 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     } catch (e) {
       firstFailure ||= (e as Error).message;
     } finally {
-      setRemovingBusy(false);
+      setRemovingBusy(null);
       setRemoving(null);
       await refreshDatasets();
     }
-    const summary = `Moved ${plural(moved, "duplicate")} to Removed.`;
+    const summary = forever
+      ? `Deleted ${plural(moved, "duplicate")} for good.`
+      : `Moved ${plural(moved, "duplicate")} to Removed.`;
     if (firstFailure) toast(`${summary} Some didn't move: ${firstFailure}`, "error");
     else toast(summary, "success");
   };
@@ -527,6 +547,15 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           index={viewing}
           onIndex={setViewing}
           onClose={() => setViewing(null)}
+          actions={(i) => (
+            <IconButton
+              icon="trash"
+              label={`Remove ${shown[i]?.file ?? "this image"} and its caption`}
+              disabled={removingOne}
+              onClick={() => void removeViewed(i)}
+              className="text-fg-2 hover:text-fg"
+            />
+          )}
         />
       ) : null}
 
@@ -543,7 +572,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         staying={removing?.staying ?? 0}
         busy={removingBusy}
         onClose={() => setRemoving(null)}
-        onConfirm={() => removing && void removeCopies(removing.copies)}
+        onConfirm={(forever) => removing && void removeCopies(removing.copies, forever)}
       />
 
       <DeleteDatasetDialog

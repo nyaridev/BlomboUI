@@ -82,9 +82,6 @@ export function RemovedView({ name }: { name: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-fg-3">
-          {plural(items.length, "removed image")}, newest first
-        </span>
         <span className="ml-auto flex gap-2">
           <Button
             size="sm"

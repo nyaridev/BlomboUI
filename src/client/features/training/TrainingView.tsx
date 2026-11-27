@@ -62,6 +62,10 @@ export function TrainingView() {
     datasets.find((d) => d.name === pickedDataset) ??
     datasets.find((d) => d.name === firstShown) ??
     null;
+  // The one shown by default becomes the picked one, so moving datasets around never switches it.
+  useEffect(() => {
+    if (dataset && dataset.name !== pickedDataset) setPickedDataset(dataset.name);
+  }, [dataset, pickedDataset]);
 
   const jobs = useMemo(
     () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j),

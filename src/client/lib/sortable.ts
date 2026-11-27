@@ -10,8 +10,11 @@ import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useStat
 /** Controls inside a draggable item carry this, so using them never starts a drag. */
 export const NO_DRAG = "data-no-drag";
 
-/** The dragged item's look: lifted, outlined in the accent. */
-export const DRAG_LIFT = "z-20 scale-[1.03] shadow-pop ring-2 ring-accent";
+/**
+ * The dragged item's look: lifted, outlined in the accent. Shadows only, never a scale: a scaled
+ * item overflows its scrolling list and brings up scrollbars mid-drag.
+ */
+export const DRAG_LIFT = "z-20 shadow-pop ring-2 ring-accent";
 
 export const ALT_ARROWS = "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown";
 

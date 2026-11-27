@@ -51,17 +51,20 @@ import {
   groupDuplicates,
   removableCopies,
 } from "./duplicateGroups";
-
-type View = "grid" | "one" | "duplicates";
+import { type DatasetView, useTrainingUi } from "./state";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () => void }) {
   const detail = useTrainingDataset(name);
-  const [view, setView] = useState<View>("grid");
+  const kept = useTrainingUi((s) => s.datasetViews[name]);
+  const setDatasetView = useTrainingUi((s) => s.setDatasetView);
+  const view = kept?.view ?? "grid";
+  const setView = (v: DatasetView) => setDatasetView(name, { view: v });
   /** The one-by-one view's image, by its place in what's shown. */
-  const [at, setAt] = useState(0);
+  const at = kept?.at ?? 0;
+  const setAt = (i: number) => setDatasetView(name, { at: i });
   const [onlyUncaptioned, setOnlyUncaptioned] = useState(false);
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
   const [over, setOver] = useState(false);
@@ -250,7 +253,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           <h2 className="font-mono text-lg font-medium text-fg">{name}</h2>
           <span className="text-xs text-fg-3 tabular">{plural(all.length, "image")}</span>
           {all.length ? (
-            <Segmented<View>
+            <Segmented<DatasetView>
               size="sm"
               label="How the images show"
               value={shownView}

@@ -26,8 +26,8 @@ import { DatasetList } from "./DatasetList";
 import { DatasetPanel } from "./DatasetPanel";
 import { JobPanel, queuePlace, StatusBadge } from "./JobPanel";
 import { NewJobDialog } from "./NewJobDialog";
+import { type TrainingMode, useTrainingUi } from "./state";
 
-type TrainingMode = "jobs" | "datasets";
 const MODES = [
   { value: "jobs" as const, label: "Jobs" },
   { value: "datasets" as const, label: "Datasets" },
@@ -44,13 +44,16 @@ export function TrainingView() {
   useEffect(() => followTopic("training"), []);
   const overview = useTrainingOverview();
   const live = useLive((s) => s.trainingJobs);
-  const [picked, setPicked] = useState<string | null>(null);
+  const picked = useTrainingUi((s) => s.job);
+  const setPicked = useTrainingUi((s) => s.setJob);
   const [creating, setCreating] = useState(false);
   const [cloning, setCloning] = useState<TrainingJob | null>(null);
   const [adding, setAdding] = useState(false);
-  const [mode, setMode] = useState<TrainingMode>("jobs");
+  const mode = useTrainingUi((s) => s.mode);
+  const setMode = useTrainingUi((s) => s.setMode);
   const datasets = useTrainingDatasets().data ?? [];
-  const [pickedDataset, setPickedDataset] = useState<string | null>(null);
+  const pickedDataset = useTrainingUi((s) => s.dataset);
+  const setPickedDataset = useTrainingUi((s) => s.setDataset);
   const groups = useDatasetGroups().data;
   // With none picked, the list's top dataset (its groups and order), not the first by name.
   const firstShown = useMemo(() => {
@@ -66,7 +69,7 @@ export function TrainingView() {
   // only once the groups are in, so it's the list's top one and not the first by name.
   useEffect(() => {
     if (groups && dataset && dataset.name !== pickedDataset) setPickedDataset(dataset.name);
-  }, [groups, dataset, pickedDataset]);
+  }, [groups, dataset, pickedDataset, setPickedDataset]);
 
   const jobs = useMemo(
     () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j),

@@ -31,6 +31,7 @@ import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
+import { type JobTab, useTrainingUi } from "./state";
 
 const STATUS: Record<
   JobStatus,
@@ -49,7 +50,6 @@ export function StatusBadge({ status }: { status: JobStatus }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-type JobTab = "training" | "results" | "curves" | "log";
 const JOB_TABS: TabItem<JobTab>[] = [
   { value: "training", label: "Training", icon: "activity" },
   { value: "results", label: "Results", icon: "image" },
@@ -85,7 +85,9 @@ export function JobPanel({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [tab, setTab] = useState<JobTab>("training");
+  const tab = useTrainingUi((s) => s.jobTabs[job.name] ?? "training");
+  const setJobTab = useTrainingUi((s) => s.setJobTab);
+  const setTab = (t: JobTab) => setJobTab(job.name, t);
   const { status, settings } = job.job;
   const running = status === "running";
   const held = running || status === "queued";

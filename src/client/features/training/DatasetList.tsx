@@ -110,7 +110,6 @@ function NewDatasetDialog({
       open
       onOpenChange={(o) => !o && onClose()}
       title="New dataset"
-      description="An empty folder in your training folder's _datasets/. Drop images and their .txt captions into it next."
       width={460}
       footer={
         <>
@@ -129,18 +128,14 @@ function NewDatasetDialog({
         </>
       }
     >
-      <Field
-        label="Name"
-        hint="Its folder's name, and a job part's name when a job uses it"
-        error={error}
-      >
+      <Field label="Name" error={error}>
         {(id) => (
           <TextField
             id={id}
             value={name}
             onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "_"))}
             onKeyDown={(e) => e.key === "Enter" && void create()}
-            placeholder="steve"
+            placeholder="my_dataset"
             mono
             autoFocus
             invalid={!!error}

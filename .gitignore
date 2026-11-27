@@ -3,6 +3,11 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
+# tools/make-icons.ts byproducts: its temporary 1024 px render, and the phone icons `tauri icon`
+# writes too (there is no Android or iOS build; tauri.conf.json lists the desktop ones).
+src-tauri/app-icon.png
+src-tauri/icons/android/
+src-tauri/icons/ios/
 
 # user data (profiles, settings, workflows, databases) and runtime (ComfyUI slots, caches, logs).
 # Anchored to the repo root, so a source folder named data/ or runtime/ isn't ignored too.

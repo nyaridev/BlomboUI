@@ -94,18 +94,22 @@ function DialogNode({
                   style={{ maxWidth: width }}
                 >
                   {title ? (
-                    <div className="flex items-start gap-3 border-b border-line px-5 pt-4 pb-3.5">
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <h2 className="text-base font-semibold text-fg">{title}</h2>
-                        {description ? <p className="text-sm text-fg-3">{description}</p> : null}
+                    // The title's line is as tall as the close button (28 px), so they line up
+                    // with or without a description.
+                    <div className="flex items-start gap-3 border-b border-line py-2 pr-2.5 pl-5">
+                      <div className="flex min-w-0 flex-1 flex-col py-1">
+                        <h2 className="text-base leading-5 font-semibold text-fg">{title}</h2>
+                        {description ? (
+                          <p className="mt-0.5 text-sm text-fg-3">{description}</p>
+                        ) : null}
                       </div>
                       <button
                         type="button"
                         aria-label="Close"
                         onClick={() => onOpenChange(false)}
-                        className="-mr-1.5 grid h-8 w-8 place-items-center rounded-md text-fg-3 hover:bg-field hover:text-fg focus-ring"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-field hover:text-fg focus-ring"
                       >
-                        <Icon name="x" size={16} />
+                        <Icon name="x" size={14} />
                       </button>
                     </div>
                   ) : null}

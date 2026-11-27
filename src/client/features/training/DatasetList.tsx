@@ -250,7 +250,7 @@ export function DatasetList({
         />
       ) : null}
       {/* Room around the rows, so a dragged row's outline isn't cut off by the scrolling. */}
-      <ul className="scroll-quiet -mx-1 flex min-h-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-1 py-0.5">
+      <ul className="scroll-quiet -mx-1 flex min-h-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto px-1 py-0.5">
         {rows.map((r, i) => {
           if (!shown[i]) return null;
           const item = items[i] as Sortable;
@@ -305,7 +305,7 @@ export function DatasetList({
                 onKeyDown={canDrag ? item.onKeyDown : undefined}
                 aria-current={d.name === picked ? "true" : undefined}
                 className={cn(
-                  "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
+                  "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left",
                   d.name === picked ? "bg-field" : "hover:bg-field/60",
                 )}
               >

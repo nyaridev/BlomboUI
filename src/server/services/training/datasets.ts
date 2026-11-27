@@ -35,6 +35,7 @@ import {
   DatasetName,
   DatasetSettings,
   type DuplicateCheckState,
+  exportSize,
   type ImageCrop,
   type RemovedDatasetImage,
   RemovedImageId,
@@ -162,13 +163,21 @@ function cropFor(
 /** A removal's crop, beside its image in the trash. */
 const REMOVED_CROP = "crop.json";
 
-/** Write `src` cropped to `crop` (upright first) at `target`, in its own format; never over a file. */
-async function writeCropped(src: string, target: string, crop: ImageCrop): Promise<void> {
+/**
+ * Write `src` at `target` upright, cropped to `crop` and then sized to `size` (either may be
+ * null), in its own format; never over a file.
+ */
+async function writeTrained(
+  src: string,
+  target: string,
+  crop: ImageCrop | null,
+  size: { width: number; height: number } | null,
+): Promise<void> {
   if (await exists(target)) return;
   const part = target + PART_SUFFIX;
-  const image = sharp(src, { failOn: "none" })
-    .rotate()
-    .extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h });
+  let image = sharp(src, { failOn: "none" }).rotate();
+  if (crop) image = image.extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h });
+  if (size) image = image.resize(size.width, size.height, { fit: "fill", kernel: "lanczos3" });
   const ext = path.extname(src).toLowerCase();
   const encoded =
     ext === ".png"
@@ -615,8 +624,10 @@ export class TrainingDatasets extends Emitter<Events> {
 
   /**
    * Copy a dataset's images and captions into `target`, keeping what's there already. An image
-   * with a crop to train with (`trainingCrop`: its own, or the shape of a width × height training
-   * size) is written cropped (upright first, in its own format); the library keeps the original.
+   * with a crop to train with (`trainingCrop`: its own, or the Dimensions shape) is written
+   * cropped, and one the training size scales (`exportSize`: up to the shorter edge, or to the
+   * dimensions) written at that size (upright first, in its own format); the library keeps the
+   * original.
    */
   async copyInto(ref: DatasetRef, target: string, size: TrainingSize | null = null): Promise<void> {
     await fs.mkdir(target, { recursive: true });
@@ -638,7 +649,16 @@ export class TrainingDatasets extends Emitter<Events> {
         ? cropFor(crops[file], { ...shape, bytes: (await fs.stat(src)).size })
         : null;
       const crop = trainingCrop(shape, saved, size);
-      if (crop) await writeCropped(src, path.join(target, file), crop);
+      const scaled =
+        shape.width && shape.height
+          ? exportSize(
+              crop
+                ? { width: crop.w, height: crop.h }
+                : (shape as { width: number; height: number }),
+              size,
+            )
+          : null;
+      if (crop || scaled) await writeTrained(src, path.join(target, file), crop, scaled);
       else await copy(file);
     }
   }

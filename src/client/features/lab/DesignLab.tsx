@@ -776,6 +776,19 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                 />
               )}
             </Field>
+            <Field label="Text area (fixed size, no grip)">
+              {(id) => (
+                <TextArea
+                  id={id}
+                  autoGrow={false}
+                  resizable={false}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="A dataset image's caption"
+                  className="h-20"
+                />
+              )}
+            </Field>
             <Field label="Settings row" layout="left" labelWidth={120}>
               <TextField placeholder="Left-aligned label layout" />
             </Field>

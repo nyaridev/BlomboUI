@@ -126,7 +126,7 @@ export function DatasetViewer({
         </span>
         {small && trainingSize ? (
           <span
-            title={`Under the training size (${trainingSizeText(trainingSize)}): it trains at its own, smaller size`}
+            title={`Too small for the training size (${trainingSizeText(trainingSize)}): this can lower the LoRA's quality`}
             className="flex shrink-0 items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger"
           >
             <Icon name="info" size={11} />
@@ -231,6 +231,7 @@ export function DatasetViewer({
           </div>
           <TextArea
             autoGrow={false}
+            resizable={false}
             value={draft ?? saved}
             onChange={(e) => setDraft(key, e.target.value)}
             onBlur={() => void saveCaption(dataset, image)}

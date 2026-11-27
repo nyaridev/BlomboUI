@@ -91,6 +91,8 @@ export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
   autoGrow?: boolean;
   maxRows?: number;
   mono?: boolean;
+  /** The grip in the corner that drags its height (on by default). */
+  resizable?: boolean;
   ref?: Ref<HTMLTextAreaElement>;
 }
 
@@ -98,6 +100,7 @@ export function TextArea({
   autoGrow = true,
   maxRows = 12,
   mono,
+  resizable = true,
   className,
   value,
   ...rest
@@ -127,14 +130,16 @@ export function TextArea({
         )}
         {...rest}
       />
-      <ResizeGrip
-        target={ref}
-        // The text's height plus the top and bottom border.
-        fitSize={() => ({ height: (ref.current?.scrollHeight ?? 0) + 2 })}
-        onResize={(fitted) => {
-          sized.current = !fitted;
-        }}
-      />
+      {resizable ? (
+        <ResizeGrip
+          target={ref}
+          // The text's height plus the top and bottom border.
+          fitSize={() => ({ height: (ref.current?.scrollHeight ?? 0) + 2 })}
+          onResize={(fitted) => {
+            sized.current = !fitted;
+          }}
+        />
+      ) : null}
     </div>
   );
 }

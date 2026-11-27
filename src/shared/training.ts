@@ -192,10 +192,11 @@ function olderTrainingSize(value: unknown): unknown {
 }
 
 /**
- * The one resolution ai-toolkit takes per dataset. One size is that size. A width × height is the
+ * The one resolution ai-toolkit takes per dataset. Shorter edge is that size. Dimensions is the
  * side of a square of that area, rounded up: ai-toolkit fits each image to the bucket of its shape
  * at most that area (sides to 64 px), so an image cut to W:H trains at W × H when both are
- * multiples of 64. Images smaller than it aren't scaled up: they train at their own size.
+ * multiples of 64. ai-toolkit never scales an image up, so a job scales small ones up itself as it
+ * copies them in (`exportSize`).
  */
 export const trainingResolution = (size: TrainingSize): number =>
   size.mode === "exact"
@@ -816,6 +817,30 @@ export function underTrainingSize(
   const { width: w, height: h } = trained;
   if (!size || !w || !h) return false;
   return size.mode === "exact" ? w < size.width || h < size.height : Math.min(w, h) < size.size;
+}
+
+/**
+ * The size a job writes an image at as it copies it in (`trained`: its size or its crop's), or
+ * null to keep it: Shorter edge scales an image up until its shorter edge is the size (larger
+ * ones stay); Dimensions sizes it to exactly the width × height (it's already that shape).
+ */
+export function exportSize(
+  trained: { width: number; height: number },
+  size: TrainingSize | null,
+): { width: number; height: number } | null {
+  const { width: w, height: h } = trained;
+  if (!size) return null;
+  if (size.mode === "exact")
+    return w === size.width && h === size.height
+      ? null
+      : { width: size.width, height: size.height };
+  const short = Math.min(w, h);
+  if (short >= size.size) return null;
+  const k = size.size / short;
+  return {
+    width: Math.max(size.size, Math.round(w * k)),
+    height: Math.max(size.size, Math.round(h * k)),
+  };
 }
 
 /** "512 px" or "512 × 768 px". */

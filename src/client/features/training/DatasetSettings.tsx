@@ -335,7 +335,7 @@ export function DatasetSettingsForm({
       <Section title="Training size" icon="aspect-ratio">
         <Row
           label="Train at its own size"
-          tip="Train these images at this size instead of the job's resolution. Images under it are marked red: ai-toolkit doesn't scale them up, so they train at their own, smaller size. A job that has started keeps the images it copied in."
+          tip="Train these images at this size instead of the job's resolution. Smaller images are scaled up to it and marked red: a picture that small can lower the LoRA's quality. A job that has started keeps the images it copied in."
           active={sized}
           note={
             sized && under !== null
@@ -356,8 +356,8 @@ export function DatasetSettingsForm({
           label="Size by"
           tip={
             exact
-              ? "A width and a height: every image trains cut to that shape (its box in the one-by-one view keeps it, filling the picture until you move it), at that size."
-              : "One size for both sides: images keep their shape and train at about that area."
+              ? "Every image is cut to this shape and sized to it (its box in the one-by-one view keeps the shape, filling the picture until you move it)."
+              : "Images keep their shape, and their shorter edge is at least this size."
           }
           dim={!sized}
         >
@@ -367,8 +367,8 @@ export function DatasetSettingsForm({
             value={size.mode}
             disabled={!sized}
             options={[
-              { value: "size", label: "One size" },
-              { value: "exact", label: "Width × height" },
+              { value: "size", label: "Shorter edge" },
+              { value: "exact", label: "Dimensions" },
             ]}
             onChange={(mode) => set({ trainingSize: { ...size, mode } })}
             className="w-36"
@@ -376,14 +376,10 @@ export function DatasetSettingsForm({
         </Row>
         {exact
           ? [
-              sizeField("width", "Width", "Every image trains this wide."),
-              sizeField("height", "Height", "Every image trains this tall."),
+              sizeField("width", "Width", "Every image is sized to this width."),
+              sizeField("height", "Height", "Every image is sized to this height."),
             ]
-          : sizeField(
-              "size",
-              "Size",
-              "Images train at about this area, keeping their shape; one shorter than it on a side is marked.",
-            )}
+          : sizeField("size", "Size", "Images whose shorter edge is smaller are scaled up to it.")}
       </Section>
     </fieldset>
   );

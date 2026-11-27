@@ -500,7 +500,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             />
           ) : shownView === "grid" ? (
             <DatasetGrid
-              dataset={name}
               images={shown}
               duplicates={duplicateOf}
               size={size ?? savedSize}

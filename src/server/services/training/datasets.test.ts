@@ -439,7 +439,7 @@ describe("the dataset library", () => {
     expect(await fs.readFile(path.join(again, "t.jpg"))).toEqual(flat);
   });
 
-  it("copies every image in cut to a width × height shape, a saved crop of it kept", async () => {
+  it("copies images in cut and sized to the dimensions, or scaled up to the shorter edge", async () => {
     const lib = await datasets.create("exact");
     const solid = (w: number, h: number) =>
       sharp({ create: { width: w, height: h, channels: 3, background: "#808080" } })
@@ -450,17 +450,24 @@ describe("the dataset library", () => {
     await fs.writeFile(path.join(lib.dir, "square.png"), await solid(300, 300));
     await datasets.setCrop(lib, "kept.png", { x: 0, y: 0, w: 100, h: 100 });
     const part = path.join(tmp, "job-exact");
-    await datasets.copyInto(lib, part, { mode: "exact", size: 512, width: 512, height: 512 });
+    await datasets.copyInto(lib, part, { mode: "exact", size: 512, width: 256, height: 256 });
     const sizeOf = async (f: string) => {
       const m = await sharp(path.join(part, f)).metadata();
       return `${m.width}x${m.height}`;
     };
-    expect(await sizeOf("wide.png")).toBe("200x200");
-    expect(await sizeOf("kept.png")).toBe("100x100");
-    expect(await sizeOf("square.png")).toBe("300x300");
-    // One size: only the saved crop.
+    // Each cut to 1:1 (the saved crop kept), then sized to 256 × 256, up or down.
+    expect(await sizeOf("wide.png")).toBe("256x256");
+    expect(await sizeOf("kept.png")).toBe("256x256");
+    expect(await sizeOf("square.png")).toBe("256x256");
+    // Shorter edge: the saved crop, then scaled up until the shorter edge is 256; larger stay.
     const one = path.join(tmp, "job-one");
-    await datasets.copyInto(lib, one, { mode: "size", size: 512, width: 512, height: 512 });
-    expect((await sharp(path.join(one, "wide.png")).metadata()).width).toBe(400);
+    await datasets.copyInto(lib, one, { mode: "size", size: 256, width: 512, height: 512 });
+    const oneOf = async (f: string) => {
+      const m = await sharp(path.join(one, f)).metadata();
+      return `${m.width}x${m.height}`;
+    };
+    expect(await oneOf("wide.png")).toBe("512x256");
+    expect(await oneOf("kept.png")).toBe("256x256");
+    expect(await oneOf("square.png")).toBe("300x300");
   });
 });

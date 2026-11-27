@@ -1,8 +1,8 @@
 /**
  * What matters about one dataset image for training, in words: its size and shape (training
  * buckets images by shape at about the job's resolution), whether it's under the training size
- * (ai-toolkit doesn't scale those up: they train smaller), its file, its caption's tags, and what
- * the duplicate check found.
+ * (a job scales those up, which can lower the LoRA's quality), its file, its caption's tags, and
+ * what the duplicate check found.
  */
 import { formatBytes } from "@client/lib/number";
 import {
@@ -83,7 +83,7 @@ export function imageFacts(
     if (size && underSize(image, size))
       facts.push({
         label: "Too small",
-        value: `Under the training size (${trainingSizeText(size)}): ai-toolkit doesn't scale it up, so it trains at its own, smaller size`,
+        value: `Smaller than the training size (${trainingSizeText(size)}), which can lower the LoRA's quality`,
         warn: true,
       });
   } else facts.push({ label: "Size", value: "Couldn't read it", warn: true });

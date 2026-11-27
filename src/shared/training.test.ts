@@ -3,6 +3,7 @@ import {
   DatasetName,
   DatasetSettings,
   epochRepeats,
+  exportSize,
   prepDatasetName,
   trainingCrop,
   trainingResolution,
@@ -99,6 +100,17 @@ describe("training size", () => {
       h: 300,
     });
     expect(trainingCrop(image, null, one)).toBeNull();
+  });
+
+  it("scales small images up to the shorter edge, and sizes every one to the dimensions", () => {
+    const short = read(512) as never;
+    expect(exportSize({ width: 300, height: 450 }, short)).toEqual({ width: 512, height: 768 });
+    expect(exportSize({ width: 600, height: 512 }, short)).toBeNull();
+    const dims = read({ width: 512, height: 768 }) as never;
+    expect(exportSize({ width: 200, height: 300 }, dims)).toEqual({ width: 512, height: 768 });
+    expect(exportSize({ width: 1024, height: 1536 }, dims)).toEqual({ width: 512, height: 768 });
+    expect(exportSize({ width: 512, height: 768 }, dims)).toBeNull();
+    expect(exportSize({ width: 300, height: 450 }, null)).toBeNull();
   });
 
   it("marks under the size: the short side for one size, each side for width × height", () => {

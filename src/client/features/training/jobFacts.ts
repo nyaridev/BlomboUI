@@ -3,7 +3,7 @@
  * and mirrored copies counted; ai-toolkit counts steps, kohya epochs), its steps read as epochs,
  * when it was made, and the list's fixed groups.
  */
-import { epochRepeats, type TrainingJob } from "@shared/training";
+import { epochRepeats, imagesPerStep, type TrainingJob } from "@shared/training";
 
 /** Images one epoch goes through. `flipX`: the concept's mirroring, for parts without settings. */
 export function epochImages(job: TrainingJob, flipX: boolean | undefined): number {
@@ -22,8 +22,7 @@ export function epochImages(job: TrainingJob, flipX: boolean | undefined): numbe
 /** The job's steps as epochs, or null without images. */
 export function jobEpochs(job: TrainingJob, flipX: boolean | undefined): number | null {
   const seen = epochImages(job, flipX);
-  const { steps, batchSize } = job.job.settings;
-  return seen ? (steps * batchSize) / seen : null;
+  return seen ? (job.job.settings.steps * imagesPerStep(job.job.settings)) / seen : null;
 }
 
 /** 3.3, 12 (a tenth under 10, whole above). */

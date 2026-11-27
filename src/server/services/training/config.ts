@@ -8,6 +8,8 @@
  * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
+
+import { BASE_PROCESS, type Json, mergeConfig } from "../../../shared/aitk.ts";
 import type {
   DatasetSettings,
   JobSettings,
@@ -18,82 +20,7 @@ import type {
 } from "../../../shared/training.ts";
 import { epochRepeats, trainingResolution } from "../../../shared/training.ts";
 
-type Json = Record<string, unknown>;
-
-/** ai-toolkit's UI defaults for a LoRA job (the arch-neutral part). */
-const BASE_PROCESS: Json = {
-  type: "diffusion_trainer",
-  device: "cuda",
-  performance_log_every: 10,
-  network: {
-    type: "lora",
-    linear: 32,
-    linear_alpha: 32,
-    conv: 16,
-    conv_alpha: 16,
-    lokr_full_rank: true,
-    lokr_factor: -1,
-    network_kwargs: { ignore_if_contains: [] },
-  },
-  save: {
-    dtype: "bf16",
-    save_every: 250,
-    max_step_saves_to_keep: 4,
-    save_format: "diffusers",
-    push_to_hub: false,
-  },
-  train: {
-    batch_size: 1,
-    bypass_guidance_embedding: true,
-    steps: 3000,
-    gradient_accumulation: 1,
-    train_unet: true,
-    train_text_encoder: false,
-    gradient_checkpointing: true,
-    noise_scheduler: "flowmatch",
-    optimizer: "adamw8bit",
-    timestep_type: "sigmoid",
-    content_or_style: "balanced",
-    optimizer_params: { weight_decay: 1e-4 },
-    unload_text_encoder: false,
-    cache_text_embeddings: false,
-    lr: 0.0001,
-    ema_config: { use_ema: false, ema_decay: 0.99 },
-    skip_first_sample: false,
-    force_first_sample: false,
-    disable_sampling: false,
-    dtype: "bf16",
-    diff_output_preservation: false,
-    diff_output_preservation_multiplier: 1.0,
-    diff_output_preservation_class: "person",
-    switch_boundary_every: 1,
-    loss_type: "mse",
-  },
-  logging: { log_every: 1, use_ui_logger: true },
-  model: {
-    quantize: true,
-    qtype: "qfloat8",
-    quantize_te: true,
-    qtype_te: "qfloat8",
-    low_vram: false,
-    model_kwargs: {},
-    compile: false,
-  },
-  sample: {
-    sampler: "flowmatch",
-    sample_every: 250,
-    sample_start_step: 0,
-    width: 1024,
-    height: 1024,
-    neg: "",
-    seed: 42,
-    walk_seed: true,
-    guidance_scale: 4,
-    sample_steps: 30,
-    num_frames: 1,
-    fps: 1,
-  },
-};
+export { mergeConfig };
 
 /** ai-toolkit's UI defaults for one dataset entry. */
 const BASE_DATASET: Json = {
@@ -161,18 +88,6 @@ export function datasetEntry(
   };
 }
 
-const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
-
-/** `over` deep-merged into `base`; arrays and other values replace. */
-export function mergeConfig(base: Json, over: Json): Json {
-  const out: Json = { ...base };
-  for (const [k, v] of Object.entries(over)) {
-    const b = out[k];
-    out[k] = isObject(b) && isObject(v) ? mergeConfig(b, v) : v;
-  }
-  return out;
-}
-
 /**
  * A new job's settings: the preset's defaults, its VRAM tier's (a smaller GPU trains at a lower
  * resolution), the concept's sample prompts, then the form's.
@@ -203,6 +118,77 @@ export interface ConfigInput {
   parts: Array<{ path: string; repeats: number; images?: number; settings?: DatasetSettings }>;
   jobDir: string;
   controlDb: string;
+}
+
+/** Only the keys whose value is set (`undefined` and `null` leave the model's). */
+const only = (o: Json): Json =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
+
+/**
+ * The learning rate schedule's ai-toolkit params (toolkit/scheduler.py): ai-toolkit adds
+ * `total_iters` (the run's steps) itself. Cosine's `eta_min` is a rate, so the last share is
+ * times the first rate; linear goes from the whole rate to that share; the warmup is always sent
+ * (ai-toolkit's own default is 1000 steps).
+ */
+export function schedulerParams(s: JobSettings): Json | null {
+  switch (s.lrScheduler) {
+    case "constant_with_warmup":
+      return { num_warmup_steps: s.warmupSteps };
+    case "cosine":
+      return { eta_min: s.lr * s.lrMinFactor };
+    case "linear":
+      return { start_factor: 1, end_factor: s.lrMinFactor };
+    case "constant":
+      return {};
+    default:
+      return null;
+  }
+}
+
+/**
+ * The job's settings past the basics, as ai-toolkit config: only the ones set, each under its key
+ * in toolkit/config_modules.py (TrainConfig, NetworkConfig, SaveConfig, SampleConfig), so a job
+ * that changes none trains as before. ADR-0023 → Update (16) has the table.
+ */
+export function settingsConfig(s: JobSettings): Json {
+  const params = schedulerParams(s);
+  return {
+    network: only({
+      type: s.networkType,
+      lokr_factor: s.networkType === "lokr" ? s.lokrFactor : null,
+      dropout: s.networkDropout,
+    }),
+    train: only({
+      optimizer: s.optimizer,
+      optimizer_params: s.weightDecay === null ? null : { weight_decay: s.weightDecay },
+      lr_scheduler: s.lrScheduler,
+      lr_scheduler_params: params,
+      gradient_accumulation: s.gradientAccumulation,
+      max_grad_norm: s.maxGradNorm,
+      timestep_type: s.timestepType,
+      content_or_style: s.timestepBias,
+      loss_type: s.lossType,
+      min_snr_gamma: s.minSnrGamma || null,
+      noise_offset: s.noiseOffset,
+      ema_config:
+        s.ema === null && s.emaDecay === null
+          ? null
+          : only({ use_ema: s.ema, ema_decay: s.emaDecay }),
+      gradient_checkpointing: s.gradientCheckpointing,
+      skip_first_sample: s.skipFirstSample,
+      diff_output_preservation: s.dop,
+      diff_output_preservation_multiplier: s.dopMultiplier,
+      diff_output_preservation_class: s.dopClass || null,
+    }),
+    save: only({ dtype: s.saveDtype, max_step_saves_to_keep: s.maxSaves }),
+    sample: only({
+      sample_steps: s.sampleSteps,
+      guidance_scale: s.guidanceScale,
+      seed: s.sampleSeed,
+      walk_seed: s.walkSeed,
+      neg: s.negativePrompt,
+    }),
+  };
 }
 
 export function buildAitkConfig({
@@ -236,6 +222,7 @@ export function buildAitkConfig({
     mergeConfig(mergeConfig(BASE_PROCESS, preset.config), tier?.config ?? {}),
     files,
   );
+  // The concept's timestep bias, under the job's settings (which win where they're set).
   const process = mergeConfig(shaped, {
     training_folder: jobDir,
     name: "output",
@@ -261,9 +248,10 @@ export function buildAitkConfig({
       samples: s.samplePrompts.map((prompt) => ({ prompt })),
     },
   });
+  const tuned = mergeConfig(process, settingsConfig(s));
   return {
     job: "extension",
-    config: { name, process: [process] },
+    config: { name, process: [tuned] },
     meta: { name: "[name]", version: "1.0" },
   };
 }

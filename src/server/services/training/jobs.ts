@@ -33,12 +33,14 @@ import {
   DEFAULT_CONCEPT,
   fillTrigger,
   type JobPart,
+  type JobSettings,
   type LocalFilePick,
   PART_PREVIEWS,
   parsePartFolder,
   partFolderName,
   pickTier,
   SAMPLE_THUMB,
+  SHAPE_SETTINGS,
   TRAINED_LORAS,
   type TrainingCheckpoint,
   TrainingConcept,
@@ -397,6 +399,28 @@ export class TrainingJobs {
       ),
       partSettings: { ...job.partSettings, [part.name]: settings },
     });
+  }
+
+  /**
+   * The job's training settings. A done job keeps the ones it trained with (clone it to train
+   * again), and one that has trained keeps its LoRA's shape (`SHAPE_SETTINGS`): its checkpoints
+   * resume only into the same network. The caller makes sure it isn't running or queued.
+   */
+  async setSettings(ref: JobRef, settings: JobSettings): Promise<void> {
+    const job = await this.read(ref.dir);
+    if (job.status === "done")
+      throw new HttpError(
+        409,
+        "This job is done. Clone it to train again with other settings.",
+        "job_done",
+      );
+    if (job.startedAt && SHAPE_SETTINGS.some((k) => settings[k] !== job.settings[k]))
+      throw new HttpError(
+        409,
+        "The LoRA's type, rank and alpha stay once it has trained. Clone the job to change them.",
+        "shape_fixed",
+      );
+    await this.patch(ref.dir, { settings });
   }
 
   /**

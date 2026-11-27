@@ -334,7 +334,37 @@ export const SetHuggingFaceKeyBody = z.object({
 });
 export type SetHuggingFaceKeyBody = z.input<typeof SetHuggingFaceKeyBody>;
 
-/** What a job trains with; a new job starts from its preset's `defaults`. */
+/* ── what ai-toolkit (at the pin) takes for a job's training settings ─────────── */
+
+/** toolkit/optimizer.py: the ones its own job form offers. Prodigy picks its own rate. */
+export const OPTIMIZERS = [
+  "adamw8bit",
+  "adamw",
+  "adam",
+  "adafactor",
+  "prodigy",
+  "prodigy8bit",
+  "automagic",
+] as const;
+/**
+ * toolkit/scheduler.py, the ones that work from a job's settings: cosine with restarts gets the
+ * whole run as its first cycle (so it never restarts), and only constant_with_warmup warms up.
+ */
+export const LR_SCHEDULERS = ["constant", "constant_with_warmup", "cosine", "linear"] as const;
+export const NETWORK_TYPES = ["lora", "lokr"] as const;
+export const TIMESTEP_TYPES = ["sigmoid", "linear", "shift", "weighted"] as const;
+export const TIMESTEP_BIASES = ["balanced", "content", "style"] as const;
+export const LOSS_TYPES = ["mse", "mae", "wavelet", "stepped"] as const;
+export const SAVE_DTYPES = ["bf16", "fp16", "fp32"] as const;
+
+/** Left to the model (null): its preset, tier and ai-toolkit's defaults decide. */
+const unset = <T extends z.ZodType>(t: T) => t.nullable().default(null);
+
+/**
+ * What a job trains with; a new job starts from its preset's `defaults`. The settings after
+ * `samplePrompts` are null until changed, and only a set one reaches ai-toolkit's config
+ * (`settingsConfig` in services/training/config.ts), so jobs made before them train as they did.
+ */
 export const JobSettings = z.object({
   steps: z.number().int().min(1).max(200_000),
   rank: z.number().int().min(1).max(256),
@@ -345,8 +375,54 @@ export const JobSettings = z.object({
   saveEvery: z.number().int().min(1),
   sampleEvery: z.number().int().min(1),
   samplePrompts: z.array(z.string().trim().min(1).max(1000)).max(20),
+  optimizer: unset(z.enum(OPTIMIZERS)),
+  weightDecay: unset(z.number().min(0).max(1)),
+  lrScheduler: unset(z.enum(LR_SCHEDULERS)),
+  /** constant_with_warmup's warmup (always sent: ai-toolkit's own default is 1000). */
+  warmupSteps: z.number().int().min(0).max(100_000).default(100),
+  /** Cosine's and linear's last rate, as a share of the first. */
+  lrMinFactor: z.number().min(0).max(1).default(0),
+  gradientAccumulation: unset(z.number().int().min(1).max(64)),
+  maxGradNorm: unset(z.number().min(0.01).max(100)),
+  networkType: unset(z.enum(NETWORK_TYPES)),
+  lokrFactor: unset(z.number().int().min(-1).max(64)),
+  networkDropout: unset(z.number().min(0).max(0.5)),
+  timestepType: unset(z.enum(TIMESTEP_TYPES)),
+  /** Over the concept's. */
+  timestepBias: unset(z.enum(TIMESTEP_BIASES)),
+  lossType: unset(z.enum(LOSS_TYPES)),
+  minSnrGamma: unset(z.number().min(0).max(20)),
+  noiseOffset: unset(z.number().min(0).max(1)),
+  ema: unset(z.boolean()),
+  emaDecay: unset(z.number().min(0.9).max(0.99999)),
+  gradientCheckpointing: unset(z.boolean()),
+  saveDtype: unset(z.enum(SAVE_DTYPES)),
+  maxSaves: unset(z.number().int().min(1).max(1000)),
+  sampleSteps: unset(z.number().int().min(1).max(150)),
+  guidanceScale: unset(z.number().min(0).max(30)),
+  sampleSeed: unset(
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(2 ** 31 - 1),
+  ),
+  walkSeed: unset(z.boolean()),
+  negativePrompt: unset(z.string().max(1000)),
+  skipFirstSample: unset(z.boolean()),
+  /** Differential output preservation: keeps what the model made for the class without the trigger. */
+  dop: unset(z.boolean()),
+  dopMultiplier: unset(z.number().min(0).max(10)),
+  dopClass: unset(z.string().trim().max(80)),
 });
 export type JobSettings = z.infer<typeof JobSettings>;
+
+/** Images one training step goes through: its batch, times the accumulated batches. */
+export const imagesPerStep = (s: Pick<JobSettings, "batchSize" | "gradientAccumulation">): number =>
+  s.batchSize * (s.gradientAccumulation ?? 1);
+
+/** What fixes the LoRA's shape: a job that has trained can't change them (its checkpoints). */
+export const SHAPE_SETTINGS = ["networkType", "rank", "alpha", "lokrFactor"] as const;
 
 export const JOB_STATUSES = ["draft", "queued", "running", "stopped", "done", "error"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];

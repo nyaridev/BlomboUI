@@ -136,6 +136,7 @@ import type {
   DuplicateCheckState,
   HuggingFaceAccount,
   ImageCrop,
+  JobSettings,
   PartsQueued,
   RemovedDatasetImage,
   RevealJobBody,
@@ -653,6 +654,9 @@ export const api = {
   deleteTrainingDataset: (name: string) =>
     request<{ ok: true }>("DELETE", `/training/datasets/${encodeURIComponent(name)}`),
   /** Its training settings, saved in its folder. */
+  /** The job's training settings (refused while it runs, once it's done, and for a trained LoRA's shape). */
+  setJobSettings: (job: string, settings: JobSettings) =>
+    request<TrainingJob>("PUT", `/training/jobs/${encodeURIComponent(job)}/settings`, settings),
   /** Adds a library dataset to the job, copied in on its next start. */
   addJobPart: (job: string, body: AddJobPartBody) =>
     request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(job)}/parts`, body),

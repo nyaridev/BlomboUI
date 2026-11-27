@@ -456,6 +456,35 @@ describe("training jobs", () => {
     });
   }, 30_000);
 
+  it("changes a job's settings, keeping a trained LoRA's shape and a done job's settings", async () => {
+    const ref = await jobs.create({
+      name: "tune_v1",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "tune",
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+    });
+    const first = (await jobs.read(ref.dir)).settings;
+    expect(first).toMatchObject({ optimizer: null, lrScheduler: null, warmupSteps: 100 });
+    await jobs.setSettings(ref, { ...first, rank: 16, optimizer: "prodigy", lr: 1 });
+    expect((await jobs.read(ref.dir)).settings).toMatchObject({ rank: 16, optimizer: "prodigy" });
+    // Once it has trained: the shape stays, the rest can change.
+    const file = path.join(ref.dir, "job.json");
+    const edit = async (patch: object) =>
+      fs.writeFile(
+        file,
+        JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), ...patch }),
+      );
+    await edit({ startedAt: "2026-11-27T10:00:00.000Z", status: "stopped" });
+    const now = (await jobs.read(ref.dir)).settings;
+    await expect(jobs.setSettings(ref, { ...now, rank: 32 })).rejects.toThrow(/Clone the job/);
+    await expect(jobs.setSettings(ref, { ...now, networkType: "lokr" })).rejects.toThrow(/stay/);
+    await jobs.setSettings(ref, { ...now, steps: 20, lrScheduler: "cosine" });
+    expect((await jobs.read(ref.dir)).settings).toMatchObject({ steps: 20, lrScheduler: "cosine" });
+    await edit({ status: "done" });
+    await expect(jobs.setSettings(ref, { ...now, steps: 30 })).rejects.toThrow(/done/);
+  });
+
   it("adds a dataset to a job and takes parts out, its copy to the trash", async () => {
     const lib = await jobs.datasets.create("kim");
     await fs.writeFile(path.join(lib.dir, "a.png"), PNG);

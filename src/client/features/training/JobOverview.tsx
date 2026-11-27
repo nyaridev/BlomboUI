@@ -1,7 +1,7 @@
 /**
  * A job's Training tab as a dashboard: its headline numbers (StatStrip), its datasets as cards
  * with their first pictures (JobPart.previews; a click picks the one whose settings show on the
- * right), and its settings in two panels, the model and the run. Datasets are added from the
+ * right), the model it trains, and its settings (JobSettingsForm). Datasets are added from the
  * library (copied in on the job's next start) and taken out here (the job's copy goes to the
  * profile's trash); while it runs or waits, both wait. A job without images can't start.
  */
@@ -31,6 +31,7 @@ import {
 } from "@shared/training";
 import { useState } from "react";
 import { revealJob } from "./JobPanel";
+import { JobSettingsForm } from "./JobSettingsForm";
 import { epochsLabel, jobDate, jobEpochs } from "./jobFacts";
 import { useTrainingUi } from "./state";
 
@@ -254,74 +255,52 @@ export function JobOverview({
 
       <section className="flex flex-col gap-2">
         <h3 className="label-caps text-fg-3">Settings</h3>
-        <div className="grid grid-cols-2 gap-3 max-xl:grid-cols-1">
-          <Panel className="flex flex-col gap-3 p-4">
-            <span className="flex items-center gap-1.5 text-xs text-fg-3">
-              <Icon name="layers" size={13} />
-              Model
-            </span>
-            <PropertyList
-              labelWidth={110}
-              items={[
-                { label: "Model", value: preset?.label ?? job.job.preset },
-                { label: "Concept", value: concept?.label ?? job.job.concept },
-                baseModel.kind === "local"
-                  ? {
-                      label: "Base model",
-                      value: fileName(baseModel.path),
-                      copy: baseModel.path,
-                      mono: true,
-                    }
-                  : {
-                      label: "Base model",
-                      value: baseModel.repo,
-                      copy: baseModel.repo,
-                      mono: true,
-                    },
-                {
-                  label: "Text encoder",
-                  value: baseModel.kind === "local" ? fileName(baseModel.textEncoder) : null,
-                  mono: true,
-                },
-                {
-                  label: "VAE",
-                  value: baseModel.kind === "local" ? fileName(baseModel.vae) : null,
-                  mono: true,
-                },
-                {
-                  label: "GPU memory",
-                  value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
-                },
-                { label: "Trigger word", value: job.job.triggerWord || "none" },
-              ]}
-            />
-          </Panel>
-          <Panel className="flex flex-col gap-3 p-4">
-            <span className="flex items-center gap-1.5 text-xs text-fg-3">
-              <Icon name="sliders" size={13} />
-              Training
-            </span>
-            <PropertyList
-              labelWidth={110}
-              items={[
-                {
-                  label: "Steps",
-                  value: epochs ? `${settings.steps} (${epochsLabel(epochs)})` : settings.steps,
-                },
-                { label: "Batch size", value: settings.batchSize },
-                { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
-                { label: "Learning rate", value: String(settings.lr) },
-                { label: "Resolution", value: `${settings.resolution} px` },
-                { label: "Save every", value: `${settings.saveEvery} steps` },
-                { label: "Samples every", value: `${settings.sampleEvery} steps` },
-                {
-                  label: "Trained with",
-                  value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
-                },
-              ]}
-            />
-          </Panel>
-        </div>
+        <Panel className="flex flex-col gap-3 p-4">
+          <span className="flex items-center gap-1.5 text-xs text-fg-3">
+            <Icon name="layers" size={13} />
+            Model
+          </span>
+          <PropertyList
+            labelWidth={110}
+            items={[
+              { label: "Model", value: preset?.label ?? job.job.preset },
+              { label: "Concept", value: concept?.label ?? job.job.concept },
+              baseModel.kind === "local"
+                ? {
+                    label: "Base model",
+                    value: fileName(baseModel.path),
+                    copy: baseModel.path,
+                    mono: true,
+                  }
+                : {
+                    label: "Base model",
+                    value: baseModel.repo,
+                    copy: baseModel.repo,
+                    mono: true,
+                  },
+              {
+                label: "Text encoder",
+                value: baseModel.kind === "local" ? fileName(baseModel.textEncoder) : null,
+                mono: true,
+              },
+              {
+                label: "VAE",
+                value: baseModel.kind === "local" ? fileName(baseModel.vae) : null,
+                mono: true,
+              },
+              {
+                label: "GPU memory",
+                value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
+              },
+              { label: "Trigger word", value: job.job.triggerWord || "none" },
+              {
+                label: "Trained with",
+                value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
+              },
+            ]}
+          />
+        </Panel>
+        <JobSettingsForm job={job} preset={preset} concept={concept} />
       </section>
     </div>
   );

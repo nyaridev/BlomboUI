@@ -10,6 +10,7 @@
  * right), each augmentation a switch with its strength beside it only while it's on. A part counts
  * per epoch by repeats or by samples (`balance`). What a row does shows on hover.
  */
+import type { IconName } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
@@ -385,14 +386,14 @@ export function DatasetSettingsForm({
   );
 }
 
-/** A titled card of rows. */
-function Section({
+/** A titled card of rows (the job settings form uses them too). */
+export function Section({
   title,
   icon,
   children,
 }: {
   title: string;
-  icon: "steps" | "image" | "text" | "aspect-ratio";
+  icon: IconName;
   children: ReactNode;
 }) {
   return (
@@ -406,7 +407,7 @@ function Section({
 }
 
 /** A label and its control on one line; `tip` shows on hover, `note` under the label. */
-function Row({
+export function Row({
   label,
   tip,
   note,

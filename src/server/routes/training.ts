@@ -11,6 +11,7 @@ import {
   DATASET_MAX_IMAGE,
   DATASET_THUMB,
   DatasetSettings,
+  JobSettings,
   type PartsQueued,
   RenameDatasetBody,
   RevealJobBody,
@@ -184,6 +185,14 @@ export function trainingRoutes(deps: {
     runner.announce(job);
     return job;
   };
+  r.put("/jobs/:name/settings", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    if (runner.holds(ref.name))
+      throw new HttpError(409, `Stop "${ref.name}" before changing its settings.`, "running");
+    await jobs.setSettings(ref, await readJson(c, JobSettings));
+    return c.json(await changed(ref));
+  });
+
   r.post("/jobs/:name/parts", async (c) => {
     const ref = await editPart(c.req.param("name"));
     await jobs.addPart(ref, await readJson(c, AddJobPartBody));

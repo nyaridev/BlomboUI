@@ -12,13 +12,21 @@ import { salvage } from "../../../shared/salvage.ts";
 import {
   DatasetSettings,
   DEFAULT_CONCEPT,
+  JobSettings,
   pickTier,
   TrainingConcept,
   TrainingJobFile,
   TrainingPreset,
   TrainingTier,
 } from "../../../shared/training.ts";
-import { buildAitkConfig, datasetEntry, mergeConfig, startSettings } from "./config.ts";
+import {
+  buildAitkConfig,
+  datasetEntry,
+  mergeConfig,
+  schedulerParams,
+  settingsConfig,
+  startSettings,
+} from "./config.ts";
 
 const dir = fileURLToPath(new URL("../../../../presets/training", import.meta.url));
 const read = (file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
@@ -98,6 +106,121 @@ describe("buildAitkConfig", () => {
       createdAt: "2026-11-20T00:00:00.000Z",
     });
     expect(old.concept).toBe(DEFAULT_CONCEPT);
+  });
+});
+
+describe("settingsConfig", () => {
+  const sd15 = presets.find((p) => p.id === "sd15");
+  if (!sd15) throw new Error("no sd15 preset");
+  const settings = (over: object = {}) =>
+    JobSettings.parse({ ...sd15.defaults, samplePrompts: [], ...over });
+
+  it("leaves everything to the model while nothing is set", () => {
+    expect(settingsConfig(settings())).toEqual({ network: {}, train: {}, save: {}, sample: {} });
+  });
+
+  it("puts each set value under ai-toolkit's key", () => {
+    expect(
+      settingsConfig(
+        settings({
+          optimizer: "prodigy",
+          weightDecay: 0.01,
+          gradientAccumulation: 4,
+          maxGradNorm: 0.5,
+          networkType: "lokr",
+          lokrFactor: 8,
+          networkDropout: 0.1,
+          timestepType: "shift",
+          timestepBias: "content",
+          lossType: "mae",
+          minSnrGamma: 5,
+          noiseOffset: 0.05,
+          ema: true,
+          emaDecay: 0.999,
+          gradientCheckpointing: false,
+          saveDtype: "fp16",
+          maxSaves: 10,
+          sampleSteps: 20,
+          guidanceScale: 7,
+          sampleSeed: 7,
+          walkSeed: false,
+          negativePrompt: "blurry",
+          skipFirstSample: true,
+          dop: true,
+          dopMultiplier: 0.5,
+          dopClass: "woman",
+        }),
+      ),
+    ).toEqual({
+      network: { type: "lokr", lokr_factor: 8, dropout: 0.1 },
+      train: {
+        optimizer: "prodigy",
+        optimizer_params: { weight_decay: 0.01 },
+        gradient_accumulation: 4,
+        max_grad_norm: 0.5,
+        timestep_type: "shift",
+        content_or_style: "content",
+        loss_type: "mae",
+        min_snr_gamma: 5,
+        noise_offset: 0.05,
+        ema_config: { use_ema: true, ema_decay: 0.999 },
+        gradient_checkpointing: false,
+        skip_first_sample: true,
+        diff_output_preservation: true,
+        diff_output_preservation_multiplier: 0.5,
+        diff_output_preservation_class: "woman",
+      },
+      save: { dtype: "fp16", max_step_saves_to_keep: 10 },
+      sample: { sample_steps: 20, guidance_scale: 7, seed: 7, walk_seed: false, neg: "blurry" },
+    });
+  });
+
+  it("sends a LoKr factor only for LoKr, and min-SNR gamma 0 as off", () => {
+    const c = settingsConfig(settings({ networkType: "lora", lokrFactor: 8, minSnrGamma: 0 }));
+    expect(c.network).toEqual({ type: "lora" });
+    expect(c.train).toEqual({});
+  });
+
+  it("gives each learning rate schedule the params ai-toolkit's scheduler takes", () => {
+    const at = (lrScheduler: string, over: object = {}) =>
+      schedulerParams(
+        settings({ lr: 0.0002, lrScheduler, warmupSteps: 50, lrMinFactor: 0.1, ...over }),
+      );
+    expect(at("constant")).toEqual({});
+    expect(at("constant_with_warmup")).toEqual({ num_warmup_steps: 50 });
+    expect(at("cosine")).toEqual({ eta_min: 0.0002 * 0.1 });
+    expect(at("linear")).toEqual({ start_factor: 1, end_factor: 0.1 });
+    expect(schedulerParams(settings())).toBeNull();
+  });
+
+  it("merges over the preset's config: weight decay keeps the other optimizer params", () => {
+    const job = TrainingJobFile.parse({
+      preset: "sd15",
+      baseModel: { kind: "local", path: "C:/path/to/base.safetensors" },
+      triggerWord: "blmb",
+      settings: settings({ weightDecay: 0.05, lrScheduler: "cosine" }),
+      createdAt: "2026-11-27T00:00:00.000Z",
+    });
+    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    if (!concept) throw new Error("no concept");
+    const { config } = buildAitkConfig({
+      name: "t",
+      job,
+      preset: sd15,
+      concept,
+      parts: [],
+      jobDir,
+      controlDb: "db",
+    });
+    expect(config.process[0]).toMatchObject({
+      train: {
+        optimizer: "adamw8bit",
+        optimizer_params: { weight_decay: 0.05 },
+        lr_scheduler: "cosine",
+        lr_scheduler_params: { eta_min: 0 },
+        noise_scheduler: "ddpm",
+      },
+    });
   });
 });
 

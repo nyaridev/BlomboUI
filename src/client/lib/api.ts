@@ -640,6 +640,13 @@ export const api = {
   deleteTrainingDataset: (name: string) =>
     request<{ ok: true }>("DELETE", `/training/datasets/${encodeURIComponent(name)}`),
   /** Its training settings, saved in its folder. */
+  /** A job part's own settings (new repeats rename its folder); null drops them. */
+  setJobPartSettings: (job: string, folder: string, settings: DatasetSettings | null) =>
+    request<TrainingJob>(
+      settings ? "PUT" : "DELETE",
+      `/training/jobs/${encodeURIComponent(job)}/parts/${encodeURIComponent(folder)}/settings`,
+      settings ?? undefined,
+    ),
   saveDatasetSettings: (name: string, settings: DatasetSettings) =>
     request<DatasetSettings>(
       "PUT",

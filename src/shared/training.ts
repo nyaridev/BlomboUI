@@ -154,8 +154,9 @@ export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
  * limited to what ai-toolkit does with a dataset: kept in the dataset's folder
  * (`DATASET_SETTINGS_FILE`), frozen into a job when it copies the dataset in (`partSettings`, by
  * part name), and
- * turned into the job's dataset entry by `datasetEntry()` in services/training/config.ts. A null
- * value follows the job's concept.
+ * turned into the job's dataset entry by `datasetEntry()` in services/training/config.ts. A job can
+ * change its own copy of a part's settings (`JobsService.setPartSettings`). Caption dropout comes
+ * from the job's concept.
  */
 export const DatasetSettings = z.object({
   version: z.literal(1).default(1),
@@ -165,8 +166,8 @@ export const DatasetSettings = z.object({
   lossWeight: z.number().min(0).max(10).default(1),
   /** The caption of an image without a .txt. */
   defaultCaption: z.string().max(1000).default(""),
-  /** A mirrored copy of every image (flip_x: twice the images); null follows the concept. */
-  mirrorCopies: z.boolean().nullable().default(null),
+  /** A mirrored copy of every image (flip_x: twice the images). Older files' null reads as off. */
+  mirrorCopies: z.boolean().default(false),
   /** Each step flips a picture or not, at random. */
   randomFlip: z.boolean().default(false),
   /** Each step turns a picture by up to this many degrees either way. */
@@ -176,8 +177,6 @@ export const DatasetSettings = z.object({
   contrast: z.number().min(0).max(1).default(0),
   saturation: z.number().min(0).max(1).default(0),
   hue: z.number().min(0).max(0.5).default(0),
-  /** How often a step trains without the caption; null follows the concept. */
-  captionDropout: z.number().min(0).max(1).nullable().default(null),
   /** Shuffle the caption's comma-separated tags each step, after the first `keepTags`. */
   shuffleTags: z.boolean().default(false),
   keepTags: z.number().int().min(0).max(50).default(1),
@@ -314,6 +313,10 @@ export const JobPart = z.object({
   captioned: z.number().int(),
   /** The library dataset it's copied from on the first start; null once it's a folder. */
   dataset: z.string().nullable().default(null),
+  /** How it trains: the job's own copy, else (still to copy in) its dataset's, else the defaults. */
+  settings: DatasetSettings,
+  /** The job has its own copy of the settings (`partSettings`). */
+  own: z.boolean(),
 });
 export type JobPart = z.infer<typeof JobPart>;
 

@@ -252,6 +252,11 @@ export class TrainingRunner extends Emitter<Events> {
     return [...(this.starting ? [this.starting] : []), ...this.queue].map((q) => q.name);
   }
 
+  /** Tell the windows about a job changed outside a run (its parts' settings). */
+  announce(job: TrainingJob): void {
+    this.emit("job", job);
+  }
+
   /** `name` is running, starting or waiting. */
   holds(name: string): boolean {
     return this.active?.name === name || this.queued.includes(name);

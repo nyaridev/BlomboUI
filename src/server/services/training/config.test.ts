@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { salvage } from "../../../shared/salvage.ts";
 import {
   DatasetSettings,
   DEFAULT_CONCEPT,
@@ -119,13 +120,12 @@ describe("datasetEntry", () => {
       randomFlip: true,
       rotate: 10,
       hue: 0.05,
-      captionDropout: 0.1,
       shuffleTags: true,
       keepTags: 2,
       tagDropout: 0.2,
     });
     expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
-      caption_dropout_rate: 0.1,
+      caption_dropout_rate: 0.05,
       flip_x: true,
       default_caption: "steve",
       loss_multiplier: 0.5,
@@ -141,10 +141,22 @@ describe("datasetEntry", () => {
         },
       ],
     });
-    // Unset (null) values follow the concept; no random changes, no augmentations.
+    // Defaults: no mirrored copies, the concept's caption dropout, no augmentations.
     const plain = datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024);
     expect(plain).toMatchObject({ caption_dropout_rate: 0.05, flip_x: false, loss_multiplier: 1 });
     expect(plain).not.toHaveProperty("augmentations");
+  });
+
+  it("reads an older file's settings: a null mirrorCopies is off, its caption dropout dropped", () => {
+    const { data, fixed } = salvage(DatasetSettings, {
+      repeats: 5,
+      mirrorCopies: null,
+      captionDropout: 0.3,
+      randomFlip: true,
+    });
+    expect(data).toMatchObject({ repeats: 5, mirrorCopies: false, randomFlip: true });
+    expect(data).not.toHaveProperty("captionDropout");
+    expect(fixed).not.toContain("*");
   });
 });
 

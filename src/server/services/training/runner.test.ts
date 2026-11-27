@@ -282,7 +282,7 @@ describe("training jobs", () => {
     const ref = await newJob("minecraft_style_k2_v1", 30);
     for (const sub of ["logs", "output", "dataset/steve_100", "dataset/alex_50"])
       expect((await fs.stat(path.join(ref.dir, sub))).isDirectory()).toBe(true);
-    expect(await jobs.parts(ref.dir)).toEqual([
+    expect(await jobs.parts(ref.dir)).toMatchObject([
       { folder: "alex_50", name: "alex", repeats: 50, images: 1, captioned: 0, dataset: null },
       { folder: "steve_100", name: "steve", repeats: 100, images: 2, captioned: 1, dataset: null },
     ]);
@@ -376,7 +376,16 @@ describe("training jobs", () => {
     });
     expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual([]);
     expect(await jobs.parts(ref.dir)).toEqual([
-      { folder: "steve_20", name: "steve", repeats: 20, images: 2, captioned: 1, dataset: "steve" },
+      {
+        folder: "steve_20",
+        name: "steve",
+        repeats: 20,
+        images: 2,
+        captioned: 1,
+        dataset: "steve",
+        settings: DatasetSettings.parse({ repeats: 20 }),
+        own: false,
+      },
     ]);
     // A clone made before the first start keeps the row.
     const clone = await jobs.create({ name: "from_library_v2", preset: "sd15", cloneOf: ref.name });
@@ -424,6 +433,59 @@ describe("training jobs", () => {
       lossWeight: 0.5,
     });
   }, 30_000);
+
+  it("keeps a job's own part settings through the first start, and renames a part for new repeats", async () => {
+    const lib = await jobs.datasets.create("alex");
+    await fs.writeFile(path.join(lib.dir, "a.png"), PNG);
+    await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ lossWeight: 0.5 }));
+    const ref = await jobs.create({
+      name: "own_settings_v1",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "mcstyle",
+      parts: [{ name: "alex", repeats: 10, dataset: "alex" }],
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+    });
+    // Before any change it shows the dataset's settings, with the job's repeats.
+    expect((await jobs.parts(ref.dir))[0]).toMatchObject({
+      own: false,
+      settings: { lossWeight: 0.5, repeats: 10 },
+    });
+    // A change before the start: the row's repeats follow, and the copy-in keeps the job's own.
+    const mine = DatasetSettings.parse({ repeats: 3, lossWeight: 2, mirrorCopies: true });
+    await jobs.setPartSettings(ref, "alex_10", mine);
+    expect((await jobs.read(ref.dir)).datasets).toEqual([
+      { dataset: "alex", part: "alex", repeats: 3 },
+    ]);
+    const { runner, until } = makeRunner();
+    await runner.start(ref);
+    await until(ref.name, (j) => j.job.status === "done");
+    const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
+    expect(config.config.process[0].datasets).toMatchObject([
+      { num_repeats: 3, loss_multiplier: 2, flip_x: true },
+    ]);
+    // After it: new repeats rename the folder; another part's name is refused.
+    await jobs.setPartSettings(ref, "alex_3", { ...mine, repeats: 7 });
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual(["alex_7"]);
+    expect((await jobs.parts(ref.dir))[0]).toMatchObject({ own: true, settings: { repeats: 7 } });
+    await fs.mkdir(path.join(ref.dir, "dataset", "alex_9"));
+    await expect(jobs.setPartSettings(ref, "alex_7", { ...mine, repeats: 9 })).rejects.toThrow(
+      /already a part/,
+    );
+    await expect(jobs.setPartSettings(ref, "nope_1", mine)).rejects.toThrow(/no dataset part/);
+  }, 30_000);
+
+  it("reads a job.json whose part settings are from before mirrored copies were a switch", async () => {
+    const ref = await newJob("old_settings", 10);
+    const file = path.join(ref.dir, "job.json");
+    const raw = JSON.parse(await fs.readFile(file, "utf8"));
+    raw.partSettings = { old: { repeats: 4, mirrorCopies: null, captionDropout: 0.2 } };
+    await fs.writeFile(file, JSON.stringify(raw));
+    expect((await jobs.read(ref.dir)).partSettings.old).toMatchObject({
+      repeats: 4,
+      mirrorCopies: false,
+    });
+  });
 
   it("lets go of a run whose PID now belongs to another process", async () => {
     const ref = await newJob("lost_after_reboot", 300);

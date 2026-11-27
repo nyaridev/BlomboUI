@@ -113,8 +113,9 @@ const BASE_DATASET: Json = {
 };
 
 /**
- * One dataset part's entry: ai-toolkit's defaults, the job's concept (caption dropout, mirrored
- * copies), then the part's dataset settings when it came from the library (`partSettings`). The
+ * One dataset part's entry: ai-toolkit's defaults, the job's concept (caption dropout, and mirrored
+ * copies for a part without settings), then the part's settings (`partSettings`: its dataset's, or
+ * the job's own). The
  * random image changes are albumentations transforms (ai-toolkit's `augmentations`), applied as
  * each image loads; they turn off latent caching for that dataset, which Blombo doesn't use.
  */
@@ -126,8 +127,8 @@ export function datasetEntry(
   const s = part.settings;
   const entry: Json = {
     ...BASE_DATASET,
-    caption_dropout_rate: s?.captionDropout ?? concept.captionDropout,
-    flip_x: s?.mirrorCopies ?? concept.flipX,
+    caption_dropout_rate: concept.captionDropout,
+    flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
     resolution: [resolution],
     num_repeats: part.repeats,

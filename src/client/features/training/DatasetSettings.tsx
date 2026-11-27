@@ -2,7 +2,9 @@
  * A dataset's training settings, beside its images (ADR-0023 §6, Update 2026-11-27): OneTrainer's
  * concept settings (General, Image augmentation, Text augmentation) limited to what ai-toolkit does
  * with a dataset (`DatasetSettings` in shared/training.ts, `datasetEntry()` on the server). A job
- * takes them as they are when it first starts. Changes show at once and are saved a moment later.
+ * takes them as they are when it first starts, and its Training tab edits its own copy with the same
+ * form (`DatasetSettingsForm`, JobPartSettings.tsx). Changes show at once and are saved a moment
+ * later. Caption dropout is the job's concept's.
  *
  * Laid out so what's set reads at a glance: each section a card of rows (label left, control
  * right), each augmentation a switch with its strength beside it only while it's on, and each
@@ -12,7 +14,7 @@ import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { NumberField, SectionTitle, Segmented, Switch, TextField, toast } from "@client/ui";
+import { NumberField, SectionTitle, Switch, TextField, toast } from "@client/ui";
 import type { DatasetDetail, DatasetSettings } from "@shared/training";
 import { type ReactNode, useRef } from "react";
 
@@ -72,6 +74,7 @@ const TAG_DROPOUT: Strength = {
   start: 5,
 };
 
+/** A library dataset's settings, saved into its folder. */
 export function DatasetSettingsPanel({
   name,
   settings,
@@ -103,8 +106,21 @@ export function DatasetSettingsPanel({
         });
     }, 400);
   };
-  const s = settings;
+  return <DatasetSettingsForm settings={settings} images={images} onChange={set} />;
+}
 
+/** The settings as a form; `onChange` gets each change as a patch. */
+export function DatasetSettingsForm({
+  settings: s,
+  images,
+  disabled = false,
+  onChange: set,
+}: {
+  settings: DatasetSettings;
+  images: number;
+  disabled?: boolean;
+  onChange: (patch: Partial<DatasetSettings>) => void;
+}) {
   const strength = (a: Strength) => (
     <StrengthRow
       key={a.key}
@@ -115,12 +131,12 @@ export function DatasetSettingsPanel({
   );
   const imageOn =
     (s.mirrorCopies ? 1 : 0) + (s.randomFlip ? 1 : 0) + IMAGE.filter((a) => s[a.key] > 0).length;
-  const textOn =
-    (s.captionDropout !== null ? 1 : 0) + (s.shuffleTags ? 1 : 0) + (s.tagDropout > 0 ? 1 : 0);
+  const textOn = (s.shuffleTags ? 1 : 0) + (s.tagDropout > 0 ? 1 : 0);
   const keepsTags = s.shuffleTags || s.tagDropout > 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    // A disabled fieldset turns off every control in it (a running job's copy).
+    <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-5 disabled:opacity-60">
       <Section title="General" icon="steps">
         <Row
           label="Repeats"
@@ -170,19 +186,14 @@ export function DatasetSettingsPanel({
       <Section title="Image augmentation" icon="image" on={imageOn}>
         <Row
           label="Mirrored copies"
-          tip="Adds a mirrored copy of every image, so twice the images. Job: as the job's concept says."
-          active={s.mirrorCopies === true}
+          tip="Adds a mirrored copy of every image, so twice the images."
+          active={s.mirrorCopies}
         >
-          <Segmented<"concept" | "on" | "off">
-            size="sm"
+          <Switch
+            checked={s.mirrorCopies}
+            onCheckedChange={(mirrorCopies) => set({ mirrorCopies })}
             label="Mirrored copies"
-            value={s.mirrorCopies === null ? "concept" : s.mirrorCopies ? "on" : "off"}
-            options={[
-              { value: "concept", label: "Job" },
-              { value: "on", label: "On" },
-              { value: "off", label: "Off" },
-            ]}
-            onChange={(v) => set({ mirrorCopies: v === "concept" ? null : v === "on" })}
+            size="sm"
           />
         </Row>
         <Row
@@ -201,36 +212,6 @@ export function DatasetSettingsPanel({
       </Section>
 
       <Section title="Text augmentation" icon="text" on={textOn}>
-        <Row
-          label="Caption dropout"
-          tip="How often a step trains without the caption. Job: as the job's concept says."
-          active={s.captionDropout !== null}
-        >
-          <div className="flex items-center gap-1.5">
-            {s.captionDropout !== null ? (
-              <NumberField
-                label="Caption dropout"
-                value={Math.round(s.captionDropout * 100)}
-                min={0}
-                max={100}
-                unit="%"
-                size="sm"
-                className="w-20"
-                onChange={(v) => set({ captionDropout: v / 100 })}
-              />
-            ) : null}
-            <Segmented<"concept" | "custom">
-              size="sm"
-              label="Caption dropout"
-              value={s.captionDropout === null ? "concept" : "custom"}
-              options={[
-                { value: "concept", label: "Job" },
-                { value: "custom", label: "Own" },
-              ]}
-              onChange={(v) => set({ captionDropout: v === "concept" ? null : 0.05 })}
-            />
-          </div>
-        </Row>
         <Row
           label="Shuffle tags"
           tip="Each step puts the caption's comma-separated tags in a new order (after the first ones kept)."
@@ -265,7 +246,7 @@ export function DatasetSettingsPanel({
           />
         </Row>
       </Section>
-    </div>
+    </fieldset>
   );
 }
 

@@ -27,6 +27,7 @@ import {
   type BaseModelPick,
   type CreateJobBody,
   CreateJobBody as CreateJobSchema,
+  DatasetSettings,
   DEFAULT_CONCEPT,
   fillTrigger,
   type JobPart,
@@ -228,27 +229,34 @@ export class TrainingJobs {
   async parts(dir: string): Promise<JobPart[]> {
     const root = path.join(dir, "dataset");
     const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+    const job = await this.read(dir).catch(() => null);
+    const own = job?.partSettings ?? {};
+    const defaults = DatasetSettings.parse({});
     const out: JobPart[] = [];
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith("_") || e.name.startsWith(".")) continue;
       const { images, captioned } = await countImages(path.join(root, e.name));
+      const { name, repeats } = parsePartFolder(e.name);
       out.push({
         folder: e.name,
-        ...parsePartFolder(e.name),
+        name,
+        repeats,
         images: images.length,
         captioned,
         dataset: null,
+        // Repeats are the folder's, whatever the copy says.
+        settings: { ...(own[name] ?? defaults), repeats },
+        own: name in own,
       });
     }
-    const pending = await this.read(dir).then(
-      (j) => j.datasets,
-      () => [],
-    );
-    for (const row of pending) {
-      const lib = await this.datasets.find(row.dataset).then(
-        (d) => countImages(d.dir),
-        () => null,
-      );
+    for (const row of job?.datasets ?? []) {
+      const found = await this.datasets.find(row.dataset).catch(() => null);
+      const lib = found ? await countImages(found.dir) : null;
+      // Until it's copied in, a part trains as its dataset says, unless the job has its own.
+      const settings = {
+        ...(own[row.part] ?? (found ? await readDatasetSettings(found.dir) : defaults)),
+        repeats: row.repeats,
+      };
       const folder = partFolderName(row.part, row.repeats);
       const images = lib?.images.length ?? 0;
       const captioned = lib?.captioned ?? 0;
@@ -259,6 +267,7 @@ export class TrainingJobs {
           images: had.images + images,
           captioned: had.captioned + captioned,
           dataset: row.dataset,
+          settings,
         });
       else
         out.push({
@@ -268,6 +277,8 @@ export class TrainingJobs {
           images,
           captioned,
           dataset: row.dataset,
+          settings,
+          own: row.part in own,
         });
     }
     return out.sort((a, b) => a.folder.localeCompare(b.folder));
@@ -275,7 +286,7 @@ export class TrainingJobs {
 
   /**
    * Copy the library datasets still waiting into the job's dataset/ (its first start), and their
-   * settings into job.json: from then on the job trains with them as they were.
+   * settings into job.json unless the job has its own: from then on it trains with them as they were.
    */
   async copyIn(ref: JobRef): Promise<void> {
     const job = await this.read(ref.dir);
@@ -291,9 +302,51 @@ export class TrainingJobs {
       });
       const folder = partFolderName(row.part, row.repeats);
       await this.datasets.copyInto(lib, path.join(ref.dir, "dataset", folder));
-      partSettings[row.part] = await readDatasetSettings(lib.dir);
+      partSettings[row.part] ??= await readDatasetSettings(lib.dir);
     }
     await this.patch(ref.dir, { datasets: [], partSettings });
+  }
+
+  /**
+   * The job's own settings for the part in `folder` (by its name, so they follow a rename). New
+   * repeats rename its folder (`steve_10` → `steve_20`), or change the row still to copy in. The
+   * caller makes sure the job isn't running or queued.
+   */
+  async setPartSettings(ref: JobRef, folder: string, settings: DatasetSettings): Promise<void> {
+    const job = await this.read(ref.dir);
+    const part = (await this.parts(ref.dir)).find((p) => p.folder === folder);
+    if (!part)
+      throw new HttpError(404, `The job has no dataset part "${folder}". Reload it.`, "no_part");
+    if (settings.repeats !== part.repeats) {
+      const to = partFolderName(part.name, settings.repeats);
+      const root = path.join(ref.dir, "dataset");
+      if (await exists(path.join(root, to)))
+        throw new HttpError(
+          409,
+          `There's already a part "${to}" in this job. Pick other repeats.`,
+          "part_taken",
+        );
+      if (await exists(path.join(root, folder)))
+        await movePath(path.join(root, folder), path.join(root, to));
+    }
+    await this.patch(ref.dir, {
+      datasets: job.datasets.map((row) =>
+        partFolderName(row.part, row.repeats) === folder
+          ? { ...row, repeats: settings.repeats }
+          : row,
+      ),
+      partSettings: { ...job.partSettings, [part.name]: settings },
+    });
+  }
+
+  /** Drop the job's own settings for a part: one still to copy in takes its dataset's again. */
+  async resetPartSettings(ref: JobRef, folder: string): Promise<void> {
+    const job = await this.read(ref.dir);
+    const part = (await this.parts(ref.dir)).find((p) => p.folder === folder);
+    if (!part)
+      throw new HttpError(404, `The job has no dataset part "${folder}". Reload it.`, "no_part");
+    const { [part.name]: _gone, ...rest } = job.partSettings;
+    await this.patch(ref.dir, { partSettings: rest });
   }
 
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */

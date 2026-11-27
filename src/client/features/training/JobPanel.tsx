@@ -1,10 +1,12 @@
 /**
  * One training job: its state and progress, Start / Stop / Save now / Sample now, Clone and
- * Delete, and tabs for its dataset parts and settings, Results, Curves and Log. Progress comes
+ * Delete, and tabs for its dataset parts and settings (the picked part's settings for this job on
+ * the right: JobPartSettings), Results, Curves and Log. Progress comes
  * over the live bus (`training.job`).
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
+import { cn } from "@client/lib/cn";
 import { queryClient } from "@client/lib/queries";
 import {
   Badge,
@@ -29,6 +31,7 @@ import type {
 } from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
+import { JobPartSettings } from "./JobPartSettings";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
 import { type JobTab, useTrainingUi } from "./state";
@@ -88,6 +91,8 @@ export function JobPanel({
   const tab = useTrainingUi((s) => s.jobTabs[job.name] ?? "training");
   const setJobTab = useTrainingUi((s) => s.setJobTab);
   const setTab = (t: JobTab) => setJobTab(job.name, t);
+  const [pickedPart, setPickedPart] = useState<string | null>(null);
+  const part = job.parts.find((p) => p.name === pickedPart) ?? job.parts[0];
   const { status, settings } = job.job;
   const running = status === "running";
   const held = running || status === "queued";
@@ -266,103 +271,117 @@ export function JobPanel({
       ) : tab === "log" ? (
         <LogTab job={job} />
       ) : (
-        <>
-          <section className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="label-caps text-fg-3">Dataset</h3>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="folder-open"
-                onClick={() => reveal(job.name, "dataset")}
-              >
-                Open dataset folder
-              </Button>
-            </div>
-            {job.parts.length ? (
-              <Panel className="divide-y divide-line">
-                {job.parts.map((part) => (
-                  <div
-                    key={part.folder}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
-                  >
-                    <Icon
-                      name={part.dataset ? "image" : "folder"}
-                      size={14}
-                      className="text-fg-3"
-                    />
-                    <span className="font-mono text-fg">{part.folder}</span>
-                    {part.dataset ? (
-                      <span className="text-xs text-fg-3">
-                        from the dataset <span className="font-mono">{part.dataset}</span>, copied
-                        in when the job first starts
+        <div className="flex gap-6 max-lg:flex-col">
+          <div className="flex min-w-0 flex-1 flex-col gap-6">
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="label-caps text-fg-3">Dataset</h3>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="folder-open"
+                  onClick={() => reveal(job.name, "dataset")}
+                >
+                  Open dataset folder
+                </Button>
+              </div>
+              {job.parts.length ? (
+                <Panel className="divide-y divide-line">
+                  {job.parts.map((p) => (
+                    <button
+                      type="button"
+                      key={p.folder}
+                      onClick={() => setPickedPart(p.name)}
+                      aria-pressed={p === part}
+                      className={cn(
+                        "flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-sm focus-ring first:rounded-t-lg last:rounded-b-lg hover:bg-surface-2",
+                        p === part && "bg-accent/10 hover:bg-accent/10",
+                      )}
+                    >
+                      <Icon name={p.dataset ? "image" : "folder"} size={14} className="text-fg-3" />
+                      <span className="font-mono text-fg">{p.folder}</span>
+                      {p.dataset ? (
+                        <span className="text-xs text-fg-3">
+                          from the dataset <span className="font-mono">{p.dataset}</span>, copied in
+                          when the job first starts
+                        </span>
+                      ) : null}
+                      <span className="ml-auto text-xs text-fg-3 tabular">
+                        {p.images} image{p.images === 1 ? "" : "s"} · {p.captioned} captioned ·{" "}
+                        {p.repeats}× repeats{p.own && p.dataset ? " · own settings" : ""}
                       </span>
-                    ) : null}
-                    <span className="ml-auto text-xs text-fg-3 tabular">
-                      {part.images} image{part.images === 1 ? "" : "s"} · {part.captioned} captioned
-                      · {part.repeats}× repeats
-                    </span>
-                  </div>
-                ))}
-              </Panel>
-            ) : null}
-            {images === 0 ? (
-              <p className="text-xs text-fg-3">
-                Put images, each with a same-named .txt caption, into the folders in dataset/ (Open
-                folder), then start. A folder named name_100 repeats its images 100 times.
-              </p>
-            ) : null}
-          </section>
+                    </button>
+                  ))}
+                </Panel>
+              ) : null}
+              {images === 0 ? (
+                <p className="text-xs text-fg-3">
+                  Put images, each with a same-named .txt caption, into the folders in dataset/
+                  (Open folder), then start. A folder named name_100 repeats its images 100 times.
+                </p>
+              ) : null}
+            </section>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="label-caps text-fg-3">Settings</h3>
-            <Panel className="p-4">
-              <PropertyList
-                labelWidth={130}
-                items={[
-                  { label: "Model", value: preset?.label ?? job.job.preset },
-                  { label: "Concept", value: concept?.label ?? job.job.concept },
-                  {
-                    label: "Base model",
-                    value:
-                      job.job.baseModel.kind === "local"
-                        ? job.job.baseModel.path
-                        : job.job.baseModel.repo,
-                  },
-                  {
-                    label: "Text encoder",
-                    value:
-                      job.job.baseModel.kind === "local" ? job.job.baseModel.textEncoder : null,
-                  },
-                  {
-                    label: "VAE",
-                    value: job.job.baseModel.kind === "local" ? job.job.baseModel.vae : null,
-                  },
-                  {
-                    label: "GPU memory",
-                    value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
-                  },
-                  { label: "Trigger word", value: job.job.triggerWord || "none" },
-                  {
-                    label: "Steps",
-                    value: seen
-                      ? `${settings.steps} (${epochsLabel((settings.steps * settings.batchSize) / seen)})`
-                      : String(settings.steps),
-                  },
-                  { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
-                  { label: "Learning rate", value: String(settings.lr) },
-                  { label: "Resolution", value: `${settings.resolution} px` },
-                  { label: "Save every", value: `${settings.saveEvery} steps` },
-                  { label: "Samples every", value: `${settings.sampleEvery} steps` },
-                  {
-                    label: "Trained with",
-                    value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
-                  },
-                ]}
+            <section className="flex flex-col gap-2">
+              <h3 className="label-caps text-fg-3">Settings</h3>
+              <Panel className="p-4">
+                <PropertyList
+                  labelWidth={130}
+                  items={[
+                    { label: "Model", value: preset?.label ?? job.job.preset },
+                    { label: "Concept", value: concept?.label ?? job.job.concept },
+                    {
+                      label: "Base model",
+                      value:
+                        job.job.baseModel.kind === "local"
+                          ? job.job.baseModel.path
+                          : job.job.baseModel.repo,
+                    },
+                    {
+                      label: "Text encoder",
+                      value:
+                        job.job.baseModel.kind === "local" ? job.job.baseModel.textEncoder : null,
+                    },
+                    {
+                      label: "VAE",
+                      value: job.job.baseModel.kind === "local" ? job.job.baseModel.vae : null,
+                    },
+                    {
+                      label: "GPU memory",
+                      value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
+                    },
+                    { label: "Trigger word", value: job.job.triggerWord || "none" },
+                    {
+                      label: "Steps",
+                      value: seen
+                        ? `${settings.steps} (${epochsLabel((settings.steps * settings.batchSize) / seen)})`
+                        : String(settings.steps),
+                    },
+                    { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
+                    { label: "Learning rate", value: String(settings.lr) },
+                    { label: "Resolution", value: `${settings.resolution} px` },
+                    { label: "Save every", value: `${settings.saveEvery} steps` },
+                    { label: "Samples every", value: `${settings.sampleEvery} steps` },
+                    {
+                      label: "Trained with",
+                      value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
+                    },
+                  ]}
+                />
+              </Panel>
+            </section>
+          </div>
+          {part ? (
+            <aside className="w-72 shrink-0 max-lg:w-full">
+              <JobPartSettings
+                key={`${job.name}:${part.name}`}
+                job={job.name}
+                part={part}
+                held={held}
               />
-            </Panel>
-          </section>
-        </>
+            </aside>
+          ) : null}
+        </div>
       )}
     </div>
   );

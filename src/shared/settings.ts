@@ -82,6 +82,8 @@ export const UiSettings = z.object({
   pickerCardScale: CardScale,
   /** Cards in Models (Local, Civitai, Wildcards). */
   modelsCardScale: CardScale,
+  /** Tiles in a training dataset's grid, in CSS pixels. */
+  datasetTileSize: z.number().int().min(120).max(400).default(200),
   startView: z.enum(START_VIEWS).default("generate"),
   /** Workflow ids pinned at the top of the workflows window, in the order they were added. */
   favoriteWorkflows: z.array(z.string().max(80)).max(100).default([]),

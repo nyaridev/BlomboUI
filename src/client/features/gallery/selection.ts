@@ -16,13 +16,13 @@ interface Selection {
 }
 
 /** The ids a click leaves picked (pure, so it's tested without React). */
-export function clicked(
-  ids: ReadonlySet<number>,
-  anchor: number | null,
-  id: number,
+export function clicked<T>(
+  ids: ReadonlySet<T>,
+  anchor: T | null,
+  id: T,
   keys: { shift: boolean; toggle: boolean },
-  order: number[],
-): Set<number> {
+  order: readonly T[],
+): Set<T> {
   const next = new Set(ids);
   const from = anchor === null ? -1 : order.indexOf(anchor);
   const to = order.indexOf(id);

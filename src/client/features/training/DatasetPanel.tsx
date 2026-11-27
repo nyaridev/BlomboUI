@@ -13,7 +13,7 @@
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { type DroppedFile, filesFromDrop, filesFromInput } from "@client/lib/dropFiles";
-import { useTrainingDataset } from "@client/lib/queries";
+import { useSettings, useTrainingDataset, useUpdateSettings } from "@client/lib/queries";
 import {
   Button,
   EmptyState,
@@ -22,12 +22,13 @@ import {
   Panel,
   ProgressBar,
   Segmented,
+  Slider,
   Spinner,
   Switch,
   toast,
 } from "@client/ui";
 import type { DatasetImage } from "@shared/training";
-import { type DragEvent, useMemo, useRef, useState } from "react";
+import { type DragEvent, type MouseEvent, useMemo, useRef, useState } from "react";
 import { draftKey, setDraft, useDrafts } from "./captions";
 import {
   DuplicateStatus,
@@ -36,6 +37,7 @@ import {
   useDuplicateCheck,
 } from "./DatasetDuplicates";
 import { DatasetGrid } from "./DatasetGrid";
+import { NO_PICKS, PickedBar, type Picks, pickClick } from "./DatasetPicks";
 import { DatasetSettingsPanel } from "./DatasetSettings";
 import { DatasetViewer } from "./DatasetViewer";
 import {
@@ -83,6 +85,33 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         : all,
     [all, onlyUncaptioned, drafts, name],
   );
+
+  // Tile size is a setting; the slider updates at once and saves when it rests.
+  const savedSize = useSettings().data?.ui.datasetTileSize ?? 200;
+  const updateSettings = useUpdateSettings();
+  const [size, setSize] = useState<number | null>(null);
+  const saveSize = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changeSize = (v: number) => {
+    setSize(v);
+    if (saveSize.current) clearTimeout(saveSize.current);
+    saveSize.current = setTimeout(() => updateSettings.mutate({ ui: { datasetTileSize: v } }), 500);
+  };
+
+  const [allPicks, setPicks] = useState<Picks>(NO_PICKS);
+  // Only the picked images still here (one moved to the trash on its own drops out).
+  const picks = useMemo(() => {
+    const files = new Set(all.map((i) => i.file));
+    const ids = [...allPicks.ids].filter((f) => files.has(f));
+    return ids.length === allPicks.ids.size ? allPicks : { ...allPicks, ids: new Set(ids) };
+  }, [allPicks, all]);
+  const order = useMemo(() => shown.map((i) => i.file), [shown]);
+  const clickTile = (index: number, e: MouseEvent) => {
+    const file = order[index];
+    if (file === undefined) return;
+    const next = pickClick(picks, file, e, order);
+    if (next) setPicks(next);
+    else setViewing(index);
+  };
 
   const duplicates = useDuplicateCheck(name);
   const checking = duplicates.check?.running ?? false;
@@ -273,6 +302,19 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
               ]}
             />
           ) : null}
+          {all.length && shownView === "grid" ? (
+            <div className="w-28 max-lg:hidden" title="Tile size">
+              <Slider
+                value={size ?? savedSize}
+                onChange={changeSize}
+                min={120}
+                max={400}
+                step={10}
+                size="sm"
+                ariaLabel="Tile size"
+              />
+            </div>
+          ) : null}
           <div className="ml-auto flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -413,7 +455,9 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
                 dataset={name}
                 images={shown}
                 duplicates={duplicateOf}
-                onOpen={(i) => setViewing(i)}
+                size={size ?? savedSize}
+                picked={picks.ids}
+                onClick={clickTile}
                 onRemove={(image) => void remove(image)}
               />
             ) : (
@@ -465,6 +509,14 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           onClose={() => setViewing(null)}
         />
       ) : null}
+
+      <PickedBar
+        name={name}
+        picks={picks}
+        shown={order}
+        active={shownView === "grid" && viewing === null && shown.length > 0}
+        onPicks={setPicks}
+      />
 
       <RemoveCopiesDialog
         copies={removing?.copies ?? null}

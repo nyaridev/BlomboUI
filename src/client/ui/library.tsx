@@ -227,6 +227,31 @@ export function Veil({
   );
 }
 
+/* ── FloatingBar ─────────────────────────────────────────────────────────── */
+
+/**
+ * The bar floating at the bottom of the window while things are picked, so the list never moves
+ * under the pointer between clicks: a count, then its buttons. `inline` keeps it in place (the Lab).
+ */
+export function FloatingBar({
+  children,
+  inline = false,
+}: {
+  children: ReactNode;
+  inline?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg border border-line-strong bg-surface-3 py-1.5 pr-1.5 pl-4 shadow-pop",
+        !inline && "fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 max-lg:bottom-20",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /* ── ProgressBar ─────────────────────────────────────────────────────────── */
 
 /** Determinate (0–1) or indeterminate (null) progress. */

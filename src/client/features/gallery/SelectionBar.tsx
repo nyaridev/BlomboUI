@@ -7,7 +7,7 @@
  */
 import { api } from "@client/lib/api";
 import { useTrashImages } from "@client/lib/queries";
-import { Button, toast } from "@client/ui";
+import { Button, FloatingBar, toast } from "@client/ui";
 import { useEffect } from "react";
 import { useSelection } from "./selection";
 
@@ -55,7 +55,7 @@ export function SelectionBar({ order, active }: { order: number[]; active: boole
 
   if (!count || !active) return null;
   return (
-    <div className="fixed bottom-5 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-lg border border-line-strong bg-surface-3 py-1.5 pr-1.5 pl-4 shadow-pop max-lg:bottom-20">
+    <FloatingBar>
       <span className="text-sm whitespace-nowrap text-fg tabular">
         {count.toLocaleString()} {count === 1 ? "image" : "images"} selected
       </span>
@@ -75,6 +75,6 @@ export function SelectionBar({ order, active }: { order: number[]; active: boole
           Move to trash
         </Button>
       </span>
-    </div>
+    </FloatingBar>
   );
 }

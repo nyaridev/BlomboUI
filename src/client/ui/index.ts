@@ -36,6 +36,7 @@ export {
   CopyButton,
   DropZone,
   EmptyState,
+  FloatingBar,
   InlineInput,
   ProgressBar,
   type Property,

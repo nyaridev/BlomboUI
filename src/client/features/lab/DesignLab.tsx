@@ -29,6 +29,7 @@ import {
   DropZone,
   EmptyState,
   Field,
+  FloatingBar,
   IconButton,
   ImageViewer,
   InheritRow,
@@ -1723,6 +1724,19 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                 <span className="text-fg-3">
                   <ProgressRing value={0} />
                 </span>
+              </Row>
+              <Row label="FloatingBar (inline here; fixed at the window's bottom in use)">
+                <FloatingBar inline>
+                  <span className="text-sm whitespace-nowrap text-fg tabular">3 images picked</span>
+                  <span className="ml-2 flex items-center gap-1.5">
+                    <Button size="sm" variant="ghost">
+                      Clear
+                    </Button>
+                    <Button size="sm" variant="danger" icon="trash">
+                      Move to trash
+                    </Button>
+                  </span>
+                </FloatingBar>
               </Row>
               <Row label="CopyButton">
                 <CopyButton text="284119032" label="Copy seed" />

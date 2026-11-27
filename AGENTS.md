@@ -130,7 +130,8 @@ src/
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the
 │   │                 Civitai and Hugging Face keys) · downloads ·
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log; datasets
-│   │                 in groups (DatasetList), each a grid (DatasetGrid) or one image at a time with
+│   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
+│   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates,
 │   │                 duplicateGroups) and its training settings

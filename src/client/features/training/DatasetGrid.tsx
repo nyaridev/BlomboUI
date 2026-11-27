@@ -1,7 +1,10 @@
 /**
- * A dataset's images as a virtualized grid, each with its caption under it (edited in place,
- * saved when the box loses focus: captions.ts), a corner button that moves an image and its
- * caption to the trash, and a mark on images the duplicate check found.
+ * A dataset's images as a virtualized grid of square tiles `size` wide, each picture whole (not
+ * cropped, so its framing shows as training sees it) with its pixel size, and its caption under it
+ * (edited in place, saved when the box loses focus: captions.ts). A corner button moves an image
+ * and its caption to the trash; marks show images the duplicate check found and ones small enough
+ * to be scaled up (an empty caption box says it has none). A click goes to `onClick` with its keys, which
+ * opens or picks (Ctrl / Shift), and picked tiles get a ring and a check.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -9,11 +12,13 @@ import { useElementWidth } from "@client/lib/hooks";
 import { TextArea } from "@client/ui";
 import type { DatasetImage } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef } from "react";
+import { type MouseEvent, useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
+import { SMALL_SIDE } from "./imageFacts";
 
 const GAP = 12;
-const MIN_CELL = 180;
+/** Room around the grid for a picked tile's ring, which the scroller would clip. */
+const PAD = 4;
 /** The caption box under each image (h-16) and the gap above it. */
 const CAPTION_H = 64 + 6;
 
@@ -21,25 +26,32 @@ export function DatasetGrid({
   dataset,
   images,
   duplicates,
-  onOpen,
+  size,
+  picked,
+  onClick,
   onRemove,
 }: {
   dataset: string;
   images: DatasetImage[];
   /** Files the duplicate check found, and with what. */
   duplicates: Map<string, string>;
-  onOpen: (index: number) => void;
+  /** The smallest tile width; tiles stretch to fill the row. */
+  size: number;
+  picked: ReadonlySet<string>;
+  onClick: (index: number, e: MouseEvent) => void;
   onRemove: (image: DatasetImage) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(scroller);
-  const columns = Math.max(1, Math.floor((width + GAP) / (MIN_CELL + GAP)));
-  const cell = width > 0 ? Math.floor((width - GAP * (columns - 1)) / columns) : MIN_CELL;
+  const width = useElementWidth(scroller) - 2 * PAD;
+  const columns = Math.max(1, Math.floor((width + GAP) / (size + GAP)));
+  const cell = width > 0 ? Math.floor((width - GAP * (columns - 1)) / columns) : size;
   const rowHeight = cell + CAPTION_H + GAP;
   const virtual = useVirtualizer({
     count: Math.ceil(images.length / columns),
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
+    paddingStart: PAD,
+    paddingEnd: PAD,
     overscan: 2,
   });
   // Row height follows the column width; re-measure when it changes.
@@ -54,9 +66,10 @@ export function DatasetGrid({
         {virtual.getVirtualItems().map((row) => (
           <div
             key={`${row.key}-${columns}`}
-            className="absolute inset-x-0 grid"
+            className="absolute grid"
             style={{
               top: row.start,
+              left: PAD,
               gridTemplateColumns: `repeat(${columns}, ${cell}px)`,
               gap: GAP,
             }}
@@ -67,7 +80,8 @@ export function DatasetGrid({
                 dataset={dataset}
                 image={image}
                 duplicate={duplicates.get(image.file)}
-                onOpen={() => onOpen(row.index * columns + i)}
+                picked={picked.has(image.file)}
+                onClick={(e) => onClick(row.index * columns + i, e)}
                 onRemove={() => onRemove(image)}
               />
             ))}
@@ -78,30 +92,43 @@ export function DatasetGrid({
   );
 }
 
+const BADGE =
+  "flex items-center gap-1 whitespace-nowrap rounded-md bg-black/65 px-1.5 py-0.5 text-2xs text-white/90";
+
 function Cell({
   dataset,
   image,
   duplicate,
-  onOpen,
+  picked,
+  onClick,
   onRemove,
 }: {
   dataset: string;
   image: DatasetImage;
   duplicate: string | undefined;
-  onOpen: () => void;
+  picked: boolean;
+  onClick: (e: MouseEvent) => void;
   onRemove: () => void;
 }) {
   const key = draftKey(dataset, image.file);
   const draft = useDrafts((s) => s.drafts[key]);
   const saved = image.caption ?? "";
+  const { width: w, height: h } = image;
+  const small = w && h ? Math.min(w, h) < SMALL_SIDE : false;
 
   return (
     <div className="group flex flex-col gap-1.5">
-      <div className="relative aspect-square overflow-hidden rounded-md bg-sunken [content-visibility:auto]">
+      <div
+        className={cn(
+          "relative aspect-square overflow-hidden rounded-md bg-sunken [content-visibility:auto]",
+          picked && "ring-2 ring-accent ring-offset-2 ring-offset-bg",
+        )}
+      >
         <button
           type="button"
-          onClick={onOpen}
+          onClick={onClick}
           aria-label={`Open ${image.file}`}
+          aria-pressed={picked || undefined}
           className="block size-full focus-ring"
         >
           <img
@@ -109,7 +136,7 @@ function Cell({
             alt=""
             loading="lazy"
             draggable={false}
-            className="size-full object-cover"
+            className="size-full object-contain"
           />
         </button>
         <button
@@ -121,20 +148,35 @@ function Cell({
         >
           <Icon name="trash" size={13} />
         </button>
-        {duplicate ? (
-          <span
-            title={duplicate}
-            className="pointer-events-none absolute top-1.5 left-1.5 flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-2xs text-white/90"
-          >
-            <Icon name="duplicate" size={11} />
-            Duplicate
-          </span>
-        ) : null}
-        {!saved.trim() && draft === undefined ? (
-          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-2xs text-white/90">
-            No caption
-          </span>
-        ) : null}
+        <div className="pointer-events-none absolute top-1.5 left-1.5 flex items-center gap-1">
+          {picked ? (
+            <span className="grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
+              <Icon name="check" size={13} />
+            </span>
+          ) : null}
+          {duplicate ? (
+            <span title={duplicate} className={BADGE}>
+              <Icon name="duplicate" size={11} />
+              Duplicate
+            </span>
+          ) : null}
+        </div>
+        <div className="pointer-events-none absolute right-1.5 bottom-1.5 flex">
+          {w && h ? (
+            <span
+              className={cn(BADGE, "font-mono tabular")}
+              title={
+                small
+                  ? `Under ${SMALL_SIDE} px on its short side: training scales it up`
+                  : undefined
+              }
+            >
+              {small ? <Icon name="info" size={11} /> : null}
+              {w}×{h}
+              {small ? " small" : ""}
+            </span>
+          ) : null}
+        </div>
       </div>
       <TextArea
         autoGrow={false}

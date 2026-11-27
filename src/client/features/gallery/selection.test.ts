@@ -6,7 +6,7 @@ const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);
 
 describe("clicked", () => {
   it("adds and removes one with Ctrl, or with any click while some are picked", () => {
-    const one = clicked(new Set(), null, 12, { shift: false, toggle: true }, order);
+    const one = clicked(new Set<number>(), null, 12, { shift: false, toggle: true }, order);
     expect(sorted(one)).toEqual([12]);
     expect(sorted(clicked(one, 12, 12, { shift: false, toggle: false }, order))).toEqual([]);
   });
@@ -21,8 +21,8 @@ describe("clicked", () => {
   });
 
   it("picks just the one when Shift has nowhere to start", () => {
-    expect(sorted(clicked(new Set(), null, 13, { shift: true, toggle: false }, order))).toEqual([
-      13,
-    ]);
+    expect(
+      sorted(clicked(new Set<number>(), null, 13, { shift: true, toggle: false }, order)),
+    ).toEqual([13]);
   });
 });

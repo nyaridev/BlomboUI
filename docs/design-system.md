@@ -119,6 +119,7 @@ Presets in `src/client/lib/motion.ts`:
 | `Veil` | Blurs sensitive content with a "NSFW · Click to reveal" pill; the reveal click never reaches what's underneath; `onReveal` reports it; turning `active` off and on veils it again |
 | `SharpImage` | A picture that shows its small version at once and swaps in the large one once it's downloaded and decoded off the main thread, only when it's near the screen and shown wider than the small one (`useSharp` for custom tiles); `fit` cover, contain or width (as tall as the picture). Every large Civitai picture goes through it: the carousel's stage, File Info's tiles, description images |
 | `Carousel` | One large image with previous/next and a thumbnail strip; arrow keys while focused; NSFW images blurred until clicked while `blurNsfw` is on (and stay revealed while open, until `blurNsfw` changes); videos show their first frame with a badge; `empty` when there are no images; `onIndexChange` reports the image on stage; the stage shows the small picture first (`SharpImage`) |
+| `FloatingBar` | The bar at the window's bottom while things are picked (gallery, dataset grid): a count, then `sm` buttons; `inline` for the Lab |
 | `ProgressBar` | Determinate (0–1) or indeterminate (`null`); `accent` / `success` / `danger`; `sm` / `md` |
 | `CopyButton` | Icon button that copies text and shows a check for a moment |
 | `PropertyList` | Label/value rows for metadata; skips empty values; optional per-row copy and mono |

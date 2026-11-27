@@ -84,20 +84,22 @@ function NewDatasetDialog({
   const profileId = useSession((s) => s.profileId);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
-  const parsed = DatasetName.safeParse(name);
+  // A space typed after a word is a "_" a name can't end with yet: it's dropped, not an error.
+  const clean = name.replace(/_+$/, "");
+  const parsed = DatasetName.safeParse(clean);
   const error =
-    name && !parsed.success
+    clean && !parsed.success
       ? parsed.error.issues[0]?.message
-      : taken.includes(name)
+      : taken.includes(clean)
         ? "There's already a dataset with that name"
         : undefined;
   const create = async () => {
     if (!parsed.success || error) return;
     setSaving(true);
     try {
-      await api.createTrainingDataset(name);
+      await api.createTrainingDataset(clean);
       await queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) });
-      onCreated(name);
+      onCreated(clean);
       onClose();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -133,7 +135,9 @@ function NewDatasetDialog({
           <TextField
             id={id}
             value={name}
-            onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "_"))}
+            onChange={(e) =>
+              setName(e.target.value.toLowerCase().replace(/\s+/g, "_").replace(/_{2,}/g, "_"))
+            }
             onKeyDown={(e) => e.key === "Enter" && void create()}
             placeholder="my_dataset"
             mono

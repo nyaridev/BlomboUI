@@ -268,9 +268,13 @@ export class TrainingDatasets extends Emitter<Events> {
     this.checks.set(ref.dir, check);
     const profile = this.profiles.active;
     let sent = 0;
+    let sentPhase = check.state.phase;
     const send = (force = false) => {
-      if (!force && performance.now() - sent < PROGRESS_MS) return;
+      // A new stage always goes out, or its bar would wait for its first throttled update.
+      const fresh = check.state.phase !== sentPhase;
+      if (!force && !fresh && performance.now() - sent < PROGRESS_MS) return;
       sent = performance.now();
+      sentPhase = check.state.phase;
       this.emit("duplicates", ref.name, check.state);
     };
     send(true);

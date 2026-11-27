@@ -21,7 +21,11 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import type { DatasetDuplicate, DatasetDuplicates } from "../../../shared/training.ts";
+import type {
+  DatasetDuplicate,
+  DatasetDuplicates,
+  DuplicatePhase,
+} from "../../../shared/training.ts";
 import {
   aspectBucket,
   CROP_BITS,
@@ -71,8 +75,16 @@ const WHOLE_SHARE = 0.85;
 /** Color copies kept at once (about 0.6 MB each in sums): alike pictures meet again and again. */
 const COLOR_KEPT = 32;
 
+/** A pair worth judging, by place in the images read (i < j), and the windows each was found in. */
+interface Candidate {
+  i: number;
+  j: number;
+  iInJ: number[];
+  jInI: number[];
+}
+
 export interface CheckProgress {
-  phase: "reading" | "comparing";
+  phase: DuplicatePhase;
   done: number;
   total: number;
 }
@@ -170,6 +182,8 @@ export class DuplicateCheck {
     (Omit<DatasetDuplicate, "a" | "b"> & { swap: boolean }) | null
   >();
   private nextId = 1;
+  /** Each folder's last candidates, by the images they were found among. */
+  private readonly found = new Map<string, { key: string; candidates: Candidate[] }>();
   /** Color copies by entry id, least recently used first. */
   private readonly colors = new Map<number, Promise<Picture | null>>();
 
@@ -315,13 +329,15 @@ export class DuplicateCheck {
    * The pairs worth judging among `read` (by their place in it, i < j), found through indexes:
    * files of the same size (maybe the same bytes), whole pictures whose hashes (or mirror hashes)
    * are close, and pictures whose hash is close to a window of the other's (a cut-out), with the
-   * windows each was found in. Null once `breather` says it was stopped.
+   * windows each was found in. Null once `breather` says it was stopped. `tick` hears each step
+   * (an image looked up, an image's windows filed).
    */
   private async candidates(
     read: { file: string; entry: Entry }[],
     breather: () => Promise<boolean>,
-  ): Promise<{ i: number; j: number; iInJ: number[]; jInI: number[] }[] | null> {
-    const pairs = new Map<number, { i: number; j: number; iInJ: number[]; jInI: number[] }>();
+    tick: (done: number, total: number) => void,
+  ): Promise<Candidate[] | null> {
+    const pairs = new Map<number, Candidate>();
     const pair = (p: number, q: number) => {
       const [i, j] = p < q ? [p, q] : [q, p];
       const key = i * read.length + j;
@@ -341,6 +357,16 @@ export class DuplicateCheck {
         for (let q = p + 1; q < same.length; q++) pair(same[p] as number, same[q] as number);
 
     const withFp = read.flatMap((r, i) => (r.entry.fp ? [{ i, fp: r.entry.fp }] : []));
+    const parts = withFp.filter((w) => !w.fp.flat);
+    const buckets = new Set(parts.map((w) => aspectBucket(w.fp.aspect)));
+    // Steps: each picture looked up whole, then per shape every picture's windows filed and the
+    // pictures of that shape looked up.
+    const total = withFp.length + buckets.size * parts.length + parts.length;
+    let done = 0;
+    const step = async () => {
+      tick(++done, total);
+      return breather();
+    };
     // Whole pictures and mirror images: close DCT hashes.
     const whole = new HashIndex(Uint32Array.from(withFp.flatMap((w) => w.fp.phash)));
     for (const [k, w] of withFp.entries()) {
@@ -348,27 +374,29 @@ export class DuplicateCheck {
         whole.query(hash[0], hash[1], WHOLE_BITS, (id) => {
           if (id !== k) pair(w.i, (withFp[id] as (typeof withFp)[number]).i);
         });
-      if (!(await breather())) return null;
+      if (!(await step())) return null;
     }
 
     // Cut-outs: each shape's windows of every picture, filed by hash, looked up by the pictures
     // of that shape.
-    const parts = withFp.filter((w) => !w.fp.flat);
-    const buckets = new Set(parts.map((w) => aspectBucket(w.fp.aspect)));
     for (const bucket of buckets) {
-      const hashes: number[] = [];
-      const owner: number[] = [];
-      const at: number[] = [];
+      const all: Windows[] = [];
       for (const w of parts) {
-        const windows = this.windows((read[w.i] as (typeof read)[number]).entry, bucket) as Windows;
-        for (let n = 0; n < windows.count; n++) {
-          hashes.push(windows.hashes[2 * n] as number, windows.hashes[2 * n + 1] as number);
-          owner.push(w.i);
-          at.push(n);
-        }
-        if (!(await breather())) return null;
+        all.push(this.windows((read[w.i] as (typeof read)[number]).entry, bucket) as Windows);
+        if (!(await step())) return null;
       }
-      const index = new HashIndex(Uint32Array.from(hashes));
+      const count = all.reduce((n, w) => n + w.count, 0);
+      const hashes = new Uint32Array(2 * count);
+      const owner = new Uint32Array(count);
+      const at = new Uint32Array(count);
+      let k = 0;
+      for (const [p, windows] of all.entries()) {
+        hashes.set(windows.hashes, 2 * k);
+        owner.fill((parts[p] as (typeof parts)[number]).i, k, k + windows.count);
+        for (let n = 0; n < windows.count; n++) at[k + n] = n;
+        k += windows.count;
+      }
+      const index = new HashIndex(hashes);
       for (const w of parts) {
         if (aspectBucket(w.fp.aspect) !== bucket) continue;
         const near = new Map<number, Set<number>>();
@@ -387,7 +415,7 @@ export class DuplicateCheck {
           const c = pair(w.i, of);
           (w.i === c.i ? c.iInJ : c.jInI).push(...[...windows].sort((p, q) => p - q));
         }
-        if (!(await breather())) return null;
+        if (!(await step())) return null;
       }
     }
     return [...pairs.values()];
@@ -395,7 +423,7 @@ export class DuplicateCheck {
 
   /**
    * The duplicates among `files` (names in `dir`), or null once `stopped` says so. `progress`
-   * hears about every few images read and every slice of pairs compared.
+   * hears each stage: images read, images looked up for candidates, candidates judged.
    */
   async check(
     dir: string,
@@ -431,9 +459,18 @@ export class DuplicateCheck {
       slice = performance.now();
       return !stopped();
     };
-    opts.progress?.({ phase: "comparing", done: 0, total: 0 });
-    const candidates = await this.candidates(read, breather);
-    if (!candidates) return null;
+    // The same images as last time (a check stopped, or run again): the same candidates.
+    const key = read.map((r) => `${r.entry.id}`).join(",");
+    let candidates = this.found.get(dir)?.key === key ? this.found.get(dir)?.candidates : null;
+    if (!candidates) {
+      opts.progress?.({ phase: "finding", done: 0, total: read.length });
+      candidates = await this.candidates(read, breather, (done, total) =>
+        opts.progress?.({ phase: "finding", done, total }),
+      );
+      if (!candidates) return null;
+      this.found.set(dir, { key, candidates });
+    }
+    opts.progress?.({ phase: "comparing", done: 0, total: candidates.length });
 
     const found: DatasetDuplicate[] = [];
     let done = 0;

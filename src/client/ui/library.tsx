@@ -257,8 +257,11 @@ export function ProgressBar({
         className,
       )}
     >
+      {/* Keyed: switching between the two must not reuse the element, or the fill keeps the
+          sliding one's left offset. */}
       {value === null ? (
         <motion.div
+          key="sliding"
           className={cn("absolute inset-y-0 w-1/3 rounded-full", fill)}
           initial={{ left: "-35%" }}
           animate={{ left: "100%" }}
@@ -266,6 +269,7 @@ export function ProgressBar({
         />
       ) : (
         <motion.div
+          key="filling"
           className={cn("absolute inset-y-0 left-0 rounded-full", fill)}
           initial={false}
           animate={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}

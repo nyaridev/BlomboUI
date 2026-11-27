@@ -23,11 +23,21 @@ import {
   ProgressBar,
   toast,
 } from "@client/ui";
-import type { DatasetImage, DuplicateCheckState } from "@shared/training";
+import {
+  type DatasetImage,
+  DUPLICATE_PHASES,
+  type DuplicateCheckState,
+  type DuplicatePhase,
+} from "@shared/training";
 import { useState } from "react";
 import { type DuplicateGroup, removableCopies } from "./duplicateGroups";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const PHASE_LABEL: Record<DuplicatePhase, string> = {
+  reading: "Reading images",
+  finding: "Finding candidates",
+  comparing: "Comparing candidates",
+};
 const size = (i: DatasetImage) => (i.width && i.height ? `${i.width} × ${i.height}` : "");
 
 /**
@@ -85,23 +95,35 @@ export function DuplicateStatus({
 }) {
   if (!check) return null;
   if (check.running) {
-    const value = check.total ? check.done / check.total : null;
+    const now = DUPLICATE_PHASES.indexOf(check.phase);
     return (
-      <Panel className="flex flex-col gap-2 p-3">
+      <Panel className="flex flex-col gap-2.5 p-3">
         <div className="flex items-center gap-3">
-          <span className="flex-1 text-sm text-fg">
-            Finding duplicates:{" "}
-            <span className="text-fg-2 tabular">
-              {check.phase === "reading"
-                ? `reading images, ${check.done} of ${check.total}`
-                : `comparing pictures, ${Math.floor((value ?? 0) * 100)}%`}
-            </span>
-          </span>
+          <span className="flex-1 text-sm text-fg">Finding duplicates</span>
           <Button size="sm" variant="ghost" icon="stop" onClick={onStop}>
             Stop
           </Button>
         </div>
-        <ProgressBar value={value} label="Finding duplicates" />
+        {DUPLICATE_PHASES.map((phase, i) => {
+          const value = i < now ? 1 : i > now ? 0 : check.total ? check.done / check.total : null;
+          const count =
+            i < now
+              ? "Done"
+              : i > now
+                ? ""
+                : check.total
+                  ? `${check.done.toLocaleString()} of ${check.total.toLocaleString()}`
+                  : "";
+          return (
+            <div key={phase} className={cn("flex flex-col gap-1", i > now && "opacity-50")}>
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-fg-2">{PHASE_LABEL[phase]}</span>
+                <span className="text-fg-3 tabular">{count}</span>
+              </div>
+              <ProgressBar value={value} size="sm" label={PHASE_LABEL[phase]} />
+            </div>
+          );
+        })}
       </Panel>
     );
   }
@@ -115,7 +137,7 @@ export function DuplicateStatus({
   if (!result) return null;
   const checked = new Set(result.files);
   const added = images.filter((i) => !checked.has(i.file)).length;
-  const since = `Checked in ${result.seconds} s.${added ? ` ${plural(added, "image")} added since: Find duplicates again to include ${added === 1 ? "it" : "them"}.` : ""}`;
+  const since = `Checked in ${result.seconds < 0.1 ? "under 0.1" : result.seconds} s.${added ? ` ${plural(added, "image")} added since: Find duplicates again to include ${added === 1 ? "it" : "them"}.` : ""}`;
   if (!groups.length)
     return (
       <Notice

@@ -692,13 +692,18 @@ export const DatasetDuplicates = z.object({
 });
 export type DatasetDuplicates = z.infer<typeof DatasetDuplicates>;
 
+/** The duplicate check's stages, in order: reading the images, finding candidate pairs, judging them. */
+export const DUPLICATE_PHASES = ["reading", "finding", "comparing"] as const;
+export type DuplicatePhase = (typeof DUPLICATE_PHASES)[number];
+
 /**
- * A dataset's duplicate check, started from its panel: its progress while it runs (images read,
- * then pairs compared) and the last answer, kept until the server restarts.
+ * A dataset's duplicate check, started from its panel: the stage it's in and how far (`done` of
+ * `total`: images read, images looked up, candidate pairs judged) while it runs, and the last
+ * answer, kept until the server restarts.
  */
 export const DuplicateCheckState = z.object({
   running: z.boolean(),
-  phase: z.enum(["reading", "comparing"]),
+  phase: z.enum(DUPLICATE_PHASES),
   done: z.number().int(),
   total: z.number().int(),
   result: DatasetDuplicates.nullable(),

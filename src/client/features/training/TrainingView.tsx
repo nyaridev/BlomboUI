@@ -1,6 +1,6 @@
 /**
  * The Training tab (ADR-0023), last in the header, in two views: Jobs (the jobs in the
- * profile's training folders on the left, newest first (JobList), the picked one on the right, and New job) and
+ * profile's training folders on the left, in groups (JobList), the picked one on the right, and New job) and
  * Datasets (the library in _datasets/, and the picked dataset's images and captions). Before
  * that it sends you to install the trainer (Settings → Training) and to pick a training folder.
  * Job changes come over the live bus (`training` topic) while the tab is open.
@@ -24,7 +24,7 @@ import { DatasetList } from "./DatasetList";
 import { DatasetPanel } from "./DatasetPanel";
 import { DeleteJobDialog, JobList } from "./JobList";
 import { JobPanel } from "./JobPanel";
-import { newestFirst } from "./jobFacts";
+import { jobGroups } from "./jobFacts";
 import { NewJobDialog } from "./NewJobDialog";
 import { type TrainingMode, useTrainingUi } from "./state";
 
@@ -72,10 +72,12 @@ export function TrainingView() {
     if (groups && dataset && dataset.name !== pickedDataset) setPickedDataset(dataset.name);
   }, [groups, dataset, pickedDataset, setPickedDataset]);
 
-  const jobs = useMemo(
-    () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j).sort(newestFirst),
+  const jobSets = useMemo(
+    () => jobGroups((overview.data?.jobs ?? []).map((j) => live[j.name] ?? j)),
     [overview.data, live],
   );
+  // In the list's order, so with none picked it's the top one.
+  const jobs = jobSets.flatMap((g) => g.jobs);
   const job = jobs.find((j) => j.name === picked) ?? jobs[0] ?? null;
   const queue = overview.data?.queue ?? [];
   const placeOf = (name: string) => (queue.includes(name) ? queue.indexOf(name) + 1 : null);
@@ -162,7 +164,7 @@ export function TrainingView() {
               New job
             </Button>
             <JobList
-              jobs={jobs}
+              groups={jobSets}
               picked={job?.name ?? null}
               covers={data.covers}
               concepts={data.concepts}

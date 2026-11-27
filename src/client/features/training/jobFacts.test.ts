@@ -6,17 +6,19 @@ import {
   epochsText,
   jobDate,
   jobEpochs,
+  jobGroups,
   newestFirst,
   roundEpochs,
 } from "./jobFacts";
 
-const job = (over: { createdAt?: string; name?: string; mirror?: boolean } = {}) =>
+const job = (over: { createdAt?: string; name?: string; mirror?: boolean; status?: string } = {}) =>
   ({
     name: over.name ?? "a",
     folderId: "main",
     progress: null,
     job: {
       createdAt: over.createdAt ?? "2026-11-27T10:00:00.000Z",
+      status: over.status ?? "draft",
       settings: { steps: 300, batchSize: 1 },
     },
     parts: [
@@ -57,5 +59,21 @@ describe("job facts", () => {
     expect(jobDate("2025-01-02T10:00:00.000Z", new Date("2026-11-27"))).toMatch(/2025/);
     expect(jobDate("2026-01-02T10:00:00.000Z", new Date("2026-11-27"))).not.toMatch(/2026/);
     expect(jobDate("not a date")).toBe("");
+  });
+
+  it("groups jobs: worked on, not started, done; each newest first, empty ones left out", () => {
+    const list = [
+      job({ name: "done-old", status: "done", createdAt: "2026-11-01T10:00:00.000Z" }),
+      job({ name: "draft", status: "draft" }),
+      job({ name: "done-new", status: "done" }),
+      job({ name: "failed", status: "error" }),
+      job({ name: "stopped", status: "stopped", createdAt: "2026-11-02T10:00:00.000Z" }),
+    ];
+    expect(jobGroups(list).map((g) => [g.id, g.jobs.map((j) => j.name)])).toEqual([
+      ["active", ["failed", "stopped"]],
+      ["new", ["draft"]],
+      ["done", ["done-new", "done-old"]],
+    ]);
+    expect(jobGroups([job({ status: "done" })]).map((g) => g.id)).toEqual(["done"]);
   });
 });

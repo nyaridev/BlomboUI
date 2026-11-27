@@ -1,6 +1,7 @@
 /**
- * The Jobs view's list (newest made first, as the view sorts them): each row its cover, name, status, the steps it trains
- * (and what they come to in epochs, or how far a run got) and when it was made. Right-click a
+ * The Jobs view's list in its fixed groups (jobFacts' jobGroups: the ones being worked on, then
+ * Not started, then Done, each newest first): each row its cover, name, status, the steps it
+ * trains (and what they come to in epochs, or how far a run got) and when it was made. Right-click a
  * row for Start / Continue or Stop, Open folder, Clone and Delete. Delete's question is
  * DeleteJobDialog, which the job panel's menu opens too.
  */
@@ -10,9 +11,9 @@ import { cn } from "@client/lib/cn";
 import { queryClient } from "@client/lib/queries";
 import { Button, Dialog, type MenuEntry, openContextMenu, toast } from "@client/ui";
 import type { TrainingConcept, TrainingJob } from "@shared/training";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { queuePlace, revealJob, StatusBadge } from "./JobPanel";
-import { epochsText, jobDate, jobEpochs } from "./jobFacts";
+import { epochsText, type JobGroup, jobDate, jobEpochs } from "./jobFacts";
 
 const act = (run: () => Promise<unknown>) =>
   run()
@@ -20,7 +21,7 @@ const act = (run: () => Promise<unknown>) =>
     .catch((e: Error) => toast(e.message, "error"));
 
 export function JobList({
-  jobs,
+  groups,
   picked,
   covers,
   concepts,
@@ -29,7 +30,7 @@ export function JobList({
   onClone,
   onDelete,
 }: {
-  jobs: TrainingJob[];
+  groups: JobGroup[];
   picked: string | null;
   covers: Record<string, string>;
   concepts: TrainingConcept[];
@@ -88,58 +89,71 @@ export function JobList({
 
   return (
     <ul className="scroll-quiet flex min-h-0 flex-col gap-1.5 overflow-auto">
-      {jobs.map((j) => {
-        const { status, settings } = j.job;
-        const p = j.progress;
-        const place = status === "queued" ? placeOf(j.name) : null;
-        const epochs = jobEpochs(j, concepts.find((c) => c.id === j.job.concept)?.flipX);
-        return (
-          <li key={j.name}>
-            <button
-              type="button"
-              onClick={() => onPick(j.name)}
-              onContextMenu={(e) => openContextMenu(e, menu(j))}
-              aria-current={j.name === picked ? "true" : undefined}
-              className={cn(
-                "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left",
-                j.name === picked ? "bg-field" : "hover:bg-field/60",
-              )}
-            >
-              {covers[j.name] ? (
-                <img
-                  src={covers[j.name]}
-                  alt=""
-                  loading="lazy"
-                  className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                />
-              ) : (
-                <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
-                  <Icon name="activity" size={16} />
-                </span>
-              )}
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
-                    {j.name}
+      {groups.map((g) => (
+        <Fragment key={g.id}>
+          {g.label ? (
+            <li className="pt-2">
+              <div className="flex h-7 items-center gap-1.5 pr-2 pl-2">
+                <Icon name="folder" size={13} className="shrink-0 text-fg-4" />
+                <span className="label-caps min-w-0 flex-1 truncate">{g.label}</span>
+                <span className="text-2xs text-fg-4 tabular">{g.jobs.length}</span>
+              </div>
+            </li>
+          ) : null}
+          {g.jobs.map((j) => {
+            const { status, settings } = j.job;
+            const p = j.progress;
+            const place = status === "queued" ? placeOf(j.name) : null;
+            const epochs = jobEpochs(j, concepts.find((c) => c.id === j.job.concept)?.flipX);
+            return (
+              <li key={j.name}>
+                <button
+                  type="button"
+                  onClick={() => onPick(j.name)}
+                  onContextMenu={(e) => openContextMenu(e, menu(j))}
+                  aria-current={j.name === picked ? "true" : undefined}
+                  className={cn(
+                    "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left",
+                    j.name === picked ? "bg-field" : "hover:bg-field/60",
+                  )}
+                >
+                  {covers[j.name] ? (
+                    <img
+                      src={covers[j.name]}
+                      alt=""
+                      loading="lazy"
+                      className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
+                    />
+                  ) : (
+                    <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
+                      <Icon name="activity" size={16} />
+                    </span>
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">
+                        {j.name}
+                      </span>
+                      <StatusBadge status={status} />
+                    </span>
+                    <span className="truncate text-2xs text-fg-3 tabular">
+                      {place
+                        ? queuePlace(place)
+                        : // How far a run got while it runs (or just stopped), else what it trains.
+                          p && status !== "draft" && status !== "done"
+                          ? `${p.step} / ${p.totalSteps} steps`
+                          : `${settings.steps} steps${epochs ? ` · ${epochsText(epochs)}` : ""}`}
+                    </span>
+                    <span className="truncate text-2xs text-fg-4 tabular">
+                      {jobDate(j.job.createdAt)}
+                    </span>
                   </span>
-                  <StatusBadge status={status} />
-                </span>
-                <span className="truncate text-2xs text-fg-3 tabular">
-                  {place
-                    ? queuePlace(place)
-                    : // How far a run got while it runs (or just stopped), else what it trains.
-                      p && status !== "draft" && status !== "done"
-                      ? `${p.step} / ${p.totalSteps} steps`
-                      : `${settings.steps} steps${epochs ? ` · ${epochsText(epochs)}` : ""}`}
-                </span>
-                <span className="truncate text-2xs text-fg-4 tabular">
-                  {jobDate(j.job.createdAt)}
-                </span>
-              </span>
-            </button>
-          </li>
-        );
-      })}
+                </button>
+              </li>
+            );
+          })}
+        </Fragment>
+      ))}
     </ul>
   );
 }

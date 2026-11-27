@@ -1,7 +1,7 @@
 /**
  * What a job's list row and panel say about it: how many images an epoch goes through (repeats
  * and mirrored copies counted; ai-toolkit counts steps, kohya epochs), its steps read as epochs,
- * and when it was made.
+ * when it was made, and the list's fixed groups.
  */
 import { epochRepeats, type TrainingJob } from "@shared/training";
 
@@ -55,3 +55,27 @@ export function jobDate(iso: string, now = new Date()): string {
 /** Newest made first. */
 export const newestFirst = (a: TrainingJob, b: TrainingJob): number =>
   b.job.createdAt.localeCompare(a.job.createdAt) || a.name.localeCompare(b.name);
+
+export interface JobGroup {
+  id: "active" | "new" | "done";
+  /** Null for the jobs being worked on, which head the list without a header. */
+  label: string | null;
+  jobs: TrainingJob[];
+}
+
+/**
+ * The list's groups, each newest first: running, waiting, stopped and failed jobs on top, then
+ * Not started, then Done. Only groups with jobs.
+ */
+export function jobGroups(jobs: TrainingJob[]): JobGroup[] {
+  const groups: JobGroup[] = [
+    { id: "active", label: null, jobs: [] },
+    { id: "new", label: "Not started", jobs: [] },
+    { id: "done", label: "Done", jobs: [] },
+  ];
+  for (const j of [...jobs].sort(newestFirst)) {
+    const at = j.job.status === "draft" ? 1 : j.job.status === "done" ? 2 : 0;
+    groups[at]?.jobs.push(j);
+  }
+  return groups.filter((g) => g.jobs.length);
+}

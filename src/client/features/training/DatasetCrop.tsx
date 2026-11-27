@@ -21,6 +21,10 @@ import type { DatasetImage } from "@shared/training";
 import { type CSSProperties, useEffect, useState } from "react";
 import { refreshDatasets } from "./datasetActions";
 
+const typing = (el: EventTarget | null) =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA");
+
 /** Ratios as landscape pairs; vertical turns them round. */
 const RATIOS = {
   free: null,
@@ -97,8 +101,10 @@ export function CropBar({
   // Enter applies, Esc leaves; the box has the arrow keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Typing (the caption, the training size) keeps its own Enter and Esc.
       if (
         e.defaultPrevented ||
+        typing(e.target) ||
         document.querySelector("[role=dialog], [role=menu], [role=listbox]")
       )
         return;

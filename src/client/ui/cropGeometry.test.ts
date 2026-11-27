@@ -30,6 +30,9 @@ describe("crop geometry", () => {
     const tiny = resizeRect(r, "se", -199, -199, B, 2, 16);
     expect(tiny.h).toBeCloseTo(16);
     expect(tiny.w).toBeCloseTo(32);
+    // An edge at 16:9 stops where the other side is 16.
+    const wide = resizeRect({ x: 0, y: 0, w: 320, h: 180 }, "e", -400, 0, B, 16 / 9, 16);
+    expect(wide.h).toBeCloseTo(16);
   });
 
   it("drags an edge at a ratio, the other side centered and inside", () => {

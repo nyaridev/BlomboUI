@@ -87,15 +87,18 @@ export function resizeRect(
   // and slides to stay in the picture.
   const across = handle === "e" || handle === "w";
   let { x, y, w, h } = r;
-  if (handle === "e") w = clamp(w + dx, min, b.width - x);
+  // With a ratio, the side that follows stays at least `min` too.
+  const minW = ratio ? Math.max(min, min * ratio) : min;
+  const minH = ratio ? Math.max(min, min / ratio) : min;
+  if (handle === "e") w = clamp(w + dx, minW, b.width - x);
   if (handle === "w") {
-    const left = clamp(x + dx, 0, x + w - min);
+    const left = clamp(x + dx, 0, x + w - minW);
     w += x - left;
     x = left;
   }
-  if (handle === "s") h = clamp(h + dy, min, b.height - y);
+  if (handle === "s") h = clamp(h + dy, minH, b.height - y);
   if (handle === "n") {
-    const top = clamp(y + dy, 0, y + h - min);
+    const top = clamp(y + dy, 0, y + h - minH);
     h += y - top;
     y = top;
   }

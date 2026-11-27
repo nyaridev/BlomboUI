@@ -170,8 +170,8 @@ export function CropBox({
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
       className={cn(
-        "grid place-items-center outline-none select-none",
-        !readOnly && "cursor-crosshair touch-none focus-visible:[&_[data-crop]]:outline-accent",
+        "grid place-items-center select-none focus-ring",
+        !readOnly && "cursor-crosshair touch-none",
         className,
       )}
     >

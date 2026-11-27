@@ -11,8 +11,8 @@ import { cn } from "@client/lib/cn";
 import { useLive } from "@client/lib/live";
 import {
   CopyButton,
-  IconButton,
   ImageCompare,
+  ImageStrip,
   ImageViewer,
   Notice,
   RunBar,
@@ -20,8 +20,7 @@ import {
   Spinner,
 } from "@client/ui";
 import { type BatchItem, type BatchRun, batchCounts, followedItem } from "@shared/batch";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Tile } from "../blocks/RunInfo";
 
 const STATE: Record<BatchItem["state"], { icon: IconName; label: string; ink: string }> = {
@@ -62,7 +61,6 @@ export function BatchStage({ run }: { run: BatchRun | null }) {
   const index = Math.min(picked ?? followedItem(run), run.items.length - 1);
   const item = run.items[index];
   if (!item) return <EmptyStage />;
-  const step = (dir: 1 | -1) => setPicked((index + dir + run.items.length) % run.items.length);
   const made = hasPicture(item);
   const shown: View = made ? view : "original";
   const pictures = run.items.filter(hasPicture);
@@ -130,9 +128,7 @@ export function BatchStage({ run }: { run: BatchRun | null }) {
         </span>
       </div>
 
-      {run.items.length > 1 ? (
-        <Strip run={run} index={index} onPick={setPicked} onStep={step} />
-      ) : null}
+      {run.items.length > 1 ? <Strip run={run} index={index} onPick={setPicked} /> : null}
 
       <ItemTiles run={run} item={item} />
 
@@ -191,95 +187,63 @@ function StageBars({ run, item }: { run: BatchRun; item: BatchItem }) {
   );
 }
 
-const TILE = 64;
-
 /** Every file as a small picture (its result once it has one), with its state on it. */
 function Strip({
   run,
   index,
   onPick,
-  onStep,
 }: {
   run: BatchRun;
   index: number;
   onPick: (index: number) => void;
-  onStep: (dir: 1 | -1) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const v = useVirtualizer({
-    horizontal: true,
-    count: run.items.length,
-    getScrollElement: () => ref.current,
-    estimateSize: () => TILE + 6,
-    overscan: 6,
-  });
-  useEffect(() => {
-    v.scrollToIndex(index, { align: "auto" });
-  }, [index, v]);
   return (
-    <div className="flex h-16 items-stretch gap-1.5">
-      <IconButton
-        icon="chevron-left"
-        label="Previous file"
-        size="tall"
-        variant="secondary"
-        onClick={() => onStep(-1)}
-      />
-      <div ref={ref} className="scroll-quiet min-w-0 flex-1 overflow-x-auto">
-        <div className="relative h-full" style={{ width: v.getTotalSize() }}>
-          {v.getVirtualItems().map((col) => {
-            const item = run.items[col.index] as BatchItem;
-            const st = STATE[item.state];
-            return (
-              <button
-                key={col.key}
-                type="button"
-                onClick={() => onPick(col.index)}
-                aria-label={`${item.name}: ${st.label}`}
-                aria-pressed={col.index === index}
-                title={`${item.name} · ${st.label}`}
+    <ImageStrip
+      count={run.items.length}
+      index={index}
+      onIndex={onPick}
+      wrap
+      keys
+      prevLabel="Previous file"
+      nextLabel="Next file"
+      tileLabel={(i) => {
+        const item = run.items[i] as BatchItem;
+        return `${item.name}: ${STATE[item.state].label}`;
+      }}
+      tileTitle={(i) => {
+        const item = run.items[i] as BatchItem;
+        return `${item.name} · ${STATE[item.state].label}`;
+      }}
+      tileClassName={(i) => run.items[i]?.state === "queued" && "opacity-45"}
+      renderTile={(i) => {
+        const item = run.items[i] as BatchItem;
+        const st = STATE[item.state];
+        return (
+          <>
+            <Picture
+              key={hasPicture(item) ? "output" : "input"}
+              src={batchItemUrl(run.id, i, hasPicture(item) ? "output" : "input", 256)}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            {item.state === "running" ? (
+              <span className="absolute inset-0 grid place-items-center bg-black/40 text-white">
+                <Spinner size={16} />
+              </span>
+            ) : item.state !== "done" && item.state !== "queued" ? (
+              <span
                 className={cn(
-                  "absolute top-0 h-16 w-16 overflow-hidden rounded-md border-2 bg-surface transition-colors focus-ring",
-                  col.index === index
-                    ? "border-accent"
-                    : "border-transparent opacity-75 hover:opacity-100",
-                  item.state === "queued" && "opacity-45",
+                  "absolute right-0.5 bottom-0.5 grid h-4 w-4 place-items-center rounded-full bg-surface-3",
+                  st.ink,
                 )}
-                style={{ left: col.start }}
               >
-                <Picture
-                  key={hasPicture(item) ? "output" : "input"}
-                  src={batchItemUrl(run.id, col.index, hasPicture(item) ? "output" : "input", 256)}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-                {item.state === "running" ? (
-                  <span className="absolute inset-0 grid place-items-center bg-black/40 text-white">
-                    <Spinner size={16} />
-                  </span>
-                ) : item.state !== "done" && item.state !== "queued" ? (
-                  <span
-                    className={cn(
-                      "absolute right-0.5 bottom-0.5 grid h-4 w-4 place-items-center rounded-full bg-surface-3",
-                      st.ink,
-                    )}
-                  >
-                    <Icon name={st.icon} size={11} />
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <IconButton
-        icon="chevron-right"
-        label="Next file"
-        size="tall"
-        variant="secondary"
-        onClick={() => onStep(1)}
-      />
-    </div>
+                <Icon name={st.icon} size={11} />
+              </span>
+            ) : null}
+          </>
+        );
+      }}
+    />
   );
 }
 

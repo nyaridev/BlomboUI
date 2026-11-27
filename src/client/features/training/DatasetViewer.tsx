@@ -1,5 +1,5 @@
 /**
- * A dataset one image at a time: a toolbar (← / →, where it is, its name, undo, redo and reset of
+ * A dataset one image at a time: a toolbar (where it is, its name, undo, redo and reset of
  * its crop, Full screen, Remove), the picture with its crop for training always on it (CropBox:
  * move or resize the box, or draw a new one; each change saved at once, Ctrl+Z / Ctrl+Y step back
  * and forth, DatasetCrop.tsx; in width × height mode the box keeps that shape), a strip of every
@@ -8,9 +8,8 @@
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
-import { CropBox, fullRect, IconButton, TextArea } from "@client/ui";
+import { CropBox, fullRect, IconButton, ImageStrip, TextArea } from "@client/ui";
 import { type DatasetImage, type TrainingSize, trainingSizeText } from "@shared/training";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
 import { CroppedThumb, type ShownImage, useCropEdit } from "./DatasetCrop";
@@ -20,8 +19,6 @@ import { captionCounts, imageFacts, underSize } from "./imageFacts";
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
   (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA");
-
-const TILE = 56;
 
 export function DatasetViewer({
   dataset,
@@ -69,15 +66,12 @@ export function DatasetViewer({
       const k = e.key.toLowerCase();
       if (mod && k === "z" && !e.shiftKey) latest.current.undo();
       else if (mod && (k === "y" || (k === "z" && e.shiftKey))) latest.current.redo();
-      else if (!mod && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        const next = at + (e.key === "ArrowLeft" ? -1 : 1);
-        if (next >= 0 && next < images.length) onIndex(next);
-      } else return;
+      else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [at, images.length, onIndex]);
+  }, []);
 
   // Focus comes along when it opens, so ← / → work right after picking this view (the view switch
   // would take them otherwise).
@@ -102,22 +96,6 @@ export function DatasetViewer({
       className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto outline-none"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-        <IconButton
-          icon="chevron-left"
-          size="sm"
-          variant="secondary"
-          label="Previous image"
-          disabled={at === 0}
-          onClick={() => go(-1)}
-        />
-        <IconButton
-          icon="chevron-right"
-          size="sm"
-          variant="secondary"
-          label="Next image"
-          disabled={at === images.length - 1}
-          onClick={() => go(1)}
-        />
         <span className="shrink-0 text-xs text-fg-3 tabular">
           {at + 1} / {images.length}
         </span>
@@ -267,7 +245,7 @@ export function DatasetViewer({
   );
 }
 
-/** Every image as a small tile, the one on screen marked; only the tiles in view are drawn. */
+/** Every image as a tile (as it trains), the ones under the training size with a red bar. */
 function Strip({
   images,
   index,
@@ -279,67 +257,33 @@ function Strip({
   trainingSize: TrainingSize | null;
   onPick: (index: number) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const v = useVirtualizer({
-    horizontal: true,
-    count: images.length,
-    getScrollElement: () => ref.current,
-    estimateSize: () => TILE + 6,
-    overscan: 8,
-  });
-  useEffect(() => {
-    v.scrollToIndex(index, { align: "auto" });
-  }, [index, v]);
-  // The mouse wheel scrolls it sideways (native, so it can keep the page from scrolling too).
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
   return (
-    <div ref={ref} className="scroll-quiet shrink-0 overflow-x-auto pb-1.5">
-      <div className="relative" style={{ width: v.getTotalSize(), height: TILE }}>
-        {v.getVirtualItems().map((col) => {
-          const item = images[col.index] as DatasetImage;
-          return (
-            // The tiles never take focus: ← / → move through the images, and Enter or a focus
-            // ring left on the tile first clicked would point back at it.
-            <button
-              key={col.key}
-              type="button"
-              tabIndex={-1}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onPick(col.index)}
-              aria-label={`Show ${item.file}`}
-              aria-pressed={col.index === index}
-              title={item.file}
-              className={cn(
-                "absolute top-0 overflow-hidden rounded-md border-2 bg-sunken transition-opacity",
-                col.index === index
-                  ? "border-accent"
-                  : "border-transparent opacity-70 hover:opacity-100",
-              )}
-              style={{ left: col.start, width: TILE, height: TILE }}
-            >
+    <ImageStrip
+      count={images.length}
+      index={index}
+      onIndex={onPick}
+      keys
+      className="shrink-0"
+      tileLabel={(i) => `Show ${images[i]?.file ?? "this image"}`}
+      tileTitle={(i) => images[i]?.file}
+      renderTile={(i) => {
+        const item = images[i] as DatasetImage;
+        return (
+          <>
+            <span className="absolute inset-0 bg-sunken">
               <CroppedThumb image={item} />
-              {underSize(item, trainingSize) ? (
-                <span
-                  role="img"
-                  aria-label="Under the training size"
-                  className="absolute inset-x-0 bottom-0 h-1 bg-danger"
-                />
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+            </span>
+            {underSize(item, trainingSize) ? (
+              <span
+                role="img"
+                aria-label="Under the training size"
+                className="absolute inset-x-0 bottom-0 h-1 bg-danger"
+              />
+            ) : null}
+          </>
+        );
+      }}
+    />
   );
 }
 

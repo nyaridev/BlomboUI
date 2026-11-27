@@ -84,6 +84,7 @@ import { CompareLab } from "./CompareLab";
 import { CropLab } from "./CropLab";
 import { FramerLab } from "./FramerLab";
 import { MaskLab } from "./MaskLab";
+import { StripLab } from "./StripLab";
 
 const SECTIONS = [
   ["brand", "Brand"],
@@ -1909,6 +1910,9 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                   className="w-28"
                   empty={<Art seed="carousel-empty" className="h-full w-full" />}
                 />
+              </Row>
+              <Row label="Image strip (side buttons, wheel scrolls it; tiles never take focus; `keys`: ← / → anywhere while on screen)">
+                <StripLab samples={samples} />
               </Row>
               <Row label="Veil (NSFW)">
                 <div className="h-32 w-28 overflow-hidden rounded-md">

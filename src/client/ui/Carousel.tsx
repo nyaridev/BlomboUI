@@ -1,6 +1,6 @@
 /**
- * An image carousel: one large image with previous/next buttons and a thumbnail strip. Arrow
- * keys move while it has focus. Images marked NSFW stay blurred until clicked when `blurNsfw` is
+ * An image carousel: one large image with previous/next buttons and a thumbnail strip
+ * (`ImageStrip`). Arrow keys move while the image has focus. Images marked NSFW stay blurred until clicked when `blurNsfw` is
  * on; a revealed image stays revealed while the carousel is open. Videos show their first frame.
  * The stage shows the small picture at once and swaps in the large one when it's ready
  * (`SharpImage`).
@@ -8,8 +8,9 @@
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { IconButton } from "./Button";
+import { ImageStrip } from "./ImageStrip";
 import { Veil } from "./library";
 import { SharpImage } from "./SharpImage";
 
@@ -50,7 +51,6 @@ export function Carousel({
     setBlurWas(blurNsfw);
     setRevealed(new Set());
   }
-  const strip = useRef<HTMLDivElement>(null);
   const count = images.length;
   const current = images[Math.min(index, count - 1)];
 
@@ -60,17 +60,6 @@ export function Carousel({
     setIndex(0);
     setRevealed(new Set());
   }, [images]);
-
-  // Keep the selected thumbnail in view, scrolling only the strip (never the page around it).
-  useEffect(() => {
-    const box = strip.current;
-    const el = box?.children[index] as HTMLElement | undefined;
-    if (!box || !el) return;
-    const left = el.offsetLeft - box.offsetLeft;
-    if (left < box.scrollLeft) box.scrollTo({ left, behavior: "smooth" });
-    else if (left + el.offsetWidth > box.scrollLeft + box.clientWidth)
-      box.scrollTo({ left: left + el.offsetWidth - box.clientWidth, behavior: "smooth" });
-  }, [index]);
 
   useEffect(
     () => onIndexChange?.(Math.max(0, Math.min(index, count - 1))),
@@ -165,41 +154,39 @@ export function Carousel({
         </div>
       </section>
       {count > 1 ? (
-        <div ref={strip} className="scroll-quiet flex gap-1.5 overflow-x-auto pb-1">
-          {images.map((img, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setIndex(i)}
-              aria-label={`Image ${i + 1}${img.nsfw ? " (NSFW)" : ""}`}
-              aria-current={i === index || undefined}
-              className={cn(
-                "relative h-14 w-11 shrink-0 overflow-hidden rounded-md border bg-sunken transition-[border-color,opacity] focus-ring",
-                i === index
-                  ? "border-accent shadow-[0_0_0_1px_var(--accent)]"
-                  : "border-line opacity-70 hover:opacity-100",
-              )}
-            >
-              <img
-                src={img.thumb}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className={cn(
-                  "h-full w-full object-cover",
-                  veiled(i) && "scale-125 blur-md saturate-50",
-                )}
-              />
-              {img.video ? (
-                <Icon
-                  name="play"
-                  size={10}
-                  className="absolute right-1 bottom-1 text-white drop-shadow"
+        <ImageStrip
+          count={count}
+          index={index}
+          onIndex={setIndex}
+          wrap
+          tile={{ width: 44, height: 56 }}
+          tileLabel={(i) => `Image ${i + 1}${images[i]?.nsfw ? " (NSFW)" : ""}`}
+          renderTile={(i) => {
+            const img = images[i];
+            if (!img) return null;
+            return (
+              <>
+                <img
+                  src={img.thumb}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className={cn(
+                    "absolute inset-0 h-full w-full object-cover",
+                    veiled(i) && "scale-125 blur-md saturate-50",
+                  )}
                 />
-              ) : null}
-            </button>
-          ))}
-        </div>
+                {img.video ? (
+                  <Icon
+                    name="play"
+                    size={10}
+                    className="absolute right-1 bottom-1 text-white drop-shadow"
+                  />
+                ) : null}
+              </>
+            );
+          }}
+        />
       ) : null}
     </div>
   );

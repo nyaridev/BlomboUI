@@ -19,7 +19,7 @@ import { cn } from "@client/lib/cn";
 import { type LivePreview, useLive } from "@client/lib/live";
 import { openWindow } from "@client/lib/platform";
 import { useSettings } from "@client/lib/queries";
-import { IconButton, ImageViewer, RunBar, Spinner, Tooltip } from "@client/ui";
+import { IconButton, ImageStrip, ImageViewer, RunBar, Spinner, Tooltip } from "@client/ui";
 import { comfyViewUrl } from "@shared/comfy";
 import { mediaOf } from "@shared/gallery";
 import { averageRate, formatDuration } from "@shared/history";
@@ -174,15 +174,6 @@ export function ImageStage() {
   const shownUrl = current && !current.video ? current.url : null;
   useEffect(() => useShownImage.setState({ url: shownUrl }), [shownUrl]);
   const [viewing, setViewing] = useState(false);
-  const strip = useRef<HTMLDivElement>(null);
-  // The arrows can pick a thumbnail that's scrolled away: bring it into view, and take the
-  // focus along when it was in the strip (← → on a focused strip).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selection is the trigger
-  useEffect(() => {
-    const thumb = strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    thumb?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (strip.current?.contains(document.activeElement)) thumb?.focus();
-  }, [selected]);
 
   const lastError = jobs.find((j) => j.state === "error" || j.state === "done");
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -212,11 +203,6 @@ export function ImageStage() {
   // While a run goes, the last picture shows until its first preview frame covers it.
   const [drawnFor, setDrawnFor] = useState<string | null>(null);
   const lastShows = Boolean(running && current && drawnFor !== running.id);
-  const stepTo = (dir: 1 | -1) => {
-    if (!results.length) return;
-    const next = results[(index + dir + results.length) % results.length];
-    if (next) setSelected(next.key);
-  };
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -320,55 +306,24 @@ export function ImageStage() {
       </div>
 
       {results.length > 1 && !running ? (
-        <div
-          className="flex h-16 items-stretch gap-1.5"
-          onKeyDown={(e) => {
-            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-            e.preventDefault();
-            stepTo(e.key === "ArrowLeft" ? -1 : 1);
+        <ImageStrip
+          count={results.length}
+          index={results.indexOf(current as Result)}
+          onIndex={(i) => setSelected(results[i]?.key ?? null)}
+          wrap
+          keys
+          tileLabel={(i) => `Show result, seed ${results[i]?.job.seed ?? "unknown"}`}
+          onTileAuxClick={(i, e) => {
+            const r = results[i];
+            if (r) middleOpen(e, r);
           }}
-        >
-          <IconButton
-            icon="chevron-left"
-            label="Previous image"
-            size="tall"
-            variant="secondary"
-            onClick={() => stepTo(-1)}
-          />
-          <div
-            ref={strip}
-            className="scroll-quiet flex min-w-0 flex-1 justify-center-safe gap-1.5 overflow-x-auto"
-          >
-            {results.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => setSelected(r.key)}
-                onMouseDown={(e) => {
-                  if (e.button === 1) e.preventDefault();
-                }}
-                onAuxClick={(e) => middleOpen(e, r)}
-                aria-label={`Show result, seed ${r.job.seed ?? "unknown"}`}
-                aria-pressed={r.key === current?.key}
-                className={cn(
-                  "relative h-16 w-16 shrink-0 overflow-hidden rounded-md border-2 bg-surface transition-colors focus-ring",
-                  r.key === current?.key
-                    ? "border-accent"
-                    : "border-transparent opacity-75 hover:opacity-100",
-                )}
-              >
-                <Still r={r} className="absolute inset-0 h-full w-full object-cover" />
-              </button>
-            ))}
-          </div>
-          <IconButton
-            icon="chevron-right"
-            label="Next image"
-            size="tall"
-            variant="secondary"
-            onClick={() => stepTo(1)}
-          />
-        </div>
+          renderTile={(i) => {
+            const r = results[i];
+            return r ? (
+              <Still r={r} className="absolute inset-0 h-full w-full object-cover" />
+            ) : null;
+          }}
+        />
       ) : null}
 
       {current ? <RunInfo jobId={current.job.id} file={current.file} /> : null}

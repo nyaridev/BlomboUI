@@ -38,6 +38,7 @@ export {
 export { type CompareMode, type CompareSide, ImageCompare } from "./ImageCompare";
 export { ImageCompareDialog } from "./ImageCompareDialog";
 export { ImageFramer, ZOOM_MAX } from "./ImageFramer";
+export { ImageStrip } from "./ImageStrip";
 export { ImageViewer, type ViewerImage } from "./ImageViewer";
 export { Field, TextArea, TextField } from "./inputs";
 export { LineChart } from "./LineChart";

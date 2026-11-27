@@ -11,9 +11,15 @@ import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { followTopic, useLive } from "@client/lib/live";
-import { queryClient, useTrainingDatasets, useTrainingOverview } from "@client/lib/queries";
+import {
+  queryClient,
+  useDatasetGroups,
+  useTrainingDatasets,
+  useTrainingOverview,
+} from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { Button, EmptyState, Segmented, Spinner, toast } from "@client/ui";
+import { arrangeDatasets, NO_GROUPS } from "@shared/datasetgroups";
 import type { TrainingJob } from "@shared/training";
 import { useEffect, useMemo, useState } from "react";
 import { DatasetList } from "./DatasetList";
@@ -45,7 +51,17 @@ export function TrainingView() {
   const [mode, setMode] = useState<TrainingMode>("jobs");
   const datasets = useTrainingDatasets().data ?? [];
   const [pickedDataset, setPickedDataset] = useState<string | null>(null);
-  const dataset = datasets.find((d) => d.name === pickedDataset) ?? datasets[0] ?? null;
+  const groups = useDatasetGroups().data;
+  // With none picked, the list's top dataset (its groups and order), not the first by name.
+  const firstShown = useMemo(() => {
+    for (const r of arrangeDatasets(groups ?? NO_GROUPS, datasets))
+      if (r.kind === "dataset" && r.dataset) return r.name;
+    return null;
+  }, [groups, datasets]);
+  const dataset =
+    datasets.find((d) => d.name === pickedDataset) ??
+    datasets.find((d) => d.name === firstShown) ??
+    null;
 
   const jobs = useMemo(
     () => (overview.data?.jobs ?? []).map((j) => live[j.name] ?? j),

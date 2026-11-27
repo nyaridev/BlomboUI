@@ -28,37 +28,18 @@ import {
 import {
   arrangeDatasets,
   type DatasetGroup,
-  DatasetGroupsFile,
+  type DatasetGroupsFile,
   type DatasetRow,
   groupsFromRows,
   moveDataset,
+  NO_GROUPS,
   newGroupId,
   removeGroup,
+  visibleRows,
 } from "@shared/datasetgroups";
 import { DatasetName, type TrainingDataset } from "@shared/training";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DeleteDatasetDialog, revealDataset, useDatasetBatch } from "./datasetActions";
-
-const NO_GROUPS = DatasetGroupsFile.parse({});
-
-/** Which rows a search shows: datasets whose name or group matches, and the groups they're in. */
-function visibleRows(rows: DatasetRow[], query: string): boolean[] {
-  const q = query.trim().toLowerCase();
-  const shown = rows.map(() => false);
-  let header = -1;
-  let groupHit = false;
-  for (const [i, r] of rows.entries()) {
-    if (r.kind === "group") {
-      header = i;
-      groupHit = !q || r.group.name.toLowerCase().includes(q);
-      shown[i] = groupHit;
-    } else if (r.dataset && (groupHit || !q || r.name.toLowerCase().includes(q))) {
-      shown[i] = true;
-      if (header >= 0) shown[header] = true;
-    }
-  }
-  return shown;
-}
 
 export function DatasetList({
   datasets,
@@ -86,9 +67,13 @@ export function DatasetList({
   const [dragOrder, setDragOrder] = useState<DatasetRow[] | null>(null);
   const rows = dragOrder ?? arranged;
   const searching = query.trim() !== "";
+  // Until the saved groups are here, every change would save the list without them.
+  const ready = stored !== undefined;
+  const canDrag = ready && !searching;
   const shown = visibleRows(rows, query);
 
   const save = (next: DatasetGroupsFile) => {
+    if (!ready) return;
     queryClient.setQueryData(qk.datasetGroups(profileId), next);
     api.saveDatasetGroups(next).catch((e: Error) => {
       toast(e.message, "error");
@@ -242,6 +227,7 @@ export function DatasetList({
           icon="folder-plus"
           variant="secondary"
           label="New group"
+          disabled={!ready}
           onClick={() => setNaming({ group: null })}
         />
       </div>
@@ -301,14 +287,14 @@ export function DatasetList({
               key={d.name}
               ref={item.ref}
               // On the row itself, so touch scrolls the list instead (the hook's rule for tiles).
-              onPointerDown={searching ? undefined : item.handle.onPointerDown}
+              onPointerDown={canDrag ? item.handle.onPointerDown : undefined}
               onContextMenu={(e) => openContextMenu(e, datasetMenu(d, i))}
               className={cn("relative rounded-md", item.dragging && `bg-surface-2 ${DRAG_LIFT}`)}
             >
               <button
                 type="button"
                 onClick={() => onPick(d.name)}
-                onKeyDown={searching ? undefined : item.onKeyDown}
+                onKeyDown={canDrag ? item.onKeyDown : undefined}
                 aria-current={d.name === picked ? "true" : undefined}
                 className={cn(
                   "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",

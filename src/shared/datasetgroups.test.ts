@@ -9,6 +9,7 @@ import {
   moveDataset,
   newGroupId,
   removeGroup,
+  visibleRows,
 } from "./datasetgroups.ts";
 import type { TrainingDataset } from "./training.ts";
 
@@ -115,6 +116,26 @@ describe("dataset groups", () => {
       ungrouped: ["a", "b", "c"],
       groups: [],
     });
+  });
+
+  it("searches dataset and group names, showing each hit's group", () => {
+    const rows = arrangeDatasets(
+      {
+        version: 1,
+        ungrouped: ["alex"],
+        groups: [
+          { ...anime, datasets: ["steve", "away"] },
+          { ...styles, datasets: ["ink"] },
+        ],
+      },
+      ["alex", "ink", "steve"].map(ds),
+    );
+    const hits = (q: string) => names(rows).filter((_, i) => visibleRows(rows, q)[i]);
+    // An empty search hides only the name whose folder is away.
+    expect(hits("")).toEqual(["alex", "#Anime", "steve", "#Styles", "ink"]);
+    expect(hits("STE")).toEqual(["#Anime", "steve"]);
+    expect(hits("styles")).toEqual(["#Styles", "ink"]);
+    expect(hits("zzz")).toEqual([]);
   });
 
   it("makes 12-hex group ids", () => {

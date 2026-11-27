@@ -30,6 +30,9 @@ export const DatasetGroupsFile = z.object({
 });
 export type DatasetGroupsFile = z.infer<typeof DatasetGroupsFile>;
 
+/** No groups yet (no file, or still loading). */
+export const NO_GROUPS: DatasetGroupsFile = { version: 1, ungrouped: [], groups: [] };
+
 export function newGroupId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -135,4 +138,26 @@ export function groupsFromRows(rows: DatasetRow[]): DatasetGroupsFile {
     } else into.push(r.name);
   }
   return { version: 1, ungrouped, groups };
+}
+
+/**
+ * Which rows a search shows: datasets whose name or group's name has the text, and the headers
+ * of the groups they're in. An empty search shows every dataset whose folder is there.
+ */
+export function visibleRows(rows: DatasetRow[], query: string): boolean[] {
+  const q = query.trim().toLowerCase();
+  const shown = rows.map(() => false);
+  let header = -1;
+  let groupHit = false;
+  for (const [i, r] of rows.entries()) {
+    if (r.kind === "group") {
+      header = i;
+      groupHit = !q || r.group.name.toLowerCase().includes(q);
+      shown[i] = groupHit;
+    } else if (r.dataset && (groupHit || !q || r.name.toLowerCase().includes(q))) {
+      shown[i] = true;
+      if (header >= 0) shown[header] = true;
+    }
+  }
+  return shown;
 }

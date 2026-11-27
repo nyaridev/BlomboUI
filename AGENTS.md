@@ -88,7 +88,7 @@ src/
 │   │   │                 dataset/<part>_<repeats>/; clone, trash, results, Copy to LoRAs, library
 │   │   │                 rows copied in on the first start, their settings frozen into partSettings) ·
 │   │   │                 datasets (the _datasets/ library: images and their sizes, captions, stem
-│   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json) ·
+│   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped) ·
 │   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
 │   │   │                 duplicates (a dataset's duplicate check, on request: fingerprints and small
 │   │   │                 color copies kept per file, pairs remembered, compared in slices) ·
@@ -132,7 +132,7 @@ src/
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training (its parts, the picked one's settings for the job: JobPartSettings), Results, Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
-│   │                 what matters for training (DatasetViewer, imageFacts), its duplicates
+│   │                 what matters for training (DatasetViewer, imageFacts; Crop draws the image's crop for training: DatasetCrop, ui/CropBox), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates,
 │   │                 duplicateGroups), its removed images (the Removed view: DatasetRemoved) and its training settings
 │   │                 (DatasetSettings); Auto caption opens Generate's batch screen

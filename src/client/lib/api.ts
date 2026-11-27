@@ -134,6 +134,7 @@ import type {
   DatasetSettings,
   DuplicateCheckState,
   HuggingFaceAccount,
+  ImageCrop,
   PartsQueued,
   RemovedDatasetImage,
   RevealJobBody,
@@ -641,6 +642,12 @@ export const api = {
   renameTrainingDataset: (name: string, to: string) =>
     request<{ name: string }>("POST", `/training/datasets/${encodeURIComponent(name)}/rename`, {
       name: to,
+    }),
+  /** An image's crop for training; null drops it. The file stays as it is. */
+  setDatasetCrop: (name: string, file: string, crop: ImageCrop | null) =>
+    request<{ ok: true }>("PUT", `/training/datasets/${encodeURIComponent(name)}/crops`, {
+      file,
+      crop,
     }),
   /** Moves the dataset to the profile's trash. */
   deleteTrainingDataset: (name: string) =>

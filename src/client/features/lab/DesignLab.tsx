@@ -81,6 +81,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChartLab } from "./ChartLab";
 import { CompareLab } from "./CompareLab";
+import { CropLab } from "./CropLab";
 import { FramerLab } from "./FramerLab";
 import { MaskLab } from "./MaskLab";
 
@@ -105,6 +106,7 @@ const SECTIONS = [
   ["compare", "Compare"],
   ["mask", "Mask"],
   ["framing", "Framing"],
+  ["crop", "Crop box"],
   ["prompt", "Prompt editor"],
   ["guides", "Guides"],
 ] as const;
@@ -1968,6 +1970,14 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
           text="ImageFramer (Image to image, Inpaint): the picture on the workflow's canvas as the graph will place it (shared/workflow/frame.ts). Crop fills, Fit leaves room around it, Stretch fills by stretching. Drag or the arrow keys move it, + and − zoom, 0 centers; the page keeps the mouse wheel."
         >
           <FramerLab />
+        </Section>
+
+        <Section
+          id="crop"
+          title="Crop box"
+          text="CropBox (a dataset image's crop for training, in the one-by-one view): drag inside to move it, a handle to resize it (at a ratio when one is set), outside to draw a new one; arrow keys move it, Shift for bigger steps. The box and its grid turn red while its short side is under the smallest side. A drag is committed on release. Read-only, it shows a saved crop with the rest dimmed."
+        >
+          <CropLab />
         </Section>
 
         <Section

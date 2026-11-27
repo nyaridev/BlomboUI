@@ -4,7 +4,16 @@ export { Avatar } from "./Avatar";
 export { Button, type ButtonProps, IconButton, type IconButtonProps } from "./Button";
 export { Carousel, type CarouselImage } from "./Carousel";
 export { CommandPalette, type PaletteItem } from "./CommandPalette";
+export { CropBox } from "./CropBox";
 export { type DayRange, quickRanges, today } from "./calendar";
+export {
+  type Bounds,
+  fitRatio,
+  fullRect,
+  MIN_CROP,
+  type Rect,
+  turnRect,
+} from "./cropGeometry";
 export { Dialog } from "./Dialog";
 export {
   Badge,

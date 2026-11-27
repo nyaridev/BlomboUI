@@ -10,6 +10,7 @@ const image = (over: Partial<DatasetImage> = {}): DatasetImage => ({
   width: 1024,
   height: 1536,
   bytes: 2_500_000,
+  crop: null,
   ...over,
 });
 
@@ -31,6 +32,17 @@ describe("dataset image facts", () => {
     expect(underSize(image({ width: 512, height: 600 }), 512)).toBe(false);
     expect(underSize(image({ width: 400, height: 600 }), null)).toBe(false);
     expect(underSize(image({ width: null, height: null }), 512)).toBe(false);
+    // A crop counts as what trains.
+    expect(underSize(image({ crop: { x: 0, y: 0, w: 400, h: 800 } }), 512)).toBe(true);
+  });
+
+  it("gives a cropped image's file size and the crop's", () => {
+    const facts = imageFacts(image({ crop: { x: 0, y: 0, w: 1024, h: 1024 } }), null);
+    expect(facts.slice(0, 3).map((f) => `${f.label}: ${f.value}`)).toEqual([
+      "Size: 1024 × 1536 px",
+      "Cropped to: 1024 × 1024 px · 1.0 MP",
+      "Shape: 1:1",
+    ]);
   });
 
   it("warns about images under the training size, missing captions and duplicates", () => {

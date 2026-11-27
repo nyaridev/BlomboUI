@@ -682,6 +682,42 @@ export const TrainingDataset = z.object({
 });
 export type TrainingDataset = z.infer<typeof TrainingDataset>;
 
+/**
+ * A crop of a dataset image, in pixels of the picture as training sees it (EXIF rotation applied).
+ * The image itself never changes; a job crops its copy when it copies the dataset in.
+ */
+export const ImageCrop = z.object({
+  x: z.number().int().min(0),
+  y: z.number().int().min(0),
+  w: z.number().int().min(16),
+  h: z.number().int().min(16),
+});
+export type ImageCrop = z.infer<typeof ImageCrop>;
+
+/**
+ * A dataset's crops, by image name (`DATASET_CROPS_FILE` in its folder). Each remembers the file it
+ * was made on (size and bytes), so a different file under that name is never cropped by it.
+ */
+export const SavedCrop = ImageCrop.extend({
+  width: z.number().int(),
+  height: z.number().int(),
+  bytes: z.number().int(),
+});
+export type SavedCrop = z.infer<typeof SavedCrop>;
+export const DatasetCrops = z.object({
+  version: z.literal(1).default(1),
+  crops: z.record(z.string(), SavedCrop).default({}),
+});
+export type DatasetCrops = z.infer<typeof DatasetCrops>;
+export const DATASET_CROPS_FILE = "blombo-crops.json";
+
+/** Set an image's crop, or drop it (null). */
+export const SetCropBody = z.object({
+  file: z.string().min(1).max(255),
+  crop: ImageCrop.nullable(),
+});
+export type SetCropBody = z.infer<typeof SetCropBody>;
+
 /** One image in a dataset, with its caption (null without a .txt). */
 export const DatasetImage = z.object({
   file: z.string(),
@@ -693,8 +729,20 @@ export const DatasetImage = z.object({
   height: z.number().int().nullable(),
   /** The file's size in bytes. */
   bytes: z.number().int(),
+  /** Its crop, when it has one made on this file. */
+  crop: ImageCrop.nullable().default(null),
 });
 export type DatasetImage = z.infer<typeof DatasetImage>;
+
+/** The size an image trains at before scaling: its crop's, else its own. */
+export function trainedSize(image: Pick<DatasetImage, "width" | "height" | "crop">): {
+  width: number | null;
+  height: number | null;
+} {
+  return image.crop
+    ? { width: image.crop.w, height: image.crop.h }
+    : { width: image.width, height: image.height };
+}
 
 export const DatasetDetail = z.object({
   name: z.string(),

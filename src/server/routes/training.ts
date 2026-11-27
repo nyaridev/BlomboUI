@@ -14,6 +14,7 @@ import {
   RenameDatasetBody,
   RevealJobBody,
   SAMPLE_THUMB,
+  SetCropBody,
   SetHuggingFaceKeyBody,
   TrainerInstallBody,
   type TrainerStatus,
@@ -313,6 +314,13 @@ export function trainingRoutes(deps: {
   r.put("/datasets/:name/settings", async (c) =>
     c.json(await datasets.saveSettings(await dataset(c), await readJson(c, DatasetSettings))),
   );
+
+  /** An image's crop for training (the file stays as it is), or none. */
+  r.put("/datasets/:name/crops", async (c) => {
+    const { file, crop } = await readJson(c, SetCropBody);
+    await datasets.setCrop(await dataset(c), file, crop);
+    return c.json({ ok: true });
+  });
 
   /** Its duplicate check: progress while it runs, and the last answer. */
   r.get("/datasets/:name/duplicates", async (c) =>

@@ -24,17 +24,21 @@ import path from "node:path";
 import sharp from "sharp";
 import { salvage } from "../../../shared/salvage.ts";
 import {
+  DATASET_CROPS_FILE,
   DATASET_IMAGE,
   DATASET_SETTINGS_FILE,
   DATASET_THUMB,
+  DatasetCrops,
   type DatasetDetail,
   type DatasetDuplicates,
   type DatasetImage,
   DatasetName,
   DatasetSettings,
   type DuplicateCheckState,
+  type ImageCrop,
   type RemovedDatasetImage,
   RemovedImageId,
+  SavedCrop,
   type TrainingDataset,
 } from "../../../shared/training.ts";
 import { Emitter } from "../../lib/emitter.ts";
@@ -111,6 +115,56 @@ async function trainingSize(
   return (meta.orientation ?? 1) >= 5
     ? { width: meta.height, height: meta.width }
     : { width: meta.width, height: meta.height };
+}
+
+/** A dataset's crops; none when its file is missing or can't be read. */
+async function readCrops(dir: string): Promise<DatasetCrops> {
+  const text = await fs.readFile(path.join(dir, DATASET_CROPS_FILE), "utf8").catch(() => null);
+  try {
+    return salvage(DatasetCrops, text === null ? {} : JSON.parse(text)).data;
+  } catch {
+    return DatasetCrops.parse({});
+  }
+}
+
+const writeCrops = (dir: string, crops: DatasetCrops["crops"]) =>
+  writeJsonAtomic(path.join(dir, DATASET_CROPS_FILE), { version: 1, crops });
+
+/** A saved crop, when it was made on this very file (same size and bytes) and still fits it. */
+function cropFor(
+  saved: SavedCrop | undefined,
+  file: { width: number | null; height: number | null; bytes: number },
+): ImageCrop | null {
+  if (!saved || saved.width !== file.width || saved.height !== file.height) return null;
+  if (saved.bytes !== file.bytes) return null;
+  const { x, y, w, h } = saved;
+  return x + w <= saved.width && y + h <= saved.height ? { x, y, w, h } : null;
+}
+
+/** A removal's crop, beside its image in the trash. */
+const REMOVED_CROP = "crop.json";
+
+/** Write `src` cropped to `crop` (upright first) at `target`, in its own format; never over a file. */
+async function writeCropped(src: string, target: string, crop: ImageCrop): Promise<void> {
+  if (await exists(target)) return;
+  const part = target + PART_SUFFIX;
+  const image = sharp(src, { failOn: "none" })
+    .rotate()
+    .extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h });
+  const ext = path.extname(src).toLowerCase();
+  const encoded =
+    ext === ".png"
+      ? image.png()
+      : ext === ".webp"
+        ? image.webp({ quality: 95 })
+        : image.jpeg({ quality: 95, chromaSubsampling: "4:4:4" });
+  try {
+    await encoded.toFile(part);
+    await commitPart(part, target);
+  } catch (error) {
+    await removePart(part).catch(() => undefined);
+    throw error;
+  }
 }
 
 /** A plain image file name from a request, or a 400. */
@@ -226,26 +280,49 @@ export class TrainingDatasets extends Emitter<Events> {
 
   async detail(ref: DatasetRef): Promise<DatasetDetail> {
     const { images } = await countImages(ref.dir);
+    const { crops } = await readCrops(ref.dir);
     return {
       name: ref.name,
       path: ref.dir,
       images: await Promise.all(
         images.map(async (file) => {
           const abs = path.join(ref.dir, file);
+          const size = await trainingSize(abs);
+          const bytes = (await fs.stat(abs).catch(() => null))?.size ?? 0;
           return {
             file,
             caption: await fs
               .readFile(path.join(ref.dir, `${stemOf(file)}.txt`), "utf8")
               .catch(() => null),
             ...this.urls(ref.name, file),
-            ...(await trainingSize(abs)),
-            bytes: (await fs.stat(abs).catch(() => null))?.size ?? 0,
+            ...size,
+            bytes,
+            crop: cropFor(crops[file], { ...size, bytes }),
           };
         }),
       ),
       settings: await readDatasetSettings(ref.dir),
       removed: (await this.removalIds(ref)).length,
     };
+  }
+
+  /**
+   * Set an image's crop (on the picture as training sees it, upright), or drop it with null. It's
+   * kept with the file's size and bytes, so another file under that name is never cropped by it.
+   */
+  async setCrop(ref: DatasetRef, file: string, crop: ImageCrop | null): Promise<void> {
+    const abs = resolveInside(ref.dir, imageName(file));
+    const stat = await fs.stat(abs).catch(() => null);
+    if (!stat) throw new HttpError(404, "That image isn't in the dataset any more.", "gone");
+    const { crops } = await readCrops(ref.dir);
+    const { [file]: _old, ...rest } = crops;
+    if (crop) {
+      const { width, height } = await trainingSize(abs);
+      if (!width || !height || crop.x + crop.w > width || crop.y + crop.h > height)
+        throw new HttpError(400, "That crop doesn't fit the picture. Draw it again.", "bad_crop");
+      rest[file] = { ...crop, width, height, bytes: stat.size };
+    }
+    await writeCrops(ref.dir, rest);
   }
 
   /** Save a dataset's settings into its folder. */
@@ -390,6 +467,13 @@ export class TrainingDatasets extends Emitter<Events> {
     await movePath(image, path.join(dir, name));
     const caption = path.join(ref.dir, `${stemOf(name)}.txt`);
     if (await exists(caption)) await movePath(caption, path.join(dir, `${stemOf(name)}.txt`));
+    // Its crop goes along, and comes back with it.
+    const { crops } = await readCrops(ref.dir);
+    const { [name]: crop, ...rest } = crops;
+    if (crop) {
+      await writeJsonAtomic(path.join(dir, REMOVED_CROP), crop);
+      await writeCrops(ref.dir, rest);
+    }
     return id;
   }
 
@@ -422,6 +506,16 @@ export class TrainingDatasets extends Emitter<Events> {
     if (await exists(caption))
       await movePath(caption, resolveInside(ref.dir, `${stemOf(name)}.txt`));
     await movePath(path.join(dir, file), resolveInside(ref.dir, name));
+    const cropFile = path.join(dir, REMOVED_CROP);
+    const crop = await fs
+      .readFile(cropFile, "utf8")
+      .then((t) => SavedCrop.parse(JSON.parse(t)))
+      .catch(() => null);
+    if (crop) {
+      const { crops } = await readCrops(ref.dir);
+      await writeCrops(ref.dir, { ...crops, [name]: crop });
+    }
+    await fs.rm(cropFile, { force: true });
     // Its folder is empty now (unless something else was put in it).
     await fs.rmdir(dir).catch(() => undefined);
     return name;
@@ -499,19 +593,31 @@ export class TrainingDatasets extends Emitter<Events> {
     return cache.get(abs, `${stat.size}-${stat.mtimeMs}`, size);
   }
 
-  /** Copy a dataset's images and captions into `target`, keeping what's there already. */
+  /**
+   * Copy a dataset's images and captions into `target`, keeping what's there already. An image
+   * with a crop made on it is written cropped (upright first, in its own format); the library
+   * keeps the original.
+   */
   async copyInto(ref: DatasetRef, target: string): Promise<void> {
     await fs.mkdir(target, { recursive: true });
     const files = await fs.readdir(ref.dir);
     const names = new Set(files.map((f) => f.toLowerCase()));
+    const { crops } = await readCrops(ref.dir);
+    const copy = (f: string) =>
+      fs
+        .copyFile(path.join(ref.dir, f), path.join(target, f), fs.constants.COPYFILE_EXCL)
+        .catch((e: NodeJS.ErrnoException) => {
+          if (e.code !== "EEXIST") throw e;
+        });
     for (const file of files.filter((f) => DATASET_IMAGE.test(f))) {
       const caption = `${stemOf(file)}.txt`;
-      for (const f of names.has(caption.toLowerCase()) ? [file, caption] : [file])
-        await fs
-          .copyFile(path.join(ref.dir, f), path.join(target, f), fs.constants.COPYFILE_EXCL)
-          .catch((e: NodeJS.ErrnoException) => {
-            if (e.code !== "EEXIST") throw e;
-          });
+      if (names.has(caption.toLowerCase())) await copy(caption);
+      const src = path.join(ref.dir, file);
+      const crop = crops[file]
+        ? cropFor(crops[file], { ...(await trainingSize(src)), bytes: (await fs.stat(src)).size })
+        : null;
+      if (crop) await writeCropped(src, path.join(target, file), crop);
+      else await copy(file);
     }
   }
 }

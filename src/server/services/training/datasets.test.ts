@@ -380,4 +380,62 @@ describe("the dataset library", () => {
     expect((await fs.readdir(part)).sort()).toEqual(["x.png", "x.txt"]);
     expect(await fs.readFile(path.join(part, "x.txt"), "utf8")).toBe("edited in the job");
   });
+
+  it("keeps a crop beside the image and copies it in cropped, upright, the original untouched", async () => {
+    const lib = await datasets.create("crops");
+    const noise = (w: number, h: number) => {
+      const rand = seeded(w * h);
+      return Buffer.from(Array.from({ length: w * h * 3 }, () => Math.floor(rand() * 256)));
+    };
+    // 400 × 300 stored, turned to 300 × 400 by its EXIF orientation (6).
+    const turned = await sharp(noise(400, 300), { raw: { width: 400, height: 300, channels: 3 } })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    await fs.writeFile(path.join(lib.dir, "t.jpg"), turned);
+    const flat = await sharp(noise(200, 100), { raw: { width: 200, height: 100, channels: 3 } })
+      .png()
+      .toBuffer();
+    await fs.writeFile(path.join(lib.dir, "p.png"), flat);
+
+    // The crop is in the upright picture: 300 wide, 400 tall.
+    await expect(
+      datasets.setCrop(lib, "t.jpg", { x: 0, y: 0, w: 301, h: 100 }),
+    ).rejects.toMatchObject({ status: 400 });
+    await datasets.setCrop(lib, "t.jpg", { x: 50, y: 100, w: 200, h: 250 });
+    await datasets.setCrop(lib, "p.png", { x: 10, y: 10, w: 64, h: 64 });
+    const detail = await datasets.detail(lib);
+    const crops = Object.fromEntries(detail.images.map((i) => [i.file, i.crop]));
+    expect(crops).toEqual({
+      "p.png": { x: 10, y: 10, w: 64, h: 64 },
+      "t.jpg": { x: 50, y: 100, w: 200, h: 250 },
+    });
+
+    const part = path.join(tmp, "job-crops");
+    await datasets.copyInto(lib, part);
+    const out = await sharp(path.join(part, "t.jpg")).metadata();
+    expect([out.width, out.height, out.orientation ?? 1]).toEqual([200, 250, 1]);
+    expect((await sharp(path.join(part, "p.png")).metadata()).format).toBe("png");
+    expect(await fs.readFile(path.join(lib.dir, "t.jpg"))).toEqual(turned);
+
+    // Removed and put back, its crop comes along; dropped with null, it copies in whole.
+    const id = await datasets.trashImage(lib, "p.png");
+    expect((await datasets.detail(lib)).images.map((i) => i.file)).toEqual(["t.jpg"]);
+    expect(await datasets.restore(lib, id)).toBe("p.png");
+    expect((await datasets.detail(lib)).images.find((i) => i.file === "p.png")?.crop).toEqual({
+      x: 10,
+      y: 10,
+      w: 64,
+      h: 64,
+    });
+    await datasets.setCrop(lib, "p.png", null);
+    expect((await datasets.detail(lib)).images.find((i) => i.file === "p.png")?.crop).toBeNull();
+
+    // Another file under a cropped name isn't cropped by it.
+    await fs.writeFile(path.join(lib.dir, "t.jpg"), flat);
+    expect((await datasets.detail(lib)).images.find((i) => i.file === "t.jpg")?.crop).toBeNull();
+    const again = path.join(tmp, "job-crops-2");
+    await datasets.copyInto(lib, again);
+    expect(await fs.readFile(path.join(again, "t.jpg"))).toEqual(flat);
+  });
 });

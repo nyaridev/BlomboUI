@@ -10,10 +10,11 @@ import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useElementWidth } from "@client/lib/hooks";
 import { TextArea } from "@client/ui";
-import type { DatasetImage } from "@shared/training";
+import { type DatasetImage, trainedSize } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
+import { cropStyle } from "./DatasetCrop";
 import { underSize } from "./imageFacts";
 
 const GAP = 12;
@@ -119,7 +120,7 @@ function Cell({
   const key = draftKey(dataset, image.file);
   const draft = useDrafts((s) => s.drafts[key]);
   const saved = image.caption ?? "";
-  const { width: w, height: h } = image;
+  const { width: w, height: h } = trainedSize(image);
   const small = underSize(image, trainingSize);
 
   return (
@@ -144,6 +145,7 @@ function Cell({
             loading="lazy"
             draggable={false}
             className="size-full object-contain"
+            style={cropStyle(image)}
           />
         </button>
         <button
@@ -175,10 +177,13 @@ function Cell({
               title={
                 small
                   ? `Under the training size (${trainingSize} px) on its short side: training scales it up`
-                  : undefined
+                  : image.crop
+                    ? "Cropped for training: this is the size it trains at"
+                    : undefined
               }
             >
               {small ? <Icon name="info" size={11} /> : null}
+              {image.crop && !small ? <Icon name="crop" size={11} /> : null}
               {w}×{h}
               {small ? ` < ${trainingSize}` : ""}
             </span>

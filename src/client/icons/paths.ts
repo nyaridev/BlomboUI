@@ -58,6 +58,7 @@ export const ICONS = {
   balance: `<path d="M12 4v16"/><path d="M7.5 20h9"/><path d="M5 7h14"/><path d="m5 7-2.5 6a2.8 2.8 0 0 0 5 0z"/><path d="m19 7-2.5 6a2.8 2.8 0 0 0 5 0z"/>`,
   activity: `<path d="M3 12h2.5l2-6 3 12 3-9 2 6 1.5-3H21"/>`,
   "aspect-ratio": `<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M7 11V9h2.5M17 13v2h-2.5"/>`,
+  crop: `<path d="M6.5 3v12.5a2 2 0 0 0 2 2H21"/><path d="M3 6.5h12.5a2 2 0 0 1 2 2V21"/>`,
   "swap-vertical": `<path d="M7.5 4v14"/><path d="m4.5 15 3 3 3-3"/><path d="M16.5 20V6"/><path d="m13.5 9 3-3 3 3"/>`,
   "swap-horizontal": `<path d="M4 8h14"/><path d="m15 5 3 3-3 3"/><path d="M20 16H6"/><path d="m9 13-3 3 3 3"/>`,
   stack: `<rect x="7.5" y="7.5" width="13" height="13" rx="2.5"/><path d="M4.5 16V6a2 2 0 0 1 2-2h10"/>`,

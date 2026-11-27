@@ -10,6 +10,7 @@ const img = (file: string, width: number, height: number, bytes = 1): DatasetIma
   width,
   height,
   bytes,
+  crop: null,
 });
 const pair = (kind: DatasetDuplicate["kind"], a: string, b: string): DatasetDuplicate => ({
   kind,

@@ -101,6 +101,7 @@ data/
     ├── inputs/<sha>.<ext>        ControlNet images, named by content, sent to ComfyUI per run
     ├── tags/<name>.csv           tag lists added in Settings → Autocomplete
     ├── snippets.json             prompt snippets
+    ├── dataset-groups.json       the Training tab's dataset groups and order (the folders stay flat)
     ├── grids/<date>/             script grids when the profile has no outputs folder
     ├── trash/                    workflows/ (also <id>-before-edit-<stamp>/) · layouts/ · tags/ ·
     │                             gallery/<id>/<file> · wildcards/<stamp>/<path> · batch/<run>/ ·

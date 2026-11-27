@@ -56,6 +56,7 @@ import type {
 } from "@shared/comfy";
 import type { CompareTask, CompareUpdateInput, NewCompareInput } from "@shared/compare";
 import type { ModelKind } from "@shared/constants";
+import type { DatasetGroupsFile } from "@shared/datasetgroups";
 import type { DevImageMeta, DevStorage } from "@shared/dev";
 import type {
   Download,
@@ -625,6 +626,10 @@ export const api = {
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),
   /** The dataset library in the training folders' _datasets/. */
   trainingDatasets: () => request<TrainingDataset[]>("GET", "/training/datasets"),
+  /** The dataset list's groups and order (the profile's dataset-groups.json). */
+  datasetGroups: () => request<DatasetGroupsFile>("GET", "/training/dataset-groups"),
+  saveDatasetGroups: (file: DatasetGroupsFile) =>
+    request<DatasetGroupsFile>("PUT", "/training/dataset-groups", file),
   trainingDataset: (name: string) =>
     request<DatasetDetail>("GET", `/training/datasets/${encodeURIComponent(name)}`),
   createTrainingDataset: (name: string) =>

@@ -119,6 +119,7 @@ export const qk = {
     ["training", profileId, "log", name] as const,
   /** The dataset library: apart from ["training"], which a running job's messages refresh. */
   trainingDatasets: (profileId: string | null) => ["training-datasets", profileId] as const,
+  datasetGroups: (profileId: string | null) => ["dataset-groups", profileId] as const,
   trainingDataset: (profileId: string | null, name: string) =>
     ["training-datasets", profileId, name] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
@@ -911,6 +912,15 @@ export function useTrainingDatasets() {
   return useQuery({
     queryKey: qk.trainingDatasets(profileId),
     queryFn: api.trainingDatasets,
+    enabled: profileId !== null,
+  });
+}
+
+export function useDatasetGroups() {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.datasetGroups(profileId),
+    queryFn: api.datasetGroups,
     enabled: profileId !== null,
   });
 }

@@ -13,12 +13,15 @@ import { openBatch } from "../generate/batch/handoff";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** The list's counts, the datasets and the jobs that wait for them (their parts count images). */
+/**
+ * The list's counts, the datasets, their groups (a deleted one leaves its group) and the jobs
+ * that wait for them (their parts count images).
+ */
 export function refreshDatasets() {
+  const profileId = useSession.getState().profileId;
   return Promise.all([
-    queryClient.invalidateQueries({
-      queryKey: qk.trainingDatasets(useSession.getState().profileId),
-    }),
+    queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) }),
+    queryClient.invalidateQueries({ queryKey: qk.datasetGroups(profileId) }),
     queryClient.invalidateQueries({ queryKey: ["training"] }),
   ]);
 }

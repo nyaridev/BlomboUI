@@ -1,25 +1,64 @@
 /**
- * The Training tab's dataset library (ADR-0023 §6), in its side column: each dataset with its
- * first image, image count and captioned count (right-click: the dataset's actions), and New
- * dataset, which makes an empty one in the main training folder's _datasets/.
+ * The Training tab's dataset library (ADR-0023 §6), in its side column: New dataset, New group,
+ * a search box, and the datasets (first image, image count, captioned count) in the user's
+ * groups and order (shared/datasetgroups.ts: Blombo's own arrangement, in the profile; the
+ * folders never move). Drag a dataset to reorder it or move it into another group; the list is
+ * one run of group headers and datasets, so a dataset belongs to the header above it. Alt+arrows
+ * do the same from the keyboard, and the right-click menu's Move to works on touch and while
+ * searching (dragging is off then). A group's menu renames, reorders or deletes it; deleting a
+ * group only moves its datasets out of it.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
-import { qk, queryClient } from "@client/lib/queries";
+import { qk, queryClient, useDatasetGroups } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
+import { DRAG_LIFT, moveItem, type Sortable, useSortableRow } from "@client/lib/sortable";
 import {
   Button,
   Dialog,
   Field,
+  IconButton,
+  Menu,
   type MenuEntry,
   openContextMenu,
   TextField,
   toast,
 } from "@client/ui";
+import {
+  arrangeDatasets,
+  type DatasetGroup,
+  DatasetGroupsFile,
+  type DatasetRow,
+  groupsFromRows,
+  moveDataset,
+  newGroupId,
+  removeGroup,
+} from "@shared/datasetgroups";
 import { DatasetName, type TrainingDataset } from "@shared/training";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DeleteDatasetDialog, revealDataset, useDatasetBatch } from "./datasetActions";
+
+const NO_GROUPS = DatasetGroupsFile.parse({});
+
+/** Which rows a search shows: datasets whose name or group matches, and the groups they're in. */
+function visibleRows(rows: DatasetRow[], query: string): boolean[] {
+  const q = query.trim().toLowerCase();
+  const shown = rows.map(() => false);
+  let header = -1;
+  let groupHit = false;
+  for (const [i, r] of rows.entries()) {
+    if (r.kind === "group") {
+      header = i;
+      groupHit = !q || r.group.name.toLowerCase().includes(q);
+      shown[i] = groupHit;
+    } else if (r.dataset && (groupHit || !q || r.name.toLowerCase().includes(q))) {
+      shown[i] = true;
+      if (header >= 0) shown[header] = true;
+    }
+  }
+  return shown;
+}
 
 export function DatasetList({
   datasets,
@@ -30,77 +69,280 @@ export function DatasetList({
   picked: string | null;
   onPick: (name: string) => void;
 }) {
+  const profileId = useSession((s) => s.profileId);
+  const stored = useDatasetGroups().data;
+  const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TrainingDataset | null>(null);
+  /** The group name dialog: a new group (null) or one being renamed. */
+  const [naming, setNaming] = useState<{ group: DatasetGroup | null } | null>(null);
   const batch = useDatasetBatch();
-  const menu = (d: TrainingDataset): MenuEntry[] => [
-    {
-      id: "caption",
-      label: "Auto caption",
-      icon: "text",
-      disabled: !d.images,
-      onSelect: () => void batch(d.name, "caption"),
-    },
-    {
-      id: "prep",
-      label: "Dataset prep",
-      icon: "layers",
-      disabled: !d.images,
-      onSelect: () => void batch(d.name, "dataset-prep"),
-    },
-    {
-      id: "reveal",
-      label: "Open folder",
-      icon: "folder-open",
-      onSelect: () => revealDataset(d.name),
-    },
-    { type: "separator", id: "sep" },
-    {
-      id: "delete",
-      label: "Delete…",
-      icon: "trash",
-      tone: "danger",
-      onSelect: () => setDeleting(d),
-    },
-  ];
+
+  const arranged = useMemo(
+    () => arrangeDatasets(stored ?? NO_GROUPS, datasets),
+    [stored, datasets],
+  );
+  // While a drag runs, the order lives here; it's saved once, when the drag ends.
+  const [dragOrder, setDragOrder] = useState<DatasetRow[] | null>(null);
+  const rows = dragOrder ?? arranged;
+  const searching = query.trim() !== "";
+  const shown = visibleRows(rows, query);
+
+  const save = (next: DatasetGroupsFile) => {
+    queryClient.setQueryData(qk.datasetGroups(profileId), next);
+    api.saveDatasetGroups(next).catch((e: Error) => {
+      toast(e.message, "error");
+      void queryClient.invalidateQueries({ queryKey: qk.datasetGroups(profileId) });
+    });
+  };
+  const file = () => groupsFromRows(rows);
+
+  const byKeys = useRef(false);
+  const sortable = useSortableRow(rows.length, (from, to) => {
+    const next = moveItem(rows, from, to);
+    if (byKeys.current) save(groupsFromRows(next));
+    else setDragOrder(next);
+  });
+  const items = rows.map((_, i): Sortable => {
+    const item = sortable(i);
+    return {
+      ...item,
+      onKeyDown: (e) => {
+        byKeys.current = true;
+        item.onKeyDown(e);
+        byKeys.current = false;
+      },
+    };
+  });
+  const dragging = items.some((s) => s.dragging);
+  const wasDragging = useRef(false);
+  useEffect(() => {
+    if (wasDragging.current && !dragging && dragOrder) {
+      const next = groupsFromRows(dragOrder);
+      // Escape puts it back: nothing to save.
+      if (JSON.stringify(next) !== JSON.stringify(groupsFromRows(arranged))) save(next);
+      setDragOrder(null);
+    }
+    wasDragging.current = dragging;
+  });
+
+  const groups = rows.flatMap((r) => (r.kind === "group" ? [r.group] : []));
+  const groupOf = (index: number): DatasetGroup | null => {
+    for (let i = index - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r?.kind === "group") return r.group;
+    }
+    return null;
+  };
+
+  const datasetMenu = (d: TrainingDataset, index: number): MenuEntry[] => {
+    const current = groupOf(index);
+    const targets: { id: string | null; name: string }[] = [
+      ...(current ? [{ id: null, name: "No group" }] : []),
+      ...groups.filter((g) => g.id !== current?.id),
+    ];
+    const move: MenuEntry[] = targets.length
+      ? [
+          { type: "separator", id: "move-sep" },
+          { type: "label", id: "move-label", label: "Move to" },
+          ...targets.map(
+            (g): MenuEntry => ({
+              id: `move-${g.id ?? "none"}`,
+              label: g.name,
+              icon: g.id ? "folder" : "x",
+              onSelect: () => save(moveDataset(file(), d.name, g.id)),
+            }),
+          ),
+        ]
+      : [];
+    return [
+      {
+        id: "caption",
+        label: "Auto caption",
+        icon: "text",
+        disabled: !d.images,
+        onSelect: () => void batch(d.name, "caption"),
+      },
+      {
+        id: "prep",
+        label: "Dataset prep",
+        icon: "layers",
+        disabled: !d.images,
+        onSelect: () => void batch(d.name, "dataset-prep"),
+      },
+      {
+        id: "reveal",
+        label: "Open folder",
+        icon: "folder-open",
+        onSelect: () => revealDataset(d.name),
+      },
+      ...move,
+      { type: "separator", id: "sep" },
+      {
+        id: "delete",
+        label: "Delete…",
+        icon: "trash",
+        tone: "danger",
+        onSelect: () => setDeleting(d),
+      },
+    ];
+  };
+
+  const groupMenu = (g: DatasetGroup): MenuEntry[] => {
+    const at = groups.findIndex((x) => x.id === g.id);
+    const shift = (step: number) => {
+      const f = file();
+      save({ ...f, groups: moveItem(f.groups, at, at + step) });
+    };
+    return [
+      { id: "rename", label: "Rename…", icon: "edit", onSelect: () => setNaming({ group: g }) },
+      {
+        id: "up",
+        label: "Move up",
+        icon: "arrow-up",
+        disabled: at === 0,
+        onSelect: () => shift(-1),
+      },
+      {
+        id: "down",
+        label: "Move down",
+        icon: "arrow-down",
+        disabled: at === groups.length - 1,
+        onSelect: () => shift(1),
+      },
+      { type: "separator", id: "sep" },
+      {
+        id: "delete",
+        label: "Delete group",
+        icon: "trash",
+        tone: "danger",
+        hint: <span className="text-2xs text-fg-4">datasets stay</span>,
+        onSelect: () => save(removeGroup(file(), g.id)),
+      },
+    ];
+  };
+
+  const nameGroup = (name: string) => {
+    const f = file();
+    const editing = naming?.group;
+    save(
+      editing
+        ? { ...f, groups: f.groups.map((g) => (g.id === editing.id ? { ...g, name } : g)) }
+        : { ...f, groups: [...f.groups, { id: newGroupId(), name, datasets: [] }] },
+    );
+  };
+
   return (
     <>
-      <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
-        New dataset
-      </Button>
+      <div className="flex gap-2">
+        <Button variant="primary" icon="plus" className="flex-1" onClick={() => setCreating(true)}>
+          New dataset
+        </Button>
+        <IconButton
+          icon="folder-plus"
+          variant="secondary"
+          label="New group"
+          onClick={() => setNaming({ group: null })}
+        />
+      </div>
+      {datasets.length || groups.length ? (
+        <TextField
+          icon="search"
+          size="sm"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={() => setQuery("")}
+          placeholder="Search datasets"
+          aria-label="Search datasets"
+        />
+      ) : null}
       <ul className="flex min-h-0 flex-col gap-0.5 overflow-auto">
-        {datasets.map((d) => (
-          <li key={d.name} onContextMenu={(e) => openContextMenu(e, menu(d))}>
-            <button
-              type="button"
-              onClick={() => onPick(d.name)}
-              aria-current={d.name === picked ? "true" : undefined}
-              className={cn(
-                "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
-                d.name === picked ? "bg-field" : "hover:bg-field/60",
-              )}
+        {rows.map((r, i) => {
+          if (!shown[i]) return null;
+          const item = items[i] as Sortable;
+          if (r.kind === "group") {
+            const next = rows.slice(i + 1).findIndex((x) => x.kind === "group");
+            const inside = rows
+              .slice(i + 1, next < 0 ? undefined : i + 1 + next)
+              .filter((x) => x.kind === "dataset" && x.dataset).length;
+            const menu = groupMenu(r.group);
+            return (
+              <li
+                key={`group-${r.group.id}`}
+                ref={item.ref}
+                onContextMenu={(e) => openContextMenu(e, menu)}
+                className="group/header pt-2"
+              >
+                <div className="flex h-7 items-center gap-1.5 pr-0.5 pl-2">
+                  <Icon name="folder" size={13} className="shrink-0 text-fg-4" />
+                  <span className="label-caps min-w-0 flex-1 truncate">{r.group.name}</span>
+                  <span className="text-2xs text-fg-4 tabular">{inside}</span>
+                  <Menu
+                    trigger={
+                      <IconButton
+                        icon="more-horizontal"
+                        size="sm"
+                        label={`More for ${r.group.name}`}
+                        className="opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                      />
+                    }
+                    items={menu}
+                  />
+                </div>
+                {!inside && !searching ? (
+                  <p className="px-2 pb-1 text-2xs text-fg-4">Drag datasets here</p>
+                ) : null}
+              </li>
+            );
+          }
+          const d = r.dataset as TrainingDataset;
+          return (
+            <li
+              key={d.name}
+              ref={item.ref}
+              // On the row itself, so touch scrolls the list instead (the hook's rule for tiles).
+              onPointerDown={searching ? undefined : item.handle.onPointerDown}
+              onContextMenu={(e) => openContextMenu(e, datasetMenu(d, i))}
+              className={cn("relative rounded-md", item.dragging && `bg-surface-2 ${DRAG_LIFT}`)}
             >
-              {d.cover ? (
-                <img
-                  src={d.cover}
-                  alt=""
-                  loading="lazy"
-                  className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                />
-              ) : (
-                <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
-                  <Icon name="image" size={16} />
+              <button
+                type="button"
+                onClick={() => onPick(d.name)}
+                onKeyDown={searching ? undefined : item.onKeyDown}
+                aria-current={d.name === picked ? "true" : undefined}
+                className={cn(
+                  "focus-ring flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left",
+                  d.name === picked ? "bg-field" : "hover:bg-field/60",
+                )}
+              >
+                {d.cover ? (
+                  <img
+                    src={d.cover}
+                    alt=""
+                    loading="lazy"
+                    draggable={false}
+                    className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
+                  />
+                ) : (
+                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-sunken text-fg-4">
+                    <Icon name="image" size={16} />
+                  </span>
+                )}
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-mono text-sm text-fg">{d.name}</span>
+                  <span className="text-2xs text-fg-3 tabular">
+                    {d.images} image{d.images === 1 ? "" : "s"} · {d.captioned} captioned
+                  </span>
                 </span>
-              )}
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-mono text-sm text-fg">{d.name}</span>
-                <span className="text-2xs text-fg-3 tabular">
-                  {d.images} image{d.images === 1 ? "" : "s"} · {d.captioned} captioned
-                </span>
-              </span>
-            </button>
+              </button>
+            </li>
+          );
+        })}
+        {searching && !shown.some(Boolean) ? (
+          <li className="px-2 py-6 text-center text-xs text-fg-3">
+            No dataset or group matches "{query.trim()}".
           </li>
-        ))}
+        ) : null}
       </ul>
       {creating ? (
         <NewDatasetDialog
@@ -117,7 +359,73 @@ export function DatasetList({
           onClose={() => setDeleting(null)}
         />
       ) : null}
+      {naming ? (
+        <GroupNameDialog
+          initial={naming.group?.name ?? ""}
+          renaming={!!naming.group}
+          onSubmit={nameGroup}
+          onClose={() => setNaming(null)}
+        />
+      ) : null}
     </>
+  );
+}
+
+function GroupNameDialog({
+  initial,
+  renaming,
+  onSubmit,
+  onClose,
+}: {
+  initial: string;
+  renaming: boolean;
+  onSubmit: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(initial);
+  const clean = name.trim();
+  const ok = clean !== "" && clean !== initial;
+  const submit = () => {
+    if (!ok) return;
+    onSubmit(clean);
+    onClose();
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={renaming ? "Rename group" : "New group"}
+      width={400}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            icon={renaming ? "edit" : "folder-plus"}
+            disabled={!ok}
+            onClick={submit}
+          >
+            {renaming ? "Rename" : "Create group"}
+          </Button>
+        </>
+      }
+    >
+      <Field label="Name">
+        {(id) => (
+          <TextField
+            id={id}
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+            placeholder="Characters"
+            autoFocus
+          />
+        )}
+      </Field>
+    </Dialog>
   );
 }
 

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ProfileService } from "../profiles.ts";
 import { freeImageName, LIBRARY, TrainingDatasets } from "./datasets.ts";
+import { GROUPS_FILE } from "./groups.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-datasets-"));
 afterAll(() => fs.rm(tmp, { recursive: true, force: true }));
@@ -90,6 +91,35 @@ describe("the dataset library", () => {
     await datasets.trash(await datasets.find("alex"));
     await expect(datasets.find("alex")).rejects.toMatchObject({ status: 404 });
     expect(await fs.readdir(trash)).toContain("alex");
+  });
+
+  it("keeps the list's groups in the profile, and a deleted dataset leaves its group", async () => {
+    const file = path.join(tmp, "profile", GROUPS_FILE);
+    // Deleting "alex" above made no file: nothing was listed.
+    await expect(fs.access(file)).rejects.toThrow();
+    expect(await datasets.groups.get()).toEqual({ version: 1, ungrouped: [], groups: [] });
+
+    const anime = { id: "aaaaaaaaaaaa", name: "Anime", datasets: ["steve", "gone", "STEVE"] };
+    const saved = await datasets.groups.save({ version: 1, ungrouped: ["gone"], groups: [anime] });
+    // Each name once: a name in two places stays in the first.
+    expect(saved).toEqual({
+      version: 1,
+      ungrouped: ["gone"],
+      groups: [{ ...anime, datasets: ["steve"] }],
+    });
+    expect(await datasets.groups.get()).toEqual(saved);
+
+    const kept = await datasets.create("kept");
+    await datasets.groups.save({ ...saved, ungrouped: ["gone", "kept"] });
+    await datasets.trash(kept);
+    expect((await datasets.groups.get()).ungrouped).toEqual(["gone"]);
+
+    // Hand-edited: a bad group is dropped, the rest stays.
+    await fs.writeFile(
+      file,
+      JSON.stringify({ ungrouped: ["gone"], groups: [{ id: "bad", name: "x" }, anime] }),
+    );
+    expect((await datasets.groups.get()).groups.map((g) => g.name)).toEqual(["Anime"]);
   });
 
   it("copies a dataset into a job part, keeping what's there", async () => {

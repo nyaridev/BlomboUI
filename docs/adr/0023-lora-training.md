@@ -226,6 +226,7 @@ Facts about ai-toolkit (ostris/ai-toolkit, MIT) at the commit read for this ADR,
 - **Its two views:**
   - **Jobs:** a list with status, progress and the latest sample, plus New job, Clone, Delete, Start, Stop and Open folder (on each job and for the whole training folder).
   - **Datasets:** the library in `_datasets/`, as cards with cover, image count and captioned count, plus New dataset.
+    - *Update 2026-11-27:* the list has a search box and the user's own groups (Characters, Styles…). Groups are Blombo's arrangement only, in the profile's `dataset-groups.json` (`shared/datasetgroups.ts`); the dataset folders stay flat in `_datasets/`, so names and the jobs that use them never change. The list is one run of group headers and datasets: dragging a dataset (or Alt+arrows) reorders it, and passing a header moves it into that group. The right-click menu's Move to does the same on touch and while searching, when dragging is off. Deleting a group only moves its datasets out; deleting a dataset takes it out of its group. A name whose folder is away (a training folder that isn't there) keeps its place.
 - **A job opens to four tabs:**
   - **Training:** progress, speed, ETA, the job's settings, and Start, Stop, Save now, Sample now.
   - **Results:** sample images in a grid, steps down and prompts across, opening in the gallery's viewer and `ImageCompare`. Also the checkpoints, with Copy to LoRAs and Try in Generate.

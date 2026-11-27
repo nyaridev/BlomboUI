@@ -48,6 +48,7 @@ src/
 │                 videoparts (a video input's window: its frames, parts, each part's window)
 │                 history (job log, usage stats, snippets, model marks)
 │                 training (LoRA training, ADR-0023: the trainer install's shapes)
+│                 datasetgroups (the Training tab's dataset groups and order: rows, regrouping)
 │                 shortcuts (actions, defaults, combos)
 │                 salvage (read saved data value by value: clamp, default, drop one item)
 │                 layout/schema · workflow/{roles,manifest,graph,stages,packs}
@@ -87,7 +88,8 @@ src/
 │   │   │                 dataset/<part>_<repeats>/; clone, trash, results, Copy to LoRAs, library
 │   │   │                 rows copied in on the first start) · datasets (the _datasets/ library:
 │   │   │                 images, captions, stem clashes, trash, copy-in) ·
-│   │   │                 config (pure: job + preset → ai-toolkit config) ·
+│   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
+│   │                 config (pure: job + preset → ai-toolkit config) ·
 │   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a
 │   │   │                 repo's commit and files) · parts (Get base model: a preset's parts, downloaded
 │   │   │                 into the models folder or the trainer's cache through the download queue) ·

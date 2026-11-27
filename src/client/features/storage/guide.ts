@@ -65,6 +65,7 @@ const PROFILE_FILES: Record<string, string> = {
   "settings.json": "Every setting",
   "secrets.json": "Civitai and Hugging Face keys",
   "snippets.json": "Prompt snippets",
+  "dataset-groups.json": "The Training tab's dataset groups and order",
 };
 
 export interface FileEntry {

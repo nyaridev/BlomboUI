@@ -5,6 +5,7 @@
  */
 import type { IconName } from "@client/icons/Icon";
 import { Badge, Collapsible } from "@client/ui";
+import { DatasetGroupsFile } from "@shared/datasetgroups";
 import { CivitaiSidecar } from "@shared/gallery";
 import { SnippetsFile } from "@shared/history";
 import { BlomboImageMeta, ImageSettings, ImageSummary } from "@shared/imageinfo";
@@ -53,6 +54,12 @@ const GROUPS: Array<{ title: string; icon: IconName; text: string; formats: Form
         file: "snippets.json",
         text: "Saved prompt snippets",
         schema: SnippetsFile,
+      },
+      {
+        title: "Dataset groups",
+        file: "dataset-groups.json",
+        text: "The Training tab's dataset groups and their order",
+        schema: DatasetGroupsFile,
       },
       {
         title: "Profile list",

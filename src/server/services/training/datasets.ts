@@ -31,6 +31,7 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
+import { DatasetGroups } from "./groups.ts";
 
 /** The library's folder in a training folder (a "_" folder is never a job). */
 export const LIBRARY = "_datasets";
@@ -77,10 +78,13 @@ export class TrainingDatasets {
   private readonly profiles: ProfileService;
   private readonly runtimeDir: string;
   private readonly thumbs = new Map<string, ThumbCache>();
+  /** The list's groups and order, in the profile. */
+  readonly groups: DatasetGroups;
 
   constructor(opts: { profiles: ProfileService; runtimeDir: string }) {
     this.profiles = opts.profiles;
     this.runtimeDir = opts.runtimeDir;
+    this.groups = new DatasetGroups({ profiles: opts.profiles });
   }
 
   private async libraries(): Promise<string[]> {
@@ -208,11 +212,12 @@ export class TrainingDatasets {
       await movePath(caption, await freePath(path.join(trash, `${stemOf(file)}.txt`)));
   }
 
-  /** Move a whole dataset to the profile's trash. */
+  /** Move a whole dataset to the profile's trash; it leaves its group. */
   async trash(ref: DatasetRef): Promise<void> {
     const target = await freePath(this.trashDir(ref));
     await fs.mkdir(path.dirname(target), { recursive: true });
     await movePath(ref.dir, target);
+    await this.groups.forget(ref.name);
   }
 
   /** An image's file, or its thumbnail (made once, kept in runtime/cache/). */

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Hono } from "hono";
+import { DatasetGroupsFile } from "../../shared/datasetgroups.ts";
 import {
   type AddedDatasetImage,
   CaptionBody,
@@ -237,6 +238,12 @@ export function trainingRoutes(deps: {
     datasets.find(c.req.param("name"));
 
   r.get("/datasets", async (c) => c.json(await datasets.list()));
+
+  /** The list's groups and order (not under /datasets/: a dataset may have any name). */
+  r.get("/dataset-groups", async (c) => c.json(await datasets.groups.get()));
+  r.put("/dataset-groups", async (c) =>
+    c.json(await datasets.groups.save(await readJson(c, DatasetGroupsFile))),
+  );
 
   r.post("/datasets", async (c) => {
     const { name } = await readJson(c, CreateDatasetBody);

@@ -23,6 +23,7 @@ import path from "node:path";
 import { folderIdFrom, mainFolder } from "../../../shared/profile.ts";
 import { salvage } from "../../../shared/salvage.ts";
 import {
+  type AddJobPartBody,
   type BaseModel,
   type BaseModelPick,
   type CreateJobBody,
@@ -395,6 +396,48 @@ export class TrainingJobs {
           : row,
       ),
       partSettings: { ...job.partSettings, [part.name]: settings },
+    });
+  }
+
+  /**
+   * Add a library dataset as a part named after it, copied in on the job's next start (`copyIn`
+   * runs on every start). A part of that name already in the job is refused: `parts` would merge
+   * the dataset into its folder. The caller makes sure the job isn't running or queued.
+   */
+  async addPart(ref: JobRef, body: AddJobPartBody): Promise<void> {
+    const lib = await this.datasets.find(body.dataset);
+    const job = await this.read(ref.dir);
+    const name = lib.name;
+    if ((await this.parts(ref.dir)).some((p) => p.name.toLowerCase() === name.toLowerCase()))
+      throw new HttpError(409, `This job already trains "${name}".`, "part_taken");
+    const repeats = body.repeats ?? (await readDatasetSettings(lib.dir)).repeats;
+    await this.patch(ref.dir, {
+      datasets: [...job.datasets, { dataset: name, part: name, repeats }],
+    });
+  }
+
+  /**
+   * Take a part out of the job: a dataset still to copy in leaves the list, the job's copy in
+   * dataset/ moves to the profile's trash, and the job's own settings for it go (a dataset added
+   * again takes its own). The caller makes sure the job isn't running or queued.
+   */
+  async removePart(ref: JobRef, folder: string): Promise<void> {
+    const job = await this.read(ref.dir);
+    const part = (await this.parts(ref.dir)).find((p) => p.folder === folder);
+    if (!part)
+      throw new HttpError(404, `The job has no dataset part "${folder}". Reload it.`, "no_part");
+    const copy = path.join(ref.dir, "dataset", part.folder);
+    if (await exists(copy))
+      await movePath(
+        copy,
+        await freePath(
+          path.join(this.profiles.dir(ref.profileId), "trash", "training", ref.name, part.folder),
+        ),
+      );
+    const { [part.name]: _gone, ...partSettings } = job.partSettings;
+    await this.patch(ref.dir, {
+      datasets: job.datasets.filter((row) => partFolderName(row.part, row.repeats) !== part.folder),
+      partSettings,
     });
   }
 

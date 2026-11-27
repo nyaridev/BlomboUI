@@ -759,6 +759,14 @@ export type DatasetCrops = z.infer<typeof DatasetCrops>;
 export const DATASET_CROPS_FILE = "blombo-crops.json";
 
 /** Set an image's crop, or drop it (null). */
+/** Add a library dataset to a job: a part named after it, copied in on the job's next start. */
+export const AddJobPartBody = z.object({
+  dataset: DatasetName,
+  /** Without it, the dataset's own repeats. */
+  repeats: z.number().int().min(1).max(10_000).optional(),
+});
+export type AddJobPartBody = z.infer<typeof AddJobPartBody>;
+
 export const SetCropBody = z.object({
   file: z.string().min(1).max(255),
   crop: ImageCrop.nullable(),

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { DatasetGroupsFile } from "../../shared/datasetgroups.ts";
 import {
   type AddedDatasetImage,
+  AddJobPartBody,
   CaptionBody,
   CopyLoraBody,
   CreateDatasetBody,
@@ -183,6 +184,19 @@ export function trainingRoutes(deps: {
     runner.announce(job);
     return job;
   };
+  r.post("/jobs/:name/parts", async (c) => {
+    const ref = await editPart(c.req.param("name"));
+    await jobs.addPart(ref, await readJson(c, AddJobPartBody));
+    return c.json(await changed(ref));
+  });
+
+  /** Its copy of the dataset (if it has one) moves to the profile's trash. */
+  r.delete("/jobs/:name/parts/:folder", async (c) => {
+    const ref = await editPart(c.req.param("name"));
+    await jobs.removePart(ref, c.req.param("folder"));
+    return c.json(await changed(ref));
+  });
+
   r.put("/jobs/:name/parts/:folder/settings", async (c) => {
     const ref = await editPart(c.req.param("name"));
     await jobs.setPartSettings(ref, c.req.param("folder"), await readJson(c, DatasetSettings));

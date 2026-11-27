@@ -456,6 +456,38 @@ describe("training jobs", () => {
     });
   }, 30_000);
 
+  it("adds a dataset to a job and takes parts out, its copy to the trash", async () => {
+    const lib = await jobs.datasets.create("kim");
+    await fs.writeFile(path.join(lib.dir, "a.png"), PNG);
+    // A job without datasets is fine; it just can't start.
+    const ref = await jobs.create({
+      name: "parts_v1",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "kim",
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+    });
+    expect(await jobs.parts(ref.dir)).toEqual([]);
+    await jobs.addPart(ref, { dataset: "kim", repeats: 3 });
+    expect(await jobs.parts(ref.dir)).toMatchObject([{ folder: "kim_3", dataset: "kim" }]);
+    await expect(jobs.addPart(ref, { dataset: "kim" })).rejects.toThrow(/already trains/);
+    // Still to copy in: it only leaves the list.
+    await jobs.removePart(ref, "kim_3");
+    expect(await jobs.parts(ref.dir)).toEqual([]);
+    expect((await jobs.read(ref.dir)).datasets).toEqual([]);
+    // Copied in, with settings of its own: the copy goes to the trash and the settings go.
+    await jobs.addPart(ref, { dataset: "kim", repeats: 2 });
+    await jobs.copyIn(ref);
+    await jobs.setPartSettings(ref, "kim_2", DatasetSettings.parse({ repeats: 2, lossWeight: 2 }));
+    await jobs.removePart(ref, "kim_2");
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual([]);
+    expect((await jobs.read(ref.dir)).partSettings).toEqual({});
+    expect(
+      await fs.readdir(path.join(tmp, "profile", "trash", "training", "parts_v1", "kim_2")),
+    ).toContain("a.png");
+    await expect(jobs.removePart(ref, "kim_2")).rejects.toThrow(/no dataset part/);
+  });
+
   it("keeps a job's own part settings through the first start, and renames a part for new repeats", async () => {
     const lib = await jobs.datasets.create("alex");
     await fs.writeFile(path.join(lib.dir, "a.png"), PNG);

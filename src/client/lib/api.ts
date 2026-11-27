@@ -129,6 +129,7 @@ import type { Settings, SettingsPatch } from "@shared/settings";
 import type { SpeedInfo } from "@shared/speed";
 import type {
   AddedDatasetImage,
+  AddJobPartBody,
   CreateJobBody,
   DatasetDetail,
   DatasetSettings,
@@ -652,6 +653,15 @@ export const api = {
   deleteTrainingDataset: (name: string) =>
     request<{ ok: true }>("DELETE", `/training/datasets/${encodeURIComponent(name)}`),
   /** Its training settings, saved in its folder. */
+  /** Adds a library dataset to the job, copied in on its next start. */
+  addJobPart: (job: string, body: AddJobPartBody) =>
+    request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(job)}/parts`, body),
+  /** Takes a part out of the job; its copy of the dataset moves to the profile's trash. */
+  removeJobPart: (job: string, folder: string) =>
+    request<TrainingJob>(
+      "DELETE",
+      `/training/jobs/${encodeURIComponent(job)}/parts/${encodeURIComponent(folder)}`,
+    ),
   /** A job part's own settings (new repeats rename its folder); null drops them. */
   setJobPartSettings: (job: string, folder: string, settings: DatasetSettings | null) =>
     request<TrainingJob>(

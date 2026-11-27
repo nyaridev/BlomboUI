@@ -116,9 +116,8 @@ export function NewJobDialog({
   const [trigger, setTrigger] = useState(source?.triggerWord ?? "");
   const needsTrigger = !!concept?.triggerRequired && !trigger.trim();
   const [steps, setSteps] = useState<number | null>(source?.settings.steps ?? null);
-  const [parts, setParts] = useState<PartRow[]>(() => [
-    { key: ++nextKey, dataset: EMPTY, name: "", repeats: 10 },
-  ]);
+  // None to start with: datasets can be added on the job too.
+  const [parts, setParts] = useState<PartRow[]>([]);
   const editPart = (key: number, patch: Partial<PartRow>) =>
     setParts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const [saving, setSaving] = useState(false);
@@ -418,8 +417,8 @@ export function NewJobDialog({
           </Field>
         ) : (
           <Field
-            label="Dataset parts"
-            hint="Each part is a folder, dataset/<name>_<repeats>: a library dataset, copied in when the job first starts, or an empty folder to fill in Explorer. A part with 100 repeats comes up twice as often as one with 50."
+            label="Datasets"
+            hint="Optional: add them on the job later too. Each is a folder, dataset/<name>_<repeats>: a library dataset, copied in when the job starts, or an empty folder to fill in Explorer. A part with 100 repeats comes up twice as often as one with 50. A job trains only once it has images."
           >
             <div className="flex flex-col gap-2">
               {parts.map((p, i) => (
@@ -474,7 +473,6 @@ export function NewJobDialog({
                   <IconButton
                     icon="x"
                     label="Remove part"
-                    disabled={parts.length === 1}
                     onClick={() => setParts(parts.filter((x) => x.key !== p.key))}
                   />
                 </div>
@@ -488,7 +486,7 @@ export function NewJobDialog({
                   setParts([...parts, { key: ++nextKey, dataset: EMPTY, name: "", repeats: 10 }])
                 }
               >
-                Add a part
+                Add a dataset
               </Button>
             </div>
           </Field>

@@ -1,11 +1,27 @@
 /**
  * A job's Training tab as a dashboard: its headline numbers (StatStrip), its datasets as cards
  * with their first pictures (JobPart.previews; a click picks the one whose settings show on the
- * right), and its settings in two panels, the model and the run.
+ * right), and its settings in two panels, the model and the run. Datasets are added from the
+ * library (copied in on the job's next start) and taken out here (the job's copy goes to the
+ * profile's trash); while it runs or waits, both wait. A job without images can't start.
  */
 import { Icon } from "@client/icons/Icon";
+import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
-import { Badge, Button, Panel, PropertyList, StatStrip } from "@client/ui";
+import { queryClient, useTrainingDatasets } from "@client/lib/queries";
+import {
+  Badge,
+  Button,
+  Dialog,
+  IconButton,
+  Menu,
+  type MenuEntry,
+  openContextMenu,
+  Panel,
+  PropertyList,
+  StatStrip,
+  toast,
+} from "@client/ui";
 import {
   type JobPart,
   PART_PREVIEWS,
@@ -13,8 +29,10 @@ import {
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
+import { useState } from "react";
 import { revealJob } from "./JobPanel";
 import { epochsLabel, jobDate, jobEpochs } from "./jobFacts";
+import { useTrainingUi } from "./state";
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
@@ -32,8 +50,84 @@ export function JobOverview({
   picked: JobPart | undefined;
   onPick: (name: string) => void;
 }) {
-  const { settings, baseModel } = job.job;
+  const { settings, baseModel, status } = job.job;
+  const held = status === "running" || status === "queued";
+  const library = useTrainingDatasets().data ?? [];
+  const [removing, setRemoving] = useState<JobPart | null>(null);
+  const [busy, setBusy] = useState(false);
   const images = job.parts.reduce((n, p) => n + p.images, 0);
+  const has = (name: string) => job.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
+
+  const change = async (run: () => Promise<unknown>): Promise<boolean> => {
+    setBusy(true);
+    try {
+      await run();
+      await queryClient.invalidateQueries({ queryKey: ["training"] });
+      return true;
+    } catch (e) {
+      toast((e as Error).message, "error");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = (p: JobPart) =>
+    change(() => api.removeJobPart(job.name, p.folder)).then((ok) => {
+      if (ok) setRemoving(null);
+    });
+  // A dataset still to copy in only leaves the list; the job's own copy asks first.
+  const askRemove = (p: JobPart) => (p.dataset ? void remove(p) : setRemoving(p));
+
+  const addItems: MenuEntry[] = library.length
+    ? library.map((d) => ({
+        id: d.name,
+        label: d.name,
+        icon: "image",
+        hint: has(d.name) ? "In the job" : `${d.images} image${d.images === 1 ? "" : "s"}`,
+        disabled: has(d.name),
+        onSelect: () => void change(() => api.addJobPart(job.name, { dataset: d.name })),
+      }))
+    : [{ id: "none", label: "No datasets in the library yet", disabled: true, onSelect: () => {} }];
+  const addButton = (variant: "ghost" | "primary") => (
+    <Menu
+      trigger={
+        <Button size="sm" variant={variant} icon="plus" disabled={held} loading={busy}>
+          Add dataset
+        </Button>
+      }
+      items={addItems}
+    />
+  );
+  const showDataset = useTrainingUi((s) => s.setDataset);
+  const setMode = useTrainingUi((s) => s.setMode);
+  const cardMenu = (p: JobPart): MenuEntry[] => {
+    const source = library.find((d) => d.name === (p.dataset ?? p.name));
+    return [
+      ...(source
+        ? [
+            {
+              id: "show",
+              label: "Show in Datasets",
+              icon: "image" as const,
+              onSelect: () => {
+                showDataset(source.name);
+                setMode("datasets");
+              },
+            },
+            { id: "sep", type: "separator" as const },
+          ]
+        : []),
+      {
+        id: "remove",
+        label: p.dataset ? "Remove from the job" : "Remove from the job…",
+        icon: "trash",
+        tone: "danger",
+        disabled: held,
+        hint: held ? "Stop it first" : undefined,
+        onSelect: () => askRemove(p),
+      },
+    ];
+  };
   const captioned = job.parts.reduce((n, p) => n + p.captioned, 0);
   const epochs = jobEpochs(job, concept?.flipX);
   // A stopped run has a finishedAt too; only a done one finished.
@@ -79,34 +173,84 @@ export function JobOverview({
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="label-caps text-fg-3">Datasets</h3>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="folder-open"
-            onClick={() => revealJob(job.name, "dataset")}
-          >
-            Open dataset folder
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {job.parts.length ? addButton("ghost") : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="folder-open"
+              onClick={() => revealJob(job.name, "dataset")}
+            >
+              Open dataset folder
+            </Button>
+          </div>
         </div>
         {job.parts.length ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
             {job.parts.map((p) => (
-              <PartCard
+              <div
                 key={p.folder}
-                part={p}
-                picked={p === picked}
-                onPick={() => onPick(p.name)}
-              />
+                className="group/card relative flex"
+                onContextMenu={(e) => openContextMenu(e, cardMenu(p))}
+              >
+                <PartCard part={p} picked={p === picked} onPick={() => onPick(p.name)} />
+                <span className="absolute top-1.5 right-1.5 opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                  <IconButton
+                    icon="trash"
+                    size="xs"
+                    variant="overlay"
+                    label={`Remove ${p.name} from the job`}
+                    disabled={held || busy}
+                    onClick={() => askRemove(p)}
+                  />
+                </span>
+              </div>
             ))}
           </div>
-        ) : null}
-        {images === 0 ? (
+        ) : (
+          <Panel className="flex flex-col items-center gap-3 border-dashed px-4 py-8 text-center">
+            <span className="text-sm text-fg">No datasets yet</span>
+            <span className="max-w-md text-xs text-fg-3">
+              Add one from your library: it's copied into the job when it starts. A job trains only
+              once it has images.
+            </span>
+            {addButton("primary")}
+          </Panel>
+        )}
+        {job.parts.length && images === 0 ? (
           <p className="text-xs text-fg-3">
             Put images, each with a same-named .txt caption, into the folders in dataset/ (Open
             dataset folder), then start. A folder named name_100 repeats its images 100 times.
           </p>
         ) : null}
       </section>
+
+      <Dialog
+        open={removing !== null}
+        onOpenChange={(o) => !o && setRemoving(null)}
+        title={`Remove ${removing?.name ?? "the dataset"} from the job?`}
+        width={460}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              icon="trash"
+              loading={busy}
+              onClick={() => removing && void remove(removing)}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fg-2">
+          The job's copy, dataset/{removing?.folder}, moves to the profile's trash with its captions
+          and the job's settings for it. The dataset in your library stays as it is.
+        </p>
+      </Dialog>
 
       <section className="flex flex-col gap-2">
         <h3 className="label-caps text-fg-3">Settings</h3>

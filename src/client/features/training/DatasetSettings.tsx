@@ -137,65 +137,68 @@ export function DatasetSettingsForm({
     // A disabled fieldset turns off every control in it (a running job's copy).
     <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-5 disabled:opacity-60">
       <Section title="General" icon="steps">
-        <div
-          className="flex min-h-10 items-center justify-between gap-3 px-3 py-1.5"
-          title={
-            s.balance === "samples"
-              ? "How many of its images an epoch takes. ai-toolkit only repeats, so a job turns this into repeats, and when it's fewer than all the images, repeats every part more to keep the shares."
-              : "How many times each image is seen per epoch. New jobs take this."
-          }
+        <Row
+          label="Balance by"
+          tip="Repeats: every image a number of times per epoch. Samples: a number of its images per epoch."
         >
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <Select<BalanceMode>
-              size="sm"
-              label="Count per epoch by"
-              value={s.balance}
-              options={[
-                { value: "repeats", label: "Repeats" },
-                { value: "samples", label: "Samples" },
-              ]}
-              onChange={(balance) =>
-                // Switching keeps the epoch as it was: samples start at what the repeats came to.
-                set(
-                  balance === "samples" && images
-                    ? { balance, samples: images * s.repeats }
-                    : { balance },
-                )
-              }
-              className="w-28"
-            />
-            {images ? (
-              <span className="text-2xs text-fg-3 tabular">
-                {s.balance === "samples"
-                  ? s.samples < images
-                    ? `${s.samples} of ${images} images per epoch`
-                    : `${s.samples} images per epoch`
-                  : `${images * s.repeats} images per epoch`}
-              </span>
-            ) : null}
-          </span>
-          {s.balance === "samples" ? (
+          <Select<BalanceMode>
+            size="sm"
+            label="Balance by"
+            value={s.balance}
+            options={[
+              { value: "repeats", label: "Repeats" },
+              { value: "samples", label: "Samples" },
+            ]}
+            onChange={(balance) =>
+              // Switching keeps the epoch as it was: samples start at what the repeats came to.
+              set(
+                balance === "samples" && images
+                  ? { balance, samples: images * s.repeats }
+                  : { balance },
+              )
+            }
+            className="w-28"
+          />
+        </Row>
+        {s.balance === "samples" ? (
+          <Row
+            label="Samples"
+            tip="How many of its images an epoch takes. ai-toolkit only repeats, so a job turns this into repeats, and when it's fewer than all the images, repeats every part more to keep the shares."
+            note={
+              images
+                ? s.samples < images
+                  ? `${s.samples} of ${images} per epoch`
+                  : `${s.samples} per epoch`
+                : null
+            }
+          >
             <NumberField
               label="Samples per epoch"
               value={s.samples}
               min={1}
               max={1_000_000}
               size="sm"
-              className="w-24"
+              className="w-28"
               onChange={(samples) => set({ samples })}
             />
-          ) : (
+          </Row>
+        ) : (
+          <Row
+            label="Repeats"
+            tip="How many times each image is seen per epoch. New jobs take this."
+            note={images ? `${images * s.repeats} per epoch` : null}
+          >
             <NumberField
               label="Repeats"
               value={s.repeats}
               min={1}
               max={10_000}
               size="sm"
-              className="w-24"
+              className="w-28"
               onChange={(repeats) => set({ repeats })}
             />
-          )}
-        </div>
+          </Row>
+        )}
         <Row
           label="Loss weight"
           tip="How much these images count against the job's other parts. 1 is even; lower for regularization images."
@@ -207,7 +210,7 @@ export function DatasetSettingsForm({
             max={10}
             step={0.05}
             size="sm"
-            className="w-24"
+            className="w-28"
             onChange={(lossWeight) => set({ lossWeight })}
           />
         </Row>
@@ -336,7 +339,7 @@ function Row({
         <span className={cn("text-xs", active ? "text-fg" : dim ? "text-fg-4" : "text-fg-2")}>
           {label}
         </span>
-        {note ? <span className="text-2xs text-fg-3 tabular">{note}</span> : null}
+        {note ? <span className="text-2xs whitespace-nowrap text-fg-3 tabular">{note}</span> : null}
       </span>
       {children}
     </div>

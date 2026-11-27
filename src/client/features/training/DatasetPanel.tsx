@@ -16,11 +16,10 @@ import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { type DroppedFile, filesFromDrop, filesFromInput } from "@client/lib/dropFiles";
 import { useElementWidth } from "@client/lib/hooks";
-import { qk, queryClient, useTrainingDataset, useTrainingDatasets } from "@client/lib/queries";
+import { qk, queryClient, useTrainingDataset } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
   Button,
-  Dialog,
   EmptyState,
   IconButton,
   ImageViewer,
@@ -33,12 +32,16 @@ import {
   TextArea,
   toast,
 } from "@client/ui";
-import { type DatasetDetail, type DatasetImage, prepDatasetName } from "@shared/training";
-import { useNavigate } from "@tanstack/react-router";
+import type { DatasetDetail, DatasetImage } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
-import { openBatch } from "../generate/batch/handoff";
+import {
+  DeleteDatasetDialog,
+  refreshDatasets,
+  revealDataset,
+  useDatasetBatch,
+} from "./datasetActions";
 import { pairCaptions } from "./datasetFiles";
 
 const GAP = 12;
@@ -60,7 +63,6 @@ const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Fi
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () => void }) {
-  const profileId = useSession((s) => s.profileId);
   const detail = useTrainingDataset(name);
   const [onlyUncaptioned, setOnlyUncaptioned] = useState(false);
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
@@ -80,13 +82,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         : all,
     [all, onlyUncaptioned, drafts, name],
   );
-
-  // The list's counts, the dataset and the jobs that wait for it (their parts count its images).
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) }),
-      queryClient.invalidateQueries({ queryKey: ["training"] }),
-    ]);
 
   const add = async (files: DroppedFile[]) => {
     const { images, skipped } = pairCaptions(files);
@@ -119,7 +114,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       setAdding({ done: i + 1, total: images.length });
     }
     setAdding(null);
-    await refresh();
+    await refreshDatasets();
     const summary = `Added ${plural(added, "image")} (${withCaption} with captions)${skipped ? `, skipped ${plural(skipped, "other file")}` : ""}.`;
     if (failures) toast(`${summary} ${failures} didn't go in: ${firstFailure}`, "error");
     else toast(summary, "success");
@@ -129,32 +124,13 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     try {
       await api.deleteDatasetImage(name, image.file);
       setDraft(`${name}/${image.file}`, null);
-      await refresh();
+      await refreshDatasets();
     } catch (e) {
       toast((e as Error).message, "error");
     }
   };
 
-  const reveal = () =>
-    void api.revealTrainingDataset(name).catch((e: Error) => toast(e.message, "error"));
-
-  // Auto caption and Dataset prep: Generate's batch screen, filled in (the user presses Run).
-  const navigate = useNavigate();
-  const datasets = useTrainingDatasets().data ?? [];
-  const batch = async (preset: "caption" | "dataset-prep") => {
-    const folder = detail.data?.path;
-    if (!folder || !profileId) return;
-    const sep = folder.includes("\\") ? "\\" : "/";
-    const output =
-      preset === "caption"
-        ? folder
-        : `${folder.slice(0, folder.lastIndexOf(sep))}${sep}${prepDatasetName(
-            name,
-            datasets.map((d) => d.name),
-          )}`;
-    if (await openBatch(preset, folder, output))
-      void navigate({ to: "/p/$profileId/$view", params: { profileId, view: "generate" } });
-  };
+  const batch = useDatasetBatch();
 
   if (detail.isLoading)
     return (
@@ -202,7 +178,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             variant="ghost"
             icon="text"
             disabled={!!adding || !all.length}
-            onClick={() => void batch("caption")}
+            onClick={() => void batch(name, "caption")}
           >
             Auto caption
           </Button>
@@ -211,7 +187,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             variant="ghost"
             icon="layers"
             disabled={!!adding || !all.length}
-            onClick={() => void batch("dataset-prep")}
+            onClick={() => void batch(name, "dataset-prep")}
           >
             Dataset prep
           </Button>
@@ -233,7 +209,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           >
             Add a folder
           </Button>
-          <Button size="sm" variant="ghost" icon="folder-open" onClick={reveal}>
+          <Button size="sm" variant="ghost" icon="folder-open" onClick={() => revealDataset(name)}>
             Open folder
           </Button>
           <Menu
@@ -343,41 +319,13 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         />
       ) : null}
 
-      <Dialog
+      <DeleteDatasetDialog
         open={deleting}
-        onOpenChange={(o) => !o && setDeleting(false)}
-        title={`Delete ${name}?`}
-        width={460}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setDeleting(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              icon="trash"
-              onClick={() =>
-                void api
-                  .deleteTrainingDataset(name)
-                  .then(refresh)
-                  .then(() => {
-                    setDeleting(false);
-                    onDeleted();
-                  })
-                  .catch((e: Error) => toast(e.message, "error"))
-              }
-            >
-              Move to trash
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-fg-2">
-          Its folder ({plural(all.length, "image")} and their captions) moves to the profile's
-          trash. Jobs that have started keep their own copy; a job that hasn't started yet can't
-          start without it.
-        </p>
-      </Dialog>
+        name={name}
+        images={all.length}
+        onClose={() => setDeleting(false)}
+        onDeleted={onDeleted}
+      />
     </div>
   );
 }

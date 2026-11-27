@@ -1,16 +1,25 @@
 /**
  * The Training tab's dataset library (ADR-0023 §6), in its side column: each dataset with its
- * first image, image count and captioned count, and New dataset, which makes an empty one in
- * the main training folder's _datasets/.
+ * first image, image count and captioned count (right-click: the dataset's actions), and New
+ * dataset, which makes an empty one in the main training folder's _datasets/.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { Button, Dialog, Field, TextField, toast } from "@client/ui";
+import {
+  Button,
+  Dialog,
+  Field,
+  type MenuEntry,
+  openContextMenu,
+  TextField,
+  toast,
+} from "@client/ui";
 import { DatasetName, type TrainingDataset } from "@shared/training";
 import { useState } from "react";
+import { DeleteDatasetDialog, revealDataset, useDatasetBatch } from "./datasetActions";
 
 export function DatasetList({
   datasets,
@@ -22,6 +31,38 @@ export function DatasetList({
   onPick: (name: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<TrainingDataset | null>(null);
+  const batch = useDatasetBatch();
+  const menu = (d: TrainingDataset): MenuEntry[] => [
+    {
+      id: "caption",
+      label: "Auto caption",
+      icon: "text",
+      disabled: !d.images,
+      onSelect: () => void batch(d.name, "caption"),
+    },
+    {
+      id: "prep",
+      label: "Dataset prep",
+      icon: "layers",
+      disabled: !d.images,
+      onSelect: () => void batch(d.name, "dataset-prep"),
+    },
+    {
+      id: "reveal",
+      label: "Open folder",
+      icon: "folder-open",
+      onSelect: () => revealDataset(d.name),
+    },
+    { type: "separator", id: "sep" },
+    {
+      id: "delete",
+      label: "Delete…",
+      icon: "trash",
+      tone: "danger",
+      onSelect: () => setDeleting(d),
+    },
+  ];
   return (
     <>
       <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
@@ -29,7 +70,7 @@ export function DatasetList({
       </Button>
       <ul className="flex min-h-0 flex-col gap-0.5 overflow-auto">
         {datasets.map((d) => (
-          <li key={d.name}>
+          <li key={d.name} onContextMenu={(e) => openContextMenu(e, menu(d))}>
             <button
               type="button"
               onClick={() => onPick(d.name)}
@@ -66,6 +107,14 @@ export function DatasetList({
           taken={datasets.map((d) => d.name)}
           onClose={() => setCreating(false)}
           onCreated={onPick}
+        />
+      ) : null}
+      {deleting ? (
+        <DeleteDatasetDialog
+          open
+          name={deleting.name}
+          images={deleting.images}
+          onClose={() => setDeleting(null)}
         />
       ) : null}
     </>

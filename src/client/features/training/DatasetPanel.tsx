@@ -56,6 +56,7 @@ import {
   groupDuplicates,
   removableCopies,
 } from "./duplicateGroups";
+import { underSize } from "./imageFacts";
 import { type DatasetView, useTrainingUi } from "./state";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
@@ -116,6 +117,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     else setViewing(index);
   };
 
+  const trainingSize = detail.data?.settings.trainingSize ?? null;
   const duplicates = useDuplicateCheck(name);
   const checking = duplicates.check?.running ?? false;
   /** Pictures you picked with Keep this, latest first. */
@@ -497,6 +499,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
               images={shown}
               duplicates={duplicateOf}
               size={size ?? savedSize}
+              trainingSize={trainingSize}
               picked={picks.ids}
               onClick={clickTile}
               onRemove={(image) => void remove(image)}
@@ -508,6 +511,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
               index={at}
               onIndex={setAt}
               duplicateOf={duplicateOf}
+              trainingSize={trainingSize}
               onFullScreen={() => setViewing(Math.min(at, shown.length - 1))}
               onRemove={(image) => void remove(image)}
             />
@@ -529,7 +533,12 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       </div>
 
       <aside className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0">
-        <DatasetSettingsPanel name={name} settings={detail.data.settings} images={all.length} />
+        <DatasetSettingsPanel
+          name={name}
+          settings={detail.data.settings}
+          images={all.length}
+          under={all.filter((i) => underSize(i, trainingSize)).length}
+        />
       </aside>
 
       {over ? (

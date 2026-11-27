@@ -2,8 +2,8 @@
  * A dataset's images as a virtualized grid of square tiles `size` wide, each picture whole (not
  * cropped, so its framing shows as training sees it) with its pixel size, and its caption under it
  * (edited in place, saved when the box loses focus: captions.ts). A corner button moves an image
- * and its caption to Removed; marks show images the duplicate check found and ones small enough
- * to be scaled up (an empty caption box says it has none). A click goes to `onClick` with its keys, which
+ * and its caption to Removed; marks show images the duplicate check found, and ones under the dataset's
+ * training size get a red well and badge (an empty caption box says it has none). A click goes to `onClick` with its keys, which
  * opens or picks (Ctrl / Shift), and picked tiles get a ring and a check.
  */
 import { Icon } from "@client/icons/Icon";
@@ -14,7 +14,7 @@ import type { DatasetImage } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { SMALL_SIDE } from "./imageFacts";
+import { underSize } from "./imageFacts";
 
 const GAP = 12;
 /** Room around the grid for a picked tile's ring, which the scroller would clip. */
@@ -27,6 +27,7 @@ export function DatasetGrid({
   images,
   duplicates,
   size,
+  trainingSize,
   picked,
   onClick,
   onRemove,
@@ -37,6 +38,8 @@ export function DatasetGrid({
   duplicates: Map<string, string>;
   /** The smallest tile width; tiles stretch to fill the row. */
   size: number;
+  /** The dataset's training size: images shorter than it on a side are marked. */
+  trainingSize: number | null;
   picked: ReadonlySet<string>;
   onClick: (index: number, e: MouseEvent) => void;
   onRemove: (image: DatasetImage) => void;
@@ -81,6 +84,7 @@ export function DatasetGrid({
                 image={image}
                 duplicate={duplicates.get(image.file)}
                 picked={picked.has(image.file)}
+                trainingSize={trainingSize}
                 onClick={(e) => onClick(row.index * columns + i, e)}
                 onRemove={() => onRemove(image)}
               />
@@ -100,6 +104,7 @@ function Cell({
   image,
   duplicate,
   picked,
+  trainingSize,
   onClick,
   onRemove,
 }: {
@@ -107,6 +112,7 @@ function Cell({
   image: DatasetImage;
   duplicate: string | undefined;
   picked: boolean;
+  trainingSize: number | null;
   onClick: (e: MouseEvent) => void;
   onRemove: () => void;
 }) {
@@ -114,13 +120,14 @@ function Cell({
   const draft = useDrafts((s) => s.drafts[key]);
   const saved = image.caption ?? "";
   const { width: w, height: h } = image;
-  const small = w && h ? Math.min(w, h) < SMALL_SIDE : false;
+  const small = underSize(image, trainingSize);
 
   return (
     <div className="group flex flex-col gap-1.5">
       <div
         className={cn(
-          "relative aspect-square overflow-hidden rounded-md bg-sunken [content-visibility:auto]",
+          "relative aspect-square overflow-hidden rounded-md [content-visibility:auto]",
+          small ? "bg-danger/20 shadow-[inset_0_0_0_2px_var(--color-danger)]" : "bg-sunken",
           picked && "ring-2 ring-accent ring-offset-2 ring-offset-bg",
         )}
       >
@@ -164,16 +171,16 @@ function Cell({
         <div className="pointer-events-none absolute right-1.5 bottom-1.5 flex">
           {w && h ? (
             <span
-              className={cn(BADGE, "font-mono tabular")}
+              className={cn(BADGE, "font-mono tabular", small && "bg-danger text-white")}
               title={
                 small
-                  ? `Under ${SMALL_SIDE} px on its short side: training scales it up`
+                  ? `Under the training size (${trainingSize} px) on its short side: training scales it up`
                   : undefined
               }
             >
               {small ? <Icon name="info" size={11} /> : null}
               {w}×{h}
-              {small ? " small" : ""}
+              {small ? ` < ${trainingSize}` : ""}
             </span>
           ) : null}
         </div>

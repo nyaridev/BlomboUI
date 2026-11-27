@@ -176,6 +176,12 @@ export const DatasetSettings = z.object({
   lossWeight: z.number().min(0).max(10).default(1),
   /** The caption of an image without a .txt. */
   defaultCaption: z.string().max(1000).default(""),
+  /**
+   * Train these images at this size instead of the job's resolution (OneTrainer's resolution
+   * override, ai-toolkit's per-dataset `resolution`), and mark the ones shorter than it on a side;
+   * null: the job's, with no marks.
+   */
+  trainingSize: z.number().int().min(256).max(4096).nullable().default(null),
   /** A mirrored copy of every image (flip_x: twice the images). Older files' null reads as off. */
   mirrorCopies: z.boolean().default(false),
   /** Each step flips a picture or not, at random. */

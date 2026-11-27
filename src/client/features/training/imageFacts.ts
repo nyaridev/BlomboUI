@@ -6,8 +6,11 @@
 import { formatBytes } from "@client/lib/number";
 import type { DatasetImage } from "@shared/training";
 
-/** Shorter than this on its short side, an image is scaled up for 512 px training and above. */
-export const SMALL_SIDE = 512;
+/** Shorter than the dataset's training size on a side (when it has one): training scales it up. */
+export function underSize(image: DatasetImage, size: number | null): boolean {
+  const { width: w, height: h } = image;
+  return size !== null && !!w && !!h && Math.min(w, h) < size;
+}
 
 const RATIOS: [number, number][] = [
   [1, 1],
@@ -50,18 +53,24 @@ export interface Fact {
   warn?: boolean;
 }
 
-/** `duplicate`: its group's note (duplicateGroups.ts), if it's in one. */
-export function imageFacts(image: DatasetImage, duplicate: string | null): Fact[] {
+/**
+ * `duplicate`: its group's note (duplicateGroups.ts), if it's in one; `size`: the dataset's
+ * training size, if it has one.
+ */
+export function imageFacts(
+  image: DatasetImage,
+  duplicate: string | null,
+  size: number | null = null,
+): Fact[] {
   const facts: Fact[] = [];
   const { width: w, height: h } = image;
   if (w && h) {
     facts.push({ label: "Size", value: `${w} × ${h} px · ${((w * h) / 1e6).toFixed(1)} MP` });
     facts.push({ label: "Shape", value: ratioLabel(w, h) });
-    const short = Math.min(w, h);
-    if (short < SMALL_SIDE)
+    if (underSize(image, size))
       facts.push({
-        label: "Small",
-        value: `${short} px on its short side: training scales it up, so it may look soft`,
+        label: "Too small",
+        value: `${Math.min(w, h)} px on its short side, under the training size (${size} px): it's scaled up, so it may look soft`,
         warn: true,
       });
   } else facts.push({ label: "Size", value: "Couldn't read it", warn: true });

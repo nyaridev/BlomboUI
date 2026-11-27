@@ -131,7 +131,7 @@ export function datasetEntry(
     caption_dropout_rate: concept.captionDropout,
     flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
-    resolution: [resolution],
+    resolution: [s?.trainingSize ?? resolution],
     num_repeats: part.repeats,
   };
   if (!s) return entry;

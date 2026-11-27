@@ -11,7 +11,7 @@ import type { DatasetImage } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { captionCounts, imageFacts } from "./imageFacts";
+import { captionCounts, imageFacts, underSize } from "./imageFacts";
 
 /** Arrow keys belong to a field being typed in. */
 const typing = (el: EventTarget | null) =>
@@ -26,6 +26,7 @@ export function DatasetViewer({
   index,
   onIndex,
   duplicateOf,
+  trainingSize,
   onFullScreen,
   onRemove,
 }: {
@@ -35,6 +36,8 @@ export function DatasetViewer({
   onIndex: (index: number) => void;
   /** Each image's duplicate note (duplicateGroups.ts). */
   duplicateOf: Map<string, string>;
+  /** The dataset's training size: images shorter than it on a side are marked. */
+  trainingSize: number | null;
   onFullScreen: () => void;
   onRemove: (image: DatasetImage) => void;
 }) {
@@ -72,7 +75,10 @@ export function DatasetViewer({
 
   const duplicate = duplicateOf.get(image.file);
   // The caption's counts sit on its own card.
-  const facts = imageFacts(image, duplicate ?? null).filter((f) => f.label !== "Caption");
+  const facts = imageFacts(image, duplicate ?? null, trainingSize).filter(
+    (f) => f.label !== "Caption",
+  );
+  const small = underSize(image, trainingSize);
   const { tags, words } = captionCounts(draft ?? saved);
 
   return (
@@ -105,6 +111,15 @@ export function DatasetViewer({
         <span className="min-w-0 truncate font-mono text-xs text-fg" title={image.file}>
           {image.file}
         </span>
+        {small ? (
+          <span
+            title={`Under the training size (${trainingSize} px) on its short side: training scales it up`}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger"
+          >
+            <Icon name="info" size={11} />
+            Under {trainingSize} px
+          </span>
+        ) : null}
         {duplicate ? (
           <span
             title={duplicate}
@@ -125,7 +140,12 @@ export function DatasetViewer({
         </span>
       </div>
 
-      <div className="group relative min-h-64 flex-1 overflow-hidden rounded-lg bg-sunken">
+      <div
+        className={cn(
+          "group relative min-h-64 flex-1 overflow-hidden rounded-lg",
+          small ? "bg-danger/15 shadow-[inset_0_0_0_2px_var(--color-danger)]" : "bg-sunken",
+        )}
+      >
         <img
           key={`${image.file}-thumb`}
           src={image.thumb}
@@ -144,7 +164,7 @@ export function DatasetViewer({
         <NavButton side="right" disabled={at === images.length - 1} onClick={() => go(1)} />
       </div>
 
-      <Strip images={images} index={at} onPick={onIndex} />
+      <Strip images={images} index={at} trainingSize={trainingSize} onPick={onIndex} />
 
       {/* Side by side while there's room for both, else the details under the caption. */}
       <div className="flex flex-wrap gap-3">
@@ -195,10 +215,12 @@ export function DatasetViewer({
 function Strip({
   images,
   index,
+  trainingSize,
   onPick,
 }: {
   images: DatasetImage[];
   index: number;
+  trainingSize: number | null;
   onPick: (index: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -240,6 +262,13 @@ function Strip({
                 draggable={false}
                 className="size-full object-cover"
               />
+              {underSize(item, trainingSize) ? (
+                <span
+                  role="img"
+                  aria-label="Under the training size"
+                  className="absolute inset-x-0 bottom-0 h-1 bg-danger"
+                />
+              ) : null}
             </button>
           );
         })}

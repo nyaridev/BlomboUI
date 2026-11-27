@@ -112,6 +112,14 @@ describe("datasetEntry", () => {
     expect(entry).not.toHaveProperty("loss_multiplier");
   });
 
+  it("trains a part at its own size when it has one, else at the job's", () => {
+    const sized = DatasetSettings.parse({ trainingSize: 768 });
+    expect(datasetEntry({ ...part, settings: sized }, concept, 1024).resolution).toEqual([768]);
+    expect(
+      datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024).resolution,
+    ).toEqual([1024]);
+  });
+
   it("turns a library part's settings into ai-toolkit's dataset options", () => {
     const settings = DatasetSettings.parse({
       lossWeight: 0.5,

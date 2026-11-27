@@ -1,6 +1,6 @@
 import type { DatasetImage } from "@shared/training";
 import { describe, expect, it } from "vitest";
-import { captionCounts, imageFacts, ratioLabel } from "./imageFacts";
+import { captionCounts, imageFacts, ratioLabel, underSize } from "./imageFacts";
 
 const image = (over: Partial<DatasetImage> = {}): DatasetImage => ({
   file: "a.jpg",
@@ -26,13 +26,21 @@ describe("dataset image facts", () => {
     expect(captionCounts("  ")).toEqual({ tags: 0, words: 0 });
   });
 
-  it("warns about small images, missing captions and duplicates", () => {
+  it("marks an image under the training size only when the dataset has one", () => {
+    expect(underSize(image({ width: 400, height: 600 }), 512)).toBe(true);
+    expect(underSize(image({ width: 512, height: 600 }), 512)).toBe(false);
+    expect(underSize(image({ width: 400, height: 600 }), null)).toBe(false);
+    expect(underSize(image({ width: null, height: null }), 512)).toBe(false);
+  });
+
+  it("warns about images under the training size, missing captions and duplicates", () => {
     const facts = imageFacts(
       image({ width: 400, height: 600, caption: null }),
       "The same picture: b.jpg",
+      512,
     );
     expect(facts.filter((f) => f.warn).map((f) => f.label)).toEqual([
-      "Small",
+      "Too small",
       "Caption",
       "Duplicate",
     ]);

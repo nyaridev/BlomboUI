@@ -81,11 +81,14 @@ export function DatasetSettingsPanel({
   name,
   settings,
   images,
+  under,
 }: {
   name: string;
   settings: DatasetSettings;
   /** How many images the dataset has, for what the repeats come to. */
   images: number;
+  /** How many are under its training size. */
+  under: number;
 }) {
   const profileId = useSession((s) => s.profileId);
   const timer = useRef<number | undefined>(undefined);
@@ -108,18 +111,21 @@ export function DatasetSettingsPanel({
         });
     }, 400);
   };
-  return <DatasetSettingsForm settings={settings} images={images} onChange={set} />;
+  return <DatasetSettingsForm settings={settings} images={images} under={under} onChange={set} />;
 }
 
 /** The settings as a form; `onChange` gets each change as a patch. */
 export function DatasetSettingsForm({
   settings: s,
   images,
+  under = null,
   disabled = false,
   onChange: set,
 }: {
   settings: DatasetSettings;
   images: number;
+  /** How many images are under the training size, when that's known. */
+  under?: number | null;
   disabled?: boolean;
   onChange: (patch: Partial<DatasetSettings>) => void;
 }) {
@@ -199,6 +205,40 @@ export function DatasetSettingsForm({
             />
           </Row>
         )}
+        <Row
+          label="Training size"
+          tip="Train these images at this size instead of the job's resolution. Images shorter than it on a side are marked red: training scales them up, so they may look soft."
+          active={s.trainingSize !== null}
+          note={
+            s.trainingSize !== null && under !== null
+              ? under
+                ? `${under} image${under === 1 ? "" : "s"} under it`
+                : "None under it"
+              : null
+          }
+        >
+          <div className="flex items-center gap-2">
+            {s.trainingSize !== null ? (
+              <NumberField
+                label="Training size"
+                value={s.trainingSize}
+                min={256}
+                max={4096}
+                step={64}
+                unit="px"
+                size="sm"
+                className="w-24"
+                onChange={(trainingSize) => set({ trainingSize })}
+              />
+            ) : null}
+            <Switch
+              checked={s.trainingSize !== null}
+              onCheckedChange={(on) => set({ trainingSize: on ? 512 : null })}
+              label="Training size"
+              size="sm"
+            />
+          </div>
+        </Row>
         <Row
           label="Loss weight"
           tip="How much these images count against the job's other parts. 1 is even; lower for regularization images."

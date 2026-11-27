@@ -46,6 +46,7 @@ import {
   revealDataset,
   useDatasetBatch,
 } from "./datasetActions";
+import { GroupHeader } from "./GroupHeader";
 import { useTrainingUi } from "./state";
 
 export function DatasetList({
@@ -78,6 +79,9 @@ export function DatasetList({
   // Until the saved groups are here, every change would save the list without them.
   const ready = stored !== undefined;
   const canDrag = ready && !searching;
+  const collapsed = useTrainingUi((s) => s.collapsed);
+  const toggleGroup = useTrainingUi((s) => s.toggleGroup);
+  const folded = (g: DatasetGroup) => !!collapsed[`datasets:${g.id}`];
   const shown = visibleRows(rows, query);
 
   const save = (next: DatasetGroupsFile) => {
@@ -108,6 +112,15 @@ export function DatasetList({
     };
   });
   const dragging = items.some((s) => s.dragging);
+  // A folded group hides its datasets (not while searching); a row being dragged stays.
+  const hidden = rows.map(() => false);
+  if (!searching) {
+    let fold = false;
+    for (const [i, r] of rows.entries()) {
+      if (r.kind === "group") fold = folded(r.group);
+      else hidden[i] = fold && !items[i]?.dragging;
+    }
+  }
   const wasDragging = useRef(false);
   useEffect(() => {
     if (wasDragging.current && !dragging && dragOrder) {
@@ -252,7 +265,7 @@ export function DatasetList({
       {/* Room around the rows, so a dragged row's outline isn't cut off by the scrolling. */}
       <ul className="scroll-quiet -mx-1 flex min-h-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto px-1 py-0.5">
         {rows.map((r, i) => {
-          if (!shown[i]) return null;
+          if (!shown[i] || hidden[i]) return null;
           const item = items[i] as Sortable;
           if (r.kind === "group") {
             const next = rows.slice(i + 1).findIndex((x) => x.kind === "group");
@@ -267,23 +280,26 @@ export function DatasetList({
                 onContextMenu={(e) => openContextMenu(e, menu)}
                 className="group/header pt-2"
               >
-                <div className="flex h-7 items-center gap-1.5 pr-0.5 pl-2">
-                  <Icon name="folder" size={13} className="shrink-0 text-fg-4" />
-                  <span className="label-caps min-w-0 flex-1 truncate">{r.group.name}</span>
-                  <Menu
-                    trigger={
-                      <IconButton
-                        icon="more-horizontal"
-                        size="sm"
-                        label={`More for ${r.group.name}`}
-                        className="opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-                      />
-                    }
-                    items={menu}
-                  />
-                </div>
+                <GroupHeader
+                  name={r.group.name}
+                  open={searching || !folded(r.group)}
+                  onToggle={() => toggleGroup(`datasets:${r.group.id}`)}
+                  actions={
+                    <Menu
+                      trigger={
+                        <IconButton
+                          icon="more-horizontal"
+                          size="sm"
+                          label={`More for ${r.group.name}`}
+                          className="opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                        />
+                      }
+                      items={menu}
+                    />
+                  }
+                />
                 {/* An empty group's slot: a dataset dragged onto it goes in. */}
-                {!inside && !searching ? (
+                {!inside && !searching && !folded(r.group) ? (
                   <div className="mx-2 mt-0.5 mb-1 h-6 rounded-md border border-dashed border-line" />
                 ) : null}
               </li>

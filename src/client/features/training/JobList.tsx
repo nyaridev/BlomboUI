@@ -1,6 +1,7 @@
 /**
  * The Jobs view's list in its fixed groups (jobFacts' jobGroups: the ones being worked on, then
- * Not started, then Done, each newest first): each row its cover, name, status, the steps it
+ * Not started, then Done, each newest first; Not started and Done fold away like the dataset
+ * list's groups): each row its cover, name, status, the steps it
  * trains (and what they come to in epochs, or how far a run got) and when it was made. Right-click a
  * row for Start / Continue or Stop, Open folder, Clone and Delete. Delete's question is
  * DeleteJobDialog, which the job panel's menu opens too.
@@ -12,8 +13,10 @@ import { queryClient } from "@client/lib/queries";
 import { Button, Dialog, type MenuEntry, openContextMenu, toast } from "@client/ui";
 import type { TrainingConcept, TrainingJob } from "@shared/training";
 import { Fragment, useState } from "react";
+import { GroupHeader } from "./GroupHeader";
 import { queuePlace, revealJob, StatusBadge } from "./JobPanel";
 import { epochsText, type JobGroup, jobDate, jobEpochs } from "./jobFacts";
+import { useTrainingUi } from "./state";
 
 const act = (run: () => Promise<unknown>) =>
   run()
@@ -39,6 +42,8 @@ export function JobList({
   onClone: (job: TrainingJob) => void;
   onDelete: (job: TrainingJob) => void;
 }) {
+  const collapsed = useTrainingUi((s) => s.collapsed);
+  const toggleGroup = useTrainingUi((s) => s.toggleGroup);
   const menu = (j: TrainingJob): MenuEntry[] => {
     const { status } = j.job;
     const held = status === "running" || status === "queued";
@@ -93,14 +98,14 @@ export function JobList({
         <Fragment key={g.id}>
           {g.label ? (
             <li className="pt-2">
-              <div className="flex h-7 items-center gap-1.5 pr-2 pl-2">
-                <Icon name="folder" size={13} className="shrink-0 text-fg-4" />
-                <span className="label-caps min-w-0 flex-1 truncate">{g.label}</span>
-                <span className="text-2xs text-fg-4 tabular">{g.jobs.length}</span>
-              </div>
+              <GroupHeader
+                name={g.label}
+                open={!collapsed[`jobs:${g.id}`]}
+                onToggle={() => toggleGroup(`jobs:${g.id}`)}
+              />
             </li>
           ) : null}
-          {g.jobs.map((j) => {
+          {(collapsed[`jobs:${g.id}`] ? [] : g.jobs).map((j) => {
             const { status, settings } = j.job;
             const p = j.progress;
             const place = status === "queued" ? placeOf(j.name) : null;

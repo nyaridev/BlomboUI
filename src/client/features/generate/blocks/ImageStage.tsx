@@ -310,7 +310,6 @@ export function ImageStage() {
           count={results.length}
           index={results.indexOf(current as Result)}
           onIndex={(i) => setSelected(results[i]?.key ?? null)}
-          wrap
           keys
           tileLabel={(i) => `Show result, seed ${results[i]?.job.seed ?? "unknown"}`}
           onTileAuxClick={(i, e) => {

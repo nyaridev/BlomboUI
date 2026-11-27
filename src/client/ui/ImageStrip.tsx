@@ -1,6 +1,7 @@
 /**
  * The strip of small pictures under a picture: a previous and a next button on its sides as tall
- * as the strip, and every picture as a tile between them, the one on show framed in the accent.
+ * as the strip (past the last picture comes the first, and the other way round), and every
+ * picture as a tile between them, the one on show framed in the accent.
  * Only the tiles in view are drawn, so it takes any number. It has no scrollbar: the mouse wheel
  * scrolls it sideways, and the picked tile scrolls into view. Tiles never take focus (a click
  * shows the picture and focus stays where it was), so no second frame is left on a tile and Enter
@@ -29,7 +30,6 @@ export function ImageStrip({
   onTileAuxClick,
   tileClassName,
   tile = { width: 64, height: 64 },
-  wrap = false,
   keys = false,
   prevLabel = "Previous image",
   nextLabel = "Next image",
@@ -48,8 +48,6 @@ export function ImageStrip({
   /** More classes for a tile (a queued one dimmed). */
   tileClassName?: (index: number) => string | false | undefined;
   tile?: { width: number; height: number };
-  /** Past the last picture comes the first, and the other way round. */
-  wrap?: boolean;
   /** ← / → anywhere on the page while it's on screen. */
   keys?: boolean;
   prevLabel?: string;
@@ -69,9 +67,8 @@ export function ImageStrip({
   }, [index, count, v]);
 
   const step = (dir: 1 | -1) => {
-    const next = index + dir;
-    if (next >= 0 && next < count) onIndex(next);
-    else if (wrap && count > 0) onIndex((next + count) % count);
+    // Past the last picture comes the first, and the other way round.
+    if (count > 0) onIndex((index + dir + count) % count);
   };
   const latest = useRef(step);
   latest.current = step;
@@ -111,7 +108,7 @@ export function ImageStrip({
         label={prevLabel}
         size="tall"
         variant="secondary"
-        disabled={!wrap && index <= 0}
+        disabled={count < 2}
         onClick={() => step(-1)}
       />
       <div
@@ -155,7 +152,7 @@ export function ImageStrip({
         label={nextLabel}
         size="tall"
         variant="secondary"
-        disabled={!wrap && index >= count - 1}
+        disabled={count < 2}
         onClick={() => step(1)}
       />
     </div>

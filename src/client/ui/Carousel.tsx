@@ -158,7 +158,6 @@ export function Carousel({
           count={count}
           index={index}
           onIndex={setIndex}
-          wrap
           tile={{ width: 44, height: 56 }}
           tileLabel={(i) => `Image ${i + 1}${images[i]?.nsfw ? " (NSFW)" : ""}`}
           renderTile={(i) => {

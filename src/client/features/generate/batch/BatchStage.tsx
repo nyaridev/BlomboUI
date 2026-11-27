@@ -202,7 +202,6 @@ function Strip({
       count={run.items.length}
       index={index}
       onIndex={onPick}
-      wrap
       keys
       prevLabel="Previous file"
       nextLabel="Next file"

@@ -1,6 +1,6 @@
 /**
  * The Design Lab's ImageStrip: thirty tiles from the sample pictures, the picked one framed, side
- * buttons that stop at either end (and a strip that wraps around), the mouse wheel scrolling it.
+ * buttons that go round from the last to the first, the mouse wheel scrolling it; and a short one.
  * Kept out of DesignLab.tsx, which is long.
  */
 import { type CarouselImage, ImageStrip } from "@client/ui";
@@ -27,7 +27,6 @@ export function StripLab({ samples }: { samples: CarouselImage[] }) {
         count={4}
         index={looped}
         onIndex={setLooped}
-        wrap
         tile={{ width: 44, height: 56 }}
         tileLabel={(i) => `Sample ${i + 1}`}
         renderTile={tile}

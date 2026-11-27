@@ -52,10 +52,8 @@ export function DatasetViewer({
   const edit = useCropEdit(dataset, image, trainingSize);
   const latest = useRef(edit);
   latest.current = edit;
-  const go = (step: number) => {
-    const next = at + step;
-    if (next >= 0 && next < images.length) onIndex(next);
-  };
+  // Past the last image comes the first, as in the strip.
+  const go = (step: number) => onIndex((at + step + images.length) % images.length);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -193,8 +191,8 @@ export function DatasetViewer({
             />
           </>
         )}
-        <NavButton side="left" disabled={at === 0} onClick={() => go(-1)} />
-        <NavButton side="right" disabled={at === images.length - 1} onClick={() => go(1)} />
+        <NavButton side="left" disabled={images.length < 2} onClick={() => go(-1)} />
+        <NavButton side="right" disabled={images.length < 2} onClick={() => go(1)} />
       </div>
 
       <Strip images={images} index={at} trainingSize={trainingSize} onPick={onIndex} />

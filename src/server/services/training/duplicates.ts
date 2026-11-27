@@ -226,7 +226,11 @@ export class DuplicateCheck {
     // Candidates by shape: now the colors decide, a quick look on the small copies first.
     const sa = a.small;
     const sb = b.small;
-    const wholeLooks = whole && roughlySame(sa, sb, fittedBox(sa, sb), whole.kind === "mirrored");
+    // Both ways round: a picture alike left and right can look like its mirror image in shape
+    // (or the other way), so the colors decide which it is.
+    const turns = whole ? (whole.kind === "mirrored" ? [true, false] : [false, true]) : [];
+    const wholeTurns = turns.filter((m) => roughlySame(sa, sb, fittedBox(sa, sb), m));
+    const wholeLooks = wholeTurns.length > 0;
     /** A part worth a look: not nearly all of the other when the whole passed already. */
     const part = (m: CropMatch | null, part: Picture, of: Picture, ofFp: Fingerprint) => {
       if (!m) return false;
@@ -241,9 +245,14 @@ export class DuplicateCheck {
     if (!wholeLooks && !tries.length) return null;
     const [pa, pb] = await Promise.all([this.color(fileA, a), this.color(fileB, b)]);
     if (!pa || !pb) return null;
-    if (whole && wholeLooks) {
-      const r = judge(pa, pb, fittedBox(pa, pb), whole.kind === "mirrored");
-      if (r.same) return { kind: whole.kind, score: r.alike, swap: false };
+    for (const mirrored of wholeTurns) {
+      const r = judge(pa, pb, fittedBox(pa, pb), mirrored);
+      if (r.same)
+        return {
+          kind: mirrored ? ("mirrored" as const) : ("same-picture" as const),
+          score: r.alike,
+          swap: false,
+        };
     }
     /** A crop found on the gray copies, its box moved to the color copy's pixels. */
     const crop = (part: Picture, of: Picture, ofFp: Fingerprint, m: CropMatch) =>

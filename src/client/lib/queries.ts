@@ -123,8 +123,10 @@ export const qk = {
   trainingDataset: (profileId: string | null, name: string) =>
     ["training-datasets", profileId, name] as const,
   /** By the dataset's files (names and sizes): a change to them, from anywhere, checks again. */
+  // Not under "training-datasets": refreshing the datasets mustn't refetch it (a late answer
+  // could land after the live message that says the check finished).
   datasetDuplicates: (profileId: string | null, name: string) =>
-    ["training-datasets", profileId, name, "duplicates"] as const,
+    ["dataset-duplicates", profileId, name] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -935,6 +937,7 @@ export function useDatasetDuplicates(name: string) {
     queryKey: qk.datasetDuplicates(profileId, name),
     queryFn: () => api.datasetDuplicates(name),
     enabled: profileId !== null,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

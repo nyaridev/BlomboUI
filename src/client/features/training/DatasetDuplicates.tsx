@@ -179,7 +179,10 @@ export function DuplicatesView({
         if (!keep) return null;
         const removable = removableCopies([g]).length;
         return (
-          <Panel key={g.keep} className="flex flex-col gap-3 p-3">
+          <Panel
+            key={g.keep}
+            className="flex flex-col gap-3 p-3 [contain-intrinsic-size:auto_16rem] [content-visibility:auto]"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-sm text-fg">
                 <span className="font-mono">{g.keep}</span>

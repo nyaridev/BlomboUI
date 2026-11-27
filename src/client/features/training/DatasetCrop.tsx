@@ -10,6 +10,7 @@
  * image in cropped (services/training/datasets.ts).
  */
 import { api } from "@client/lib/api";
+import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { toast } from "@client/ui";
@@ -20,7 +21,6 @@ import {
   type TrainingSize,
   trainingCrop,
 } from "@shared/training";
-import type { CSSProperties } from "react";
 import { create } from "zustand";
 
 /** An image with the crop it trains with (`crop`) and the one saved for it (`saved`). */
@@ -32,13 +32,46 @@ export const withTrainingCrops = (
 ): ShownImage[] =>
   images.map((i) => ({ ...i, saved: i.crop, crop: trainingCrop(i, i.crop, size) }));
 
-/** A thumbnail shown cropped (the picture is the same; only its view box changes). */
-export function cropStyle(image: DatasetImage): CSSProperties | undefined {
+/**
+ * An image's thumbnail as it trains, whole inside its (square) tile: with a crop, a box of the
+ * crop's shape showing only that part of the picture (positioned, not object-view-box, which
+ * browsers don't agree on).
+ */
+export function CroppedThumb({ image }: { image: DatasetImage }) {
   const { crop, width, height } = image;
-  if (!crop || !width || !height) return undefined;
-  const p = (n: number, of: number) => `${((n / of) * 100).toFixed(3)}%`;
-  const inset = `inset(${p(crop.y, height)} ${p(width - crop.x - crop.w, width)} ${p(height - crop.y - crop.h, height)} ${p(crop.x, width)})`;
-  return { objectViewBox: inset } as CSSProperties;
+  if (!crop || !width || !height)
+    return (
+      <img
+        src={image.thumb}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        className="size-full object-contain"
+      />
+    );
+  const pct = (n: number, of: number) => `${(n / of) * 100}%`;
+  return (
+    <span className="grid size-full place-items-center">
+      <span
+        className={cn("relative block overflow-hidden", crop.h >= crop.w ? "h-full" : "w-full")}
+        style={{ aspectRatio: `${crop.w} / ${crop.h}` }}
+      >
+        <img
+          src={image.thumb}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          className="absolute max-w-none"
+          style={{
+            width: pct(width, crop.w),
+            height: pct(height, crop.h),
+            left: pct(-crop.x, crop.w),
+            top: pct(-crop.y, crop.h),
+          }}
+        />
+      </span>
+    </span>
+  );
 }
 
 type Saved = ImageCrop | null;

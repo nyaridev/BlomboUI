@@ -13,7 +13,7 @@ import { type DatasetImage, type TrainingSize, trainingSizeText } from "@shared/
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { cropStyle, type ShownImage, useCropEdit } from "./DatasetCrop";
+import { CroppedThumb, type ShownImage, useCropEdit } from "./DatasetCrop";
 import { captionCounts, imageFacts, underSize } from "./imageFacts";
 
 /** Keys belong to a field being typed in. */
@@ -325,14 +325,7 @@ function Strip({
               )}
               style={{ left: col.start, width: TILE, height: TILE }}
             >
-              <img
-                src={item.thumb}
-                alt=""
-                loading="lazy"
-                draggable={false}
-                className="size-full object-contain"
-                style={cropStyle(item)}
-              />
+              <CroppedThumb image={item} />
               {underSize(item, trainingSize) ? (
                 <span
                   role="img"

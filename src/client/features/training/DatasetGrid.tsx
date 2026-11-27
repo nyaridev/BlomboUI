@@ -19,7 +19,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { cropStyle } from "./DatasetCrop";
+import { CroppedThumb } from "./DatasetCrop";
 import { sizeBadge, underSize } from "./imageFacts";
 
 const GAP = 12;
@@ -133,7 +133,7 @@ function Cell({
       <div
         className={cn(
           "relative aspect-square overflow-hidden rounded-md [content-visibility:auto]",
-          small ? "bg-danger/20 shadow-[inset_0_0_0_2px_var(--color-danger)]" : "bg-sunken",
+          small ? "bg-danger/20" : "bg-sunken",
           picked && "ring-2 ring-accent ring-offset-2 ring-offset-bg",
         )}
       >
@@ -144,14 +144,7 @@ function Cell({
           aria-pressed={picked || undefined}
           className="block size-full focus-ring"
         >
-          <img
-            src={image.thumb}
-            alt=""
-            loading="lazy"
-            draggable={false}
-            className="size-full object-contain"
-            style={cropStyle(image)}
-          />
+          <CroppedThumb image={image} />
         </button>
         <button
           type="button"
@@ -162,6 +155,13 @@ function Cell({
         >
           <Icon name="trash" size={13} />
         </button>
+        {/* Over the picture, so one that fills the tile never covers it. */}
+        {small ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-md shadow-[inset_0_0_0_2px_var(--color-danger)]"
+          />
+        ) : null}
         <div className="pointer-events-none absolute top-1.5 left-1.5 flex items-center gap-1">
           {picked ? (
             <span className="grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">

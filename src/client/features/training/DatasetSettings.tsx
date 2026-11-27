@@ -138,6 +138,11 @@ export function DatasetSettingsForm({
     />
   );
   const keepsTags = s.shuffleTags || s.tagDropout > 0;
+  const sized = s.trainingSize !== null;
+  // Shown while off too, at what turning it on would set: the last size it had, else 512 × 512.
+  const lastSize = useRef({ width: 512, height: 512 });
+  if (s.trainingSize) lastSize.current = s.trainingSize;
+  const size = s.trainingSize ?? lastSize.current;
 
   return (
     // A disabled fieldset turns off every control in it (a running job's copy).
@@ -205,40 +210,6 @@ export function DatasetSettingsForm({
             />
           </Row>
         )}
-        <Row
-          label="Training size"
-          tip="Train these images at this size instead of the job's resolution. Images shorter than it on a side are marked red: training scales them up, so they may look soft."
-          active={s.trainingSize !== null}
-          note={
-            s.trainingSize !== null && under !== null
-              ? under
-                ? `${under} image${under === 1 ? "" : "s"} under it`
-                : "None under it"
-              : null
-          }
-        >
-          <div className="flex items-center gap-2">
-            {s.trainingSize !== null ? (
-              <NumberField
-                label="Training size"
-                value={s.trainingSize}
-                min={256}
-                max={4096}
-                step={64}
-                unit="px"
-                size="sm"
-                className="w-24"
-                onChange={(trainingSize) => set({ trainingSize })}
-              />
-            ) : null}
-            <Switch
-              checked={s.trainingSize !== null}
-              onCheckedChange={(on) => set({ trainingSize: on ? 512 : null })}
-              label="Training size"
-              size="sm"
-            />
-          </div>
-        </Row>
         <Row
           label="Loss weight"
           tip="How much these images count against the job's other parts. 1 is even; lower for regularization images."
@@ -332,6 +303,53 @@ export function DatasetSettingsForm({
           />
         </Row>
       </Section>
+
+      <Section title="Training size" icon="aspect-ratio">
+        <Row
+          label="Train at its own size"
+          tip="Train these images at this size instead of the job's resolution. Images narrower or shorter than it are marked red: training scales them up, so they may look soft."
+          active={sized}
+          note={
+            sized && under !== null
+              ? under
+                ? `${under} image${under === 1 ? "" : "s"} under it`
+                : "None under it"
+              : null
+          }
+        >
+          <Switch
+            checked={sized}
+            onCheckedChange={(on) => set({ trainingSize: on ? size : null })}
+            label="Train at its own size"
+            size="sm"
+          />
+        </Row>
+        {(["width", "height"] as const).map((side) => (
+          <Row
+            key={side}
+            label={side === "width" ? "Width" : "Height"}
+            tip={
+              sized
+                ? "ai-toolkit trains each image at about this area, keeping its shape."
+                : "Turn on Train at its own size to use it."
+            }
+            dim={!sized}
+          >
+            <NumberField
+              label={`Training ${side}`}
+              value={size[side]}
+              min={256}
+              max={4096}
+              step={64}
+              unit="px"
+              size="sm"
+              className="w-28"
+              disabled={!sized}
+              onChange={(v) => set({ trainingSize: { ...size, [side]: v } })}
+            />
+          </Row>
+        ))}
+      </Section>
     </fieldset>
   );
 }
@@ -343,7 +361,7 @@ function Section({
   children,
 }: {
   title: string;
-  icon: "steps" | "image" | "text";
+  icon: "steps" | "image" | "text" | "aspect-ratio";
   children: ReactNode;
 }) {
   return (

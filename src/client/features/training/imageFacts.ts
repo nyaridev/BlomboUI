@@ -4,16 +4,19 @@
  * be scaled up, its file, its caption's tags, and what the duplicate check found.
  */
 import { formatBytes } from "@client/lib/number";
-import { type DatasetImage, trainedSize } from "@shared/training";
+import { type DatasetImage, type TrainingSize, trainedSize } from "@shared/training";
 
 /**
  * Shorter than the dataset's training size on a side (when it has one), as it trains (its crop,
  * if it has one): training scales it up.
  */
-export function underSize(image: DatasetImage, size: number | null): boolean {
+export function underSize(image: DatasetImage, size: TrainingSize | null): boolean {
   const { width: w, height: h } = trainedSize(image);
-  return size !== null && !!w && !!h && Math.min(w, h) < size;
+  return size !== null && !!w && !!h && (w < size.width || h < size.height);
 }
+
+/** 512 × 768 */
+export const sizeText = (size: TrainingSize) => `${size.width} × ${size.height}`;
 
 const RATIOS: [number, number][] = [
   [1, 1],
@@ -63,7 +66,7 @@ export interface Fact {
 export function imageFacts(
   image: DatasetImage,
   duplicate: string | null,
-  size: number | null = null,
+  size: TrainingSize | null = null,
 ): Fact[] {
   const facts: Fact[] = [];
   const { width: w, height: h } = trainedSize(image);
@@ -74,10 +77,10 @@ export function imageFacts(
       facts.push({ label: "Cropped to", value: `${w} × ${h} px · ${mp.toFixed(1)} MP` });
     } else facts.push({ label: "Size", value: `${w} × ${h} px · ${mp.toFixed(1)} MP` });
     facts.push({ label: "Shape", value: ratioLabel(w, h) });
-    if (underSize(image, size))
+    if (size && underSize(image, size))
       facts.push({
         label: "Too small",
-        value: `${Math.min(w, h)} px on its short side, under the training size (${size} px): it's scaled up, so it may look soft`,
+        value: `Under the training size (${sizeText(size)} px): it's scaled up, so it may look soft`,
         warn: true,
       });
   } else facts.push({ label: "Size", value: "Couldn't read it", warn: true });

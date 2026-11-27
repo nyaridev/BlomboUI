@@ -9,12 +9,12 @@
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { CropBox, IconButton, TextArea } from "@client/ui";
-import type { DatasetImage } from "@shared/training";
+import type { DatasetImage, TrainingSize } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
 import { CropBar, type CropDraft, cropStyle, ratioOf, startCrop } from "./DatasetCrop";
-import { captionCounts, imageFacts, underSize } from "./imageFacts";
+import { captionCounts, imageFacts, sizeText, underSize } from "./imageFacts";
 
 /** Arrow keys belong to a field being typed in. */
 const typing = (el: EventTarget | null) =>
@@ -40,7 +40,7 @@ export function DatasetViewer({
   /** Each image's duplicate note (duplicateGroups.ts). */
   duplicateOf: Map<string, string>;
   /** The dataset's training size: images shorter than it on a side are marked. */
-  trainingSize: number | null;
+  trainingSize: TrainingSize | null;
   onFullScreen: () => void;
   onRemove: (image: DatasetImage) => void;
 }) {
@@ -108,7 +108,7 @@ export function DatasetViewer({
           onDone={() => setCrop(null)}
         />
       ) : (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           <IconButton
             icon="chevron-left"
             size="sm"
@@ -131,13 +131,13 @@ export function DatasetViewer({
           <span className="min-w-0 truncate font-mono text-xs text-fg" title={image.file}>
             {image.file}
           </span>
-          {small ? (
+          {small && trainingSize ? (
             <span
-              title={`Under the training size (${trainingSize} px) on its short side: training scales it up`}
+              title={`Under the training size (${sizeText(trainingSize)} px): training scales it up`}
               className="flex shrink-0 items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger"
             >
               <Icon name="info" size={11} />
-              Under {trainingSize} px
+              Under {sizeText(trainingSize)}
             </span>
           ) : null}
           {image.crop ? (
@@ -296,7 +296,7 @@ function Strip({
 }: {
   images: DatasetImage[];
   index: number;
-  trainingSize: number | null;
+  trainingSize: TrainingSize | null;
   onPick: (index: number) => void;
   /** While cropping: the image stays. */
   disabled: boolean;

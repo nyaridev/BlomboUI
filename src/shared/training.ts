@@ -161,6 +161,20 @@ export const BALANCE_MODES = ["repeats", "samples"] as const;
  * change its own copy of a part's settings (`JobsService.setPartSettings`). Caption dropout comes
  * from the job's concept.
  */
+/** A dataset's training size, width × height in pixels. */
+export const TrainingSize = z.object({
+  width: z.number().int().min(256).max(4096),
+  height: z.number().int().min(256).max(4096),
+});
+export type TrainingSize = z.infer<typeof TrainingSize>;
+
+/**
+ * The one resolution ai-toolkit takes per dataset for a training size: the side of a square of
+ * the same area, to 64 px (its buckets keep each image's shape at about that area).
+ */
+export const trainingResolution = (size: TrainingSize): number =>
+  Math.min(4096, Math.max(256, Math.round(Math.sqrt(size.width * size.height) / 64) * 64));
+
 export const DatasetSettings = z.object({
   version: z.literal(1).default(1),
   /**
@@ -178,10 +192,22 @@ export const DatasetSettings = z.object({
   defaultCaption: z.string().max(1000).default(""),
   /**
    * Train these images at this size instead of the job's resolution (OneTrainer's resolution
-   * override, ai-toolkit's per-dataset `resolution`), and mark the ones shorter than it on a side;
-   * null: the job's, with no marks.
+   * override; ai-toolkit's per-dataset `resolution`, `trainingResolution`), and mark the ones
+   * narrower or shorter than it; null: the job's, with no marks. A single number (older files)
+   * reads as a square.
    */
-  trainingSize: z.number().int().min(256).max(4096).nullable().default(null),
+  trainingSize: z
+    .union([
+      TrainingSize,
+      z
+        .number()
+        .int()
+        .min(256)
+        .max(4096)
+        .transform((n) => ({ width: n, height: n })),
+    ])
+    .nullable()
+    .default(null),
   /** A mirrored copy of every image (flip_x: twice the images). Older files' null reads as off. */
   mirrorCopies: z.boolean().default(false),
   /** Each step flips a picture or not, at random. */

@@ -16,7 +16,7 @@ import type {
   TrainingPreset,
   TrainingTier,
 } from "../../../shared/training.ts";
-import { epochRepeats } from "../../../shared/training.ts";
+import { epochRepeats, trainingResolution } from "../../../shared/training.ts";
 
 type Json = Record<string, unknown>;
 
@@ -131,7 +131,7 @@ export function datasetEntry(
     caption_dropout_rate: concept.captionDropout,
     flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
-    resolution: [s?.trainingSize ?? resolution],
+    resolution: [s?.trainingSize ? trainingResolution(s.trainingSize) : resolution],
     num_repeats: part.repeats,
   };
   if (!s) return entry;

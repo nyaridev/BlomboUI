@@ -12,7 +12,7 @@ const SIZE = { width: 512, height: 640 };
 export function CropLab() {
   const [rect, setRect] = useState<Rect>({ x: 56, y: 80, w: 400, h: 400 });
   const [ratio, setRatio] = useState<"free" | "square">("free");
-  const [min, setMin] = useState(384);
+  const [min, setMin] = useState({ width: 384, height: 448 });
   return (
     <div className="flex max-w-xl flex-col gap-3">
       <div className="grid h-72 grid-cols-[2fr_1fr] gap-3">
@@ -48,12 +48,21 @@ export function CropLab() {
         />
         <NumberField
           size="sm"
-          label="Smallest side"
-          value={min}
-          onChange={setMin}
+          label="Smallest width"
+          value={min.width}
+          onChange={(width) => setMin({ ...min, width })}
+          min={16}
+          max={512}
+          className="w-28"
+        />
+        <NumberField
+          size="sm"
+          label="Smallest height"
+          value={min.height}
+          onChange={(height) => setMin({ ...min, height })}
           min={16}
           max={640}
-          className="w-32"
+          className="w-28"
         />
       </div>
     </div>

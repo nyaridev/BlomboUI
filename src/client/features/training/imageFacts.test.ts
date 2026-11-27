@@ -28,12 +28,16 @@ describe("dataset image facts", () => {
   });
 
   it("marks an image under the training size only when the dataset has one", () => {
-    expect(underSize(image({ width: 400, height: 600 }), 512)).toBe(true);
-    expect(underSize(image({ width: 512, height: 600 }), 512)).toBe(false);
+    const sq = { width: 512, height: 512 };
+    expect(underSize(image({ width: 400, height: 600 }), sq)).toBe(true);
+    expect(underSize(image({ width: 512, height: 600 }), sq)).toBe(false);
     expect(underSize(image({ width: 400, height: 600 }), null)).toBe(false);
-    expect(underSize(image({ width: null, height: null }), 512)).toBe(false);
+    expect(underSize(image({ width: null, height: null }), sq)).toBe(false);
+    // Width and height each: 600 × 700 is under 512 × 768 (too short), not under 768 × 512.
+    expect(underSize(image({ width: 600, height: 700 }), { width: 512, height: 768 })).toBe(true);
+    expect(underSize(image({ width: 800, height: 600 }), { width: 768, height: 512 })).toBe(false);
     // A crop counts as what trains.
-    expect(underSize(image({ crop: { x: 0, y: 0, w: 400, h: 800 } }), 512)).toBe(true);
+    expect(underSize(image({ crop: { x: 0, y: 0, w: 400, h: 800 } }), sq)).toBe(true);
   });
 
   it("gives a cropped image's file size and the crop's", () => {
@@ -49,7 +53,7 @@ describe("dataset image facts", () => {
     const facts = imageFacts(
       image({ width: 400, height: 600, caption: null }),
       "The same picture: b.jpg",
-      512,
+      { width: 512, height: 512 },
     );
     expect(facts.filter((f) => f.warn).map((f) => f.label)).toEqual([
       "Too small",

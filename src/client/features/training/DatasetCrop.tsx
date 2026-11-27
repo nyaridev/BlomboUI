@@ -17,7 +17,7 @@ import {
   toast,
   turnRect,
 } from "@client/ui";
-import type { DatasetImage } from "@shared/training";
+import type { DatasetImage, TrainingSize } from "@shared/training";
 import { type CSSProperties, useEffect, useState } from "react";
 import { refreshDatasets } from "./datasetActions";
 
@@ -74,14 +74,14 @@ export function CropBar({
   size: Bounds;
   draft: CropDraft;
   onDraft: (draft: CropDraft) => void;
-  trainingSize: number | null;
+  trainingSize: TrainingSize | null;
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState<"apply" | "remove" | null>(null);
   const across = horizontal(draft.rect);
   const w = Math.round(draft.rect.w);
   const h = Math.round(draft.rect.h);
-  const under = trainingSize !== null && Math.min(w, h) < trainingSize;
+  const under = trainingSize !== null && (w < trainingSize.width || h < trainingSize.height);
   const whole = w === size.width && h === size.height;
 
   const save = async (crop: Rect | null, what: "apply" | "remove") => {
@@ -153,10 +153,10 @@ export function CropBar({
       <span className="font-mono text-xs text-fg-2 tabular">
         {w} × {h} px
       </span>
-      {under ? (
+      {under && trainingSize ? (
         <span className="flex items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger">
           <Icon name="info" size={11} />
-          Under {trainingSize} px
+          Under {trainingSize.width} × {trainingSize.height} px
         </span>
       ) : null}
       <span className="ml-auto flex gap-1.5">

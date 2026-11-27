@@ -2,7 +2,7 @@
  * A crop box over a picture, like an image editor's: drag inside it to move it, drag a handle to
  * resize it (at a ratio when one is set), drag outside it to draw a new one; the arrow keys move
  * it (Shift for bigger steps). The rest of the picture is dimmed, the box has a rule-of-thirds
- * grid and its size in pixels, and both turn red while its short side is under `min`. A drag
+ * grid and its size in pixels, and both turn red while it's narrower or shorter than `min`. A drag
  * shows on screen and is committed on release, so one drag is one change. The picture itself is
  * never changed: the box is in its pixels (cropGeometry.ts). `readOnly` only shows the box.
  */
@@ -68,8 +68,8 @@ export function CropBox({
   onChange?: (rect: Rect) => void;
   /** Width / height to keep, or free. */
   ratio?: number | null;
-  /** The short side the crop should have at least (the training size); under it, it's red. */
-  min?: number | null;
+  /** The size the crop should have at least (the training size); under it, it's red. */
+  min?: Bounds | null;
   readOnly?: boolean;
   className?: string;
 }) {
@@ -148,7 +148,8 @@ export function CropBox({
 
   const w = Math.round(shown.w);
   const h = Math.round(shown.h);
-  const under = min !== null && Math.min(w, h) < min;
+  const under = !!min && (w < min.width || h < min.height);
+  const minText = min ? `${min.width}×${min.height}` : "";
   // A small box has its size under it (over it at the picture's bottom), not inside.
   const tight = shown.w * scale < 120 || shown.h * scale < 44;
   const low = (shown.y + shown.h) * scale > shownH - 24;
@@ -162,7 +163,7 @@ export function CropBox({
       aria-label={
         readOnly
           ? `Cropped to ${w} × ${h} px for training`
-          : `Crop box, ${w} × ${h} px${under ? `, under ${min} px` : ""}. Drag to move or resize it, or draw a new one; arrow keys move it.`
+          : `Crop box, ${w} × ${h} px${under ? `, under ${minText} px` : ""}. Drag to move or resize it, or draw a new one; arrow keys move it.`
       }
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -244,7 +245,7 @@ export function CropBox({
                 )}
               >
                 {w} × {h}
-                {under ? ` < ${min}` : ""}
+                {under ? ` < ${minText}` : ""}
               </span>
             </>
           )}

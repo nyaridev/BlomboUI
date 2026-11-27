@@ -10,12 +10,12 @@ import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useElementWidth } from "@client/lib/hooks";
 import { TextArea } from "@client/ui";
-import { type DatasetImage, trainedSize } from "@shared/training";
+import { type DatasetImage, type TrainingSize, trainedSize } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
 import { cropStyle } from "./DatasetCrop";
-import { underSize } from "./imageFacts";
+import { sizeText, underSize } from "./imageFacts";
 
 const GAP = 12;
 /** Room around the grid for a picked tile's ring, which the scroller would clip. */
@@ -40,7 +40,7 @@ export function DatasetGrid({
   /** The smallest tile width; tiles stretch to fill the row. */
   size: number;
   /** The dataset's training size: images shorter than it on a side are marked. */
-  trainingSize: number | null;
+  trainingSize: TrainingSize | null;
   picked: ReadonlySet<string>;
   onClick: (index: number, e: MouseEvent) => void;
   onRemove: (image: DatasetImage) => void;
@@ -113,7 +113,7 @@ function Cell({
   image: DatasetImage;
   duplicate: string | undefined;
   picked: boolean;
-  trainingSize: number | null;
+  trainingSize: TrainingSize | null;
   onClick: (e: MouseEvent) => void;
   onRemove: () => void;
 }) {
@@ -175,8 +175,8 @@ function Cell({
             <span
               className={cn(BADGE, "font-mono tabular", small && "bg-danger text-white")}
               title={
-                small
-                  ? `Under the training size (${trainingSize} px) on its short side: training scales it up`
+                small && trainingSize
+                  ? `Under the training size (${sizeText(trainingSize)} px): training scales it up`
                   : image.crop
                     ? "Cropped for training: this is the size it trains at"
                     : undefined
@@ -185,7 +185,7 @@ function Cell({
               {small ? <Icon name="info" size={11} /> : null}
               {image.crop && !small ? <Icon name="crop" size={11} /> : null}
               {w}×{h}
-              {small ? ` < ${trainingSize}` : ""}
+              {small && trainingSize ? ` < ${trainingSize.width}×${trainingSize.height}` : ""}
             </span>
           ) : null}
         </div>

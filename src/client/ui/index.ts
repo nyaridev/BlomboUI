@@ -51,6 +51,8 @@ export {
   ProgressBar,
   type Property,
   PropertyList,
+  type Stat,
+  StatStrip,
   TreeRow,
   Veil,
 } from "./library";

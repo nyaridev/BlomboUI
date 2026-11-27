@@ -27,11 +27,13 @@ import {
   type BaseModelPick,
   type CreateJobBody,
   CreateJobBody as CreateJobSchema,
+  DATASET_THUMB,
   DatasetSettings,
   DEFAULT_CONCEPT,
   fillTrigger,
   type JobPart,
   type LocalFilePick,
+  PART_PREVIEWS,
   parsePartFolder,
   partFolderName,
   pickTier,
@@ -59,7 +61,7 @@ import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
 import { startSettings } from "./config.ts";
-import { countImages, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
+import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
 
 /** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
 const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
@@ -232,6 +234,14 @@ export class TrainingJobs {
     const job = await this.read(dir).catch(() => null);
     const own = job?.partSettings ?? {};
     const defaults = DatasetSettings.parse({});
+    const jobPath = encodeURIComponent(path.basename(dir));
+    const ownPreviews = (folder: string, files: string[]) =>
+      files
+        .slice(0, PART_PREVIEWS)
+        .map(
+          (f) =>
+            `/api/training/jobs/${jobPath}/parts/${encodeURIComponent(folder)}/images/${encodeURIComponent(f)}?size=${DATASET_THUMB}`,
+        );
     const out: JobPart[] = [];
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith("_") || e.name.startsWith(".")) continue;
@@ -247,6 +257,7 @@ export class TrainingJobs {
         // Repeats are the folder's, whatever the copy says.
         settings: { ...(own[name] ?? defaults), repeats },
         own: name in own,
+        previews: ownPreviews(e.name, images),
       });
     }
     for (const row of job?.datasets ?? []) {
@@ -260,6 +271,9 @@ export class TrainingJobs {
       const folder = partFolderName(row.part, row.repeats);
       const images = lib?.images.length ?? 0;
       const captioned = lib?.captioned ?? 0;
+      const previews = (lib?.images ?? [])
+        .slice(0, PART_PREVIEWS)
+        .map((f) => this.datasets.urls(row.dataset, f).thumb);
       // A folder of that name made by hand gets the dataset copied into it too.
       const had = out.find((p) => p.folder === folder);
       if (had)
@@ -268,6 +282,8 @@ export class TrainingJobs {
           captioned: had.captioned + captioned,
           dataset: row.dataset,
           settings,
+          // The folder's own images first, the dataset's after them.
+          previews: [...had.previews, ...previews].slice(0, PART_PREVIEWS),
         });
       else
         out.push({
@@ -279,6 +295,7 @@ export class TrainingJobs {
           dataset: row.dataset,
           settings,
           own: row.part in own,
+          previews,
         });
     }
     return out.sort((a, b) => a.folder.localeCompare(b.folder));
@@ -577,6 +594,30 @@ export class TrainingJobs {
     const abs = resolveInside(path.join(ref.dir, "output", "samples"), file);
     const stat = await fs.stat(abs).catch(() => null);
     if (!stat) throw new HttpError(404, "That sample isn't there anymore.", "gone");
+    return this.fileOrThumb(ref, abs, stat, size);
+  }
+
+  /** An image in one of the job's dataset/ folders (a part's card), or its thumbnail. */
+  async partImageFile(
+    ref: JobRef,
+    folder: string,
+    file: string,
+    size: number | null,
+  ): Promise<string> {
+    if (path.basename(folder) !== folder || folder.startsWith(".") || folder.startsWith("_"))
+      throw new HttpError(400, "That isn't one of the job's dataset folders.", "folder");
+    const abs = resolveInside(path.join(ref.dir, "dataset", folder), imageName(file));
+    const stat = await fs.stat(abs).catch(() => null);
+    if (!stat?.isFile()) throw new HttpError(404, "That image isn't in the job's dataset.", "gone");
+    return this.fileOrThumb(ref, abs, stat, size);
+  }
+
+  private fileOrThumb(
+    ref: JobRef,
+    abs: string,
+    stat: { size: number; mtimeMs: number },
+    size: number | null,
+  ): Promise<string> | string {
     if (size === null) return abs;
     let cache = this.thumbs.get(ref.profileId);
     if (!cache) {

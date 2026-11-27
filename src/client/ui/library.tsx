@@ -1,7 +1,7 @@
 /**
  * Library controls (Phase 2): the pieces the gallery, File Info, Models and the Wildcard
  * Manager share. EmptyState, DropZone, Veil (NSFW blur with click to reveal), ProgressBar,
- * CopyButton, PropertyList and TreeRow. All of them are shown in the Design Lab.
+ * CopyButton, PropertyList, StatStrip and TreeRow. All of them are shown in the Design Lab.
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import { IconButton } from "./Button";
+import { Skeleton } from "./feedback";
 
 /* ── EmptyState ──────────────────────────────────────────────────────────── */
 
@@ -386,6 +387,53 @@ export function PropertyList({
         </div>
       ))}
     </dl>
+  );
+}
+
+/* ── StatStrip ───────────────────────────────────────────────────────────── */
+
+export interface Stat {
+  icon: IconName;
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+}
+
+/**
+ * Headline numbers as one strip of cells, four across (two on narrow screens), for the top of a
+ * dashboard. Put it in a Panel. `loading` draws skeletons in place of the values.
+ */
+export function StatStrip({
+  stats,
+  loading = false,
+  className,
+}: {
+  stats: Stat[];
+  loading?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid grid-cols-4 max-lg:grid-cols-2", className)}>
+      {stats.map((t) => (
+        <div
+          key={t.label}
+          className="flex min-w-0 flex-col gap-1.5 border-line px-4 py-3.5 not-first:border-l max-lg:border-l-0"
+        >
+          <span className="flex items-center gap-1.5 text-xs text-fg-3">
+            <Icon name={t.icon} size={13} />
+            {t.label}
+          </span>
+          {loading ? (
+            <Skeleton className="h-7 w-16" />
+          ) : (
+            <span className="truncate text-xl font-semibold tracking-tight text-fg tabular">
+              {t.value}
+            </span>
+          )}
+          {t.sub ? <span className="truncate text-xs text-fg-3">{t.sub}</span> : null}
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -8,7 +8,7 @@ import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useGoToView } from "@client/lib/hooks";
 import { useUsageStats } from "@client/lib/queries";
-import { Button, EmptyState, Panel, Skeleton, Tooltip } from "@client/ui";
+import { Button, EmptyState, Panel, Skeleton, type Stat, StatStrip, Tooltip } from "@client/ui";
 import { formatDuration, type Usage, type UsageStats } from "@shared/history";
 import { PageHeader, useCurrentProfile } from "./common";
 import { Folders, NameField, PictureButton, Since, ThemeBadge } from "./ProfileParts";
@@ -148,7 +148,7 @@ export function OverviewPage() {
       ) : (
         <>
           <Panel className="mb-6">
-            <StatStrip stats={s} />
+            <StatStrip stats={headlines(s)} loading={!s} />
           </Panel>
           <FirstRun stats={s} />
           <Activity stats={s} />
@@ -161,7 +161,7 @@ export function OverviewPage() {
 /** The four headline numbers. */
 function headlines(s: UsageStats | undefined) {
   const n = (v: number | undefined) => (v === undefined ? "—" : v.toLocaleString());
-  const out: Array<{ icon: IconName; label: string; value: string; sub?: string }> = [
+  const out: Stat[] = [
     {
       icon: "image",
       label: "Images generated",
@@ -190,33 +190,6 @@ function headlines(s: UsageStats | undefined) {
     },
   ];
   return out;
-}
-
-/** The headline numbers as one strip of cells (inside a panel). */
-function StatStrip({ stats }: { stats: UsageStats | undefined }) {
-  return (
-    <div className="grid grid-cols-4 max-lg:grid-cols-2">
-      {headlines(stats).map((t) => (
-        <div
-          key={t.label}
-          className="flex min-w-0 flex-col gap-1.5 border-line px-4 py-3.5 not-first:border-l max-lg:border-l-0"
-        >
-          <span className="flex items-center gap-1.5 text-xs text-fg-3">
-            <Icon name={t.icon} size={13} />
-            {t.label}
-          </span>
-          {stats ? (
-            <span className="truncate text-xl font-semibold tracking-tight text-fg tabular">
-              {t.value}
-            </span>
-          ) : (
-            <Skeleton className="h-7 w-16" />
-          )}
-          {t.sub ? <span className="truncate text-xs text-fg-3">{t.sub}</span> : null}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** Before the first run: what this page will show, and the way to Generate. */

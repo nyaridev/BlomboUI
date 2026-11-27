@@ -168,7 +168,10 @@ describe("training jobs", () => {
       concept: "character",
       triggerWord: "mcstyle",
     });
-    expect(await jobs.parts(clone.dir)).toEqual(await jobs.parts(source.dir));
+    // The same parts; only the pictures' addresses name the job.
+    const parts = async (dir: string) =>
+      (await jobs.parts(dir)).map(({ previews, ...p }) => ({ ...p, previews: previews.length }));
+    expect(await parts(clone.dir)).toEqual(await parts(source.dir));
     expect(await fs.readdir(path.join(clone.dir, "output"))).toEqual([]);
     await expect(
       jobs.create({ name: "clone_me_v3", preset: "sdxl", cloneOf: source.name }),
@@ -385,6 +388,11 @@ describe("training jobs", () => {
         dataset: "steve",
         settings: DatasetSettings.parse({ repeats: 20 }),
         own: false,
+        // The dataset's images until it's copied in.
+        previews: [
+          "/api/training/datasets/steve/images/a.png?size=320",
+          "/api/training/datasets/steve/images/b.png?size=320",
+        ],
       },
     ]);
     // A clone made before the first start keeps the row.
@@ -420,7 +428,21 @@ describe("training jobs", () => {
     // From then on the job has its own copy, settings too.
     await jobs.datasets.trashImage(lib, "a.png");
     await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ randomFlip: false }));
-    expect((await jobs.parts(ref.dir))[0]).toMatchObject({ images: 2, dataset: null });
+    expect((await jobs.parts(ref.dir))[0]).toMatchObject({
+      images: 2,
+      dataset: null,
+      previews: [
+        "/api/training/jobs/from_library_v1/parts/steve_20/images/a.png?size=320",
+        "/api/training/jobs/from_library_v1/parts/steve_20/images/b.png?size=320",
+      ],
+    });
+    // Its card's pictures come from its own folder, and only from there.
+    expect(await jobs.partImageFile(ref, "steve_20", "a.png", null)).toBe(
+      path.join(ref.dir, "dataset", "steve_20", "a.png"),
+    );
+    await expect(jobs.partImageFile(ref, "..", "job.json", null)).rejects.toThrow();
+    await expect(jobs.partImageFile(ref, "steve_20", "../../job.json", null)).rejects.toThrow();
+    await expect(jobs.partImageFile(ref, "steve_20", "c.png", null)).rejects.toThrow(/isn.t in/);
     expect((await jobs.read(ref.dir)).partSettings.steve).toMatchObject({ randomFlip: true });
     // Renaming the folder for other repeats keeps them: they're kept by part name.
     await fs.rename(

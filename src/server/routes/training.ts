@@ -236,6 +236,18 @@ export function trainingRoutes(deps: {
     });
   });
 
+  /** An image in one of the job's dataset folders (?size= for its thumbnail). */
+  r.get("/jobs/:name/parts/:folder/images/:file", async (c) => {
+    const size = c.req.query("size") ? Number(c.req.query("size")) : null;
+    if (size !== null && size !== DATASET_THUMB)
+      throw new HttpError(400, `Dataset thumbnails are ${DATASET_THUMB} px.`, "size");
+    const ref = await jobs.find(c.req.param("name"));
+    return sendFile(
+      await jobs.partImageFile(ref, c.req.param("folder"), c.req.param("file"), size),
+      { range: c.req.header("range") ?? null },
+    );
+  });
+
   /** Copy one of the job's LoRAs into the models folder's loras/trained/. */
   r.post("/jobs/:name/loras", async (c) => {
     const { file } = await readJson(c, CopyLoraBody);

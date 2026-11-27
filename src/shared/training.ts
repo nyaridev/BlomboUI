@@ -383,6 +383,9 @@ export const TrainingJobFile = z.object({
 });
 export type TrainingJobFile = z.infer<typeof TrainingJobFile>;
 
+/** How many thumbnails a job part carries for its card. */
+export const PART_PREVIEWS = 4;
+
 /** One folder in a job's dataset/, or a library dataset that becomes one on the first start. */
 export const JobPart = z.object({
   folder: z.string(),
@@ -396,6 +399,8 @@ export const JobPart = z.object({
   settings: DatasetSettings,
   /** The job has its own copy of the settings (`partSettings`). */
   own: z.boolean(),
+  /** Thumbnails of its first few images (PART_PREVIEWS): its own folder's, else its dataset's. */
+  previews: z.array(z.string()).default([]),
 });
 export type JobPart = z.infer<typeof JobPart>;
 

@@ -39,16 +39,15 @@ export function epochsText(n: number): string {
 /** "about 3.3 epochs", "about 1 epoch". */
 export const epochsLabel = (n: number): string => `about ${epochsText(n)}`;
 
-/** "Nov 27, 14:05", with the year when it isn't this one. */
-export function jobDate(iso: string, now = new Date()): string {
+/** "Nov 27, 14:05" ("Nov 27" without the time), with the year when it isn't this one. */
+export function jobDate(iso: string, { time = true, now = new Date() } = {}): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-    hour: "2-digit",
-    minute: "2-digit",
+    ...(time ? { hour: "2-digit", minute: "2-digit" } : {}),
   });
 }
 

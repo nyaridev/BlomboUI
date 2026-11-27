@@ -63,6 +63,7 @@ import {
   Spinner,
   Splitter,
   StarRating,
+  StatStrip,
   StatusDot,
   Switch,
   Tabs,
@@ -1802,6 +1803,29 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                     { label: "Empty", value: null },
                   ]}
                 />
+              </Row>
+              <Row label="StatStrip">
+                <Panel className="w-full">
+                  <StatStrip
+                    stats={[
+                      { icon: "steps", label: "Steps", value: "1,200", sub: "about 12 epochs" },
+                      { icon: "image", label: "Images", value: 48, sub: "46 captioned" },
+                      { icon: "layers", label: "Model", value: "SDXL", sub: "Character" },
+                      { icon: "calendar", label: "Made", value: "Nov 27", sub: "Not started yet" },
+                    ]}
+                  />
+                </Panel>
+              </Row>
+              <Row label="StatStrip loading">
+                <Panel className="w-full">
+                  <StatStrip
+                    loading
+                    stats={[
+                      { icon: "steps", label: "Steps", value: "" },
+                      { icon: "image", label: "Images", value: "" },
+                    ]}
+                  />
+                </Panel>
               </Row>
               <Row label="TreeRow">
                 <div className="w-64 rounded-md border border-line bg-surface p-1.5">

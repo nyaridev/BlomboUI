@@ -195,7 +195,7 @@ async function writeTrained(
 }
 
 /** A plain image file name from a request, or a 400. */
-function imageName(file: string): string {
+export function imageName(file: string): string {
   if (path.basename(file) !== file || !DATASET_IMAGE.test(file))
     throw new HttpError(400, "Only PNG, JPEG and WebP images go into a dataset.", "file");
   return file;
@@ -246,7 +246,7 @@ export class TrainingDatasets extends Emitter<Events> {
     return (await this.profiles.get(id)).folders.training.map((f) => path.join(f.path, LIBRARY));
   }
 
-  private urls(name: string, file: string): Pick<DatasetImage, "url" | "thumb"> {
+  urls(name: string, file: string): Pick<DatasetImage, "url" | "thumb"> {
     const url = `/api/training/datasets/${encodeURIComponent(name)}/images/${encodeURIComponent(file)}`;
     return { url, thumb: `${url}?size=${DATASET_THUMB}` };
   }

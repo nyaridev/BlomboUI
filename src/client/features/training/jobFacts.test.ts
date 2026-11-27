@@ -56,8 +56,10 @@ describe("job facts", () => {
       job({ name: "new" }),
     ];
     expect(list.sort(newestFirst).map((j) => j.name)).toEqual(["new", "old"]);
-    expect(jobDate("2025-01-02T10:00:00.000Z", new Date("2026-11-27"))).toMatch(/2025/);
-    expect(jobDate("2026-01-02T10:00:00.000Z", new Date("2026-11-27"))).not.toMatch(/2026/);
+    const now = new Date("2026-11-27");
+    expect(jobDate("2025-01-02T10:00:00.000Z", { now })).toMatch(/2025/);
+    expect(jobDate("2026-01-02T10:00:00.000Z", { now })).not.toMatch(/2026/);
+    expect(jobDate("2026-01-02T10:00:00.000Z", { now, time: false })).not.toMatch(/\d:\d/);
     expect(jobDate("not a date")).toBe("");
   });
 

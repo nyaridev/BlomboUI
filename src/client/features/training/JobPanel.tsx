@@ -1,12 +1,10 @@
 /**
  * One training job: its state and progress, Start / Stop / Save now / Sample now, Clone and
- * Delete, and tabs for its dataset parts and settings (the picked part's settings for this job on
- * the right: JobPartSettings), Results, Curves and Log. Progress comes
- * over the live bus (`training.job`).
+ * Delete, and tabs: Training (a dashboard, JobOverview: its numbers, its datasets as cards and its
+ * settings; the picked part's settings for this job on the right: JobPartSettings), Results,
+ * Curves and Log. Progress comes over the live bus (`training.job`).
  */
-import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
-import { cn } from "@client/lib/cn";
 import { queryClient } from "@client/lib/queries";
 import {
   Badge,
@@ -16,7 +14,6 @@ import {
   Notice,
   Panel,
   ProgressBar,
-  PropertyList,
   type TabItem,
   Tabs,
   toast,
@@ -30,8 +27,8 @@ import type {
 } from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
+import { JobOverview } from "./JobOverview";
 import { JobPartSettings } from "./JobPartSettings";
-import { epochsLabel, jobEpochs } from "./jobFacts";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
 import { type JobTab, useTrainingUi } from "./state";
@@ -93,7 +90,7 @@ export function JobPanel({
   const setTab = (t: JobTab) => setJobTab(job.name, t);
   const [pickedPart, setPickedPart] = useState<string | null>(null);
   const part = job.parts.find((p) => p.name === pickedPart) ?? job.parts[0];
-  const { status, settings } = job.job;
+  const { status } = job.job;
   const running = status === "running";
   const held = running || status === "queued";
   const p = job.progress;
@@ -113,241 +110,151 @@ export function JobPanel({
   };
 
   const images = job.parts.reduce((n, part) => n + part.images, 0);
-  const epochs = jobEpochs(job, concept?.flipX);
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-mono text-lg font-medium text-fg">{job.name}</h2>
-        <StatusBadge status={status} />
-        {status === "queued" && place ? (
-          <span className="text-xs text-fg-3">{queuePlace(place)}</span>
-        ) : null}
-        <div className="ml-auto flex flex-wrap gap-2">
-          {running ? (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="save"
-                loading={busy === "save"}
-                onClick={() => void act("save", () => api.trainingJobAction(job.name, "save"))}
-              >
-                Save now
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="image"
-                loading={busy === "sample"}
-                onClick={() => void act("sample", () => api.trainingJobAction(job.name, "sample"))}
-              >
-                Sample now
-              </Button>
-            </>
+    // Laid out like a dataset: the job scrolls on the left, the picked part's settings on the right.
+    <div className="flex h-full min-h-0 gap-6 max-lg:h-auto max-lg:flex-col">
+      <div className="scroll-quiet flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto max-lg:overflow-visible">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-mono text-lg font-medium text-fg">{job.name}</h2>
+          <StatusBadge status={status} />
+          {status === "queued" && place ? (
+            <span className="text-xs text-fg-3">{queuePlace(place)}</span>
           ) : null}
-          {running || status === "queued" ? (
-            <Button
-              size="sm"
-              icon="stop"
-              loading={busy === "stop"}
-              onClick={() => void act("stop", () => api.trainingJobAction(job.name, "stop"))}
-            >
-              Stop
-            </Button>
-          ) : status !== "done" ? (
-            // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume).
-            <Button
-              size="sm"
-              variant="primary"
-              icon="play"
-              loading={busy === "start"}
-              disabled={images === 0}
-              onClick={() => void act("start", () => api.startTrainingJob(job.name))}
-            >
-              {job.job.startedAt ? "Continue training" : "Start training"}
-            </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="folder-open"
-            onClick={() => revealJob(job.name, "job")}
-          >
-            Open folder
-          </Button>
-          <Menu
-            trigger={<IconButton icon="more-horizontal" size="sm" label="More for this job" />}
-            items={[
-              {
-                id: "clone",
-                label: "Clone…",
-                icon: "duplicate",
-                onSelect: onClone,
-              },
-              { id: "sep", type: "separator" },
-              {
-                id: "delete",
-                label: "Delete…",
-                icon: "trash",
-                tone: "danger",
-                disabled: held,
-                hint: held ? "Stop it first" : undefined,
-                onSelect: onDelete,
-              },
-            ]}
-          />
-        </div>
-      </div>
-
-      {job.job.error ? (
-        <Notice tone="danger" title="The last run stopped with a problem">
-          {job.job.error}
-        </Notice>
-      ) : null}
-
-      {running || (p && status !== "draft") ? (
-        <Panel className="flex flex-col gap-2 p-4">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-fg">{p?.info || "Starting"}</span>
-            <span className="font-mono text-xs text-fg-3 tabular">
-              {p ? `${p.step} / ${p.totalSteps}` : ""}
-              {p?.speed ? ` · ${p.speed}` : ""}
-            </span>
-          </div>
-          <ProgressBar
-            value={p?.totalSteps ? p.step / p.totalSteps : null}
-            label="Training progress"
-          />
-        </Panel>
-      ) : null}
-
-      <Tabs<JobTab>
-        items={JOB_TABS}
-        value={tab}
-        onChange={setTab}
-        variant="line"
-        label="Job views"
-      />
-
-      {tab === "results" ? (
-        <ResultsTab job={job} />
-      ) : tab === "curves" ? (
-        <CurvesTab job={job} />
-      ) : tab === "log" ? (
-        <LogTab job={job} />
-      ) : (
-        <div className="flex gap-6 max-lg:flex-col">
-          <div className="flex min-w-0 flex-1 flex-col gap-6">
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="label-caps text-fg-3">Dataset</h3>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {running ? (
+              <>
                 <Button
                   size="sm"
                   variant="ghost"
-                  icon="folder-open"
-                  onClick={() => revealJob(job.name, "dataset")}
+                  icon="save"
+                  loading={busy === "save"}
+                  onClick={() => void act("save", () => api.trainingJobAction(job.name, "save"))}
                 >
-                  Open dataset folder
+                  Save now
                 </Button>
-              </div>
-              {job.parts.length ? (
-                <Panel className="divide-y divide-line">
-                  {job.parts.map((p) => (
-                    <button
-                      type="button"
-                      key={p.folder}
-                      onClick={() => setPickedPart(p.name)}
-                      aria-pressed={p === part}
-                      className={cn(
-                        "flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-sm focus-ring first:rounded-t-lg last:rounded-b-lg hover:bg-surface-2",
-                        p === part && "bg-accent/10 hover:bg-accent/10",
-                      )}
-                    >
-                      <Icon name={p.dataset ? "image" : "folder"} size={14} className="text-fg-3" />
-                      <span className="font-mono text-fg">{p.folder}</span>
-                      {p.dataset ? (
-                        <span className="text-xs text-fg-3">
-                          from the dataset <span className="font-mono">{p.dataset}</span>, copied in
-                          when the job first starts
-                        </span>
-                      ) : null}
-                      <span className="ml-auto text-xs text-fg-3 tabular">
-                        {p.images} image{p.images === 1 ? "" : "s"} · {p.captioned} captioned ·{" "}
-                        {p.repeats}× repeats{p.own && p.dataset ? " · own settings" : ""}
-                      </span>
-                    </button>
-                  ))}
-                </Panel>
-              ) : null}
-              {images === 0 ? (
-                <p className="text-xs text-fg-3">
-                  Put images, each with a same-named .txt caption, into the folders in dataset/
-                  (Open folder), then start. A folder named name_100 repeats its images 100 times.
-                </p>
-              ) : null}
-            </section>
-
-            <section className="flex flex-col gap-2">
-              <h3 className="label-caps text-fg-3">Settings</h3>
-              <Panel className="p-4">
-                <PropertyList
-                  labelWidth={130}
-                  items={[
-                    { label: "Model", value: preset?.label ?? job.job.preset },
-                    { label: "Concept", value: concept?.label ?? job.job.concept },
-                    {
-                      label: "Base model",
-                      value:
-                        job.job.baseModel.kind === "local"
-                          ? job.job.baseModel.path
-                          : job.job.baseModel.repo,
-                    },
-                    {
-                      label: "Text encoder",
-                      value:
-                        job.job.baseModel.kind === "local" ? job.job.baseModel.textEncoder : null,
-                    },
-                    {
-                      label: "VAE",
-                      value: job.job.baseModel.kind === "local" ? job.job.baseModel.vae : null,
-                    },
-                    {
-                      label: "GPU memory",
-                      value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
-                    },
-                    { label: "Trigger word", value: job.job.triggerWord || "none" },
-                    {
-                      label: "Steps",
-                      value: epochs
-                        ? `${settings.steps} (${epochsLabel(epochs)})`
-                        : String(settings.steps),
-                    },
-                    { label: "Rank / alpha", value: `${settings.rank} / ${settings.alpha}` },
-                    { label: "Learning rate", value: String(settings.lr) },
-                    { label: "Resolution", value: `${settings.resolution} px` },
-                    { label: "Save every", value: `${settings.saveEvery} steps` },
-                    { label: "Samples every", value: `${settings.sampleEvery} steps` },
-                    {
-                      label: "Trained with",
-                      value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
-                    },
-                  ]}
-                />
-              </Panel>
-            </section>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="image"
+                  loading={busy === "sample"}
+                  onClick={() =>
+                    void act("sample", () => api.trainingJobAction(job.name, "sample"))
+                  }
+                >
+                  Sample now
+                </Button>
+              </>
+            ) : null}
+            {running || status === "queued" ? (
+              <Button
+                size="sm"
+                icon="stop"
+                loading={busy === "stop"}
+                onClick={() => void act("stop", () => api.trainingJobAction(job.name, "stop"))}
+              >
+                Stop
+              </Button>
+            ) : status !== "done" ? (
+              // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume).
+              <Button
+                size="sm"
+                variant="primary"
+                icon="play"
+                loading={busy === "start"}
+                disabled={images === 0}
+                onClick={() => void act("start", () => api.startTrainingJob(job.name))}
+              >
+                {job.job.startedAt ? "Continue training" : "Start training"}
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="folder-open"
+              onClick={() => revealJob(job.name, "job")}
+            >
+              Open folder
+            </Button>
+            <Menu
+              trigger={<IconButton icon="more-horizontal" size="sm" label="More for this job" />}
+              items={[
+                {
+                  id: "clone",
+                  label: "Clone…",
+                  icon: "duplicate",
+                  onSelect: onClone,
+                },
+                { id: "sep", type: "separator" },
+                {
+                  id: "delete",
+                  label: "Delete…",
+                  icon: "trash",
+                  tone: "danger",
+                  disabled: held,
+                  hint: held ? "Stop it first" : undefined,
+                  onSelect: onDelete,
+                },
+              ]}
+            />
           </div>
-          {part ? (
-            <aside className="w-72 shrink-0 max-lg:w-full">
-              <JobPartSettings
-                key={`${job.name}:${part.name}`}
-                job={job.name}
-                part={part}
-                held={held}
-              />
-            </aside>
-          ) : null}
         </div>
-      )}
+
+        {job.job.error ? (
+          <Notice tone="danger" title="The last run stopped with a problem">
+            {job.job.error}
+          </Notice>
+        ) : null}
+
+        {running || (p && status !== "draft") ? (
+          <Panel className="flex flex-col gap-2 p-4">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-fg">{p?.info || "Starting"}</span>
+              <span className="font-mono text-xs text-fg-3 tabular">
+                {p ? `${p.step} / ${p.totalSteps}` : ""}
+                {p?.speed ? ` · ${p.speed}` : ""}
+              </span>
+            </div>
+            <ProgressBar
+              value={p?.totalSteps ? p.step / p.totalSteps : null}
+              label="Training progress"
+            />
+          </Panel>
+        ) : null}
+
+        <Tabs<JobTab>
+          items={JOB_TABS}
+          value={tab}
+          onChange={setTab}
+          variant="line"
+          label="Job views"
+        />
+
+        {tab === "results" ? (
+          <ResultsTab job={job} />
+        ) : tab === "curves" ? (
+          <CurvesTab job={job} />
+        ) : tab === "log" ? (
+          <LogTab job={job} />
+        ) : (
+          <JobOverview
+            job={job}
+            preset={preset}
+            concept={concept}
+            picked={part}
+            onPick={setPickedPart}
+          />
+        )}
+      </div>
+      {tab === "training" && part ? (
+        <aside className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0">
+          <JobPartSettings
+            key={`${job.name}:${part.name}`}
+            job={job.name}
+            part={part}
+            held={held}
+          />
+        </aside>
+      ) : null}
     </div>
   );
 }

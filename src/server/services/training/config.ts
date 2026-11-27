@@ -16,6 +16,7 @@ import type {
   TrainingPreset,
   TrainingTier,
 } from "../../../shared/training.ts";
+import { epochRepeats } from "../../../shared/training.ts";
 
 type Json = Record<string, unknown>;
 
@@ -195,8 +196,11 @@ export interface ConfigInput {
   job: TrainingJobFile;
   preset: TrainingPreset;
   concept: TrainingConcept;
-  /** Absolute dataset part folders, their repeats and, for library parts, their settings. */
-  parts: Array<{ path: string; repeats: number; settings?: DatasetSettings }>;
+  /**
+   * Absolute dataset part folders, their repeats, image counts (for parts balanced by samples:
+   * `epochRepeats`) and, for library parts, their settings.
+   */
+  parts: Array<{ path: string; repeats: number; images?: number; settings?: DatasetSettings }>;
   jobDir: string;
   controlDb: string;
 }
@@ -211,6 +215,9 @@ export function buildAitkConfig({
   controlDb,
 }: ConfigInput) {
   const s = job.settings;
+  const repeats = parts.some((p) => p.images === undefined)
+    ? parts.map((p) => p.repeats)
+    : epochRepeats(parts.map((p) => ({ ...p, images: p.images ?? 0 })));
   const tier = preset.tiers.find((t) => t.id === job.tier);
   const base = job.baseModel;
   // A local base model: its files, and where ai-toolkit takes the parts it has no file for.
@@ -236,7 +243,9 @@ export function buildAitkConfig({
     trigger_word: job.triggerWord || null,
     network: { linear: s.rank, linear_alpha: s.alpha },
     save: { save_every: s.saveEvery },
-    datasets: parts.map((p) => datasetEntry(p, concept, s.resolution)),
+    datasets: parts.map((p, i) =>
+      datasetEntry({ ...p, repeats: repeats[i] ?? p.repeats }, concept, s.resolution),
+    ),
     train: {
       content_or_style: concept.contentOrStyle,
       batch_size: s.batchSize,

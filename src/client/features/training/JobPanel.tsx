@@ -22,12 +22,13 @@ import {
   Tabs,
   toast,
 } from "@client/ui";
-import type {
-  JobStatus,
-  RevealJobBody,
-  TrainingConcept,
-  TrainingJob,
-  TrainingPreset,
+import {
+  epochRepeats,
+  type JobStatus,
+  type RevealJobBody,
+  type TrainingConcept,
+  type TrainingJob,
+  type TrainingPreset,
 } from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
@@ -115,8 +116,16 @@ export function JobPanel({
   const images = job.parts.reduce((n, part) => n + part.images, 0);
   // Images one epoch goes through, repeats and flipped copies counted (ai-toolkit counts
   // steps, kohya epochs).
-  const seen =
-    job.parts.reduce((n, part) => n + part.images * part.repeats, 0) * (concept?.flipX ? 2 : 1);
+  const repeats = epochRepeats(job.parts);
+  const seen = job.parts.reduce(
+    (n, part, i) =>
+      n +
+      part.images *
+        (repeats[i] ?? part.repeats) *
+        // A part without settings of its own (a folder made by hand) mirrors as the concept says.
+        ((part.own || part.dataset ? part.settings.mirrorCopies : concept?.flipX) ? 2 : 1),
+    0,
+  );
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">

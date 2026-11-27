@@ -7,16 +7,18 @@
  * later. Caption dropout is the job's concept's.
  *
  * Laid out so what's set reads at a glance: each section a card of rows (label left, control
- * right), each augmentation a switch with its strength beside it only while it's on, and each
- * section's title saying how many are on. What a row does shows on hover.
+ * right), each augmentation a switch with its strength beside it only while it's on. A part counts
+ * per epoch by repeats or by samples (`balance`). What a row does shows on hover.
  */
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { NumberField, SectionTitle, Switch, TextField, toast } from "@client/ui";
-import type { DatasetDetail, DatasetSettings } from "@shared/training";
+import { NumberField, SectionTitle, Select, Switch, TextField, toast } from "@client/ui";
+import type { BALANCE_MODES, DatasetDetail, DatasetSettings } from "@shared/training";
 import { type ReactNode, useRef } from "react";
+
+type BalanceMode = (typeof BALANCE_MODES)[number];
 
 const EACH_STEP = "Each step changes a picture by up to this much, either way.";
 
@@ -129,30 +131,71 @@ export function DatasetSettingsForm({
       onChange={(v) => set({ [a.key]: v / a.scale })}
     />
   );
-  const imageOn =
-    (s.mirrorCopies ? 1 : 0) + (s.randomFlip ? 1 : 0) + IMAGE.filter((a) => s[a.key] > 0).length;
-  const textOn = (s.shuffleTags ? 1 : 0) + (s.tagDropout > 0 ? 1 : 0);
   const keepsTags = s.shuffleTags || s.tagDropout > 0;
 
   return (
     // A disabled fieldset turns off every control in it (a running job's copy).
     <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-5 disabled:opacity-60">
       <Section title="General" icon="steps">
-        <Row
-          label="Repeats"
-          tip="How many times each image is seen per epoch. New jobs take this."
-          note={images ? `${images * s.repeats} images per epoch` : null}
+        <div
+          className="flex min-h-10 items-center justify-between gap-3 px-3 py-1.5"
+          title={
+            s.balance === "samples"
+              ? "How many of its images an epoch takes. ai-toolkit only repeats, so a job turns this into repeats, and when it's fewer than all the images, repeats every part more to keep the shares."
+              : "How many times each image is seen per epoch. New jobs take this."
+          }
         >
-          <NumberField
-            label="Repeats"
-            value={s.repeats}
-            min={1}
-            max={10_000}
-            size="sm"
-            className="w-24"
-            onChange={(repeats) => set({ repeats })}
-          />
-        </Row>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <Select<BalanceMode>
+              size="sm"
+              label="Count per epoch by"
+              value={s.balance}
+              options={[
+                { value: "repeats", label: "Repeats" },
+                { value: "samples", label: "Samples" },
+              ]}
+              onChange={(balance) =>
+                // Switching keeps the epoch as it was: samples start at what the repeats came to.
+                set(
+                  balance === "samples" && images
+                    ? { balance, samples: images * s.repeats }
+                    : { balance },
+                )
+              }
+              className="w-28"
+            />
+            {images ? (
+              <span className="text-2xs text-fg-3 tabular">
+                {s.balance === "samples"
+                  ? s.samples < images
+                    ? `${s.samples} of ${images} images per epoch`
+                    : `${s.samples} images per epoch`
+                  : `${images * s.repeats} images per epoch`}
+              </span>
+            ) : null}
+          </span>
+          {s.balance === "samples" ? (
+            <NumberField
+              label="Samples per epoch"
+              value={s.samples}
+              min={1}
+              max={1_000_000}
+              size="sm"
+              className="w-24"
+              onChange={(samples) => set({ samples })}
+            />
+          ) : (
+            <NumberField
+              label="Repeats"
+              value={s.repeats}
+              min={1}
+              max={10_000}
+              size="sm"
+              className="w-24"
+              onChange={(repeats) => set({ repeats })}
+            />
+          )}
+        </div>
         <Row
           label="Loss weight"
           tip="How much these images count against the job's other parts. 1 is even; lower for regularization images."
@@ -183,7 +226,7 @@ export function DatasetSettingsForm({
         </div>
       </Section>
 
-      <Section title="Image augmentation" icon="image" on={imageOn}>
+      <Section title="Image augmentation" icon="image">
         <Row
           label="Mirrored copies"
           tip="Adds a mirrored copy of every image, so twice the images."
@@ -211,7 +254,7 @@ export function DatasetSettingsForm({
         {IMAGE.map(strength)}
       </Section>
 
-      <Section title="Text augmentation" icon="text" on={textOn}>
+      <Section title="Text augmentation" icon="text">
         <Row
           label="Shuffle tags"
           tip="Each step puts the caption's comma-separated tags in a new order (after the first ones kept)."
@@ -250,32 +293,19 @@ export function DatasetSettingsForm({
   );
 }
 
-/** A titled card of rows; `on` says how many of its augmentations are on. */
+/** A titled card of rows. */
 function Section({
   title,
   icon,
-  on,
   children,
 }: {
   title: string;
   icon: "steps" | "image" | "text";
-  on?: number;
   children: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <SectionTitle
-        icon={icon}
-        actions={
-          on === undefined ? null : (
-            <span className={cn("text-2xs tabular", on ? "text-accent-ink" : "text-fg-4")}>
-              {on ? `${on} on` : "None on"}
-            </span>
-          )
-        }
-      >
-        {title}
-      </SectionTitle>
+      <SectionTitle icon={icon}>{title}</SectionTitle>
       <div className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
         {children}
       </div>

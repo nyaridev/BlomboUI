@@ -149,6 +149,9 @@ export const JobDatasetRow = z.object({
 });
 export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
 
+/** How a dataset part counts per epoch: by repeats, or by a number of images. */
+export const BALANCE_MODES = ["repeats", "samples"] as const;
+
 /**
  * How a library dataset trains (ADR-0023 §6, Update 2026-11-27), OneTrainer's concept settings
  * limited to what ai-toolkit does with a dataset: kept in the dataset's folder
@@ -160,8 +163,15 @@ export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
  */
 export const DatasetSettings = z.object({
   version: z.literal(1).default(1),
+  /**
+   * How a part counts per epoch (OneTrainer's balancing): every image `repeats` times, or
+   * `samples` images. ai-toolkit only repeats, so samples become repeats (`epochRepeats`).
+   */
+  balance: z.enum(BALANCE_MODES).default("repeats"),
   /** A job part's repeats by default; the part's folder name keeps the job's own. */
   repeats: z.number().int().min(1).max(10_000).default(10),
+  /** Images per epoch, when balanced by samples. */
+  samples: z.number().int().min(1).max(1_000_000).default(100),
   /** How much its images count against the others' (ai-toolkit's loss_multiplier). */
   lossWeight: z.number().min(0).max(10).default(1),
   /** The caption of an image without a .txt. */
@@ -184,6 +194,27 @@ export const DatasetSettings = z.object({
   tagDropout: z.number().min(0).max(1).default(0),
 });
 export type DatasetSettings = z.infer<typeof DatasetSettings>;
+
+/**
+ * Each part's whole repeats for ai-toolkit, which can only list a dataset's images a whole number
+ * of times. A part balanced by samples takes samples ÷ images; when one takes fewer than all its
+ * images, every part's repeats grow by the same factor, so the shares stay as asked (an epoch
+ * gets longer, which a run counted in steps doesn't mind). Rounded, so shares are close, not exact.
+ */
+export function epochRepeats(
+  parts: Array<{ images: number; repeats: number; settings?: DatasetSettings | null }>,
+): number[] {
+  const wanted = parts.map((p) =>
+    p.settings?.balance === "samples" && p.images > 0 ? p.settings.samples : p.images * p.repeats,
+  );
+  const scale = Math.max(
+    1,
+    ...parts.map((p, i) => (p.images > 0 ? p.images / (wanted[i] ?? 1) : 1)),
+  );
+  return parts.map((p, i) =>
+    p.images > 0 ? Math.max(1, Math.round(((wanted[i] ?? 0) * scale) / p.images)) : p.repeats,
+  );
+}
 
 /** A library dataset's settings file, in its folder (images and captions are all a job copies). */
 export const DATASET_SETTINGS_FILE = "blombo-dataset.json";

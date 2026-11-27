@@ -7,8 +7,9 @@ import { api } from "@client/lib/api";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { Button, Dialog, toast } from "@client/ui";
-import { prepDatasetName } from "@shared/training";
+import { prepDatasetName, type TrainingDataset } from "@shared/training";
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { openBatch } from "../generate/batch/handoff";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -81,6 +82,26 @@ export function DeleteDatasetDialog({
   onClose: () => void;
   onDeleted?: () => void;
 }) {
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api.deleteTrainingDataset(name);
+    } catch (e) {
+      toast((e as Error).message, "error");
+      setBusy(false);
+      return;
+    }
+    // Closed and out of the list at once; the rest refreshes behind it.
+    const profileId = useSession.getState().profileId;
+    queryClient.setQueryData<TrainingDataset[]>(qk.trainingDatasets(profileId), (list) =>
+      list?.filter((d) => d.name !== name),
+    );
+    setBusy(false);
+    onClose();
+    onDeleted?.();
+    void refreshDatasets();
+  };
   return (
     <Dialog
       open={open}
@@ -89,23 +110,10 @@ export function DeleteDatasetDialog({
       width={460}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant="danger"
-            icon="trash"
-            onClick={() =>
-              void api
-                .deleteTrainingDataset(name)
-                .then(refreshDatasets)
-                .then(() => {
-                  onClose();
-                  onDeleted?.();
-                })
-                .catch((e: Error) => toast(e.message, "error"))
-            }
-          >
+          <Button variant="danger" icon="trash" loading={busy} onClick={() => void remove()}>
             Move to trash
           </Button>
         </>

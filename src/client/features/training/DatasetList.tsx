@@ -461,24 +461,25 @@ function DatasetNameDialog({
     if (!parsed.success || error || unchanged) return;
     setSaving(true);
     try {
-      if (renaming) {
-        await api.renameTrainingDataset(renaming, clean);
-        // The list knows the new name before the picked dataset follows, so it isn't picked away.
-        queryClient.setQueryData<TrainingDataset[]>(qk.trainingDatasets(profileId), (list) =>
-          list?.map((d) => (d.name === renaming ? { ...d, name: clean } : d)),
-        );
-        onDone(clean);
-        await refreshDatasets();
-      } else {
-        await api.createTrainingDataset(clean);
-        await queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) });
-        onDone(clean);
-      }
-      onClose();
+      if (renaming) await api.renameTrainingDataset(renaming, clean);
+      else await api.createTrainingDataset(clean);
     } catch (e) {
       toast((e as Error).message, "error");
-    } finally {
       setSaving(false);
+      return;
+    }
+    // Closed before the list knows the name, so it never reads as taken here.
+    onClose();
+    if (renaming) {
+      // The list knows the new name before the picked dataset follows, so it isn't picked away.
+      queryClient.setQueryData<TrainingDataset[]>(qk.trainingDatasets(profileId), (list) =>
+        list?.map((d) => (d.name === renaming ? { ...d, name: clean } : d)),
+      );
+      onDone(clean);
+      await refreshDatasets();
+    } else {
+      await queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) });
+      onDone(clean);
     }
   };
   return (

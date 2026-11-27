@@ -430,6 +430,7 @@ export class TrainingRunner extends Emitter<Events> {
         .map((p) => ({
           path: path.join(ref.dir, "dataset", p.folder),
           repeats: p.repeats,
+          images: p.images,
           settings: job.partSettings[p.name],
         })),
       jobDir: ref.dir,

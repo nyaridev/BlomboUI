@@ -678,17 +678,31 @@ export const DatasetDuplicate = z.object({
   kind: z.enum(DUPLICATE_KINDS),
   a: z.string(),
   b: z.string(),
-  /** How alike they are, 0–1. */
+  /** How alike their colors are once lined up, 0–1 (1 for the same file). */
   score: z.number(),
 });
 export type DatasetDuplicate = z.infer<typeof DatasetDuplicate>;
 
 export const DatasetDuplicates = z.object({
-  /** How many images were compared. */
-  checked: z.number().int(),
+  /** The images that were compared: ones added since aren't in the answer. */
+  files: z.array(z.string()),
   duplicates: z.array(DatasetDuplicate),
 });
 export type DatasetDuplicates = z.infer<typeof DatasetDuplicates>;
+
+/**
+ * A dataset's duplicate check, started from its panel: its progress while it runs (images read,
+ * then pairs compared) and the last answer, kept until the server restarts.
+ */
+export const DuplicateCheckState = z.object({
+  running: z.boolean(),
+  phase: z.enum(["reading", "comparing"]),
+  done: z.number().int(),
+  total: z.number().int(),
+  result: DatasetDuplicates.nullable(),
+  error: z.string().nullable(),
+});
+export type DuplicateCheckState = z.infer<typeof DuplicateCheckState>;
 
 export const CreateDatasetBody = z.object({ name: DatasetName });
 export type CreateDatasetBody = z.infer<typeof CreateDatasetBody>;

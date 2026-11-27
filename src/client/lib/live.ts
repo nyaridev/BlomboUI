@@ -316,6 +316,12 @@ function onJson(text: string): void {
         void queryClient.invalidateQueries({ queryKey: ["training"] });
       break;
     }
+    case "training.duplicates":
+      queryClient.setQueryData(
+        qk.datasetDuplicates(useSession.getState().profileId, msg.name),
+        msg.check,
+      );
+      break;
     case "training.files":
       // New samples or checkpoints: the job's results and the list's covers.
       void queryClient.invalidateQueries({ queryKey: ["training"] });

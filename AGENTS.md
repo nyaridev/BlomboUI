@@ -90,9 +90,10 @@ src/
 │   │   │                 datasets (the _datasets/ library: images and their sizes, captions, stem
 │   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json) ·
 │   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
-│   │   │                 duplicates (a dataset's duplicate check: fingerprints kept per file, pairs
-│   │   │                 remembered, compared in slices) · fingerprint (pure: pHash, mirror hash,
-│   │   │                 crop windows) ·
+│   │   │                 duplicates (a dataset's duplicate check, on request: fingerprints and small
+│   │   │                 color copies kept per file, pairs remembered, compared in slices) ·
+│   │   │                 fingerprint (pure: pHash, mirror hash, crop windows: candidates by shape) ·
+│   │   │                 likeness (pure: candidates judged on their colors, lined up) ·
 │   │   │                 config (pure: job + preset → ai-toolkit config; a part's dataset settings
 │   │   │                 → its dataset entry, datasetEntry) ·
 │   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a
@@ -130,7 +131,8 @@ src/
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs, each with Training, Results, Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts), its duplicates
-│   │                 (DatasetDuplicates, duplicateGroups) and its training settings
+│   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates,
+│   │                 duplicateGroups) and its training settings
 │   │                 (DatasetSettings); Auto caption and Dataset prep open Generate's batch screen
 │   │                 filled in: generate/batch/handoff.ts)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·

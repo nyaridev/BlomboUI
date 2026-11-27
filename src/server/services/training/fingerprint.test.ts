@@ -109,9 +109,9 @@ describe("duplicate fingerprints", () => {
     expect(inside(crop(original, 300, 0, 180, 384))).toMatchObject({ mirrored: false });
   });
 
-  it("doesn't find a part of another picture, or the whole picture as a part", () => {
+  it("doesn't find a part of another picture; the whole picture is all of it", () => {
     expect(inside(crop(other, 120, 60, 240, 240))).toBeNull();
-    expect(inside(original)).toBeNull();
+    expect(inside(original)?.box.w ?? 0).toBeGreaterThan(0.95 * GRAY_SIDE);
   });
 
   it("never matches pictures without contrast", () => {

@@ -1,6 +1,6 @@
 import type { DatasetDuplicate, DatasetImage } from "@shared/training";
 import { describe, expect, it } from "vitest";
-import { duplicateNote, groupDuplicates } from "./duplicateGroups";
+import { duplicateNote, groupDuplicates, removableCopies } from "./duplicateGroups";
 
 const img = (file: string, width: number, height: number, bytes = 1): DatasetImage => ({
   file,
@@ -30,35 +30,59 @@ const images = [
   img("x.png", 100, 100),
   img("y.png", 100, 100),
 ];
+const pairs = [
+  pair("same-picture", "small.png", "base.png"),
+  pair("mirrored", "base.png", "flip.png"),
+  pair("crop", "crop-big.png", "base.png"),
+  pair("mirrored", "crop-flip.png", "crop-big.png"),
+  pair("same-file", "x.png", "y.png"),
+  pair("same-file", "base-copy.png", "base.png"),
+  // A file that's gone since the check.
+  pair("same-file", "gone.png", "other.png"),
+];
+const direct = (kind: DatasetDuplicate["kind"]) => ({ kind, alike: 0.99, source: false });
 
 describe("duplicate groups", () => {
-  const groups = groupDuplicates(
-    [
-      pair("same-picture", "small.png", "base.png"),
-      pair("mirrored", "base.png", "flip.png"),
-      pair("crop", "crop-big.png", "base.png"),
-      pair("mirrored", "crop-flip.png", "crop-big.png"),
-      pair("same-file", "x.png", "y.png"),
-      pair("same-file", "base-copy.png", "base.png"),
-      // A file that's gone since the check.
-      pair("same-file", "gone.png", "other.png"),
-    ],
-    images,
-  );
+  const groups = groupDuplicates(pairs, images);
 
   it("keeps the largest picture that isn't a cut-out, each other one said against it", () => {
     expect(groups).toEqual([
       {
         keep: "base.png",
         others: [
-          { file: "base-copy.png", label: "The same file" },
-          { file: "crop-big.png", label: "Cut out of it" },
-          { file: "crop-flip.png", label: "Like crop-big.png" },
-          { file: "flip.png", label: "Mirrored" },
-          { file: "small.png", label: "The same picture" },
+          { file: "base-copy.png", label: "Exact copy", ...direct("same-file") },
+          { file: "crop-big.png", label: "Cut out of it", ...direct("crop") },
+          {
+            file: "crop-flip.png",
+            label: "Like crop-big.png",
+            kind: null,
+            alike: null,
+            source: false,
+          },
+          { file: "flip.png", label: "Mirrored", ...direct("mirrored") },
+          { file: "small.png", label: "Resized or re-saved", ...direct("same-picture") },
         ],
       },
-      { keep: "x.png", others: [{ file: "y.png", label: "The same file" }] },
+      { keep: "x.png", others: [{ file: "y.png", label: "Exact copy", ...direct("same-file") }] },
+    ]);
+  });
+
+  it("keeps the one you picked, and the picture it was cut out of says so", () => {
+    const picked = groupDuplicates(pairs, images, new Set(["crop-big.png"]));
+    expect(picked[0]?.keep).toBe("crop-big.png");
+    expect(picked[0]?.others.find((o) => o.file === "base.png")).toMatchObject({
+      label: "Has it cut out",
+      kind: "crop",
+      source: true,
+    });
+  });
+
+  it("removes only plain copies of the one kept: not cut-outs, not ones linked through another", () => {
+    expect(removableCopies(groups)).toEqual([
+      { file: "base-copy.png", keep: "base.png" },
+      { file: "flip.png", keep: "base.png" },
+      { file: "small.png", keep: "base.png" },
+      { file: "y.png", keep: "x.png" },
     ]);
   });
 

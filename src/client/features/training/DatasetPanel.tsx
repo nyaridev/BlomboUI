@@ -1,10 +1,11 @@
 /**
  * One library dataset (ADR-0023 §6): its images as a grid (DatasetGrid) or one at a time with what
- * matters for training (DatasetViewer), a filter for images without captions, what the duplicate
- * check found (DatasetDuplicates), and its training settings on the right (DatasetSettings).
+ * matters for training (DatasetViewer), a filter for images without captions, the duplicate check
+ * (Find duplicates, its progress, and what it found as the Duplicates view: DatasetDuplicates),
+ * and its training settings on the right (DatasetSettings).
  * Dropping files or folders anywhere on it, or Add images / Add a folder, adds the images with
- * their same-named .txt captions, one at a time under a progress bar (`pairCaptions`); the
- * duplicate check runs again whenever the files change. Auto caption and Dataset prep open
+ * their same-named .txt captions, one at a time under a progress bar (`pairCaptions`). Auto
+ * caption and Dataset prep open
  * Generate's batch screen on the dataset's folder (ADR-0023 M7): captions go next to its images
  * (ones that have a caption are skipped), prepped images and their captions into a new
  * `<name>_prep` dataset, so the originals stay as they are.
@@ -12,7 +13,7 @@
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { type DroppedFile, filesFromDrop, filesFromInput } from "@client/lib/dropFiles";
-import { useDatasetDuplicates, useTrainingDataset } from "@client/lib/queries";
+import { useTrainingDataset } from "@client/lib/queries";
 import {
   Button,
   EmptyState,
@@ -28,7 +29,12 @@ import {
 import type { DatasetImage } from "@shared/training";
 import { type DragEvent, useMemo, useRef, useState } from "react";
 import { draftKey, setDraft, useDrafts } from "./captions";
-import { DuplicatesNotice } from "./DatasetDuplicates";
+import {
+  DuplicateStatus,
+  DuplicatesView,
+  RemoveCopiesDialog,
+  useDuplicateCheck,
+} from "./DatasetDuplicates";
 import { DatasetGrid } from "./DatasetGrid";
 import { DatasetSettingsPanel } from "./DatasetSettings";
 import { DatasetViewer } from "./DatasetViewer";
@@ -39,9 +45,14 @@ import {
   useDatasetBatch,
 } from "./datasetActions";
 import { pairCaptions } from "./datasetFiles";
-import { duplicateNote, groupDuplicates } from "./duplicateGroups";
+import {
+  type DuplicateGroup,
+  duplicateNote,
+  groupDuplicates,
+  removableCopies,
+} from "./duplicateGroups";
 
-type View = "grid" | "one";
+type View = "grid" | "one" | "duplicates";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -70,13 +81,27 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     [all, onlyUncaptioned, drafts, name],
   );
 
-  // The check runs again whenever the files change (added, removed, or changed outside).
-  const files = detail.data
-    ? detail.data.images.map((i) => `${i.file}:${i.bytes}`).join("|")
-    : null;
-  const duplicates = useDatasetDuplicates(name, files);
-  const pairs = duplicates.data?.duplicates ?? [];
-  const groups = useMemo(() => groupDuplicates(pairs, all), [pairs, all]);
+  const duplicates = useDuplicateCheck(name);
+  const checking = duplicates.check?.running ?? false;
+  /** Pictures you picked with Keep this, latest first. */
+  const [preferred, setPreferred] = useState<string[]>([]);
+  const pairs = duplicates.check?.result?.duplicates;
+  const groups = useMemo(
+    () => groupDuplicates(pairs ?? [], all, new Set(preferred)),
+    [pairs, all, preferred],
+  );
+  const shownView = view === "duplicates" && !groups.length ? "grid" : view;
+  /** Copies Remove all (or a group's Remove copies) would take, while it asks. */
+  const [removing, setRemoving] = useState<{
+    copies: { file: string; keep: string }[];
+    staying: number;
+  } | null>(null);
+  const [removingBusy, setRemovingBusy] = useState(false);
+  const askRemove = (from: DuplicateGroup[]) => {
+    const copies = removableCopies(from);
+    const others = from.reduce((n, g) => n + g.others.length, 0);
+    setRemoving({ copies, staying: others - copies.length });
+  };
   const duplicateOf = useMemo(() => {
     const out = new Map<string, string>();
     for (const g of groups)
@@ -132,6 +157,44 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     } catch (e) {
       toast((e as Error).message, "error");
     }
+  };
+
+  /**
+   * Move the copies to the trash; a kept picture without a caption first takes the caption of a
+   * copy that has one.
+   */
+  const removeCopies = async (copies: { file: string; keep: string }[]) => {
+    const byFile = new Map(all.map((i) => [i.file, i]));
+    let moved = 0;
+    let firstFailure = "";
+    setRemovingBusy(true);
+    try {
+      for (const keep of new Set(copies.map((c) => c.keep))) {
+        const kept = byFile.get(keep);
+        if (!kept || kept.caption?.trim() || drafts[draftKey(name, keep)] !== undefined) continue;
+        const donor = copies.find((c) => c.keep === keep && byFile.get(c.file)?.caption?.trim());
+        const caption = donor ? byFile.get(donor.file)?.caption : null;
+        if (caption) await api.setDatasetCaption(name, keep, caption);
+      }
+      for (const { file } of copies) {
+        try {
+          await api.deleteDatasetImage(name, file);
+          setDraft(draftKey(name, file), null);
+          moved++;
+        } catch (e) {
+          firstFailure ||= `${file}: ${(e as Error).message}`;
+        }
+      }
+    } catch (e) {
+      firstFailure ||= (e as Error).message;
+    } finally {
+      setRemovingBusy(false);
+      setRemoving(null);
+      await refreshDatasets();
+    }
+    const summary = `Moved ${plural(moved, "duplicate")} to the trash.`;
+    if (firstFailure) toast(`${summary} Some didn't move: ${firstFailure}`, "error");
+    else toast(summary, "success");
   };
 
   /** Show one image in the one-by-one view (the filter off when it hides it). */
@@ -190,11 +253,20 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             <Segmented<View>
               size="sm"
               label="How the images show"
-              value={view}
+              value={shownView}
               onChange={setView}
               options={[
                 { value: "grid", icon: "layout-grid", title: "Grid" },
                 { value: "one", icon: "image", title: "One by one" },
+                ...(groups.length
+                  ? [
+                      {
+                        value: "duplicates" as const,
+                        icon: "duplicate" as const,
+                        title: "Duplicates",
+                      },
+                    ]
+                  : []),
               ]}
             />
           ) : null}
@@ -216,6 +288,16 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
               onClick={() => void batch(name, "dataset-prep")}
             >
               Dataset prep
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="duplicate"
+              loading={checking}
+              disabled={!!adding || checking || all.length < 2}
+              onClick={duplicates.start}
+            >
+              Find duplicates
             </Button>
             <Button
               size="sm"
@@ -288,17 +370,26 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           </Panel>
         ) : null}
 
-        {all.length > 1 ? (
-          <DuplicatesNotice
+        <DuplicateStatus
+          check={duplicates.check}
+          groups={groups}
+          images={all}
+          showing={shownView === "duplicates"}
+          onStop={duplicates.stop}
+          onShow={() => setView("duplicates")}
+          onRemoveAll={() => askRemove(groups)}
+        />
+
+        {shownView === "duplicates" ? (
+          <DuplicatesView
             groups={groups}
-            checking={duplicates.isFetching}
             images={all}
             onOpen={showOne}
+            onKeep={(file) => setPreferred((p) => [file, ...p.filter((f) => f !== file)])}
             onRemove={(image) => void remove(image)}
+            onRemoveCopies={(g) => askRemove([g])}
           />
-        ) : null}
-
-        {all.length ? (
+        ) : all.length ? (
           <>
             <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-2">
               <Switch
@@ -314,7 +405,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
                 title="Every image has a caption"
                 text="Turn the filter off to see them all."
               />
-            ) : view === "grid" ? (
+            ) : shownView === "grid" ? (
               <DatasetGrid
                 dataset={name}
                 images={shown}
@@ -371,6 +462,14 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           onClose={() => setViewing(null)}
         />
       ) : null}
+
+      <RemoveCopiesDialog
+        copies={removing?.copies ?? null}
+        staying={removing?.staying ?? 0}
+        busy={removingBusy}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && void removeCopies(removing.copies)}
+      />
 
       <DeleteDatasetDialog
         open={deleting}

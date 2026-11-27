@@ -131,8 +131,8 @@ import type {
   AddedDatasetImage,
   CreateJobBody,
   DatasetDetail,
-  DatasetDuplicates,
   DatasetSettings,
+  DuplicateCheckState,
   HuggingFaceAccount,
   PartsQueued,
   RevealJobBody,
@@ -647,7 +647,20 @@ export const api = {
       settings,
     ),
   datasetDuplicates: (name: string) =>
-    request<DatasetDuplicates>("GET", `/training/datasets/${encodeURIComponent(name)}/duplicates`),
+    request<DuplicateCheckState>(
+      "GET",
+      `/training/datasets/${encodeURIComponent(name)}/duplicates`,
+    ),
+  checkDatasetDuplicates: (name: string) =>
+    request<DuplicateCheckState>(
+      "POST",
+      `/training/datasets/${encodeURIComponent(name)}/duplicates`,
+    ),
+  stopDatasetDuplicates: (name: string) =>
+    request<DuplicateCheckState>(
+      "DELETE",
+      `/training/datasets/${encodeURIComponent(name)}/duplicates`,
+    ),
   revealTrainingDataset: (name: string) =>
     request<{ ok: true }>("POST", `/training/datasets/${encodeURIComponent(name)}/reveal`),
   /** Adds an image; answers with the name it got ("a (2).png" when "a.png"'s was taken). */

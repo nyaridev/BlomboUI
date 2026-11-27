@@ -13,7 +13,8 @@
  *   downloads the download queue and its progress (the header shows it, so every window follows)
  *   batch   the batch runner's files (while a batch workflow is open)
  *   compare comparisons changing, and each combination's run (while Compare or its script is open)
- *   training training jobs starting, running and finishing (while the Training tab is open)
+ *   training training jobs starting, running and finishing, and datasets' duplicate checks
+ *           (while the Training tab is open)
  * Errors, profile switches, model-folder and wildcards-folder changes go to everyone.
  */
 import { z } from "zod";
@@ -26,7 +27,7 @@ import { GalleryImage, SyncState } from "./gallery.ts";
 import { InstallState, NodeInstallState } from "./install.ts";
 import { JobImage, JobProgress, QueueSnapshot } from "./jobs.ts";
 import { LookupState } from "./models.ts";
-import { TrainerInstallState, TrainingJob } from "./training.ts";
+import { DuplicateCheckState, TrainerInstallState, TrainingJob } from "./training.ts";
 
 export const LIVE_TOPICS = [
   "comfy",
@@ -87,6 +88,8 @@ export const ServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("trainer.install"), install: TrainerInstallState }),
   /** A training job's state or progress changed. */
   z.object({ t: z.literal("training.job"), job: TrainingJob }),
+  /** A dataset's duplicate check moved on, finished or stopped. */
+  z.object({ t: z.literal("training.duplicates"), name: z.string(), check: DuplicateCheckState }),
   /** A running job wrote new samples or checkpoints into its output/. */
   z.object({ t: z.literal("training.files"), name: z.string() }),
   /** New lines of the running job's logs/log.txt: bytes `from` to `to` of the file. */

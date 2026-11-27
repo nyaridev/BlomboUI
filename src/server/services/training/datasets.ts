@@ -10,6 +10,11 @@
  * caption's name), so `a.png` and `a.jpg` never share `a.txt`: the second becomes `a (2).jpg`.
  * Each dataset's training settings live in its folder (`DATASET_SETTINGS_FILE`), written only when
  * they're changed; a job copies only the images and captions.
+ *
+ * A dataset's duplicate check runs when asked (`checkDuplicates`), one per dataset at a time: its
+ * progress goes out as `duplicates` events (a few a second at most), and its last answer stays
+ * in memory until the server restarts. It stops when asked, when the dataset is deleted, or when
+ * another profile opens.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -23,8 +28,10 @@ import {
   type DatasetDuplicates,
   type DatasetImage,
   DatasetSettings,
+  type DuplicateCheckState,
   type TrainingDataset,
 } from "../../../shared/training.ts";
+import { Emitter } from "../../lib/emitter.ts";
 import {
   commitPart,
   exists,
@@ -107,15 +114,40 @@ function imageName(file: string): string {
   return file;
 }
 
-export class TrainingDatasets {
+const NO_CHECK: DuplicateCheckState = {
+  running: false,
+  phase: "reading",
+  done: 0,
+  total: 0,
+  result: null,
+  error: null,
+};
+/** How often a running check's progress goes out. */
+const PROGRESS_MS = 150;
+
+interface Check {
+  state: DuplicateCheckState;
+  run: Promise<DatasetDuplicates | null> | null;
+  stop: boolean;
+}
+
+type Events = {
+  /** A dataset's duplicate check moved on, finished or stopped. */
+  duplicates: (name: string, state: DuplicateCheckState) => void;
+};
+
+export class TrainingDatasets extends Emitter<Events> {
   private readonly profiles: ProfileService;
   private readonly runtimeDir: string;
   private readonly thumbs = new Map<string, ThumbCache>();
   /** The list's groups and order, in the profile. */
   readonly groups: DatasetGroups;
   private readonly duplicateCheck = new DuplicateCheck();
+  /** Duplicate checks by dataset folder. */
+  private readonly checks = new Map<string, Check>();
 
   constructor(opts: { profiles: ProfileService; runtimeDir: string }) {
+    super();
     this.profiles = opts.profiles;
     this.runtimeDir = opts.runtimeDir;
     this.groups = new DatasetGroups({ profiles: opts.profiles });
@@ -216,10 +248,65 @@ export class TrainingDatasets {
     return clean;
   }
 
-  /** The dataset's duplicates: the same file, the same picture resized or mirrored, or a part. */
-  async duplicates(ref: DatasetRef): Promise<DatasetDuplicates> {
-    const { images } = await countImages(ref.dir);
-    return this.duplicateCheck.check(ref.dir, images);
+  /** A dataset's duplicate check: running or not, and its last answer. */
+  duplicateState(ref: DatasetRef): DuplicateCheckState {
+    return this.checks.get(ref.dir)?.state ?? NO_CHECK;
+  }
+
+  /**
+   * Look for duplicates in a dataset (the same file, the same picture resized or mirrored, or a
+   * part of another), or join the check that's running. Null when it was stopped.
+   */
+  checkDuplicates(ref: DatasetRef): Promise<DatasetDuplicates | null> {
+    const known = this.checks.get(ref.dir);
+    if (known?.run) return known.run;
+    const check: Check = {
+      state: { ...NO_CHECK, running: true, result: known?.state.result ?? null },
+      run: null,
+      stop: false,
+    };
+    this.checks.set(ref.dir, check);
+    const profile = this.profiles.active;
+    let sent = 0;
+    const send = (force = false) => {
+      if (!force && performance.now() - sent < PROGRESS_MS) return;
+      sent = performance.now();
+      this.emit("duplicates", ref.name, check.state);
+    };
+    send(true);
+    check.run = (async () => {
+      const { images } = await countImages(ref.dir);
+      return this.duplicateCheck.check(ref.dir, images, {
+        progress: (p) => {
+          check.state = { ...check.state, ...p };
+          send();
+        },
+        stopped: () => check.stop || this.profiles.active !== profile,
+      });
+    })()
+      .then(
+        (result) => {
+          check.state = { ...check.state, running: false, result: result ?? check.state.result };
+          return result;
+        },
+        (e: Error) => {
+          check.state = { ...check.state, running: false, error: e.message };
+          return null;
+        },
+      )
+      .finally(() => {
+        check.run = null;
+        send(true);
+      });
+    return check.run;
+  }
+
+  /** Stop a dataset's duplicate check, once it has stopped (within a moment); the last answer stays. */
+  async stopDuplicates(ref: DatasetRef): Promise<void> {
+    const check = this.checks.get(ref.dir);
+    if (!check) return;
+    check.stop = true;
+    await check.run;
   }
 
   /**
@@ -269,6 +356,8 @@ export class TrainingDatasets {
 
   /** Move a whole dataset to the profile's trash; it leaves its group. */
   async trash(ref: DatasetRef): Promise<void> {
+    await this.stopDuplicates(ref);
+    this.checks.delete(ref.dir);
     const target = await freePath(this.trashDir(ref));
     await fs.mkdir(path.dirname(target), { recursive: true });
     await movePath(ref.dir, target);

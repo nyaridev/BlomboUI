@@ -123,8 +123,8 @@ export const qk = {
   trainingDataset: (profileId: string | null, name: string) =>
     ["training-datasets", profileId, name] as const,
   /** By the dataset's files (names and sizes): a change to them, from anywhere, checks again. */
-  datasetDuplicates: (profileId: string | null, name: string, files: string) =>
-    ["training-datasets", profileId, name, "duplicates", files] as const,
+  datasetDuplicates: (profileId: string | null, name: string) =>
+    ["training-datasets", profileId, name, "duplicates"] as const,
   comfySpeed: (profileId: string | null) => ["comfy-speed", profileId] as const,
   civitaiAccount: (profileId: string | null) => ["civitai-account", profileId] as const,
   /** Everything under ["civitai", profileId] holds Civitai answers (marks change on downloads). */
@@ -928,16 +928,13 @@ export function useDatasetGroups() {
   });
 }
 
-/** `files`: the dataset's images as the panel has them (null while it loads). */
-export function useDatasetDuplicates(name: string, files: string | null) {
+/** A dataset's duplicate check; `training.duplicates` messages keep it current (lib/live.ts). */
+export function useDatasetDuplicates(name: string) {
   const profileId = useSession((s) => s.profileId);
   return useQuery({
-    queryKey: qk.datasetDuplicates(profileId, name, files ?? ""),
+    queryKey: qk.datasetDuplicates(profileId, name),
     queryFn: () => api.datasetDuplicates(name),
-    enabled: profileId !== null && files !== null,
-    // The answer only changes with the files, and they're in the key.
-    staleTime: Number.POSITIVE_INFINITY,
-    placeholderData: (previous) => previous,
+    enabled: profileId !== null,
   });
 }
 

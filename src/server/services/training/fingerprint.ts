@@ -5,15 +5,18 @@
  *
  * - **The whole picture:** a 64-bit DCT hash (pHash) of it and of its mirror image. It stays the
  *   same through resizing, re-saving and small edits; a close hash is confirmed by correlating the
- *   two pictures on a 16×16 grid, so similar but different shots don't count.
+ *   two pictures on a 16×16 grid.
  * - **A part of another picture:** to ask "is A cut out of B", B is cut into windows shaped like A,
- *   at sizes from 35 % to 100 % of what fits and an eighth of a window apart, each with a 64-bit
+ *   at sizes from 35 % to 100 % of what fits and a twelfth of a window apart, each with a 64-bit
  *   hash of its 8×8 grid. A window whose hash is close to A's (or its mirror's) is nudged into
  *   place pixel by pixel and confirmed on the 16×16 grid. A crop smaller than about a third of the
  *   other picture's side isn't looked for.
  *
  * Pictures with too little contrast (a blank background) are never matched: on them every
  * hash and correlation is noise.
+ *
+ * These only find candidates: the correlations here ignore brightness, color and fine detail, so
+ * two shots framed alike pass them. likeness.ts judges each candidate on the colors themselves.
  */
 
 /** The long side of the gray copy everything works on. */
@@ -261,21 +264,21 @@ export interface Windows {
 /** Shapes are bucketed 4 % apart, so pictures of about the same shape share one set of windows. */
 export const aspectBucket = (aspect: number) => Math.round(Math.log(aspect) / Math.log(1.04));
 
-/** B's windows shaped like bucket `bucket`, skipping ones that are all of B. */
+/**
+ * B's windows shaped like bucket `bucket`. The largest can be all of B: a copy with an edge
+ * trimmed off is found that way, and the duplicate check calls such a part a copy.
+ */
 export function windowsFor(b: Fingerprint, bucket: number): Windows {
   const aspect = 1.04 ** bucket;
   const hashes: number[] = [];
   const boxes: number[] = [];
   const fit = Math.min(b.w, b.h * aspect);
-  const sameShape = closeAspect(aspect, b.aspect, 0.06);
   for (const r of SCALES) {
-    // The whole of B is a near-duplicate's job, not a crop's.
-    if (sameShape && r > 0.85) continue;
     const w = fit * r;
     const h = w / aspect;
     if (w < MIN_WINDOW || h < MIN_WINDOW) continue;
-    const stepX = w / 8;
-    const stepY = h / 8;
+    const stepX = w / 12;
+    const stepY = h / 12;
     const xs = positions(b.w - w, stepX);
     const ys = positions(b.h - h, stepY);
     for (const y of ys)
@@ -301,21 +304,43 @@ function positions(room: number, step: number): number[] {
   return out;
 }
 
-/** The 16×16 correlation of `grid` with B's box at (x, y); -1 where it's flat or off the edge. */
+/**
+ * The 16×16 correlation of `grid` with B's box at (x, y); -1 where it's flat or off the edge.
+ * `grid` is zero mean and unit length, so the box's mean drops out of the dot product. Called
+ * for every nudge of every window, so it allocates nothing.
+ */
 function scoreAt(b: Fingerprint, x: number, y: number, w: number, h: number, grid: Float32Array) {
   if (x < 0 || y < 0 || x + w > b.w + 0.5 || y + h > b.h + 0.5) return -1;
-  const { v, std } = normalize(gridMeans(b, x, y, w, h, GRID));
-  return std < FLAT_STD ? -1 : dot(grid, v);
+  const cw = w / GRID;
+  const ch = h / GRID;
+  let sum = 0;
+  let sq = 0;
+  let d = 0;
+  for (let j = 0; j < GRID; j++)
+    for (let i = 0; i < GRID; i++) {
+      const m = boxMean(b, x + i * cw, y + j * ch, x + (i + 1) * cw, y + (j + 1) * ch);
+      sum += m;
+      sq += m * m;
+      d += (grid[j * GRID + i] as number) * m;
+    }
+  const cells = GRID * GRID;
+  const ss = sq - (sum * sum) / cells;
+  if (Math.sqrt(Math.max(ss, 0) / cells) < FLAT_STD) return -1;
+  return d / Math.sqrt(ss);
 }
 
 /**
- * A window nudged to where it correlates best with `grid`: within half a step (a sixteenth of the
+ * A window nudged to where it correlates best with `grid`: within half a step (a 24th of the
  * window) each way, every other pixel first, then the pixels around the best of those.
  */
-function settle(b: Fingerprint, box: ArrayLike<number>, grid: Float32Array): number {
+function settle(
+  b: Fingerprint,
+  box: ArrayLike<number>,
+  grid: Float32Array,
+): { score: number; x: number; y: number } {
   const [x0, y0, w, h] = Array.from(box) as [number, number, number, number];
-  const reachX = Math.ceil(w / 16);
-  const reachY = Math.ceil(h / 16);
+  const reachX = Math.ceil(w / 24);
+  const reachY = Math.ceil(h / 24);
   let best = { score: -1, x: x0, y: y0 };
   for (let dy = -reachY; dy <= reachY; dy += 2)
     for (let dx = -reachX; dx <= reachX; dx += 2) {
@@ -329,17 +354,20 @@ function settle(b: Fingerprint, box: ArrayLike<number>, grid: Float32Array): num
       const score = scoreAt(b, bx + dx, by + dy, w, h, grid);
       if (score > best.score) best = { score, x: bx + dx, y: by + dy };
     }
-  return best.score;
+  return best;
 }
 
-/** Whether A is a part of B, given B's windows shaped like A: the best match, or null. */
-export function findCrop(
-  a: Fingerprint,
-  b: Fingerprint,
-  windows: Windows,
-): { score: number; mirrored: boolean } | null {
+/** Where A may be in B (in B's gray pixels), and whether mirrored. */
+export interface CropMatch {
+  score: number;
+  mirrored: boolean;
+  box: { x: number; y: number; w: number; h: number };
+}
+
+/** Whether A may be a part of B, given B's windows shaped like A: the best match, or null. */
+export function findCrop(a: Fingerprint, b: Fingerprint, windows: Windows): CropMatch | null {
   if (a.flat || b.flat) return null;
-  let best: { score: number; mirrored: boolean } | null = null;
+  let best: CropMatch | null = null;
   for (let i = 0; i < windows.count; i++) {
     const win: Hash = [windows.hashes[2 * i] as number, windows.hashes[2 * i + 1] as number];
     const box = windows.boxes.subarray(4 * i, 4 * i + 4);
@@ -351,8 +379,9 @@ export function findCrop(
         gridMeans(b, box[0] as number, box[1] as number, box[2] as number, box[3] as number, 8),
       ).v;
       if (dot(mirrored ? a.grid8Mirror : a.grid8, look) < CROP_FIRST_LOOK) continue;
-      const score = settle(b, box, mirrored ? a.gridMirror : a.grid);
-      if (score >= CROP_NCC && (!best || score > best.score)) best = { score, mirrored };
+      const { score, x, y } = settle(b, box, mirrored ? a.gridMirror : a.grid);
+      if (score >= CROP_NCC && (!best || score > best.score))
+        best = { score, mirrored, box: { x, y, w: box[2] as number, h: box[3] as number } };
       if (best && best.score >= CROP_SURE) return best;
     }
   }

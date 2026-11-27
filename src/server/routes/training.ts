@@ -275,10 +275,23 @@ export function trainingRoutes(deps: {
     c.json(await datasets.saveSettings(await dataset(c), await readJson(c, DatasetSettings))),
   );
 
-  /** Its duplicates (compared in the background of the event loop; images read once). */
+  /** Its duplicate check: progress while it runs, and the last answer. */
   r.get("/datasets/:name/duplicates", async (c) =>
-    c.json(await datasets.duplicates(await dataset(c))),
+    c.json(datasets.duplicateState(await dataset(c))),
   );
+
+  /** Start a duplicate check (or join the running one); progress comes over the live bus. */
+  r.post("/datasets/:name/duplicates", async (c) => {
+    const ref = await dataset(c);
+    void datasets.checkDuplicates(ref);
+    return c.json(datasets.duplicateState(ref));
+  });
+
+  r.delete("/datasets/:name/duplicates", async (c) => {
+    const ref = await dataset(c);
+    await datasets.stopDuplicates(ref);
+    return c.json(datasets.duplicateState(ref));
+  });
 
   r.put("/datasets/:name/captions", async (c) => {
     const { file, text } = await readJson(c, CaptionBody);

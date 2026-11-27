@@ -412,6 +412,9 @@ export function createServices(config: ServerConfig): Services {
   });
   jobs.holdRuns = () => training.busy;
   training.on("job", (job) => bus.publish("training", { t: "training.job", job }));
+  trainingJobs.datasets.on("duplicates", (name, check) =>
+    bus.publish("training", { t: "training.duplicates", name, check }),
+  );
   training.on("idle", () => jobs.resume());
   training.on("files", (ref) => bus.publish("training", { t: "training.files", name: ref.name }));
   training.on("log", (piece) => bus.publish("training-log", { t: "training.log", ...piece }));

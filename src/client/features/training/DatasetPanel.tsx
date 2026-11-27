@@ -489,7 +489,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       </div>
 
       <aside className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0">
-        <DatasetSettingsPanel name={name} settings={detail.data.settings} />
+        <DatasetSettingsPanel name={name} settings={detail.data.settings} images={all.length} />
       </aside>
 
       {over ? (

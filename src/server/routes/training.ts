@@ -11,6 +11,7 @@ import {
   DATASET_THUMB,
   DatasetSettings,
   type PartsQueued,
+  RenameDatasetBody,
   RevealJobBody,
   SAMPLE_THUMB,
   SetHuggingFaceKeyBody,
@@ -275,6 +276,21 @@ export function trainingRoutes(deps: {
   });
 
   r.get("/datasets/:name", async (c) => c.json(await datasets.detail(await dataset(c))));
+
+  /** Rename a dataset; jobs still to copy it in follow. Not while one of them is about to. */
+  r.post("/datasets/:name/rename", async (c) => {
+    const { name: to } = await readJson(c, RenameDatasetBody);
+    const ref = await dataset(c);
+    const busy = (await jobs.usingDataset(ref.name)).find((j) => runner.holds(j.name));
+    if (busy)
+      throw new HttpError(
+        409,
+        `"${busy.name}" is about to copy this dataset in. Rename it once that job has started, or stop it first.`,
+        "dataset_in_use",
+      );
+    await jobs.renameDataset(ref.name, to);
+    return c.json({ name: to });
+  });
 
   /** Move the dataset to the profile's trash. */
   r.delete("/datasets/:name", async (c) => {

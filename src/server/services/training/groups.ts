@@ -9,6 +9,7 @@ import {
   type DatasetGroupsFile,
   DatasetGroupsFile as FileSchema,
   forgetDataset,
+  renameInGroups,
 } from "../../../shared/datasetgroups.ts";
 import { salvage } from "../../../shared/salvage.ts";
 import { writeJsonAtomic } from "../../lib/fsx.ts";
@@ -71,12 +72,20 @@ export class DatasetGroups {
 
   /** A deleted dataset leaves its group, so a new one of the same name starts ungrouped. */
   async forget(name: string): Promise<void> {
-    // Only when it's listed: no file is made for nothing, and a damaged one never blocks a delete.
+    if (await this.listed(name)) await this.change((c) => forgetDataset(c, name));
+  }
+
+  /** A renamed dataset keeps its place. */
+  async rename(from: string, to: string): Promise<void> {
+    if (await this.listed(from)) await this.change((c) => renameInGroups(c, from, to));
+  }
+
+  /** Only when it's listed: no file is made for nothing, and a damaged one never blocks a change. */
+  private async listed(name: string): Promise<boolean> {
     const cur = await this.get().catch(() => null);
     const k = name.toLowerCase();
-    const listed = [cur?.ungrouped ?? [], ...(cur?.groups ?? []).map((g) => g.datasets)].some(
-      (names) => names.some((n) => n.toLowerCase() === k),
+    return [cur?.ungrouped ?? [], ...(cur?.groups ?? []).map((g) => g.datasets)].some((names) =>
+      names.some((n) => n.toLowerCase() === k),
     );
-    if (listed) await this.change((c) => forgetDataset(c, name));
   }
 }

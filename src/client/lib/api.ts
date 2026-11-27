@@ -637,6 +637,11 @@ export const api = {
     request<DatasetDetail>("GET", `/training/datasets/${encodeURIComponent(name)}`),
   createTrainingDataset: (name: string) =>
     request<DatasetDetail>("POST", "/training/datasets", { name }),
+  /** Jobs still to copy it in follow the new name. */
+  renameTrainingDataset: (name: string, to: string) =>
+    request<{ name: string }>("POST", `/training/datasets/${encodeURIComponent(name)}/rename`, {
+      name: to,
+    }),
   /** Moves the dataset to the profile's trash. */
   deleteTrainingDataset: (name: string) =>
     request<{ ok: true }>("DELETE", `/training/datasets/${encodeURIComponent(name)}`),

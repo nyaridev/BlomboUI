@@ -307,6 +307,43 @@ export class TrainingJobs {
     await this.patch(ref.dir, { datasets: [], partSettings });
   }
 
+  /** Jobs that still wait to copy the dataset `name` in (their first start). */
+  async usingDataset(name: string): Promise<JobRef[]> {
+    const out: JobRef[] = [];
+    for (const ref of await this.list()) {
+      const job = await this.read(ref.dir).catch(() => null);
+      if (job?.datasets.some((r) => r.dataset.toLowerCase() === name.toLowerCase())) out.push(ref);
+    }
+    return out;
+  }
+
+  /**
+   * Rename a library dataset, and the rows of jobs still to copy it in: a part named after it
+   * takes the new name too (with its settings), unless the job already has a part of that name.
+   * Started jobs have their own copy and keep their part names.
+   */
+  async renameDataset(name: string, to: string): Promise<void> {
+    const ref = await this.datasets.find(name);
+    const users = await this.usingDataset(ref.name);
+    await this.datasets.rename(ref, to);
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    for (const job of users) {
+      const file = await this.read(job.dir);
+      let partSettings = file.partSettings;
+      const taken = new Set(file.datasets.map((r) => r.part.toLowerCase()));
+      const datasets = file.datasets.map((row) => {
+        if (!same(row.dataset, ref.name)) return row;
+        const part = same(row.part, ref.name) && !taken.has(to.toLowerCase()) ? to : row.part;
+        if (part !== row.part && row.part in partSettings) {
+          const { [row.part]: mine, ...rest } = partSettings;
+          partSettings = mine ? { ...rest, [part]: mine } : rest;
+        }
+        return { ...row, dataset: to, part };
+      });
+      await this.patch(job.dir, { datasets, partSettings });
+    }
+  }
+
   /**
    * The job's own settings for the part in `folder` (by its name, so they follow a rename). New
    * repeats rename its folder (`steve_10` → `steve_20`), or change the row still to copy in. The

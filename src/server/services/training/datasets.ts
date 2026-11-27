@@ -30,6 +30,7 @@ import {
   type DatasetDetail,
   type DatasetDuplicates,
   type DatasetImage,
+  DatasetName,
   DatasetSettings,
   type DuplicateCheckState,
   type RemovedDatasetImage,
@@ -439,6 +440,31 @@ export class TrainingDatasets extends Emitter<Events> {
   async removedFile(ref: DatasetRef, id: string, size: number | null): Promise<string> {
     const { dir, file } = await this.removal(ref, id);
     return this.fileOrThumb(ref, path.join(dir, file), size);
+  }
+
+  /**
+   * Rename a dataset's folder (in the training folder it's in); its removed images and its place
+   * in the groups follow, and a running duplicate check stops. Jobs follow in
+   * TrainingJobs.renameDataset.
+   */
+  async rename(ref: DatasetRef, to: string): Promise<DatasetRef> {
+    const valid = DatasetName.safeParse(to);
+    if (!valid.success)
+      throw new HttpError(400, valid.error.issues[0]?.message ?? "That name won't do.", "bad_name");
+    if (to === ref.name) return ref;
+    const taken = await this.find(to).then(
+      () => true,
+      () => false,
+    );
+    if (taken) throw new HttpError(409, `There's already a dataset named "${to}".`, "exists");
+    await this.stopDuplicates(ref);
+    this.checks.delete(ref.dir);
+    const next = { ...ref, name: to, dir: path.join(path.dirname(ref.dir), to) };
+    await movePath(ref.dir, next.dir);
+    if (await exists(this.removedDir(ref)))
+      await movePath(this.removedDir(ref), this.removedDir(next));
+    await this.groups.rename(ref.name, to);
+    return next;
   }
 
   /** Move a whole dataset to the profile's trash; it leaves its group. */

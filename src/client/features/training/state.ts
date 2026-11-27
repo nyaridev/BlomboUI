@@ -23,6 +23,8 @@ interface TrainingUi {
   setDataset: (name: string | null) => void;
   setJobTab: (name: string, tab: JobTab) => void;
   setDatasetView: (name: string, view: Partial<{ view: DatasetView; at: number }>) => void;
+  /** A dataset was renamed: what's kept for it follows. */
+  renamedDataset: (from: string, to: string) => void;
 }
 
 const START = { mode: "jobs", job: null, dataset: null, jobTabs: {}, datasetViews: {} } as const;
@@ -40,6 +42,14 @@ export const useTrainingUi = create<TrainingUi>((set) => ({
         [name]: { view: "grid", at: 0, ...s.datasetViews[name], ...view },
       },
     })),
+  renamedDataset: (from, to) =>
+    set((s) => {
+      const { [from]: kept, ...views } = s.datasetViews;
+      return {
+        dataset: s.dataset === from ? to : s.dataset,
+        datasetViews: kept ? { ...views, [to]: kept } : views,
+      };
+    }),
 }));
 
 onProfileSwitch(() => useTrainingUi.setState(START));

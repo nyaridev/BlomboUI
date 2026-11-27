@@ -737,6 +737,10 @@ export type DuplicateCheckState = z.infer<typeof DuplicateCheckState>;
 export const CreateDatasetBody = z.object({ name: DatasetName });
 export type CreateDatasetBody = z.infer<typeof CreateDatasetBody>;
 
+/** A dataset's new name. */
+export const RenameDatasetBody = z.object({ name: DatasetName });
+export type RenameDatasetBody = z.infer<typeof RenameDatasetBody>;
+
 /** A caption written as `<image's name>.txt` next to it. */
 export const CaptionBody = z.object({
   file: z.string().min(1).max(255),

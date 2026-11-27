@@ -475,6 +475,46 @@ describe("training jobs", () => {
     await expect(jobs.setPartSettings(ref, "nope_1", mine)).rejects.toThrow(/no dataset part/);
   }, 30_000);
 
+  it("renames a dataset, and the jobs still to copy it in, its groups and removed images follow", async () => {
+    const lib = await jobs.datasets.create("rename_me");
+    for (const f of ["a.png", "b.png"]) await fs.writeFile(path.join(lib.dir, f), PNG);
+    await jobs.datasets.trashImage(lib, "b.png");
+    await jobs.datasets.groups.save({
+      version: 1,
+      ungrouped: [],
+      groups: [{ id: "bbbbbbbbbbbb", name: "Chars", datasets: ["rename_me"] }],
+    });
+    const ref = await jobs.create({
+      name: "waits_for_rename",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "mcstyle",
+      parts: [{ name: "rename_me", repeats: 2, dataset: "rename_me" }],
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+    });
+    await jobs.setPartSettings(
+      ref,
+      "rename_me_2",
+      DatasetSettings.parse({ repeats: 2, rotate: 5 }),
+    );
+
+    await jobs.renameDataset("rename_me", "renamed");
+    const renamed = await jobs.datasets.find("renamed");
+    expect(await fs.readdir(renamed.dir)).toEqual(["a.png"]);
+    await expect(jobs.datasets.find("rename_me")).rejects.toMatchObject({ status: 404 });
+    expect((await jobs.datasets.removed(renamed)).map((r) => r.file)).toEqual(["b.png"]);
+    expect((await jobs.datasets.groups.get()).groups[0]?.datasets).toEqual(["renamed"]);
+    const job = await jobs.read(ref.dir);
+    expect(job.datasets).toEqual([{ dataset: "renamed", part: "renamed", repeats: 2 }]);
+    expect(job.partSettings).toMatchObject({ renamed: { rotate: 5 } });
+    expect(job.partSettings).not.toHaveProperty("rename_me");
+
+    // Another dataset's name, or a name that won't do, is refused.
+    await jobs.datasets.create("other");
+    await expect(jobs.renameDataset("renamed", "other")).rejects.toMatchObject({ status: 409 });
+    await expect(jobs.renameDataset("renamed", "Bad Name")).rejects.toMatchObject({ status: 400 });
+  });
+
   it("reads a job.json whose part settings are from before mirrored copies were a switch", async () => {
     const ref = await newJob("old_settings", 10);
     const file = path.join(ref.dir, "job.json");

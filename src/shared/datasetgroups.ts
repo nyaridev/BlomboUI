@@ -67,6 +67,20 @@ export function forgetDataset(file: DatasetGroupsFile, name: string): DatasetGro
   };
 }
 
+/** A renamed dataset keeps its place, under its new name. */
+export function renameInGroups(
+  file: DatasetGroupsFile,
+  from: string,
+  to: string,
+): DatasetGroupsFile {
+  const swap = (names: string[]) => names.map((n) => (key(n) === key(from) ? to : n));
+  return {
+    ...file,
+    ungrouped: swap(file.ungrouped),
+    groups: file.groups.map((g) => ({ ...g, datasets: swap(g.datasets) })),
+  };
+}
+
 /** `name` moved to the end of a group, or of the ungrouped ones (`groupId` null). */
 export function moveDataset(
   file: DatasetGroupsFile,

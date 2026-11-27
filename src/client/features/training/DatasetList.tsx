@@ -5,8 +5,9 @@
  * folders never move). Drag a dataset to reorder it or move it into another group; the list is
  * one run of group headers and datasets, so a dataset belongs to the header above it. Alt+arrows
  * do the same from the keyboard, and the right-click menu's Move to works on touch and while
- * searching (dragging is off then). A group's menu renames, reorders or deletes it; deleting a
- * group only moves its datasets out of it.
+ * searching (dragging is off then). A dataset's menu renames it (its folder; jobs still to copy it
+ * in follow, started ones keep their copy). A group's menu renames, reorders or deletes it;
+ * deleting a group only moves its datasets out of it.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -39,7 +40,13 @@ import {
 } from "@shared/datasetgroups";
 import { DatasetName, type TrainingDataset } from "@shared/training";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DeleteDatasetDialog, revealDataset, useDatasetBatch } from "./datasetActions";
+import {
+  DeleteDatasetDialog,
+  refreshDatasets,
+  revealDataset,
+  useDatasetBatch,
+} from "./datasetActions";
+import { useTrainingUi } from "./state";
 
 export function DatasetList({
   datasets,
@@ -54,6 +61,7 @@ export function DatasetList({
   const stored = useDatasetGroups().data;
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TrainingDataset | null>(null);
   /** The group name dialog: a new group (null) or one being renamed. */
   const [naming, setNaming] = useState<{ group: DatasetGroup | null } | null>(null);
@@ -149,11 +157,10 @@ export function DatasetList({
         onSelect: () => void batch(d.name, "caption"),
       },
       {
-        id: "prep",
-        label: "Dataset prep",
-        icon: "layers",
-        disabled: !d.images,
-        onSelect: () => void batch(d.name, "dataset-prep"),
+        id: "rename",
+        label: "Rename…",
+        icon: "edit",
+        onSelect: () => setRenaming(d.name),
       },
       {
         id: "reveal",
@@ -333,11 +340,18 @@ export function DatasetList({
           </li>
         ) : null}
       </ul>
-      {creating ? (
-        <NewDatasetDialog
+      {creating || renaming ? (
+        <DatasetNameDialog
           taken={datasets.map((d) => d.name)}
-          onClose={() => setCreating(false)}
-          onCreated={onPick}
+          renaming={renaming}
+          onClose={() => {
+            setCreating(false);
+            setRenaming(null);
+          }}
+          onDone={(name) => {
+            if (renaming) useTrainingUi.getState().renamedDataset(renaming, name);
+            else onPick(name);
+          }}
         />
       ) : null}
       {deleting ? (
@@ -418,17 +432,20 @@ function GroupNameDialog({
   );
 }
 
-function NewDatasetDialog({
+/** A new dataset's name, or a new name for `renaming` (jobs still to copy it in follow). */
+function DatasetNameDialog({
   taken,
+  renaming,
   onClose,
-  onCreated,
+  onDone,
 }: {
   taken: string[];
+  renaming: string | null;
   onClose: () => void;
-  onCreated: (name: string) => void;
+  onDone: (name: string) => void;
 }) {
   const profileId = useSession((s) => s.profileId);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(renaming ?? "");
   const [saving, setSaving] = useState(false);
   // A space typed after a word is a "_" a name can't end with yet: it's dropped, not an error.
   const clean = name.replace(/_+$/, "");
@@ -436,16 +453,27 @@ function NewDatasetDialog({
   const error =
     clean && !parsed.success
       ? parsed.error.issues[0]?.message
-      : taken.includes(clean)
+      : clean !== renaming && taken.includes(clean)
         ? "There's already a dataset with that name"
         : undefined;
+  const unchanged = renaming !== null && clean === renaming;
   const create = async () => {
-    if (!parsed.success || error) return;
+    if (!parsed.success || error || unchanged) return;
     setSaving(true);
     try {
-      await api.createTrainingDataset(clean);
-      await queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) });
-      onCreated(clean);
+      if (renaming) {
+        await api.renameTrainingDataset(renaming, clean);
+        // The list knows the new name before the picked dataset follows, so it isn't picked away.
+        queryClient.setQueryData<TrainingDataset[]>(qk.trainingDatasets(profileId), (list) =>
+          list?.map((d) => (d.name === renaming ? { ...d, name: clean } : d)),
+        );
+        onDone(clean);
+        await refreshDatasets();
+      } else {
+        await api.createTrainingDataset(clean);
+        await queryClient.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) });
+        onDone(clean);
+      }
       onClose();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -457,7 +485,7 @@ function NewDatasetDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title="New dataset"
+      title={renaming ? `Rename ${renaming}` : "New dataset"}
       width={460}
       footer={
         <>
@@ -466,12 +494,12 @@ function NewDatasetDialog({
           </Button>
           <Button
             variant="primary"
-            icon="plus"
+            icon={renaming ? "edit" : "plus"}
             loading={saving}
-            disabled={!parsed.success || !!error}
+            disabled={!parsed.success || !!error || unchanged}
             onClick={() => void create()}
           >
-            Create dataset
+            {renaming ? "Rename" : "Create dataset"}
           </Button>
         </>
       }
@@ -492,6 +520,12 @@ function NewDatasetDialog({
           />
         )}
       </Field>
+      {renaming ? (
+        <p className="mt-2 text-xs text-fg-3">
+          Its folder is renamed. Jobs that haven't started yet follow the new name; started jobs
+          keep their own copy.
+        </p>
+      ) : null}
     </Dialog>
   );
 }

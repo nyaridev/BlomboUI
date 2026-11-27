@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrainingJob } from "../../../shared/training.ts";
 import {
+  DatasetSettings,
   fillTrigger,
   JobName,
   nextVersionName,
@@ -382,8 +383,12 @@ describe("training jobs", () => {
     expect((await jobs.read(clone.dir)).datasets).toEqual([
       { dataset: "steve", part: "steve", repeats: 20 },
     ]);
-    // A caption written before the start reaches the job.
+    // A caption written before the start reaches the job, and so do the dataset's settings.
     await jobs.datasets.setCaption(lib, "b.png", "mcstyle, b");
+    await jobs.datasets.saveSettings(
+      lib,
+      DatasetSettings.parse({ repeats: 20, randomFlip: true, lossWeight: 0.5 }),
+    );
 
     const { runner, until } = makeRunner();
     await runner.start(ref);
@@ -396,12 +401,28 @@ describe("training jobs", () => {
     ]);
     expect((await jobs.read(ref.dir)).datasets).toEqual([]);
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
-    expect(
-      config.config.process[0].datasets.map((d: { num_repeats: number }) => d.num_repeats),
-    ).toEqual([20]);
-    // From then on the job has its own copy.
+    expect(config.config.process[0].datasets).toMatchObject([
+      {
+        num_repeats: 20,
+        loss_multiplier: 0.5,
+        augmentations: [{ method: "HorizontalFlip", params: { p: 0.5 } }],
+      },
+    ]);
+    // From then on the job has its own copy, settings too.
     await jobs.datasets.trashImage(lib, "a.png");
+    await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ randomFlip: false }));
     expect((await jobs.parts(ref.dir))[0]).toMatchObject({ images: 2, dataset: null });
+    expect((await jobs.read(ref.dir)).partSettings.steve).toMatchObject({ randomFlip: true });
+    // Renaming the folder for other repeats keeps them: they're kept by part name.
+    await fs.rename(
+      path.join(ref.dir, "dataset", "steve_20"),
+      path.join(ref.dir, "dataset", "steve_5"),
+    );
+    const [renamed] = await jobs.parts(ref.dir);
+    expect(renamed).toMatchObject({ name: "steve", repeats: 5 });
+    expect((await jobs.read(ref.dir)).partSettings[renamed?.name ?? ""]).toMatchObject({
+      lossWeight: 0.5,
+    });
   }, 30_000);
 
   it("lets go of a run whose PID now belongs to another process", async () => {

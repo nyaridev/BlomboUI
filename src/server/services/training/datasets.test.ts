@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
+import { DATASET_SETTINGS_FILE, DatasetSettings } from "../../../shared/training.ts";
 import type { ProfileService } from "../profiles.ts";
 import { freeImageName, LIBRARY, TrainingDatasets } from "./datasets.ts";
 import { GROUPS_FILE } from "./groups.ts";
@@ -120,6 +122,84 @@ describe("the dataset library", () => {
       JSON.stringify({ ungrouped: ["gone"], groups: [{ id: "bad", name: "x" }, anime] }),
     );
     expect((await datasets.groups.get()).groups.map((g) => g.name)).toEqual(["Anime"]);
+  });
+
+  it("keeps a dataset's settings in its folder, defaults for what's missing or bad", async () => {
+    const ref = await datasets.create("with-settings");
+    expect((await datasets.detail(ref)).settings).toEqual(DatasetSettings.parse({}));
+    // Nothing is written until they change.
+    expect(await fs.readdir(ref.dir)).toEqual([]);
+    await datasets.saveSettings(ref, DatasetSettings.parse({ repeats: 4, hue: 0.1 }));
+    expect((await datasets.detail(ref)).settings).toMatchObject({ repeats: 4, hue: 0.1 });
+    expect((await datasets.list()).find((d) => d.name === "with-settings")?.repeats).toBe(4);
+    // Hand-edited: a value out of range is clamped, one that isn't a number goes back to its
+    // default, and the rest stays.
+    const file = path.join(ref.dir, DATASET_SETTINGS_FILE);
+    await fs.writeFile(file, JSON.stringify({ repeats: -5, rotate: "lots", randomFlip: true }));
+    expect((await datasets.detail(ref)).settings).toMatchObject({
+      repeats: 1,
+      rotate: 0,
+      randomFlip: true,
+    });
+    await fs.writeFile(file, "{ not json");
+    expect((await datasets.detail(ref)).settings).toEqual(DatasetSettings.parse({}));
+  });
+
+  it("finds copies, mirror images and cut-outs, and forgets files that are gone", async () => {
+    const ref = await datasets.create("dupes");
+    // A seeded "photo": waves and blobs, so any part of it looks like itself only.
+    const photo = (seed: number, w = 320, h = 240) => {
+      let s = seed;
+      const rand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 2 ** 32;
+      };
+      const blobs = Array.from({ length: 24 }, () => ({
+        x: rand() * w,
+        y: rand() * h,
+        r: 5 + rand() * 30,
+        c: [rand(), rand(), rand()].map((v) => (v - 0.5) * 300),
+      }));
+      const px = Buffer.alloc(w * h * 3);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          for (let k = 0; k < 3; k++) {
+            let v = 128 + 40 * Math.sin(x * 0.05 * (k + 1) + y * 0.03);
+            for (const b of blobs)
+              v += (b.c[k] as number) * Math.exp(-((x - b.x) ** 2 + (y - b.y) ** 2) / b.r ** 2);
+            px[(y * w + x) * 3 + k] = Math.max(0, Math.min(255, v));
+          }
+      return sharp(px, { raw: { width: w, height: h, channels: 3 } });
+    };
+    await photo(1).png().toFile(path.join(ref.dir, "base.png"));
+    await fs.copyFile(path.join(ref.dir, "base.png"), path.join(ref.dir, "copy.png"));
+    await photo(1).flop().jpeg({ quality: 60 }).toFile(path.join(ref.dir, "flipped.jpg"));
+    await photo(1)
+      .extract({ left: 80, top: 40, width: 140, height: 140 })
+      .resize(300)
+      .png()
+      .toFile(path.join(ref.dir, "face.png"));
+    await photo(2).png().toFile(path.join(ref.dir, "other.png"));
+
+    const found = await datasets.duplicates(ref);
+    expect(found.checked).toBe(5);
+    // Which of a symmetric pair is `a` depends on which file was read first; a crop's `a` is the part.
+    const has = (kind: string, x: string, y: string) =>
+      found.duplicates.some(
+        (d) =>
+          d.kind === kind &&
+          ((d.a === x && d.b === y) || (kind !== "crop" && d.a === y && d.b === x)),
+      );
+    expect(has("same-file", "base.png", "copy.png")).toBe(true);
+    expect(has("mirrored", "base.png", "flipped.jpg")).toBe(true);
+    expect(has("mirrored", "copy.png", "flipped.jpg")).toBe(true);
+    expect(has("crop", "face.png", "base.png")).toBe(true);
+    expect(found.duplicates.some((d) => d.a === "other.png" || d.b === "other.png")).toBe(false);
+
+    await datasets.trashImage(ref, "copy.png");
+    const again = await datasets.duplicates(ref);
+    expect(again.checked).toBe(4);
+    expect(again.duplicates.some((d) => d.a === "copy.png" || d.b === "copy.png")).toBe(false);
   });
 
   it("copies a dataset into a job part, keeping what's there", async () => {

@@ -156,6 +156,10 @@ export class DuplicateCheck {
         if (entry) read.push({ file: batch[j] as string, entry });
       });
     }
+    // Files that are gone from this folder are forgotten (renamed, deleted or moved).
+    const present = new Set(files.map((f) => path.join(dir, f)));
+    for (const file of this.entries.keys())
+      if (path.dirname(file) === dir && !present.has(file)) this.entries.delete(file);
     const found: DatasetDuplicate[] = [];
     let slice = performance.now();
     for (let i = 0; i < read.length; i++)

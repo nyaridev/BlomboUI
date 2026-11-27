@@ -152,7 +152,8 @@ export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
 /**
  * How a library dataset trains (ADR-0023 §6, Update 2026-11-27), OneTrainer's concept settings
  * limited to what ai-toolkit does with a dataset: kept in the dataset's folder
- * (`DATASET_SETTINGS_FILE`), frozen into a job when it copies the dataset in (`partSettings`), and
+ * (`DATASET_SETTINGS_FILE`), frozen into a job when it copies the dataset in (`partSettings`, by
+ * part name), and
  * turned into the job's dataset entry by `datasetEntry()` in services/training/config.ts. A null
  * value follows the job's concept.
  */
@@ -288,7 +289,10 @@ export const TrainingJobFile = z.object({
   settings: JobSettings,
   /** Library datasets still to copy in; emptied on the first start (ADR-0023 §3). */
   datasets: z.array(JobDatasetRow).default([]),
-  /** Each library part's dataset settings, by part folder, as they were when it was copied in. */
+  /**
+   * Each library part's dataset settings as they were when it was copied in, by part name (not
+   * folder, so renaming `steve_20` to `steve_5` for other repeats keeps them).
+   */
   partSettings: z.record(z.string(), DatasetSettings).default({}),
   status: z.enum(JOB_STATUSES).default("draft"),
   /** What went wrong on the last run, or null. */

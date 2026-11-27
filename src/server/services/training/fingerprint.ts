@@ -31,8 +31,9 @@ export interface Fingerprint {
   aspect: number;
   w: number;
   h: number;
-  /** Sums of the gray copy, (w + 1) × (h + 1), for any box's mean in four reads. */
-  integral: Float64Array;
+  /** Sums of the gray copy, (w + 1) × (h + 1), for any box's mean in four reads (128² × 255 fits
+   * a float's 24 exact bits). */
+  integral: Float32Array;
   phash: Hash;
   phashMirror: Hash;
   /** The 8×8 average hash of the whole picture, and of its mirror (for finding it in another). */
@@ -68,8 +69,8 @@ const SCALES = [1, 0.9, 0.81, 0.73, 0.66, 0.59, 0.53, 0.48, 0.43, 0.39, 0.35];
 /** A window narrower or shorter than this (in gray pixels) is too small to judge. */
 const MIN_WINDOW = 14;
 
-export function integralOf({ w, h, px }: Gray): Float64Array {
-  const out = new Float64Array((w + 1) * (h + 1));
+export function integralOf({ w, h, px }: Gray): Float32Array {
+  const out = new Float32Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y++) {
     let row = 0;
     for (let x = 0; x < w; x++) {

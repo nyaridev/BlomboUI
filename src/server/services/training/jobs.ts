@@ -291,7 +291,7 @@ export class TrainingJobs {
       });
       const folder = partFolderName(row.part, row.repeats);
       await this.datasets.copyInto(lib, path.join(ref.dir, "dataset", folder));
-      partSettings[folder] = await readDatasetSettings(lib.dir);
+      partSettings[row.part] = await readDatasetSettings(lib.dir);
     }
     await this.patch(ref.dir, { datasets: [], partSettings });
   }

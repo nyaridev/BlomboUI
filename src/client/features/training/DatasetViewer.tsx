@@ -7,7 +7,7 @@ import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { IconButton, TextArea } from "@client/ui";
 import type { DatasetImage } from "@shared/training";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
 import { imageFacts } from "./imageFacts";
 
@@ -59,11 +59,22 @@ export function DatasetViewer({
     return () => window.removeEventListener("keydown", onKey);
   }, [at, images.length, onIndex]);
 
+  // Focus comes along when it opens, so ← / → work right after picking this view (the view switch
+  // would take them otherwise).
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+  }, []);
+
   const facts = imageFacts(image, duplicateOf.get(image.file) ?? null);
 
   return (
     // In a short window the picture keeps 16 rem and the view scrolls.
-    <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto outline-none"
+    >
       <div className="group relative min-h-64 flex-1 overflow-hidden rounded-lg bg-sunken">
         <img
           key={`${image.file}-thumb`}

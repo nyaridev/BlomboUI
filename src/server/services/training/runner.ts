@@ -425,7 +425,7 @@ export class TrainingRunner extends Emitter<Events> {
         .map((p) => ({
           path: path.join(ref.dir, "dataset", p.folder),
           repeats: p.repeats,
-          settings: job.partSettings[p.folder],
+          settings: job.partSettings[p.name],
         })),
       jobDir: ref.dir,
       controlDb,

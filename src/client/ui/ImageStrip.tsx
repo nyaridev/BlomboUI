@@ -1,10 +1,10 @@
 /**
  * The strip of small pictures under a picture: a previous and a next button on its sides as tall
  * as the strip, and every picture as a tile between them, the one on show framed in the accent.
- * Only the tiles in view are drawn, so it takes any number. The mouse wheel scrolls it sideways,
- * and the picked tile scrolls into view. Tiles never take focus (a click shows the picture and
- * focus stays where it was), so no second frame is left on a tile and Enter never jumps back to
- * it. With `keys`, ← / → change the picture anywhere on the page while the strip is on screen,
+ * Only the tiles in view are drawn, so it takes any number. It has no scrollbar: the mouse wheel
+ * scrolls it sideways, and the picked tile scrolls into view. Tiles never take focus (a click
+ * shows the picture and focus stays where it was), so no second frame is left on a tile and Enter
+ * never jumps back to it. With `keys`, ← / → change the picture anywhere on the page while the strip is on screen,
  * except while typing or over a dialog or menu; without it the page's own keys do.
  */
 import { cn } from "@client/lib/cn";
@@ -18,8 +18,6 @@ const typing = (el: EventTarget | null) =>
   (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA");
 
 const GAP = 6;
-/** Room under the tiles for the scrollbar, so it never covers them. */
-const BAR = 8;
 
 export function ImageStrip({
   count,
@@ -107,10 +105,7 @@ export function ImageStrip({
   }, [keys]);
 
   return (
-    <div
-      className={cn("flex items-stretch gap-1.5", className)}
-      style={{ height: tile.height + BAR }}
-    >
+    <div className={cn("flex items-stretch gap-1.5", className)} style={{ height: tile.height }}>
       <IconButton
         icon="chevron-left"
         label={prevLabel}
@@ -121,8 +116,8 @@ export function ImageStrip({
       />
       <div
         ref={ref}
-        className="scroll-quiet min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
-        style={{ paddingBottom: BAR }}
+        // No scrollbar: the side buttons and the wheel scroll it, and a bar would eat the tiles.
+        className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {/* Centered while the tiles don't fill it. */}
         <div

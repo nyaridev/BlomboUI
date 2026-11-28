@@ -1,6 +1,6 @@
 /**
  * How a job's samples are made, the Results tab's Sample settings (ADR-0023 → Updates (16), (20),
- * (22)): when (every, from step, first and on every start), guidance rescale and the file format
+ * (22)): when (every, from, before training and again on Continue), guidance rescale and the format
  * for all of them, then the samples, each with its own prompt, negative prompt, size, steps,
  * guidance, LoRA strength and seed. None by default, and then the run never stops to sample. A
  * new sample copies the last one; the first takes the LoRA type's first prompt and the model's
@@ -81,6 +81,13 @@ export function JobSampleSettings({
   const rescale = modelValue("sample.guidance_rescale", 0);
   const skipFirst = modelValue("train.skip_first_sample", false);
   const onStart = modelValue("train.force_first_sample", false);
+  const before = !(draft.skipFirstSample ?? skipFirst);
+  const start = draft.sampleStartStep ?? startStep;
+  // Steps an amount of epochs comes to, once the job has images.
+  const inSteps = (n: number) =>
+    unit === "epochs" && seen && n
+      ? `${everySteps(n, unit, seen, draft).toLocaleString()} steps`
+      : null;
 
   return (
     // Locked while the job runs or once it's done; the reason shows on hover.
@@ -97,11 +104,7 @@ export function JobSampleSettings({
               label="Every"
               tip="Makes the samples every this many steps or epochs."
               className="col-span-2 md:col-span-1"
-              note={
-                unit === "epochs" && seen
-                  ? `${everySteps(draft.sampleEvery, unit, seen, draft).toLocaleString()} steps`
-                  : null
-              }
+              note={inSteps(draft.sampleEvery)}
             >
               <span className="flex gap-1">
                 <NumberField
@@ -124,6 +127,10 @@ export function JobSampleSettings({
                     set({
                       sampleEveryUnit: u,
                       sampleEvery: convertEvery(draft.sampleEvery, unit, u, seen, draft),
+                      // From follows the unit; unset and 0 stay as they are.
+                      sampleStartStep: draft.sampleStartStep
+                        ? convertEvery(draft.sampleStartStep, unit, u, seen, draft)
+                        : draft.sampleStartStep,
                     })
                   }
                   className="w-24"
@@ -131,16 +138,17 @@ export function JobSampleSettings({
               </span>
             </Field>
             <Field
-              label="From step"
-              tip="No samples before this step."
+              label={unit === "epochs" ? "From epoch" : "From step"}
+              tip={`No samples before this ${unit === "epochs" ? "epoch" : "step"}.`}
+              note={inSteps(start)}
               reset={reset("sampleStartStep", String(startStep))}
             >
               <NumberField
-                label="From step"
-                value={draft.sampleStartStep ?? startStep}
+                label={unit === "epochs" ? "From epoch" : "From step"}
+                value={start}
                 min={0}
-                max={200_000}
-                step={50}
+                max={unit === "epochs" ? 10_000 : 200_000}
+                step={unit === "epochs" ? 1 : 50}
                 size="sm"
                 className="w-full"
                 onChange={(v) => set({ sampleStartStep: v })}
@@ -181,16 +189,17 @@ export function JobSampleSettings({
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             <Toggle
-              label="Skip the first samples"
-              tip="No samples before training starts."
-              checked={draft.skipFirstSample ?? skipFirst}
-              onChange={(v) => set({ skipFirstSample: v })}
-              reset={reset("skipFirstSample", skipFirst ? "on" : "off")}
+              label="Sample before training"
+              tip="Makes the samples at step 0, before the LoRA has learned anything, to compare with."
+              checked={before}
+              onChange={(v) => set({ skipFirstSample: !v })}
+              reset={reset("skipFirstSample", skipFirst ? "off" : "on")}
             />
             <Toggle
-              label="Sample on every start"
-              tip="Samples when Continue starts it again too, so changed samples show at once."
-              checked={draft.sampleOnStart ?? onStart}
+              label="Sample again on Continue"
+              tip="Makes the samples first thing when a stopped job continues too."
+              checked={before && (draft.sampleOnStart ?? onStart)}
+              disabled={!before}
               onChange={(v) => set({ sampleOnStart: v })}
               reset={reset("sampleOnStart", onStart ? "on" : "off")}
             />
@@ -273,18 +282,26 @@ function Toggle({
   label,
   tip,
   checked,
+  disabled,
   onChange,
   reset,
 }: {
   label: string;
   tip: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (on: boolean) => void;
   reset: ReactNode;
 }) {
   return (
-    <span className="flex items-center gap-2" title={tip}>
-      <Switch checked={checked} onCheckedChange={onChange} label={label} size="sm" />
+    <span className={cn("flex items-center gap-2", disabled && "opacity-50")} title={tip}>
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        label={label}
+        size="sm"
+        disabled={disabled}
+      />
       <span className={cn("text-xs", checked ? "text-fg" : "text-fg-2")}>{label}</span>
       {reset}
     </span>

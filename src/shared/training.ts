@@ -638,8 +638,9 @@ export const JobSettings = z.object({
   /** Start from this LoRA (same shape) while the job has no checkpoint of its own. */
   startLora: unset(LocalFilePick),
   guidanceRescale: unset(z.number().min(0).max(1)),
+  /** No samples before this, counted like Sample every (`sampleEveryUnit`): steps or epochs. */
   sampleStartStep: unset(z.number().int().min(0).max(200_000)),
-  /** Samples on every start, Continue too (`force_first_sample`). */
+  /** The samples before training on Continue too (`force_first_sample`). */
   sampleOnStart: unset(z.boolean()),
   sampleFormat: unset(z.enum(SAMPLE_FORMATS)),
 });

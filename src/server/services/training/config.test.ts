@@ -283,7 +283,6 @@ describe("settingsConfig", () => {
         textEncoderMode: "unload",
         trainTextEncoder: true,
         guidanceRescale: 0.7,
-        sampleStartStep: 100,
         sampleOnStart: true,
         sampleFormat: "png",
       }),
@@ -320,7 +319,6 @@ describe("settingsConfig", () => {
       save: {},
       sample: {
         guidance_rescale: 0.7,
-        sample_start_step: 100,
         format: "png",
       },
     });
@@ -736,6 +734,32 @@ describe("samples", () => {
       { prompt: "a tree", seed: 42 },
     ]);
     expect(c).toMatchObject({ width: 512, height: 512, seed: 42 });
+  });
+
+  it("counts From step like Sample every: steps, or epochs in steps", () => {
+    const start = (over: object, images?: number) => {
+      const job = TrainingJobFile.parse({
+        preset: "sd15",
+        baseModel: { kind: "hf", repo: "a/b" },
+        settings: { ...sd15.defaults, batchSize: 1, ...over },
+        createdAt: "2026-11-28T00:00:00.000Z",
+      });
+      const process = buildAitkConfig({
+        name: "t",
+        job,
+        preset: sd15,
+        concept: { ...concept, flipX: false },
+        parts: [{ path: `${jobDir}/dataset/steve_1`, repeats: 1, images }],
+        jobDir,
+        controlDb: `${jobDir}/logs/control.db`,
+      }).config.process[0] as { sample: Record<string, unknown> };
+      return process.sample.sample_start_step;
+    };
+    expect(start({})).toBe(0);
+    expect(start({ sampleStartStep: 300 })).toBe(300);
+    // 40 images a step at a time: an epoch is 40 steps.
+    expect(start({ sampleStartStep: 3, sampleEveryUnit: "epochs" }, 40)).toBe(120);
+    expect(start({ sampleStartStep: 0, sampleEveryUnit: "epochs" }, 40)).toBe(0);
   });
 
   it("reads the old shape as samples that come out the same", () => {

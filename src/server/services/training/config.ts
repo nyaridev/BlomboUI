@@ -291,7 +291,6 @@ export function settingsConfig(settings: JobSettings, facts: ModelFacts | null =
     save: only({ dtype: s.saveDtype, max_step_saves_to_keep: s.maxSaves }),
     sample: only({
       guidance_rescale: s.guidanceRescale,
-      sample_start_step: s.sampleStartStep,
       format: s.sampleFormat,
     }),
   };
@@ -383,6 +382,14 @@ export function buildAitkConfig({
     model: { name_or_path: base.kind === "local" ? base.path : base.repo },
     sample: {
       sample_every: everySteps(s.sampleEvery, s.sampleEveryUnit, seen, s),
+      // Counted like Sample every; 0 is from the start whatever the unit.
+      ...(s.sampleStartStep !== null
+        ? {
+            sample_start_step: s.sampleStartStep
+              ? everySteps(s.sampleStartStep, s.sampleEveryUnit, seen, s)
+              : 0,
+          }
+        : {}),
       width: s.resolution,
       height: s.resolution,
       samples: sentSamples(s).map((x) =>

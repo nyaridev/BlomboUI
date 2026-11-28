@@ -1,7 +1,7 @@
 /**
  * A job's Results tab (ADR-0023 §6), in three views. Sample settings: how samples are made and the
  * samples (JobSampleSettings). Samples: the sample pictures in a grid, steps down (newest first)
- * and samples across, each opening in the image viewer, where the arrows step through that
+ * and samples across (their whole prompts on top), each opening in the image viewer, where the arrows step through that
  * sample's pictures; Ctrl, ⌘ or Shift + click (or a picture's corner box) picks two to compare.
  * LoRAs: every LoRA the job saved (the final one first), the ones ai-toolkit still keeps with Save
  * to LoRAs (into loras/trained/<job>/) and Try in Generate, the others without. New files arrive
@@ -56,33 +56,18 @@ export function ResultsTab({
   const setView = useTrainingUi((s) => s.setResultsView);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          size="sm"
-          label="Results view"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "settings", label: "Sample settings" },
-            { value: "samples", label: "Samples" },
-            { value: "loras", label: "LoRAs" },
-          ]}
-        />
-        {view === "settings" ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="folder-open"
-            onClick={() =>
-              void api
-                .revealTrainingJob(job.name, "output")
-                .catch((e: Error) => toast(e.message, "error"))
-            }
-          >
-            Open output folder
-          </Button>
-        )}
-      </div>
+      <Segmented
+        size="sm"
+        label="Results view"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "settings", label: "Sample settings" },
+          { value: "samples", label: "Samples" },
+          { value: "loras", label: "LoRAs" },
+        ]}
+        className="self-start"
+      />
       {view === "settings" ? (
         <JobSampleSettings key={job.name} job={job} preset={preset} concept={concept} />
       ) : (
@@ -218,12 +203,12 @@ function Outputs({ job, part }: { job: TrainingJob; part: "samples" | "loras" })
         ) : (
           <div
             className="grid gap-2"
-            // Columns share the width, but a lone prompt's samples don't grow past 13rem.
-            style={{ gridTemplateColumns: `4.5rem repeat(${columns}, minmax(0, 13rem))` }}
+            // Columns share the width, but a lone sample's pictures don't grow past 17rem.
+            style={{ gridTemplateColumns: `4.5rem repeat(${columns}, minmax(0, 17rem))` }}
           >
             <span />
             {Array.from({ length: columns }, (_, i) => (
-              <span key={i} title={prompts[i]} className="truncate text-xs text-fg-3">
+              <span key={i} className="self-end text-xs break-words text-fg-3">
                 {prompts[i] ?? `Sample ${i + 1}`}
               </span>
             ))}

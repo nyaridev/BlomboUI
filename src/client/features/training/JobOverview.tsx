@@ -31,7 +31,6 @@ import {
   type TrainingPreset,
 } from "@shared/training";
 import { useState } from "react";
-import { revealJob } from "./JobPanel";
 import { JobSettingsForm } from "./JobSettingsForm";
 import { epochsLabel, jobDate, jobEpochs, jobSteps } from "./jobFacts";
 import { SettingsPresetsDialog } from "./SettingsPresetsDialog";
@@ -190,17 +189,7 @@ export function JobOverview({
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="label-caps text-fg-3">Datasets</h3>
-          <div className="flex items-center gap-1.5">
-            {job.parts.length && !done ? addButton("ghost") : null}
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="folder-open"
-              onClick={() => revealJob(job.name, "dataset")}
-            >
-              Open dataset folder
-            </Button>
-          </div>
+          {job.parts.length && !done ? addButton("ghost") : null}
         </div>
         {job.parts.length ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">

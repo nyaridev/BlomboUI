@@ -5,11 +5,10 @@
  * follow on (the view fell behind) reads the end again. It keeps to the bottom unless you
  * scroll up.
  */
-import { api } from "@client/lib/api";
 import { followTopic, useLive } from "@client/lib/live";
 import { qk, queryClient, useTrainingLog } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { Button, EmptyState, Notice, Spinner, toast } from "@client/ui";
+import { EmptyState, Notice, Spinner } from "@client/ui";
 import type { TrainingJob } from "@shared/training";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { logLines, trimLog } from "./logLines";
@@ -67,31 +66,15 @@ export function LogTab({ job }: { job: TrainingJob }) {
   if (!lines.length) return <EmptyState icon="terminal" title="No logs yet" />;
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="folder-open"
-          onClick={() =>
-            void api
-              .revealTrainingJob(job.name, "logs")
-              .catch((e: Error) => toast(e.message, "error"))
-          }
-        >
-          Open logs folder
-        </Button>
-      </div>
-      <pre
-        ref={box}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-        }}
-        className="scroll-quiet max-h-[60vh] min-h-48 overflow-auto rounded-lg bg-sunken p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-all text-fg-2"
-      >
-        {lines.join("\n")}
-      </pre>
-    </div>
+    <pre
+      ref={box}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      }}
+      className="scroll-quiet max-h-[60vh] min-h-48 overflow-auto rounded-lg bg-sunken p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-all text-fg-2"
+    >
+      {lines.join("\n")}
+    </pre>
   );
 }

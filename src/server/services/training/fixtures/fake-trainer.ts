@@ -40,11 +40,20 @@ losses.exec(`CREATE TABLE IF NOT EXISTS steps (step INTEGER PRIMARY KEY, wall_ti
 
 const pad = (n: number) => String(n).padStart(9, "0");
 const saveMs = Number(process.env.FAKE_TRAINER_SAVE_MS) || 0;
-const save = (step: number | null, content = "fake lora") =>
-  fs.writeFileSync(
-    path.join(out, `${name}${step === null ? "" : `_${pad(step)}`}.safetensors`),
-    content,
-  );
+const lora = (step: number | null) =>
+  path.join(out, `${name}${step === null ? "" : `_${pad(step)}`}.safetensors`);
+const keep: number = p.save.max_step_saves_to_keep ?? 4;
+const save = (step: number | null, content = "fake lora") => {
+  fs.writeFileSync(lora(step), content);
+  // ai-toolkit's clean_up_saves: only the newest few step saves stay.
+  const steps = fs
+    .readdirSync(out)
+    .filter((f) => new RegExp(`^${name}_\\d{9}\\.safetensors$`).test(f))
+    .sort();
+  for (const f of steps.slice(0, Math.max(0, steps.length - keep))) fs.rmSync(path.join(out, f));
+};
+// What ai-toolkit prints after each save; the Results tab lists a job's LoRAs from it.
+const saved = (step: number | null) => console.log(`\nSaved checkpoint to ${lora(step)}`);
 /** A slow save_now save under way (FAKE_TRAINER_SAVE_MS): steps wait until it ends. */
 let saving: { step: number; until: number } | null = null;
 // A 1×1 PNG: enough for lists and thumbnails.
@@ -85,8 +94,7 @@ fake trainer: stopped while saving step ${saving.step}`);
   if (saving) {
     if (Date.now() < saving.until) return;
     save(saving.step);
-    console.log(`
-Saved checkpoint at step ${saving.step}`);
+    saved(saving.step);
     saving = null;
   }
   step++;
@@ -122,7 +130,7 @@ Saved checkpoint at step ${saving.step}`);
   } else if (step % p.save.save_every === 0 || flag("save_now")) {
     save(step);
     set("save_now = 0");
-    console.log(`\nSaved checkpoint at step ${step}`);
+    saved(step);
   }
   if (step % p.sample.sample_every === 0 || flag("sample_now")) {
     sample(step);
@@ -131,6 +139,7 @@ Saved checkpoint at step ${saving.step}`);
   }
   if (step >= total) {
     save(null);
+    saved(null);
     set("status = 'completed', info = ?", "Training completed");
     console.log("\nfake trainer: done");
     clearInterval(timer);

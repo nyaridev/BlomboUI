@@ -631,7 +631,7 @@ export const api = {
     request<TrainingCurves>("GET", `/training/jobs/${encodeURIComponent(name)}/curves`),
   trainingLog: (name: string) =>
     request<TrainingLog>("GET", `/training/jobs/${encodeURIComponent(name)}/log`),
-  /** Copies one of the job's LoRAs into the models folder's loras/trained/. */
+  /** Saves one of the job's LoRAs into the models folder's loras/trained/<job>/. */
   copyTrainingLora: (name: string, file: string) =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),
   /** The dataset library in the training folders' _datasets/. */

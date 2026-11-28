@@ -1,10 +1,11 @@
 /**
- * A job's Results tab (ADR-0023 §6): how samples are made and the samples (JobSampleSettings), then
- * the sample pictures in a grid, steps down (newest first) and
- * prompts across, each opening in the image viewer, where the arrows step through that
- * prompt's samples; Ctrl, ⌘ or Shift + click (or a sample's corner box) picks two to compare.
- * Below, its LoRAs (the final one first) with Copy to LoRAs and Try in Generate. New files
- * arrive as `training.files` messages, which refresh it.
+ * A job's Results tab (ADR-0023 §6), in two views. Sample settings: how samples are made and the
+ * samples (JobSampleSettings). Samples and LoRAs: the sample pictures in a grid, steps down
+ * (newest first) and samples across, each opening in the image viewer, where the arrows step
+ * through that sample's pictures; Ctrl, ⌘ or Shift + click (or a picture's corner box) picks two
+ * to compare. Below, every LoRA the job saved (the final one first): the ones ai-toolkit still
+ * keeps with Save to LoRAs (into loras/trained/<job>/) and Try in Generate, the others without.
+ * New files arrive as `training.files` messages, which refresh it.
  */
 import { tryTrainedLora } from "@client/features/generate/applySettings";
 import { Icon } from "@client/icons/Icon";
@@ -22,6 +23,7 @@ import {
   ImageViewer,
   Notice,
   Panel,
+  Segmented,
   Spinner,
   toast,
   type ViewerImage,
@@ -39,6 +41,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { JobSampleSettings } from "./JobSampleSettings";
 import { everyText } from "./jobFacts";
+import { useTrainingUi } from "./state";
 
 export function ResultsTab({
   job,
@@ -49,6 +52,31 @@ export function ResultsTab({
   preset: TrainingPreset | undefined;
   concept: TrainingConcept | undefined;
 }) {
+  const view = useTrainingUi((s) => s.resultsView);
+  const setView = useTrainingUi((s) => s.setResultsView);
+  return (
+    <div className="flex flex-col gap-4">
+      <Segmented
+        size="sm"
+        label="Results view"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "samples", label: "Sample settings" },
+          { value: "outputs", label: "Samples and LoRAs" },
+        ]}
+        className="self-start"
+      />
+      {view === "samples" ? (
+        <JobSampleSettings key={job.name} job={job} preset={preset} concept={concept} />
+      ) : (
+        <Outputs job={job} />
+      )}
+    </div>
+  );
+}
+
+function Outputs({ job }: { job: TrainingJob }) {
   const results = useTrainingResults(job.name);
   const [viewing, setViewing] = useState<{ images: ViewerImage[]; index: number } | null>(null);
   const [copying, setCopying] = useState<string | null>(null);
@@ -87,7 +115,7 @@ export function ResultsTab({
     setCopying(file);
     try {
       await api.copyTrainingLora(job.name, file);
-      toast(`${file} is in your LoRAs now.`, "success");
+      toast(`Saved ${file} to your LoRAs.`, "success");
       await queryClient.invalidateQueries({ queryKey: ["training"] });
     } catch (e) {
       toast((e as Error).message, "error");
@@ -96,14 +124,14 @@ export function ResultsTab({
     }
   };
 
-  // Copies it to the LoRAs first when it isn't there, then shows Generate with it on.
-  const tryIt = async (file: string, inLoras: boolean) => {
+  // Saves it to the LoRAs first when it isn't there, then shows Generate with it on.
+  const tryIt = async (file: string, saved: boolean) => {
     setCopying(file);
     try {
-      if (!inLoras) await api.copyTrainingLora(job.name, file);
+      if (!saved) await api.copyTrainingLora(job.name, file);
       const base = job.job.baseModel;
       const ok = await tryTrainedLora(
-        trainedLoraName(file),
+        trainedLoraName(job.name, file),
         base.kind === "local" ? (base.path.split(/[\\/]/).at(-1) ?? null) : null,
       );
       if (ok && profileId)
@@ -141,7 +169,6 @@ export function ResultsTab({
 
   return (
     <div className="flex flex-col gap-6">
-      <JobSampleSettings key={job.name} job={job} preset={preset} concept={concept} />
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="label-caps text-fg-3">Sample pictures</h3>
@@ -165,7 +192,7 @@ export function ResultsTab({
             text={
               sentSamples(job.job.settings).length
                 ? `The trainer makes samples ${everyText(job.job.settings.sampleEvery, job.job.settings.sampleEveryUnit)} (and Sample now makes some at once). They show up here.`
-                : "Add a sample above to see the LoRA as it trains."
+                : "Add samples in Sample settings to see the LoRA as it trains."
             }
           />
         ) : (
@@ -224,57 +251,64 @@ export function ResultsTab({
         {data.checkpoints.length ? (
           <Panel className="divide-y divide-line">
             {data.checkpoints.map((c) => (
-              <div key={c.file} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-                <Icon name="layers" size={14} className="text-fg-3" />
-                <span className="min-w-0 flex-1 truncate font-mono text-fg">{c.file}</span>
-                <span className="text-xs text-fg-3 tabular">
-                  {c.step === null ? "Final" : `Step ${c.step}`} · {formatBytes(c.size)}
-                </span>
-                {c.inLoras ? (
-                  <Badge tone="success">
-                    <Icon name="check" size={12} /> In your LoRAs
-                  </Badge>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="copy"
-                    loading={copying === c.file}
-                    disabled={!data.lorasFolder || !!copying}
-                    onClick={() => void copy(c.file)}
-                  >
-                    Copy to LoRAs
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="generate"
-                  disabled={!data.lorasFolder || !!copying}
-                  onClick={() => void tryIt(c.file, c.inLoras)}
+              <div
+                key={c.file}
+                className="flex min-h-11 flex-wrap items-center gap-3 px-3 py-2 text-sm"
+                title={c.exists ? undefined : "The trainer didn't keep this one."}
+              >
+                <Icon name="layers" size={14} className={c.exists ? "text-fg-3" : "text-fg-4"} />
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate font-mono",
+                    c.exists ? "text-fg" : "text-fg-4",
+                  )}
                 >
-                  Try in Generate
-                </Button>
+                  {c.file}
+                </span>
+                <span className={cn("text-xs tabular", c.exists ? "text-fg-3" : "text-fg-4")}>
+                  {c.step === null ? "Final" : `Step ${c.step}`}
+                  {c.size !== null ? ` · ${formatBytes(c.size)}` : " · not kept"}
+                </span>
+                {c.exists ? (
+                  <>
+                    {c.saved ? (
+                      <Badge tone="success">
+                        <Icon name="check" size={12} /> Saved
+                      </Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="save"
+                        loading={copying === c.file}
+                        disabled={!data.lorasFolder || !!copying}
+                        onClick={() => void copy(c.file)}
+                      >
+                        Save to LoRAs
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="generate"
+                      disabled={!data.lorasFolder || !!copying}
+                      onClick={() => void tryIt(c.file, c.saved)}
+                    >
+                      Try in Generate
+                    </Button>
+                  </>
+                ) : null}
               </div>
             ))}
           </Panel>
         ) : (
+          <p className="text-xs text-fg-3">No LoRAs yet</p>
+        )}
+        {data.lorasFolder ? null : (
           <p className="text-xs text-fg-3">
-            The trainer saves a LoRA{" "}
-            {everyText(job.job.settings.saveEvery, job.job.settings.saveEveryUnit)} (Save now saves
-            one at once), and the final one when it's done. It keeps the newest few.
+            Add a models folder (Settings → Folders) to save LoRAs.
           </p>
         )}
-        <p className="text-xs text-fg-3">
-          {data.lorasFolder ? (
-            <>
-              The final LoRA is copied to <span className="font-mono">{data.lorasFolder}</span> by
-              itself; Copy to LoRAs puts any other one there.
-            </>
-          ) : (
-            "Add a models folder (Settings → Folders) to copy LoRAs there."
-          )}
-        </p>
       </section>
 
       {viewing ? (

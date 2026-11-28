@@ -418,13 +418,6 @@ export function createServices(config: ServerConfig): Services {
   training.on("idle", () => jobs.resume());
   training.on("files", (ref) => bus.publish("training", { t: "training.files", name: ref.name }));
   training.on("log", (piece) => bus.publish("training-log", { t: "training.log", ...piece }));
-  // The final LoRA goes into the models folder's loras/trained/ by itself (never replacing one).
-  training.on("done", (ref) => {
-    void trainingJobs
-      .copyToLoras(ref, `${ref.name}.safetensors`)
-      .then(() => bus.publish("training", { t: "training.files", name: ref.name }))
-      .catch((error) => console.warn(`Couldn't copy ${ref.name}'s LoRA to the LoRAs:`, error));
-  });
   void training
     .reattach()
     .catch((error) => console.warn("Couldn't pick up the last training run:", error));

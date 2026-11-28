@@ -125,7 +125,9 @@ describe("training jobs", () => {
   it("fills sample prompts as ai-toolkit does, and names a copied LoRA as tags do", () => {
     expect(fillTrigger("[trigger] a house", "")).toBe("a house");
     expect(fillTrigger("[name], [trigger] a house", "mc")).toBe("mc, mc a house");
-    expect(trainedLoraName("style_v1_000000250.safetensors")).toBe("trained/style_v1_000000250");
+    expect(trainedLoraName("style_v1", "style_v1_000000250.safetensors")).toBe(
+      "trained/style_v1/style_v1_000000250",
+    );
   });
 
   it("suggests the next free version for a clone", () => {
@@ -213,7 +215,7 @@ describe("training jobs", () => {
     expect(job.settings.samples).toEqual([]);
   });
 
-  it("lists results like ai-toolkit leaves them, and copies a LoRA into the LoRAs once", async () => {
+  it("lists results like ai-toolkit leaves them, and saves a LoRA into the LoRAs once", async () => {
     const ref = await newJob("results_v1", 300);
     const samples = path.join(ref.dir, "output", "samples");
     await fs.mkdir(path.join(samples, ".thumbs"), { recursive: true });
@@ -235,6 +237,17 @@ describe("training jobs", () => {
       "optimizer.pt",
     ])
       await fs.writeFile(path.join(out, f), "lora");
+    // Every save the log tells of, kept or not (ai-toolkit keeps only the newest few).
+    await fs.writeFile(
+      path.join(ref.dir, "logs", "log.txt"),
+      [
+        "results_v1:  10%|█| 30/300 [loss: 0.1]\rresults_v1:  17%|█| 50/300 [loss: 0.1]",
+        `Saved checkpoint to ${path.join(out, "results_v1_000000050.safetensors")}`,
+        "Saved checkpoint to C:\\path\\to\\output\\results_v1_000000100.safetensors\r",
+        "Saved checkpoint to /path/to/output/other_job_000000100.safetensors",
+        "Saved optimizer to /path/to/output/optimizer.pt",
+      ].join("\n"),
+    );
 
     const results = await jobs.results(ref);
     expect(results.samples.map((s) => [s.step, s.file])).toEqual([
@@ -242,9 +255,10 @@ describe("training jobs", () => {
       [76, "1795650795237__000000076_0.jpg"],
       [300, "1795651022901__000000300_0.jpg"],
     ]);
-    expect(results.checkpoints.map((c) => [c.file, c.step, c.inLoras])).toEqual([
-      ["results_v1.safetensors", null, false],
-      ["results_v1_000000100.safetensors", 100, false],
+    expect(results.checkpoints.map((c) => [c.file, c.step, c.exists, c.size, c.saved])).toEqual([
+      ["results_v1.safetensors", null, true, 4, false],
+      ["results_v1_000000100.safetensors", 100, true, 4, false],
+      ["results_v1_000000050.safetensors", 50, false, null, false],
     ]);
     expect(await jobs.cover(ref)).toBe(results.samples[2]?.thumb);
     const thumb = await jobs.sampleFile(ref, "1795650795237__000000076_0.jpg", SAMPLE_THUMB);
@@ -253,13 +267,13 @@ describe("training jobs", () => {
 
     expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe(true);
     expect(lorasCopied).toBe(1);
-    const trained = path.join(modelsDir, "loras", "trained");
+    const trained = path.join(modelsDir, "loras", "trained", "results_v1");
     expect(await fs.readFile(path.join(trained, "results_v1.safetensors"), "utf8")).toBe("lora");
     expect(
       JSON.parse(await fs.readFile(path.join(trained, "results_v1.json"), "utf8")),
     ).toMatchObject({ "activation text": "mcstyle", "sd version": "SD 1.5" });
     expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe(false);
-    expect((await jobs.results(ref)).checkpoints[0]?.inLoras).toBe(true);
+    expect((await jobs.results(ref)).checkpoints[0]?.saved).toBe(true);
     await expect(jobs.copyToLoras(ref, "results_v1_000000050.safetensors")).rejects.toMatchObject({
       status: 404,
     });

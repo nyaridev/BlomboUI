@@ -10,8 +10,8 @@
  * A "_" folder is never a job (the datasets library is _datasets/, `datasets`). When two
  * training folders hold a job of the same name, the higher folder wins, like models. The
  * training folders are the user's: this reads them, makes new job folders, rewrites job.json
- * and moves a deleted job to the profile's trash. Copy to LoRAs adds files to the models
- * folder's loras/trained/, never replacing one.
+ * and moves a deleted job to the profile's trash. Save to LoRAs adds files to the models
+ * folder's loras/trained/<job>/, never replacing one.
  *
  * A part made from a library dataset waits in job.json (`datasets`) and is copied into its
  * `dataset/<part>_<repeats>/` on the job's first start (`copyIn`); until then `parts` lists it
@@ -77,6 +77,20 @@ const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
 /** The job's LoRAs: `<name>_<step, 9 digits>.safetensors` and the final `<name>.safetensors`. */
 function checkpointPattern(name: string): RegExp {
   return new RegExp(`^${name.replace(/[.-]/g, "\\$&")}(?:_(\\d{9}))?\\.safetensors$`, "i");
+}
+
+/**
+ * The job's LoRAs its log says were saved: ai-toolkit prints "Saved checkpoint to <path>" on each
+ * save (jobs/process/BaseSDTrainProcess.py), and log.txt keeps every start of the job.
+ */
+export function savedInLog(log: string, name: string): string[] {
+  const pattern = checkpointPattern(name);
+  const files = new Set<string>();
+  for (const m of log.matchAll(/Saved checkpoint to (.+?)\s*$/gm)) {
+    const file = m[1]?.split(/[\\/]/).at(-1) ?? "";
+    if (pattern.test(file)) files.add(file);
+  }
+  return [...files];
 }
 
 /** Where a job is: its folder, the training folder it's in and that folder's profile. */
@@ -660,21 +674,28 @@ export class TrainingJobs {
     return samples.find((s) => s.step === last?.step)?.thumb ?? null;
   }
 
+  /** Every LoRA the job saved, those still in output/ with their size, and which are saved. */
   async results(ref: JobRef): Promise<TrainingResults> {
-    const loras = await this.lorasFolder(ref.profileId);
+    const loras = await this.lorasFolder(ref);
     const out = path.join(ref.dir, "output");
     const pattern = checkpointPattern(ref.name);
+    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8").catch(() => "");
+    const files = new Set([
+      ...savedInLog(log, ref.name),
+      ...(await fs.readdir(out).catch(() => [] as string[])).filter((f) => pattern.test(f)),
+    ]);
     const checkpoints: TrainingCheckpoint[] = [];
-    for (const file of await fs.readdir(out).catch(() => [] as string[])) {
-      const m = pattern.exec(file);
-      const stat = m ? await fs.stat(path.join(out, file)).catch(() => null) : null;
-      if (!m || !stat?.isFile()) continue;
+    for (const file of files) {
+      const step = pattern.exec(file)?.[1];
+      const stat = await fs.stat(path.join(out, file)).catch(() => null);
+      const there = !!stat?.isFile();
       checkpoints.push({
         file,
-        step: m[1] ? Number(m[1]) : null,
-        size: stat.size,
-        modifiedAt: stat.mtime.toISOString(),
-        inLoras: loras ? await exists(path.join(loras, file)) : false,
+        step: step ? Number(step) : null,
+        exists: there,
+        size: there && stat ? stat.size : null,
+        modifiedAt: there && stat ? stat.mtime.toISOString() : null,
+        saved: loras ? await exists(path.join(loras, file)) : false,
       });
     }
     checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
@@ -727,15 +748,15 @@ export class TrainingJobs {
     return cache.get(abs, `${stat.size}-${stat.mtimeMs}`, size);
   }
 
-  /** The profile's main models folder's loras/trained/, or null without a models folder. */
-  private async lorasFolder(profileId: string): Promise<string | null> {
-    const profile = await this.profiles.get(profileId).catch(() => null);
+  /** Where the job's LoRAs are saved: the main models folder's loras/trained/<job>/, or null. */
+  private async lorasFolder(ref: JobRef): Promise<string | null> {
+    const profile = await this.profiles.get(ref.profileId).catch(() => null);
     const models = profile ? mainFolder(profile, "models") : "";
-    return models ? path.join(models, ...TRAINED_LORAS.split("/")) : null;
+    return models ? path.join(models, ...TRAINED_LORAS.split("/"), ref.name) : null;
   }
 
   /**
-   * Copy one of the job's LoRAs into the main models folder's loras/trained/, with an A1111
+   * Save one of the job's LoRAs into the main models folder's loras/trained/<job>/, with an A1111
    * .json (trigger word, base model) so Generate's LoRA picker knows it. Never replaces a
    * file: returns false when one of that name is already there.
    */
@@ -749,7 +770,7 @@ export class TrainingJobs {
         `${file} isn't there anymore: ai-toolkit keeps only the newest few checkpoints.`,
         "gone",
       );
-    const dir = await this.lorasFolder(ref.profileId);
+    const dir = await this.lorasFolder(ref);
     if (!dir)
       throw new HttpError(409, "Add a models folder first (Settings → Folders).", "no_models");
     const target = path.join(dir, file);

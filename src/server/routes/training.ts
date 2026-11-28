@@ -302,7 +302,7 @@ export function trainingRoutes(deps: {
     );
   });
 
-  /** Copy one of the job's LoRAs into the models folder's loras/trained/. */
+  /** Save one of the job's LoRAs into the models folder's loras/trained/<job>/. */
   r.post("/jobs/:name/loras", async (c) => {
     const { file } = await readJson(c, CopyLoraBody);
     const copied = await jobs.copyToLoras(await jobs.find(c.req.param("name")), file);

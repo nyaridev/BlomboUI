@@ -1150,15 +1150,21 @@ export const TrainingSample = z.object({
 });
 export type TrainingSample = z.infer<typeof TrainingSample>;
 
-/** A LoRA in output/: `<job>_<step, 9 digits>.safetensors`, or the final `<job>.safetensors`. */
+/**
+ * A LoRA a job's runs saved: `<job>_<step, 9 digits>.safetensors`, or the final `<job>.safetensors`.
+ * ai-toolkit keeps only the newest few in output/ (Keep saves); the others are listed from the
+ * log, without a file.
+ */
 export const TrainingCheckpoint = z.object({
   file: z.string(),
   /** Null for the final one. */
   step: z.number().int().nullable(),
-  size: z.number(),
-  modifiedAt: z.string(),
-  /** A file of that name is already in the main models folder's loras/trained/. */
-  inLoras: z.boolean(),
+  /** Still in output/; size and time only then. */
+  exists: z.boolean(),
+  size: z.number().nullable(),
+  modifiedAt: z.string().nullable(),
+  /** Saved to the LoRAs: a file of that name is in loras/trained/<job>/. */
+  saved: z.boolean(),
 });
 export type TrainingCheckpoint = z.infer<typeof TrainingCheckpoint>;
 
@@ -1167,7 +1173,7 @@ export const TrainingResults = z.object({
   samples: z.array(TrainingSample),
   /** Final first, then newest step first. */
   checkpoints: z.array(TrainingCheckpoint),
-  /** Where Copy to LoRAs puts them, or null without a models folder. */
+  /** Where Save to LoRAs puts them (loras/trained/<job>/), or null without a models folder. */
   lorasFolder: z.string().nullable(),
 });
 export type TrainingResults = z.infer<typeof TrainingResults>;
@@ -1175,9 +1181,9 @@ export type TrainingResults = z.infer<typeof TrainingResults>;
 /** Where training's LoRAs go in the main models folder. */
 export const TRAINED_LORAS = "loras/trained";
 
-/** A copied LoRA's name as LoRA tags and instant LoRAs write it: `trained/<file, no extension>`. */
-export function trainedLoraName(file: string): string {
-  return `trained/${file.replace(/\.safetensors$/i, "")}`;
+/** A saved LoRA's name as LoRA tags and instant LoRAs write it: `trained/<job>/<file, no extension>`. */
+export function trainedLoraName(job: string, file: string): string {
+  return `trained/${job}/${file.replace(/\.safetensors$/i, "")}`;
 }
 
 /** One metric ai-toolkit logs ("loss/loss", "learning_rate"): [step, value] in step order. */

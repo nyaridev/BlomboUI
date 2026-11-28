@@ -54,11 +54,10 @@ export function JobPartSettings({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" title={lock ?? undefined}>
       <div className="flex flex-col gap-1">
         <SectionTitle icon="sliders">Dataset settings</SectionTitle>
         <span className="font-mono text-sm text-fg">{part.name}</span>
-        {lock ? <p className="text-2xs text-fg-3">{lock}</p> : null}
       </div>
       <DatasetSettingsForm
         settings={draft}

@@ -369,7 +369,6 @@ export function SettingsFieldset({ lock, children }: { lock: string | null; chil
       title={lock ?? undefined}
       className="flex min-w-0 flex-col gap-3 disabled:opacity-60"
     >
-      {lock ? <p className="text-xs text-fg-3">{lock}</p> : null}
       {children}
     </fieldset>
   );

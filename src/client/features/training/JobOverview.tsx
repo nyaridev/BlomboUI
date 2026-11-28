@@ -19,9 +19,7 @@ import {
   type MenuEntry,
   openContextMenu,
   Panel,
-  PropertyList,
   StatStrip,
-  TextField,
   toast,
 } from "@client/ui";
 import {
@@ -31,7 +29,8 @@ import {
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
-import { type KeyboardEvent, useState } from "react";
+import { useState } from "react";
+import { JobModelCard } from "./JobModelCard";
 import { JobSettingsForm } from "./JobSettingsForm";
 import { epochsLabel, jobDate, jobEpochs, jobSteps } from "./jobFacts";
 import { SettingsPresetsDialog } from "./SettingsPresetsDialog";
@@ -53,7 +52,7 @@ export function JobOverview({
   picked: JobPart | undefined;
   onPick: (name: string) => void;
 }) {
-  const { settings, baseModel, status } = job.job;
+  const { settings, status } = job.job;
   const held = status === "running" || status === "queued";
   // A done job keeps the datasets it trained with (clone it to train again).
   const done = status === "done";
@@ -268,58 +267,21 @@ export function JobOverview({
             Presets
           </Button>
         </div>
-        <Panel className="flex flex-col gap-3 p-4">
-          <span className="flex items-center gap-1.5 text-xs text-fg-3">
-            <Icon name="layers" size={13} />
-            Model
-          </span>
-          <PropertyList
-            labelWidth={110}
-            items={[
-              { label: "Model", value: preset?.label ?? job.job.preset },
-              { label: "Type", value: concept?.label ?? job.job.concept },
-              baseModel.kind === "local"
-                ? {
-                    label: "Base model",
-                    value: fileName(baseModel.path),
-                    copy: baseModel.path,
-                    mono: true,
-                  }
-                : {
-                    label: "Base model",
-                    value: baseModel.repo,
-                    copy: baseModel.repo,
-                    mono: true,
-                  },
-              {
-                label: "Text encoder",
-                value: baseModel.kind === "local" ? fileName(baseModel.textEncoder) : null,
-                mono: true,
-              },
-              {
-                label: "VAE",
-                value: baseModel.kind === "local" ? fileName(baseModel.vae) : null,
-                mono: true,
-              },
-              {
-                label: "GPU memory",
-                value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
-              },
-              {
-                label: "Trigger word",
-                value: (
-                  <TriggerField job={job} lock={lockHint} required={!!concept?.triggerRequired} />
-                ),
-              },
-              {
-                label: "Trained with",
-                value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
-              },
-            ]}
-          />
-        </Panel>
-        {/* A preset applied: the form starts over from the job's new settings. */}
-        <JobSettingsForm key={formKey} job={job} preset={preset} concept={concept} />
+        {/* A preset applied or another model: the form starts over from the job's new settings. */}
+        <JobSettingsForm
+          key={formKey}
+          job={job}
+          preset={preset}
+          concept={concept}
+          model={
+            <JobModelCard
+              job={job}
+              preset={preset}
+              concept={concept}
+              onSwapped={() => setFormKey((k) => k + 1)}
+            />
+          }
+        />
       </section>
       <SettingsPresetsDialog
         job={job}
@@ -330,59 +292,6 @@ export function JobOverview({
     </div>
   );
 }
-
-/** The job's one trigger word, for every dataset; saved when the field is left or on Enter. */
-function TriggerField({
-  job,
-  lock,
-  required,
-}: {
-  job: TrainingJob;
-  lock: string | undefined;
-  required: boolean;
-}) {
-  const saved = job.job.triggerWord;
-  const [text, setText] = useState(saved);
-  const [shown, setShown] = useState(saved);
-  // A change from elsewhere (another window, a clone's reload) replaces what's typed.
-  if (saved !== shown) {
-    setShown(saved);
-    setText(saved);
-  }
-  const commit = () => {
-    const word = text.trim();
-    if (word === saved) return setText(saved);
-    void api
-      .setJobTrigger(job.name, word)
-      .then(() => queryClient.invalidateQueries({ queryKey: ["training"] }))
-      .catch((e: Error) => {
-        toast(e.message, "error");
-        setText(saved);
-      });
-  };
-  return (
-    <TextField
-      size="sm"
-      value={text}
-      maxLength={80}
-      disabled={!!lock}
-      title={lock}
-      invalid={required && !text.trim()}
-      placeholder={required ? "Required" : "None"}
-      aria-label="Trigger word"
-      className="-my-1 w-48 max-w-full"
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") setText(saved);
-      }}
-    />
-  );
-}
-
-/** "model.safetensors" from a path in the models folders (either slash). */
-const fileName = (p: string | null | undefined) => (p ? (p.split(/[\\/]/).pop() ?? p) : null);
 
 /** One dataset of the job: its first pictures over its name, counts and where it comes from. */
 function PartCard({

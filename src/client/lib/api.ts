@@ -136,6 +136,7 @@ import type {
   DuplicateCheckState,
   HuggingFaceAccount,
   ImageCrop,
+  JobModelBody,
   JobSettings,
   PartsQueued,
   RemovedDatasetImage,
@@ -662,6 +663,8 @@ export const api = {
   /** The job's training settings (refused while it runs, once it's done, and for a trained LoRA's shape). */
   setJobSettings: (job: string, settings: JobSettings) =>
     request<TrainingJob>("PUT", `/training/jobs/${encodeURIComponent(job)}/settings`, settings),
+  setJobModel: (job: string, body: JobModelBody) =>
+    request<TrainingJob>("PUT", `/training/jobs/${encodeURIComponent(job)}/model`, body),
   setJobTrigger: (job: string, triggerWord: string) =>
     request<TrainingJob>("PUT", `/training/jobs/${encodeURIComponent(job)}/trigger`, {
       triggerWord,

@@ -831,6 +831,23 @@ export const BaseModelPick = z.discriminatedUnion("kind", [
 ]);
 export type BaseModelPick = z.infer<typeof BaseModelPick>;
 
+/**
+ * PUT /api/training/jobs/:name/model: what a job that hasn't trained trains. Another model, tier or
+ * type brings its settings (`settings`, a saved preset's, else the model's for that type and tier).
+ */
+export const JobModelBody = z.object({
+  preset: z.string().min(1),
+  tier: z.string().nullable().default(null),
+  concept: z.string().min(1),
+  /**
+   * Left out: the job's for the same model, else the model's Hugging Face repo. A local pick
+   * without a text encoder or VAE keeps the job's.
+   */
+  baseModel: BaseModelPick.optional(),
+  settings: JobSettings.optional(),
+});
+export type JobModelBody = z.input<typeof JobModelBody>;
+
 /** PUT /api/training/jobs/:name/trigger: the job's one trigger word, for every dataset. */
 export const JobTriggerBody = z.object({ triggerWord: z.string().trim().max(80) });
 

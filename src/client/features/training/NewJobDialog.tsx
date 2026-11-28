@@ -45,7 +45,7 @@ import {
 } from "@shared/training";
 import { useState } from "react";
 import { GetBaseModelDialog } from "./GetBaseModelDialog";
-import { ModelField, type PickSpec } from "./ModelPicker";
+import { ModelField, type Role, specOf } from "./ModelPicker";
 
 interface PartRow {
   key: number;
@@ -61,18 +61,6 @@ const EMPTY = "_empty";
 
 /** Where the base model comes from: files picked here, the repo, or a clone's source's. */
 type From = "files" | "hf" | "same";
-type Role = "model" | "textEncoder" | "vae";
-
-/** A card picker's kind and the preset's recommended file for a role. */
-function specOf(preset: TrainingPreset, role: Role): PickSpec {
-  const part = preset.parts.find((p) => p.to === "models" && p.role === role);
-  const kind = role === "model" ? preset.pick.kind : role === "vae" ? "vae" : "text_encoders";
-  return {
-    kind,
-    recommended: part?.to === "models" ? (part.name ?? part.file.split("/").at(-1) ?? null) : null,
-    fits: role === "model" ? preset.baseModels : [],
-  };
-}
 
 const fromFor = (preset: TrainingPreset | undefined, clonedPreset?: string): From =>
   preset?.id === clonedPreset ? "same" : preset?.sources.includes("local") ? "files" : "hf";

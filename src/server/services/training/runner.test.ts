@@ -15,6 +15,7 @@ import {
 } from "../../../shared/training.ts";
 import { HttpError } from "../../lib/http.ts";
 import type { ProfileService } from "../profiles.ts";
+import { startSettings } from "./config.ts";
 import { TrainingJobs } from "./jobs.ts";
 import { saveFinished, TrainingRunner } from "./runner.ts";
 
@@ -225,6 +226,45 @@ describe("training jobs", () => {
     await jobs.setTrigger(person, "  bob ");
     expect((await jobs.read(person.dir)).triggerWord).toBe("bob");
     await expect(jobs.setTrigger(person, "")).rejects.toThrow(/need a trigger word/);
+  });
+
+  it("trains another model, tier or type until it has trained, keeping samples and trigger word", async () => {
+    const ref = await newJob("swap_v1", 300);
+    await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, lr: 0.123 });
+    // Another model: its settings for the type, its repo, the samples and trigger word kept.
+    await jobs.setModel(ref, { preset: "sdxl", tier: null, concept: "style" });
+    let job = await jobs.read(ref.dir);
+    const sdxl = await jobs.preset("sdxl");
+    expect(job).toMatchObject({
+      preset: "sdxl",
+      concept: "style",
+      triggerWord: "mcstyle",
+      baseModel: { kind: "hf", repo: sdxl.hfRepo },
+    });
+    expect(job.settings.lr).toBe(startSettings(sdxl, await jobs.concept("style"), {}, null).lr);
+    expect(job.settings.samples.map((x) => x.prompt)).toEqual(["[trigger] a house"]);
+    // Only the base model: the settings stay.
+    await jobs.setSettings(ref, { ...job.settings, lr: 0.0002 });
+    await jobs.setModel(ref, { preset: "sdxl", tier: null, concept: "style", baseModel: pick });
+    job = await jobs.read(ref.dir);
+    expect(job.baseModel.kind).toBe("local");
+    expect(job.settings.lr).toBe(0.0002);
+    await expect(
+      jobs.setModel(ref, { preset: "krea2", tier: "nope", concept: "style" }),
+    ).rejects.toThrow(/memory setting/);
+    await jobs.setTrigger(ref, "");
+    await expect(
+      jobs.setModel(ref, { preset: "sdxl", tier: null, concept: "character" }),
+    ).rejects.toThrow(/need a trigger word/);
+    // Its checkpoints belong to the model once it has trained.
+    await jobs.patch(ref.dir, { startedAt: new Date().toISOString() });
+    await expect(
+      jobs.setModel(ref, { preset: "sd15", tier: null, concept: "style" }),
+    ).rejects.toThrow(/keeps its model/);
+    await jobs.patch(ref.dir, { status: "done" });
+    await expect(
+      jobs.setModel(ref, { preset: "sd15", tier: null, concept: "style" }),
+    ).rejects.toThrow(/done/);
   });
 
   it("lists results like ai-toolkit leaves them, and saves a LoRA into the LoRAs once", async () => {

@@ -27,6 +27,7 @@ import {
   trainSteps,
   type WAN_STAGES,
 } from "@shared/training";
+import type { ReactNode } from "react";
 import { Row, Section } from "./DatasetSettings";
 import { epochsLabel } from "./jobFacts";
 import { EVERY_OPTIONS, SettingsFieldset, useSettingRows } from "./jobSettingRows";
@@ -105,10 +106,13 @@ export function JobSettingsForm({
   job,
   preset,
   concept,
+  model,
 }: {
   job: TrainingJob;
   preset: TrainingPreset | undefined;
   concept: TrainingConcept | undefined;
+  /** The Model card, first in the left column. */
+  model?: ReactNode;
 }) {
   const r = useSettingRows(job, preset, concept);
   const { draft, set, num, choice, toggle, lines, every, modelValue, facts, seen, shapeLock } = r;
@@ -134,6 +138,7 @@ export function JobSettingsForm({
     <SettingsFieldset lock={r.lock}>
       <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5 max-xl:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-5">
+          {model}
           <Section title="Steps" icon="steps">
             <Row
               label="Train for"
@@ -224,7 +229,7 @@ export function JobSettingsForm({
               min: 0.000001,
               max: 1,
               step: 0.000001,
-              width: "w-32",
+              exp: true,
               note: optimizer.startsWith("prodigy")
                 ? "Prodigy finds its own; under 0.1 counts as 1"
                 : null,
@@ -234,6 +239,7 @@ export function JobSettingsForm({
               min: 0,
               max: 1,
               step: 0.0001,
+              exp: true,
             })}
             {BETAS_OPTIMIZERS.includes(optimizer) ? (
               <Row
@@ -579,7 +585,7 @@ export function JobSettingsForm({
           </Section>
 
           {facts.ddpm || facts.stages ? (
-            <Section title="Model" icon="models">
+            <Section title="Model options" icon="models">
               {facts.ddpm
                 ? toggle(
                     "trainTextEncoder",

@@ -32,6 +32,8 @@ import {
   DATASET_THUMB,
   DatasetSettings,
   DEFAULT_CONCEPT,
+  type JobModelBody,
+  JobModelBody as JobModelSchema,
   type JobPart,
   type JobSettings,
   type LocalFilePick,
@@ -39,6 +41,7 @@ import {
   parsePartFolder,
   partFolderName,
   pickTier,
+  presetForJob,
   SAMPLE_THUMB,
   SHAPE_SETTINGS,
   sameSetting,
@@ -464,6 +467,67 @@ export class TrainingJobs {
     const problem = settingsProblem(settings);
     if (problem) throw new HttpError(400, problem, "settings");
     await this.patch(ref.dir, { settings });
+  }
+
+  /**
+   * What a job that hasn't trained trains: its model, GPU memory tier, type and base model. Another
+   * model, tier or type replaces its settings with that preset's, keeping its samples; the trigger
+   * word and datasets stay. Once it has trained, its checkpoints belong to the model, so it's
+   * refused (clone it). The caller makes sure it isn't running or queued.
+   */
+  async setModel(ref: JobRef, input: JobModelBody): Promise<void> {
+    const body = JobModelSchema.parse(input);
+    const job = await this.notDone(ref);
+    if (job.startedAt)
+      throw new HttpError(
+        409,
+        "A job that has trained keeps its model. Clone it to train another.",
+        "started",
+      );
+    const preset = await this.preset(body.preset);
+    const concept = await this.concept(body.concept);
+    triggerProblem(concept, job.triggerWord);
+    const tier = body.tier
+      ? (preset.tiers.find((t) => t.id === body.tier) ?? null)
+      : pickTier(preset.tiers, null);
+    if (body.tier && !tier)
+      throw new HttpError(400, `${preset.label} has no "${body.tier}" memory setting.`, "tier");
+    const same = preset.id === job.preset;
+    const picked = body.baseModel ? await this.resolveBase(body.baseModel, preset) : null;
+    const baseModel =
+      picked?.kind === "local" && same && job.baseModel.kind === "local"
+        ? {
+            ...picked,
+            textEncoder: picked.textEncoder ?? job.baseModel.textEncoder,
+            vae: picked.vae ?? job.baseModel.vae,
+          }
+        : (picked ??
+          (same
+            ? job.baseModel
+            : preset.hfRepo && preset.sources.includes("hf")
+              ? { kind: "hf" as const, repo: preset.hfRepo }
+              : null));
+    if (!baseModel) throw new HttpError(400, `Pick a base model for ${preset.label}.`, "base");
+    if (!preset.sources.includes(baseModel.kind))
+      throw new HttpError(
+        400,
+        `${preset.label} can't train from that kind of base model.`,
+        "source",
+      );
+    const swapped =
+      !same || (tier?.id ?? null) !== job.tier || concept.id !== job.concept || !!body.settings;
+    const settings = swapped
+      ? presetForJob(body.settings ?? startSettings(preset, concept, {}, tier), job)
+      : job.settings;
+    const problem = settingsProblem(settings);
+    if (problem) throw new HttpError(400, problem, "settings");
+    await this.patch(ref.dir, {
+      preset: preset.id,
+      concept: concept.id,
+      tier: tier?.id ?? null,
+      baseModel,
+      settings,
+    });
   }
 
   /** The job's trigger word, for every dataset. The caller makes sure it isn't running or queued. */

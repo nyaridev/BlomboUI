@@ -10,6 +10,7 @@ import { useSession } from "@client/lib/session";
 import { Button, Dialog, EmptyState, IconButton, TextField, toast } from "@client/ui";
 import { presetForJob, type SettingsPreset, type TrainingJob } from "@shared/training";
 import { useRef, useState } from "react";
+import { flushSaves } from "./jobSettingRows";
 
 export function SettingsPresetsDialog({
   job,
@@ -72,7 +73,24 @@ export function SettingsPresetsDialog({
     run(
       `apply:${p.id}`,
       async () => {
-        await api.setJobSettings(job.name, presetForJob(p.settings, job.job));
+        // A save still waiting would put the old settings back.
+        await flushSaves(job.name);
+        // One saved for another model, tier or type brings them, until the job has trained.
+        const other =
+          !job.job.startedAt &&
+          !!p.model &&
+          models.some((m) => m.id === p.model) &&
+          (p.model !== job.job.preset ||
+            p.tier !== job.job.tier ||
+            (!!p.concept && p.concept !== job.job.concept));
+        if (other && p.model)
+          await api.setJobModel(job.name, {
+            preset: p.model,
+            tier: p.tier,
+            concept: p.concept ?? job.job.concept,
+            settings: p.settings,
+          });
+        else await api.setJobSettings(job.name, presetForJob(p.settings, job.job));
         await queryClient.invalidateQueries({ queryKey: ["training"] });
         onApplied();
       },

@@ -12,6 +12,7 @@ import {
   DATASET_THUMB,
   DatasetSettings,
   ImportSettingsPresetBody,
+  JobModelBody,
   JobSettings,
   JobTriggerBody,
   type PartsQueued,
@@ -222,6 +223,14 @@ export function trainingRoutes(deps: {
     if (runner.holds(ref.name))
       throw new HttpError(409, `Stop "${ref.name}" before changing its settings.`, "running");
     await jobs.setSettings(ref, await readJson(c, JobSettings));
+    return c.json(await changed(ref));
+  });
+
+  r.put("/jobs/:name/model", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    if (runner.holds(ref.name))
+      throw new HttpError(409, `Stop "${ref.name}" before changing its model.`, "running");
+    await jobs.setModel(ref, await readJson(c, JobModelBody));
     return c.json(await changed(ref));
   });
 

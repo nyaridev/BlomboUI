@@ -378,6 +378,7 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
     { id: "person", name: "Person", enabled: false },
   ]);
   const [num, setNum] = useState(832);
+  const [rate, setRate] = useState(0.0002);
   const [sel, setSel] = useState("dpmpp_2m");
   const [multi, setMulti] = useState<string[]>(["Illustrious", "SDXL 1.0"]);
   const [notes, setNotes] = useState("");
@@ -840,6 +841,16 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
             />
             <Field label="Number · Width">
               <NumberField value={num} onChange={setNum} min={64} max={4096} step={8} unit="px" />
+            </Field>
+            <Field label="Number · Rate (exp)">
+              <NumberField
+                value={rate}
+                onChange={setRate}
+                min={0.000001}
+                max={1}
+                step={0.000001}
+                exp
+              />
             </Field>
             <Field label="Chips · Steps">
               <div className="flex gap-1">

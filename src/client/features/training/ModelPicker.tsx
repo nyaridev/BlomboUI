@@ -20,7 +20,7 @@ import {
 import { listedBaseModel } from "@shared/basemodels";
 import type { ModelKind } from "@shared/constants";
 import type { LocalModel } from "@shared/models";
-import type { LocalFilePick } from "@shared/training";
+import type { LocalFilePick, TrainingPreset } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useModelPicture } from "../scopes/pick";
@@ -36,6 +36,19 @@ export interface PickSpec {
   recommended?: string | null;
   /** Civitai base model names the preset trains (checkpoints). */
   fits?: string[];
+}
+
+export type Role = "model" | "textEncoder" | "vae";
+
+/** A card picker's kind and the preset's recommended file for a role. */
+export function specOf(preset: TrainingPreset, role: Role): PickSpec {
+  const part = preset.parts.find((p) => p.to === "models" && p.role === role);
+  const kind = role === "model" ? preset.pick.kind : role === "vae" ? "vae" : "text_encoders";
+  return {
+    kind,
+    recommended: part?.to === "models" ? (part.name ?? part.file.split("/").at(-1) ?? null) : null,
+    fits: role === "model" ? preset.baseModels : [],
+  };
 }
 
 const sameFile = (m: LocalModel, name: string | null | undefined) =>

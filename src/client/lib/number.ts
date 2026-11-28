@@ -30,17 +30,52 @@ export function formatNumber(value: number, step: number): string {
 }
 
 /**
+ * A rate as people write it: under 0.001 in e-notation ("2e-4", "1.5e-4"), else plainly ("0.01",
+ * "1"); 0 is "0". Up to four significant digits, so floating noise never shows.
+ */
+export function formatExp(value: number): string {
+  const v = Number(value.toPrecision(4));
+  if (v === 0) return "0";
+  return Math.abs(v) < 0.001 ? v.toExponential() : String(v);
+}
+
+/**
+ * One step of an e-notation value: its leading digit up or down at its own power (2e-4 → 3e-4,
+ * 1e-4 → 9e-5), or ×10 / ÷10 with `big`; clamped.
+ */
+export function bumpExp(value: number, dir: 1 | -1, min: number, max: number, big = false): number {
+  if (big) return clamp(Number((value * (dir > 0 ? 10 : 0.1)).toPrecision(4)), min, max);
+  if (value <= 0) return clamp(dir > 0 ? Math.max(min, 1e-6) : 0, min, max);
+  let power = Math.floor(Math.log10(value) + 1e-9);
+  // A value between whole digits goes to the next one either way (1.5e-4 → 2e-4 or 1e-4).
+  const m = value / 10 ** power;
+  let digit = dir > 0 ? Math.floor(m + 1e-9) + 1 : Math.ceil(m - 1e-9) - 1;
+  if (digit >= 10) {
+    digit = 1;
+    power += 1;
+  } else if (digit < 1) {
+    digit = 9;
+    power -= 1;
+  }
+  return clamp(Number((digit * 10 ** power).toPrecision(4)), min, max);
+}
+
+/**
  * What a number box keeps of what's typed or pasted: digits, one dot (a comma becomes one) when
  * the step has decimals, and a minus at the start when the box goes below zero. Letters, spaces
  * and anything else are dropped.
  */
-export function cleanNumberText(text: string, min: number, step: number): string {
-  const decimals = decimalsOf(step) > 0;
+export function cleanNumberText(text: string, min: number, step: number, exp = false): string {
+  const decimals = exp || decimalsOf(step) > 0;
   let out = "";
-  for (const ch of text.replace(/,/g, ".")) {
+  for (const ch of text.replace(/,/g, ".").replace(/E/g, "e")) {
+    const mantissa = !out.includes("e");
     if (ch >= "0" && ch <= "9") out += ch;
-    else if (ch === "." && decimals && !out.includes(".")) out += ch;
+    else if (ch === "." && decimals && mantissa && !out.includes(".")) out += ch;
     else if (ch === "-" && min < 0 && out === "") out += ch;
+    // e-notation: one "e" after a digit, then a sign right after it.
+    else if (ch === "e" && exp && mantissa && /\d\.?$/.test(out)) out += ch;
+    else if ((ch === "-" || ch === "+") && exp && out.endsWith("e")) out += ch;
   }
   return out;
 }
@@ -48,7 +83,7 @@ export function cleanNumberText(text: string, min: number, step: number): string
 /** A typed number ("1,5" too), or null: an empty box (or "-", ".") keeps the value it had. */
 export function parseNumberInput(text: string): number | null {
   const src = text.trim().replace(",", ".");
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(src)) return null;
+  if (!/^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(src)) return null;
   const value = Number(src);
   return Number.isFinite(value) ? value : null;
 }

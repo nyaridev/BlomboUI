@@ -2,11 +2,20 @@
  * NumberField: a typed number input with steppers. Click to type or select text like any text
  * box (no drag to scrub: that's ScrubField); wheel changes the value while focused; arrows step
  * (Shift ×10). Tabbing in selects the whole number. It takes only a number (`cleanNumberText`);
- * left empty, it goes back to the value it had.
+ * left empty, it goes back to the value it had. `exp` is for rates: it shows and takes e-notation
+ * ("2e-4", `formatExp`), steps the leading digit (`bumpExp`) and doesn't snap to `step`.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
-import { cleanNumberText, formatNumber, parseNumberInput, snap } from "@client/lib/number";
+import {
+  bumpExp,
+  clamp,
+  cleanNumberText,
+  formatExp,
+  formatNumber,
+  parseNumberInput,
+  snap,
+} from "@client/lib/number";
 import { useEffect, useRef, useState } from "react";
 import type { NumberControlProps } from "./Slider";
 
@@ -21,17 +30,21 @@ export function NumberField({
   size = "md",
   className,
   label,
-}: NumberControlProps) {
+  exp = false,
+}: NumberControlProps & { exp?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState(formatNumber(value, step));
+  const show = (v: number) => (exp ? formatExp(v) : formatNumber(v, step));
+  const stepped = (v: number, dir: 1 | -1, big: boolean) =>
+    exp ? bumpExp(v, dir, min, max, big) : snap(v + dir * step * (big ? 10 : 1), step, min, max);
+  const [text, setText] = useState(show(value));
   const [focused, setFocused] = useState(false);
   // A click puts the caret where you click; only keyboard focus selects the whole number.
   const pointer = useRef(false);
   const cancelled = useRef(false);
 
   useEffect(() => {
-    if (!focused) setText(formatNumber(value, step));
-  }, [value, step, focused]);
+    if (!focused) setText(exp ? formatExp(value) : formatNumber(value, step));
+  }, [value, step, focused, exp]);
 
   // Wheel needs a non-passive listener to preventDefault page scroll.
   useEffect(() => {
@@ -41,20 +54,24 @@ export function NumberField({
       if (document.activeElement !== el) return;
       e.preventDefault();
       const dir = e.deltaY < 0 ? 1 : -1;
-      onChange(snap(value + dir * step * (e.shiftKey ? 10 : 1), step, min, max));
+      onChange(
+        exp
+          ? bumpExp(value, dir, min, max, e.shiftKey)
+          : snap(value + dir * step * (e.shiftKey ? 10 : 1), step, min, max),
+      );
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [value, step, min, max, onChange]);
+  }, [value, step, min, max, onChange, exp]);
 
   const commit = () => {
     const parsed = parseNumberInput(text);
-    if (parsed !== null) onChange(snap(parsed, step, min, max));
-    else setText(formatNumber(value, step));
+    if (parsed !== null)
+      onChange(exp ? clamp(Number(parsed.toPrecision(6)), min, max) : snap(parsed, step, min, max));
+    else setText(show(value));
   };
 
-  const bump = (dir: 1 | -1, big = false) =>
-    onChange(snap(value + dir * step * (big ? 10 : 1), step, min, max));
+  const bump = (dir: 1 | -1, big = false) => onChange(stepped(value, dir, big));
 
   const h = size === "sm" ? "h-7" : size === "lg" ? "h-10" : "h-8";
 
@@ -77,7 +94,7 @@ export function NumberField({
         aria-label={typeof label === "string" ? label : undefined}
         value={text}
         disabled={disabled}
-        onChange={(e) => setText(cleanNumberText(e.target.value, min, step))}
+        onChange={(e) => setText(cleanNumberText(e.target.value, min, step, exp))}
         onPointerDown={() => {
           pointer.current = true;
         }}
@@ -88,7 +105,7 @@ export function NumberField({
         }}
         onBlur={() => {
           setFocused(false);
-          if (cancelled.current) setText(formatNumber(value, step));
+          if (cancelled.current) setText(show(value));
           else commit();
           cancelled.current = false;
         }}

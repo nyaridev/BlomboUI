@@ -5,6 +5,7 @@
  * A set setting has a button that hands it back to the model. Changes save a moment later.
  */
 import { api } from "@client/lib/api";
+import { formatExp } from "@client/lib/number";
 import { IconButton, NumberField, Select, Switch, TextArea, toast } from "@client/ui";
 import { configValue, modelFacts, processDefaults } from "@shared/aitk";
 import {
@@ -50,6 +51,36 @@ export function convertEvery(
 export const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
+/**
+ * Each job's settings saves, one after another, a change saved a moment after the last one. Both
+ * forms that edit a job's settings use it, so `flushSaves` can send what's waiting before
+ * something replaces the settings (another model, a preset): a late save would put them back.
+ */
+const saves = new Map<
+  string,
+  { chain: Promise<unknown>; timer?: number; pending: (() => void) | null }
+>();
+
+function queueSave(job: string, save: () => Promise<void>): void {
+  const q = saves.get(job) ?? { chain: Promise.resolve(), pending: null };
+  saves.set(job, q);
+  window.clearTimeout(q.timer);
+  q.pending = () => {
+    q.pending = null;
+    q.chain = q.chain.then(save);
+  };
+  q.timer = window.setTimeout(() => q.pending?.(), 400);
+}
+
+/** Send the job's waiting settings save now; resolves once every save so far is done. */
+export function flushSaves(job: string): Promise<unknown> {
+  const q = saves.get(job);
+  if (!q) return Promise.resolve();
+  window.clearTimeout(q.timer);
+  q.pending?.();
+  return q.chain;
+}
+
 export function useSettingRows(
   job: TrainingJob,
   preset: TrainingPreset | undefined,
@@ -57,8 +88,6 @@ export function useSettingRows(
 ) {
   const { status } = job.job;
   const [draft, setDraft] = useState(job.job.settings);
-  const timer = useRef<number | undefined>(undefined);
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const lock =
     status === "running" || status === "queued"
@@ -74,15 +103,14 @@ export function useSettingRows(
   const set = (patch: Partial<JobSettings>) => {
     const next = { ...draft, ...patch };
     setDraft(next);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      chain.current = chain.current
-        .then(() => api.setJobSettings(job.name, next))
-        .catch((e: Error) => {
-          toast(e.message, "error");
-          setDraft(job.job.settings);
-        });
-    }, 400);
+    queueSave(job.name, async () => {
+      try {
+        await api.setJobSettings(job.name, next);
+      } catch (e) {
+        toast((e as Error).message, "error");
+        setDraft(job.job.settings);
+      }
+    });
   };
 
   // What a setting left to the model comes to.
@@ -118,14 +146,17 @@ export function useSettingRows(
       note?: string | null;
       disabled?: boolean;
       width?: string;
+      /** A rate: shown and typed as "2e-4". */
+      exp?: boolean;
     },
   ): ReactNode => {
     const scale = o.scale ?? 1;
     const value = draft[k] ?? o.fallback;
+    const fallback = o.exp ? formatExp(o.fallback * scale) : `${o.fallback * scale}`;
     return (
       <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} note={o.note}>
         <span className="flex items-center gap-1">
-          {reset(k, `${o.fallback * scale}${o.unit ? ` ${o.unit}` : ""}`)}
+          {reset(k, `${fallback}${o.unit ? ` ${o.unit}` : ""}`)}
           <NumberField
             label={label}
             value={Number((value * scale).toFixed(6))}
@@ -136,6 +167,7 @@ export function useSettingRows(
             size="sm"
             className={o.width ?? "w-28"}
             disabled={o.disabled}
+            exp={o.exp}
             onChange={(v) => set({ [k]: v / scale })}
           />
         </span>

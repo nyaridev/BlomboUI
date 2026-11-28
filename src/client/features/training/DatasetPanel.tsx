@@ -125,7 +125,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
 
   const duplicates = useDuplicateCheck(name);
   const checking = duplicates.check?.running ?? false;
-  /** Pictures you picked with Keep this, latest first. */
+  /** Pictures you picked with Keep, latest first. */
   const [preferred, setPreferred] = useState<string[]>([]);
   const pairs = duplicates.check?.result?.duplicates;
   const groups = useMemo(

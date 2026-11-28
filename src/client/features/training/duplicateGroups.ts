@@ -1,7 +1,7 @@
 /**
  * The duplicate check's pairs as groups: every picture linked by any pair is in one group, shown as
  * the picture to keep and each other one with how it relates to it. The one to keep is the one
- * you picked (Keep this), else the best copy: the largest that isn't itself cut out of another; on
+ * you picked (Keep), else the best copy: the largest that isn't itself cut out of another; on
  * a tie the one with the most plain copies, so not a mirror image; then the bigger file (less
  * compressed) and the shorter name, as copies tend to get a suffix. One picture with five copies is
  * one group of six, not fifteen pairs.

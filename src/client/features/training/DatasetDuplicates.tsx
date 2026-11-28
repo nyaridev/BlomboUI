@@ -2,10 +2,10 @@
  * The duplicate check in a dataset's panel (services/training/duplicates.ts). Find duplicates
  * starts it on the server; its progress (images read, then pairs compared) comes over the live bus
  * into `useDatasetDuplicates`, and Stop ends it. What it found shows as a notice above the images
- * and as the Duplicates view: each group (duplicateGroups.ts) as the picture to keep and every copy
- * or cut-out of it, large enough to judge, with Keep this, Compare and Remove. Remove all
- * duplicates and a group's Remove copies move the plain copies of the kept pictures to Removed
- * (removableCopies) after asking.
+ * and as the Duplicates view: each group (duplicateGroups.ts) as the picture to keep (green) and
+ * every copy or cut-out of it, large enough to judge, with Keep, Compare and Remove; the copies
+ * Remove all would take are red. Remove all duplicates and a group's Remove copies move the plain
+ * copies of the kept pictures to Removed (removableCopies) after asking.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -130,24 +130,22 @@ export function DuplicateStatus({
   if (check.error)
     return (
       <Notice tone="danger" title="The duplicate check stopped with an error">
-        {check.error} Try Find duplicates again.
+        {check.error}
       </Notice>
     );
   const result = check.result;
   if (!result) return null;
-  const checked = new Set(result.files);
-  const added = images.filter((i) => !checked.has(i.file)).length;
-  const since = `Checked in ${result.seconds < 0.1 ? "under 0.1" : result.seconds} s.${added ? ` ${plural(added, "image")} added since: Find duplicates again to include ${added === 1 ? "it" : "them"}.` : ""}`;
-  if (!groups.length)
+  if (!groups.length) {
+    const checked = new Set(result.files);
+    const count = images.filter((i) => checked.has(i.file)).length;
     return (
       <Notice
         tone="info"
         icon="check-circle"
-        title={`No duplicates in ${plural(images.length - added, "image")}`}
-      >
-        {since}
-      </Notice>
+        title={`No duplicates in ${plural(count, "image")}`}
+      />
     );
+  }
   const copies = groups.reduce((n, g) => n + g.others.length, 0);
   const removable = removableCopies(groups).length;
   return (
@@ -168,9 +166,7 @@ export function DuplicateStatus({
           ) : null}
         </div>
       }
-    >
-      Copies, mirror images and cut-outs train the same picture more than once. {since}
-    </Notice>
+    />
   );
 }
 
@@ -218,7 +214,7 @@ export function DuplicatesView({
               <Tile
                 image={keep}
                 label="Keep"
-                kept
+                look="keep"
                 onOpen={() => onOpen(keep.file)}
                 onRemove={() => onRemove(keep)}
               />
@@ -229,6 +225,7 @@ export function DuplicatesView({
                     key={o.file}
                     image={image}
                     label={o.label}
+                    look={o.kind !== null && o.kind !== "crop" ? "remove" : "other"}
                     alike={o.alike}
                     onOpen={() => onOpen(image.file)}
                     onKeep={() => onKeep(image.file)}
@@ -253,10 +250,17 @@ export function DuplicatesView({
   );
 }
 
+/** The tile's tint: the picture kept, a copy Remove all would take, or one that stays. */
+const LOOKS = {
+  keep: "bg-green/10 ring-1 ring-green/50",
+  remove: "bg-red/8 ring-1 ring-red/40",
+  other: "bg-surface-2",
+} as const;
+
 function Tile({
   image,
   label,
-  kept,
+  look,
   alike,
   onOpen,
   onKeep,
@@ -265,7 +269,7 @@ function Tile({
 }: {
   image: DatasetImage;
   label: string;
-  kept?: boolean;
+  look: keyof typeof LOOKS;
   alike?: number | null;
   onOpen: () => void;
   onKeep?: () => void;
@@ -276,12 +280,7 @@ function Tile({
   if (alike !== undefined && alike !== null && alike < 1)
     facts.push(`${Math.round(alike * 100)}% alike`);
   return (
-    <li
-      className={cn(
-        "flex min-w-0 flex-col gap-1.5 rounded-md p-1.5",
-        kept ? "bg-accent/10 ring-1 ring-accent/50" : "bg-surface-2",
-      )}
-    >
+    <li className={cn("flex min-w-0 flex-col gap-1.5 rounded-md p-1.5", LOOKS[look])}>
       <button
         type="button"
         onClick={onOpen}
@@ -290,7 +289,7 @@ function Tile({
       >
         <img src={image.thumb} alt="" loading="lazy" className="size-full object-contain" />
         <span className="pointer-events-none absolute top-1.5 left-1.5 flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-2xs text-white/90">
-          {kept ? <Icon name="check" size={11} /> : null}
+          {look === "keep" ? <Icon name="check" size={11} /> : null}
           {label}
         </span>
       </button>
@@ -302,14 +301,17 @@ function Tile({
       </span>
       <div className="flex items-center gap-1">
         {onKeep ? (
-          <Button size="sm" variant="ghost" onClick={onKeep}>
-            Keep this
+          <Button size="sm" variant="secondary" icon="check" className="flex-1" onClick={onKeep}>
+            Keep
           </Button>
-        ) : null}
+        ) : (
+          <span className="flex-1" />
+        )}
         {onCompare ? (
           <IconButton
             icon="compare"
             size="sm"
+            variant="secondary"
             label="Compare with the one kept"
             onClick={onCompare}
           />
@@ -317,7 +319,7 @@ function Tile({
         <IconButton
           icon="trash"
           size="sm"
-          className="ml-auto"
+          variant="danger"
           label={`Remove ${image.file} and its caption`}
           onClick={onRemove}
         />
@@ -380,15 +382,11 @@ export function RemoveCopiesDialog({
     >
       <div className="flex flex-col gap-2 text-sm text-fg-2">
         <p>
-          The exact, resized and mirrored copies of {plural(keeps, "picture")} go with their
-          captions: into Removed, where you can put them back, or deleted for good. Each picture
-          marked Keep stays; one without a caption gets the caption of a copy that has one.
+          The exact, resized and mirrored copies of {plural(keeps, "picture")}, with their captions.
         </p>
         {staying ? (
           <p>
-            {plural(staying, "other duplicate")} {staying === 1 ? "stays" : "stay"}: cut-outs (a
-            close-up can be worth training on) and pictures alike only through another copy. Remove
-            them one by one if you don't want them.
+            {plural(staying, "other duplicate")} {staying === 1 ? "stays" : "stay"}.
           </p>
         ) : null}
       </div>

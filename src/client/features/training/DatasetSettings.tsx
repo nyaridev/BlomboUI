@@ -305,20 +305,6 @@ export function DatasetSettingsForm({
             disabled={!s.cacheLatents}
           />
         </Row>
-        <Row
-          label="Trigger word"
-          tip="This dataset's own trigger word instead of the job's, for one LoRA with several characters."
-        >
-          <TextField
-            size="sm"
-            value={s.triggerWord ?? ""}
-            maxLength={80}
-            onChange={(e) => set({ triggerWord: e.target.value.trim() ? e.target.value : null })}
-            placeholder="The job's"
-            aria-label="Trigger word"
-            className="w-36"
-          />
-        </Row>
         <div
           className="flex flex-col gap-1.5 px-3 py-2"
           title="The caption of an image without a .txt."

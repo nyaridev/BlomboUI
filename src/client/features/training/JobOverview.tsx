@@ -21,6 +21,7 @@ import {
   Panel,
   PropertyList,
   StatStrip,
+  TextField,
   toast,
 } from "@client/ui";
 import {
@@ -30,7 +31,7 @@ import {
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { JobSettingsForm } from "./JobSettingsForm";
 import { epochsLabel, jobDate, jobEpochs, jobSteps } from "./jobFacts";
 import { SettingsPresetsDialog } from "./SettingsPresetsDialog";
@@ -304,7 +305,12 @@ export function JobOverview({
                 label: "GPU memory",
                 value: preset?.tiers.find((t) => t.id === job.job.tier)?.label ?? null,
               },
-              { label: "Trigger word", value: job.job.triggerWord || "none" },
+              {
+                label: "Trigger word",
+                value: (
+                  <TriggerField job={job} lock={lockHint} required={!!concept?.triggerRequired} />
+                ),
+              },
               {
                 label: "Trained with",
                 value: job.job.trainer ? `ai-toolkit ${job.job.trainer.version}` : null,
@@ -322,6 +328,56 @@ export function JobOverview({
         onApplied={() => setFormKey((k) => k + 1)}
       />
     </div>
+  );
+}
+
+/** The job's one trigger word, for every dataset; saved when the field is left or on Enter. */
+function TriggerField({
+  job,
+  lock,
+  required,
+}: {
+  job: TrainingJob;
+  lock: string | undefined;
+  required: boolean;
+}) {
+  const saved = job.job.triggerWord;
+  const [text, setText] = useState(saved);
+  const [shown, setShown] = useState(saved);
+  // A change from elsewhere (another window, a clone's reload) replaces what's typed.
+  if (saved !== shown) {
+    setShown(saved);
+    setText(saved);
+  }
+  const commit = () => {
+    const word = text.trim();
+    if (word === saved) return setText(saved);
+    void api
+      .setJobTrigger(job.name, word)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["training"] }))
+      .catch((e: Error) => {
+        toast(e.message, "error");
+        setText(saved);
+      });
+  };
+  return (
+    <TextField
+      size="sm"
+      value={text}
+      maxLength={80}
+      disabled={!!lock}
+      title={lock}
+      invalid={required && !text.trim()}
+      placeholder={required ? "Required" : "None"}
+      aria-label="Trigger word"
+      className="-my-1 w-48 max-w-full"
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setText(saved);
+      }}
+    />
   );
 }
 

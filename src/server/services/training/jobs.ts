@@ -101,6 +101,16 @@ export interface JobRef {
   profileId: string;
 }
 
+/** Character and concept LoRAs need a trigger word. */
+function triggerProblem(concept: TrainingConcept, triggerWord: string): void {
+  if (concept.triggerRequired && !triggerWord)
+    throw new HttpError(
+      400,
+      `${concept.label} LoRAs need a trigger word: the word that calls one up in a prompt.`,
+      "trigger",
+    );
+}
+
 export class TrainingJobs {
   private readonly profiles: ProfileService;
   private readonly presetsDir: string;
@@ -456,6 +466,14 @@ export class TrainingJobs {
     await this.patch(ref.dir, { settings });
   }
 
+  /** The job's trigger word, for every dataset. The caller makes sure it isn't running or queued. */
+  async setTrigger(ref: JobRef, triggerWord: string): Promise<void> {
+    const job = await this.notDone(ref);
+    const word = triggerWord.trim();
+    triggerProblem(await this.concept(job.concept), word);
+    await this.patch(ref.dir, { triggerWord: word });
+  }
+
   /**
    * Add a library dataset as a part named after it, copied in on the job's next start (`copyIn`
    * runs on every start). A part of that name already in the job is refused: `parts` would merge
@@ -561,13 +579,8 @@ export class TrainingJobs {
     const from = source ? await this.read(source.dir) : null;
     const concept = await this.concept(body.concept ?? from?.concept ?? DEFAULT_CONCEPT);
     const triggerWord = body.triggerWord ?? from?.triggerWord ?? "";
-    // Only here, not at Start: jobs made before concepts may have no trigger word.
-    if (concept.triggerRequired && !triggerWord)
-      throw new HttpError(
-        400,
-        `${concept.label} LoRAs need a trigger word: the word that calls one up in a prompt.`,
-        "trigger",
-      );
+    // Only here and on a change, not at Start: jobs made before concepts may have no trigger word.
+    triggerProblem(concept, triggerWord);
     // A clone keeps its source's base model only for the same model preset.
     const baseModel = body.baseModel
       ? await this.resolveBase(body.baseModel, preset)

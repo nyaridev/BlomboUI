@@ -262,8 +262,6 @@ export const DatasetSettings = z.object({
   moreSizes: z.array(side).max(8).default([]),
   /** Regularization images: they keep the model's idea of the class (`is_reg`, every other step). */
   regularization: z.boolean().default(false),
-  /** This part's trigger word instead of the job's; null: the job's. */
-  triggerWord: z.string().trim().max(80).nullable().default(null),
   /** Words added to a caption at random, at most `randomTriggersMax` of them. */
   randomTriggers: z.array(z.string().trim().min(1).max(200)).max(200).default([]),
   randomTriggersMax: z.number().int().min(1).max(20).default(1),
@@ -832,6 +830,9 @@ export const BaseModelPick = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("hf"), repo: HfRepo }),
 ]);
 export type BaseModelPick = z.infer<typeof BaseModelPick>;
+
+/** PUT /api/training/jobs/:name/trigger: the job's one trigger word, for every dataset. */
+export const JobTriggerBody = z.object({ triggerWord: z.string().trim().max(80) });
 
 export const CreateJobBody = z.object({
   name: JobName,

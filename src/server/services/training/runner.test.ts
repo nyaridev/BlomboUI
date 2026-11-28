@@ -213,6 +213,18 @@ describe("training jobs", () => {
     const job = await jobs.read(style.dir);
     // No samples until some are added: the run never stops to sample.
     expect(job.settings.samples).toEqual([]);
+    // Changed later on the job, still only required where it's needed.
+    await jobs.setTrigger(style, "");
+    const person = await jobs.create({
+      name: "a_person_v1",
+      preset: "sd15",
+      concept: "character",
+      baseModel: pick,
+      triggerWord: "anna",
+    });
+    await jobs.setTrigger(person, "  bob ");
+    expect((await jobs.read(person.dir)).triggerWord).toBe("bob");
+    await expect(jobs.setTrigger(person, "")).rejects.toThrow(/need a trigger word/);
   });
 
   it("lists results like ai-toolkit leaves them, and saves a LoRA into the LoRAs once", async () => {

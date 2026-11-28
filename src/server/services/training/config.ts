@@ -111,7 +111,6 @@ export function datasetEntry(
     random_crop: s.randomCrop,
     random_scale: s.randomCrop && s.randomScale,
     square_crop: s.squareCrop,
-    ...(s.triggerWord ? { trigger_word: s.triggerWord } : {}),
     ...(s.randomTriggers.length
       ? { random_triggers: s.randomTriggers, random_triggers_max: s.randomTriggersMax }
       : {}),

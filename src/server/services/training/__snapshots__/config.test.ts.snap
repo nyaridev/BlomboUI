@@ -91,12 +91,15 @@ exports[`buildAitkConfig > chroma @ low 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -248,12 +251,15 @@ exports[`buildAitkConfig > chroma 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -405,12 +411,15 @@ exports[`buildAitkConfig > chroma · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -562,12 +571,15 @@ exports[`buildAitkConfig > chroma · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -725,12 +737,15 @@ exports[`buildAitkConfig > flux2_klein_4b @ 8gb 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -885,12 +900,15 @@ exports[`buildAitkConfig > flux2_klein_4b 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -1045,12 +1063,15 @@ exports[`buildAitkConfig > flux2_klein_4b · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -1205,12 +1226,15 @@ exports[`buildAitkConfig > flux2_klein_4b · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -1398,12 +1422,15 @@ exports[`buildAitkConfig > krea2 @ low 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -1555,12 +1582,15 @@ exports[`buildAitkConfig > krea2 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -1712,12 +1742,15 @@ exports[`buildAitkConfig > krea2 · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -1869,12 +1902,15 @@ exports[`buildAitkConfig > krea2 · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -2037,12 +2073,15 @@ exports[`buildAitkConfig > moss_image @ low 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -2202,12 +2241,15 @@ exports[`buildAitkConfig > moss_image 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -2367,12 +2409,15 @@ exports[`buildAitkConfig > moss_image · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -2532,12 +2577,15 @@ exports[`buildAitkConfig > moss_image · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -2689,12 +2737,15 @@ exports[`buildAitkConfig > sd15 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -2851,12 +2902,15 @@ exports[`buildAitkConfig > sd15 · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3013,12 +3067,15 @@ exports[`buildAitkConfig > sd15 · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3175,12 +3232,15 @@ exports[`buildAitkConfig > sdxl 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3337,12 +3397,15 @@ exports[`buildAitkConfig > sdxl · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3499,12 +3562,15 @@ exports[`buildAitkConfig > sdxl · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3667,12 +3733,15 @@ exports[`buildAitkConfig > wan22_14b @ low 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3830,12 +3899,15 @@ exports[`buildAitkConfig > wan22_14b 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -3993,12 +4065,15 @@ exports[`buildAitkConfig > wan22_14b · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -4156,12 +4231,15 @@ exports[`buildAitkConfig > wan22_14b · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -4317,12 +4395,15 @@ exports[`buildAitkConfig > zimage @ 8gb 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -4475,12 +4556,15 @@ exports[`buildAitkConfig > zimage 1`] = `
           "samples": [
             {
               "prompt": "[trigger], portrait, looking at the viewer, simple background",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] standing in a park, full body, daylight",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] sitting at a cafe table, holding a coffee cup",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -4633,12 +4717,15 @@ exports[`buildAitkConfig > zimage · concept 1`] = `
           "samples": [
             {
               "prompt": "a woman in a park, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "an old man in a kitchen, [trigger]",
+              "seed": 42,
             },
             {
               "prompt": "a knight in armor on a hill, [trigger]",
+              "seed": 42,
             },
           ],
           "seed": 42,
@@ -4791,12 +4878,15 @@ exports[`buildAitkConfig > zimage · style 1`] = `
           "samples": [
             {
               "prompt": "[trigger] a lighthouse on a rocky coast at dusk",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a woman reading a book by a window",
+              "seed": 42,
             },
             {
               "prompt": "[trigger] a bowl of fruit on a wooden table",
+              "seed": 42,
             },
           ],
           "seed": 42,

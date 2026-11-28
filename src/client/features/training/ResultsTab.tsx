@@ -1,5 +1,6 @@
 /**
- * A job's Results tab (ADR-0023 §6): its samples in a grid, steps down (newest first) and
+ * A job's Results tab (ADR-0023 §6): how samples are made and the samples (JobSampleSettings), then
+ * the sample pictures in a grid, steps down (newest first) and
  * prompts across, each opening in the image viewer, where the arrows step through that
  * prompt's samples; Ctrl, ⌘ or Shift + click (or a sample's corner box) picks two to compare.
  * Below, its LoRAs (the final one first) with Copy to LoRAs and Try in Generate. New files
@@ -25,12 +26,29 @@ import {
   toast,
   type ViewerImage,
 } from "@client/ui";
-import { type TrainingJob, type TrainingSample, trainedLoraName } from "@shared/training";
+import {
+  fillTrigger,
+  sentSamples,
+  type TrainingConcept,
+  type TrainingJob,
+  type TrainingPreset,
+  type TrainingSample,
+  trainedLoraName,
+} from "@shared/training";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { JobSampleSettings } from "./JobSampleSettings";
 import { everyText } from "./jobFacts";
 
-export function ResultsTab({ job }: { job: TrainingJob }) {
+export function ResultsTab({
+  job,
+  preset,
+  concept,
+}: {
+  job: TrainingJob;
+  preset: TrainingPreset | undefined;
+  concept: TrainingConcept | undefined;
+}) {
   const results = useTrainingResults(job.name);
   const [viewing, setViewing] = useState<{ images: ViewerImage[]; index: number } | null>(null);
   const [copying, setCopying] = useState<string | null>(null);
@@ -39,14 +57,19 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
   const profileId = useSession((s) => s.profileId);
   const navigate = useNavigate();
   const data = results.data;
+  // The job's samples as they are now, which the grid's columns are made from.
+  const prompts = useMemo(
+    () => sentSamples(job.job.settings).map((x) => fillTrigger(x.prompt, job.job.triggerWord)),
+    [job.job.settings, job.job.triggerWord],
+  );
 
   const { steps, columns, byCell } = useMemo(() => {
     const samples = data?.samples ?? [];
     const byCell = new Map(samples.map((s) => [`${s.step}:${s.index}`, s]));
     const steps = [...new Set(samples.map((s) => s.step))].sort((a, b) => b - a);
-    const columns = Math.max(data?.prompts.length ?? 0, ...samples.map((s) => s.index + 1), 1);
+    const columns = Math.max(prompts.length, ...samples.map((s) => s.index + 1), 1);
     return { steps, columns, byCell };
-  }, [data]);
+  }, [data, prompts]);
 
   const open = (sample: TrainingSample) => {
     const column = (data?.samples ?? []).filter((s) => s.index === sample.index);
@@ -54,7 +77,7 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
       images: column.map((s) => ({
         key: s.file,
         src: s.url,
-        alt: `Step ${s.step}: ${data?.prompts[s.index] ?? `prompt ${s.index + 1}`}`,
+        alt: `Step ${s.step}: ${prompts[s.index] ?? `prompt ${s.index + 1}`}`,
       })),
       index: column.findIndex((s) => s.file === sample.file),
     });
@@ -118,9 +141,10 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <JobSampleSettings key={job.name} job={job} preset={preset} concept={concept} />
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="label-caps text-fg-3">Samples</h3>
+          <h3 className="label-caps text-fg-3">Sample pictures</h3>
           <Button
             size="sm"
             variant="ghost"
@@ -139,9 +163,9 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
             icon="image"
             title="No samples yet"
             text={
-              job.job.settings.samplePrompts.length
+              sentSamples(job.job.settings).length
                 ? `The trainer makes samples ${everyText(job.job.settings.sampleEvery, job.job.settings.sampleEveryUnit)} (and Sample now makes some at once). They show up here.`
-                : "This job has no sample prompts, so the trainer makes no samples."
+                : "Add a sample above to see the LoRA as it trains."
             }
           />
         ) : (
@@ -156,8 +180,8 @@ export function ResultsTab({ job }: { job: TrainingJob }) {
             >
               <span />
               {Array.from({ length: columns }, (_, i) => (
-                <span key={i} title={data.prompts[i]} className="truncate text-xs text-fg-3">
-                  {data.prompts[i] ?? `Prompt ${i + 1}`}
+                <span key={i} title={prompts[i]} className="truncate text-xs text-fg-3">
+                  {prompts[i] ?? `Sample ${i + 1}`}
                 </span>
               ))}
               {steps.map((step) => (

@@ -32,7 +32,6 @@ import {
   DATASET_THUMB,
   DatasetSettings,
   DEFAULT_CONCEPT,
-  fillTrigger,
   type JobPart,
   type JobSettings,
   type LocalFilePick,
@@ -662,7 +661,6 @@ export class TrainingJobs {
   }
 
   async results(ref: JobRef): Promise<TrainingResults> {
-    const job = await this.read(ref.dir);
     const loras = await this.lorasFolder(ref.profileId);
     const out = path.join(ref.dir, "output");
     const pattern = checkpointPattern(ref.name);
@@ -681,7 +679,6 @@ export class TrainingJobs {
     }
     checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
     return {
-      prompts: job.settings.samplePrompts.map((p) => fillTrigger(p, job.triggerWord)),
       samples: await this.samples(ref),
       checkpoints,
       lorasFolder: loras,

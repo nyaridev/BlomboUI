@@ -96,7 +96,12 @@ async function newJob(name: string, steps: number) {
       { name: "steve", repeats: 100 },
       { name: "alex", repeats: 50 },
     ],
-    settings: { steps, saveEvery: 10, sampleEvery: 15, samplePrompts: ["[trigger] a house"] },
+    settings: {
+      steps,
+      saveEvery: 10,
+      sampleEvery: 15,
+      samples: [{ id: "a", prompt: "[trigger] a house" }],
+    },
   });
   for (const [part, files] of [
     ["steve_100", ["a.png", "a.txt", "b.png"]],
@@ -193,7 +198,7 @@ describe("training jobs", () => {
     expect((await jobs.list()).some((j) => j.name === "clone_me_v2")).toBe(false);
   });
 
-  it("takes the concept's sample prompts, and asks for a trigger word only where it's needed", async () => {
+  it("starts with no samples, and asks for a trigger word only where it's needed", async () => {
     await expect(
       jobs.create({ name: "no_trigger_v1", preset: "sd15", concept: "character", baseModel: pick }),
     ).rejects.toThrow(/Character LoRAs need a trigger word/);
@@ -204,10 +209,8 @@ describe("training jobs", () => {
       baseModel: pick,
     });
     const job = await jobs.read(style.dir);
-    const concept = await jobs.concept("style");
-    expect(job.settings.samplePrompts).toEqual(concept.samplePrompts);
-    // Without a trigger word, [trigger] is left out, as ai-toolkit does.
-    expect((await jobs.results(style)).prompts[0]).toBe("a lighthouse on a rocky coast at dusk");
+    // No samples until some are added: the run never stops to sample.
+    expect(job.settings.samples).toEqual([]);
   });
 
   it("lists results like ai-toolkit leaves them, and copies a LoRA into the LoRAs once", async () => {
@@ -234,7 +237,6 @@ describe("training jobs", () => {
       await fs.writeFile(path.join(out, f), "lora");
 
     const results = await jobs.results(ref);
-    expect(results.prompts).toEqual(["mcstyle a house"]);
     expect(results.samples.map((s) => [s.step, s.file])).toEqual([
       [0, "1795650850767__000000000_0.jpg"],
       [76, "1795650795237__000000076_0.jpg"],
@@ -417,7 +419,7 @@ describe("training jobs", () => {
       baseModel: pick,
       triggerWord: "mcstyle",
       parts: [{ name: "steve", repeats: 20, dataset: "steve" }],
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
     });
     expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual([]);
     expect(await jobs.parts(ref.dir)).toEqual([
@@ -504,7 +506,7 @@ describe("training jobs", () => {
       preset: "sd15",
       baseModel: pick,
       triggerWord: "tune",
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
     });
     const first = (await jobs.read(ref.dir)).settings;
     expect(first).toMatchObject({ optimizer: null, lrScheduler: null, warmupSteps: 100 });
@@ -547,7 +549,7 @@ describe("training jobs", () => {
       preset: "sd15",
       baseModel: pick,
       triggerWord: "kim",
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
     });
     expect(await jobs.parts(ref.dir)).toEqual([]);
     await jobs.addPart(ref, { dataset: "kim", repeats: 3 });
@@ -580,7 +582,7 @@ describe("training jobs", () => {
       baseModel: pick,
       triggerWord: "mcstyle",
       parts: [{ name: "alex", repeats: 10, dataset: "alex" }],
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
     });
     // Before any change it shows the dataset's settings, with the job's repeats.
     expect((await jobs.parts(ref.dir))[0]).toMatchObject({
@@ -626,7 +628,7 @@ describe("training jobs", () => {
       baseModel: pick,
       triggerWord: "mcstyle",
       parts: [{ name: "rename_me", repeats: 2, dataset: "rename_me" }],
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samplePrompts: [] },
+      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
     });
     await jobs.setPartSettings(
       ref,

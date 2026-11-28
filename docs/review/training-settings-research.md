@@ -1,6 +1,6 @@
 # Training settings: everything the pinned ai-toolkit can take
 
-Research for "every possible setting" in a training job (2026-11-28). Disk caches for latents were built as Cache on disk (Update (21)), in the job's copies only. **Built** the same day: the proposals not marked *Exp* (ADR-0023 → Update (20)), except cached text embeddings (ai-toolkit calls them experimental, and they write to disk), focus masks (later), Hugging Face upload (the owner's call) and per-prompt sample settings (they work as typed flags). The source is the pinned ai-toolkit,
+Research for "every possible setting" in a training job (2026-11-28). Disk caches for latents were built as Cache on disk (Update (21)), in the job's copies only. **Built** the same day: the proposals not marked *Exp* (ADR-0023 → Update (20)), except cached text embeddings (ai-toolkit calls them experimental, and they write to disk), focus masks (later), and Hugging Face upload (the owner's call). Per-prompt sample settings came later as a list of samples, each with its own settings (Update (22)). The source is the pinned ai-toolkit,
 0.13.43 at 73c84b0, read from its code:
 
 - every option a LoRA run reads (`toolkit/config_modules.py`: `TrainConfig`, `NetworkConfig`, `ModelConfig`,
@@ -148,7 +148,7 @@ a job's parts are its own copies (`<job>/dataset/<part>_<repeats>/`), never the 
 |---|---|---|---|---|
 | Prompts, every, steps, guidance, seed, walk seed, negative, skip first | `sample.*`, `train.skip_first_sample` | — | Have | — |
 | Sample size | `sample.width`, `height` | 512 / 1024 | = training size | **Job**: its own width and height |
-| Per-prompt settings | `sample.samples[].width`, `height`, `seed`, `neg`, `guidance_scale`, `sample_steps`, `network_multiplier` | the job's | — | **Job**: per prompt. These already work typed into a prompt as flags (`--w 768 --h 1152 --seed 5 --cfg 4 --steps 20 --m 0.8 --n …`, parsed by `GenerateImageConfig`), so a hint may be enough |
+| Per-prompt settings | `sample.samples[].width`, `height`, `seed`, `neg`, `guidance_scale`, `sample_steps`, `network_multiplier` | the job's | — | **Job**: per prompt, built as the samples list (Update (22)). These also work typed into a prompt as flags (`--w 768 --h 1152 --seed 5 --cfg 4 --steps 20 --m 0.8 --n …`, parsed by `GenerateImageConfig`), so a hint may be enough |
 | LoRA strength in samples | `sample.network_multiplier` | 1 | — | **Job** |
 | Guidance rescale | `sample.guidance_rescale` | 0 | — | Job (SDXL) |
 | Start sampling at step | `sample.sample_start_step` | 0 | — | **Job** |

@@ -2,7 +2,7 @@
  * One training job: its state and progress, Start / Stop / Save now / Sample now, Clone and
  * Delete, and tabs: Training (a dashboard, JobOverview: its numbers, its datasets as cards and its
  * settings; the picked part's settings for this job on the right: JobPartSettings), Results (how
- * samples are made on the right: JobSettingsForm's samples part),
+ * samples are made, then the samples: ResultsTab),
  * Curves and Log. Progress comes over the live bus (`training.job`).
  */
 import { api } from "@client/lib/api";
@@ -19,18 +19,18 @@ import {
   Tabs,
   toast,
 } from "@client/ui";
-import type {
-  JobStatus,
-  RevealJobBody,
-  TrainingConcept,
-  TrainingJob,
-  TrainingPreset,
+import {
+  type JobStatus,
+  type RevealJobBody,
+  sentSamples,
+  type TrainingConcept,
+  type TrainingJob,
+  type TrainingPreset,
 } from "@shared/training";
 import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
 import { JobOverview } from "./JobOverview";
 import { JobPartSettings } from "./JobPartSettings";
-import { JobSettingsForm } from "./JobSettingsForm";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
 import { StopJobDialog, stopNeedsQuestion } from "./StopJobDialog";
@@ -53,7 +53,7 @@ export function StatusBadge({ status }: { status: JobStatus }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-/** The column on the right: the picked part's settings (Training), how samples are made (Results). */
+/** The column on the right: the picked part's settings (Training). */
 const ASIDE =
   "scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0";
 
@@ -140,17 +140,26 @@ export function JobPanel({
                 >
                   Save now
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="image"
-                  loading={busy === "sample"}
-                  onClick={() =>
-                    void act("sample", () => api.trainingJobAction(job.name, "sample"))
+                <span
+                  title={
+                    sentSamples(job.job.settings).length
+                      ? undefined
+                      : "This job has no samples. Add some on the Results tab after stopping it."
                   }
                 >
-                  Sample now
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="image"
+                    loading={busy === "sample"}
+                    disabled={!sentSamples(job.job.settings).length}
+                    onClick={() =>
+                      void act("sample", () => api.trainingJobAction(job.name, "sample"))
+                    }
+                  >
+                    Sample now
+                  </Button>
+                </span>
               </>
             ) : null}
             {running || status === "queued" ? (
@@ -249,7 +258,7 @@ export function JobPanel({
         />
 
         {tab === "results" ? (
-          <ResultsTab job={job} />
+          <ResultsTab job={job} preset={preset} concept={concept} />
         ) : tab === "curves" ? (
           <CurvesTab job={job} />
         ) : tab === "log" ? (
@@ -278,16 +287,6 @@ export function JobPanel({
                   ? "The job is done and keeps the settings it trained with."
                   : null
             }
-          />
-        </aside>
-      ) : tab === "results" ? (
-        <aside className={ASIDE}>
-          <JobSettingsForm
-            key={job.name}
-            job={job}
-            preset={preset}
-            concept={concept}
-            part="samples"
           />
         </aside>
       ) : null}

@@ -516,9 +516,40 @@ export type EveryUnit = (typeof EVERY_UNITS)[number];
 /** Left to the model (null): its preset, tier and ai-toolkit's defaults decide. */
 const unset = <T extends z.ZodType>(t: T) => t.nullable().default(null);
 
+const Seed = z
+  .number()
+  .int()
+  .min(0)
+  .max(2 ** 31 - 1);
+
+/**
+ * One sample picture made at every Sample every, with its own settings (ai-toolkit's
+ * `sample.samples[]` items). Null is the model's (the job's resolution for the size); samples
+ * made in the app carry every value. `[trigger]` in the prompt becomes the trigger word.
+ */
+export const SampleSpec = z.object({
+  /** Keeps the card while the list is reordered. */
+  id: z.string().min(1).max(40),
+  /** Empty while being written: such a sample isn't sent (`sentSamples`). */
+  prompt: z.string().max(1000),
+  negative: unset(z.string().max(1000)),
+  width: unset(z.number().int().min(256).max(4096)),
+  height: unset(z.number().int().min(256).max(4096)),
+  seed: unset(Seed),
+  steps: unset(z.number().int().min(1).max(150)),
+  guidance: unset(z.number().min(0).max(30)),
+  /** The LoRA's strength in it. */
+  strength: unset(z.number().min(-4).max(4)),
+});
+export type SampleSpec = z.infer<typeof SampleSpec>;
+
+/** The samples ai-toolkit makes, in order: the ones with a prompt. Sample files count these. */
+export const sentSamples = (s: Pick<JobSettings, "samples">): SampleSpec[] =>
+  s.samples.filter((x) => x.prompt.trim());
+
 /**
  * What a job trains with; a new job starts from its preset's `defaults`. The settings after
- * `samplePrompts` are null until changed, and only a set one reaches ai-toolkit's config
+ * `samples` are null until changed, and only a set one reaches ai-toolkit's config
  * (`settingsConfig` in services/training/config.ts), so jobs made before them train as they did.
  */
 export const JobSettings = z.object({
@@ -538,7 +569,8 @@ export const JobSettings = z.object({
    * job's datasets on each start (`trainSteps`), so adding a dataset makes the run longer.
    */
   epochs: unset(z.number().int().min(1).max(10_000)),
-  samplePrompts: z.array(z.string().trim().min(1).max(1000)).max(20),
+  /** None by default: then the run never stops to sample. */
+  samples: z.array(SampleSpec).max(20).default([]),
   optimizer: unset(z.enum(OPTIMIZERS)),
   weightDecay: unset(z.number().min(0).max(1)),
   lrScheduler: unset(z.enum(LR_SCHEDULERS)),
@@ -562,17 +594,6 @@ export const JobSettings = z.object({
   gradientCheckpointing: unset(z.boolean()),
   saveDtype: unset(z.enum(SAVE_DTYPES)),
   maxSaves: unset(z.number().int().min(1).max(1000)),
-  sampleSteps: unset(z.number().int().min(1).max(150)),
-  guidanceScale: unset(z.number().min(0).max(30)),
-  sampleSeed: unset(
-    z
-      .number()
-      .int()
-      .min(0)
-      .max(2 ** 31 - 1),
-  ),
-  walkSeed: unset(z.boolean()),
-  negativePrompt: unset(z.string().max(1000)),
   skipFirstSample: unset(z.boolean()),
   /** Differential output preservation: keeps what the model made for the class without the trigger. */
   dop: unset(z.boolean()),
@@ -584,13 +605,7 @@ export const JobSettings = z.object({
   /** How much a regularization part's images count (`train.reg_weight`). */
   regWeight: unset(z.number().min(0).max(10)),
   /** The run's seed (noise, order): the same seed, the same run. */
-  trainingSeed: unset(
-    z
-      .number()
-      .int()
-      .min(0)
-      .max(2 ** 31 - 1),
-  ),
+  trainingSeed: unset(Seed),
   /** What the model trains in (`train.dtype`). */
   trainDtype: unset(z.enum(SAVE_DTYPES)),
   betas: unset(z.tuple([z.number().min(0).max(0.99999), z.number().min(0).max(0.99999)])),
@@ -622,10 +637,6 @@ export const JobSettings = z.object({
   ignoreLayers: unset(LayerFilter),
   /** Start from this LoRA (same shape) while the job has no checkpoint of its own. */
   startLora: unset(LocalFilePick),
-  sampleWidth: unset(z.number().int().min(256).max(4096)),
-  sampleHeight: unset(z.number().int().min(256).max(4096)),
-  /** The LoRA's strength in samples. */
-  sampleStrength: unset(z.number().min(-4).max(4)),
   guidanceRescale: unset(z.number().min(0).max(1)),
   sampleStartStep: unset(z.number().int().min(0).max(200_000)),
   /** Samples on every start, Continue too (`force_first_sample`). */
@@ -633,6 +644,52 @@ export const JobSettings = z.object({
   sampleFormat: unset(z.enum(SAMPLE_FORMATS)),
 });
 export type JobSettings = z.infer<typeof JobSettings>;
+
+/** ai-toolkit's base sample seed and walk_seed (shared/aitk.ts): what the old shape's unset ones were. */
+const OLD_SEED = 42;
+
+/**
+ * Settings saved before samples had their own settings: `samplePrompts` and one size, seed,
+ * steps, guidance, negative and strength for all, become `samples` that come out the same (an
+ * unset seed walked from 42 by prompt). Applied where saved settings are read: job.json and the
+ * training presets, saved and exported.
+ */
+export function migrateSampleSettings(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || "samples" in raw || !("samplePrompts" in raw)) return raw;
+  const {
+    samplePrompts,
+    sampleSteps = null,
+    guidanceScale = null,
+    sampleSeed = null,
+    walkSeed = null,
+    negativePrompt = null,
+    sampleWidth = null,
+    sampleHeight = null,
+    sampleStrength = null,
+    ...rest
+  } = raw as Record<string, unknown>;
+  const prompts = Array.isArray(samplePrompts)
+    ? samplePrompts.filter((p): p is string => typeof p === "string" && !!p.trim())
+    : [];
+  const seed = typeof sampleSeed === "number" ? sampleSeed : OLD_SEED;
+  return {
+    ...rest,
+    samples: prompts.slice(0, 20).map((prompt, i) => ({
+      id: `s${i + 1}`,
+      prompt,
+      negative: negativePrompt,
+      width: sampleWidth,
+      height: sampleHeight,
+      seed: walkSeed === false ? seed : seed + i,
+      steps: sampleSteps,
+      guidance: guidanceScale,
+      strength: sampleStrength,
+    })),
+  };
+}
+
+/** JobSettings as saved: the old sample shape is read too (`migrateSampleSettings`). */
+export const SavedJobSettings = z.preprocess(migrateSampleSettings, JobSettings);
 
 /** Images one training step goes through: its batch, times the accumulated batches. */
 export const imagesPerStep = (s: Pick<JobSettings, "batchSize" | "gradientAccumulation">): number =>
@@ -700,7 +757,7 @@ export const TrainingJobFile = z.object({
   triggerWord: z.string().trim().max(80).default(""),
   /** The preset's VRAM tier id, or null (a preset without tiers). */
   tier: z.string().nullable().default(null),
-  settings: JobSettings,
+  settings: SavedJobSettings,
   /** Library datasets still to copy in; emptied on the first start (ADR-0023 §3). */
   datasets: z.array(JobDatasetRow).default([]),
   /**
@@ -824,7 +881,7 @@ export const SettingsPreset = z.object({
   model: z.string().nullable().default(null),
   tier: z.string().nullable().default(null),
   concept: z.string().nullable().default(null),
-  settings: JobSettings,
+  settings: SavedJobSettings,
   savedAt: z.string(),
 });
 export type SettingsPreset = z.infer<typeof SettingsPreset>;
@@ -843,7 +900,7 @@ export const SettingsPresetExport = z.object({
   model: SettingsPreset.shape.model,
   tier: SettingsPreset.shape.tier,
   concept: SettingsPreset.shape.concept,
-  settings: JobSettings,
+  settings: SavedJobSettings,
 });
 export type SettingsPresetExport = z.infer<typeof SettingsPresetExport>;
 
@@ -992,8 +1049,7 @@ export const TrainingPreset = z.object({
   parts: z.array(TrainingPart).default([]),
   /** The repo `hf` sources default to. */
   hfRepo: z.string().nullable().default(null),
-  /** Sample prompts come from the concept. */
-  defaults: JobSettings.omit({ samplePrompts: true }),
+  defaults: JobSettings,
   /** Merged over ai-toolkit's base process config (from its UI's defaults for this arch). */
   config: z.record(z.string(), z.unknown()).default({}),
   /** VRAM tiers, biggest first; none where ai-toolkit has nothing to change (SD 1.5, SDXL). */
@@ -1044,8 +1100,11 @@ export const TrainingConcept = z.object({
   flipX: z.boolean(),
   /** Checked when a job is made. */
   triggerRequired: z.boolean(),
-  /** `[trigger]` becomes the trigger word, or nothing without one. */
-  samplePrompts: JobSettings.shape.samplePrompts,
+  /**
+   * The first sample a job adds takes the first; `[trigger]` becomes the trigger word, or
+   * nothing without one.
+   */
+  samplePrompts: z.array(z.string().trim().min(1).max(1000)).max(20),
 });
 export type TrainingConcept = z.infer<typeof TrainingConcept>;
 
@@ -1082,7 +1141,7 @@ export const SAMPLE_THUMB = 320;
 export const TrainingSample = z.object({
   file: z.string(),
   step: z.number().int(),
-  /** Which sample prompt (0-based). */
+  /** Which sample (0-based), among the ones sent (`sentSamples`). */
   index: z.number().int(),
   url: z.string(),
   thumb: z.string(),
@@ -1102,8 +1161,6 @@ export const TrainingCheckpoint = z.object({
 export type TrainingCheckpoint = z.infer<typeof TrainingCheckpoint>;
 
 export const TrainingResults = z.object({
-  /** The job's sample prompts, as the sample index counts them. */
-  prompts: z.array(z.string()),
   /** By step, then prompt. */
   samples: z.array(TrainingSample),
   /** Final first, then newest step first. */

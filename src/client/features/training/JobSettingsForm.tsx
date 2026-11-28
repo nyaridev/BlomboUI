@@ -4,8 +4,8 @@
  * server), in cards of rows like a dataset's settings, each only for the models that take it
  * (`modelFacts`, as ai-toolkit's own form). Rows, locks and saving are `useSettingRows`. A job that
  * has trained keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints). Epochs is another way to
- * set the steps: from the images an epoch goes through. How samples are made (`part: "samples"`)
- * is JobSampleSettings, on the Results tab.
+ * set the steps: from the images an epoch goes through. How samples are made is
+ * JobSampleSettings, on the Results tab.
  */
 import { NumberField, Select, TextField } from "@client/ui";
 import {
@@ -28,7 +28,6 @@ import {
   type WAN_STAGES,
 } from "@shared/training";
 import { Row, Section } from "./DatasetSettings";
-import { JobSampleSettings } from "./JobSampleSettings";
 import { epochsLabel } from "./jobFacts";
 import { EVERY_OPTIONS, SettingsFieldset, useSettingRows } from "./jobSettingRows";
 import { ModelField } from "./ModelPicker";
@@ -103,22 +102,6 @@ function qtypeLabels(own: string): Record<string, string> {
 }
 
 export function JobSettingsForm({
-  job,
-  preset,
-  concept,
-  part = "training",
-}: {
-  job: TrainingJob;
-  preset: TrainingPreset | undefined;
-  concept: TrainingConcept | undefined;
-  /** The training settings (the Training tab), or how samples are made (the Results tab). */
-  part?: "training" | "samples";
-}) {
-  if (part === "samples") return <JobSampleSettings job={job} preset={preset} concept={concept} />;
-  return <TrainingSettings job={job} preset={preset} concept={concept} />;
-}
-
-function TrainingSettings({
   job,
   preset,
   concept,

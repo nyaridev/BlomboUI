@@ -14,8 +14,10 @@ import {
   DatasetSettings,
   DEFAULT_CONCEPT,
   JobSettings,
+  migrateSampleSettings,
   pickTier,
   presetChoices,
+  SampleSpec,
   TrainingConcept,
   TrainingJobFile,
   TrainingPreset,
@@ -26,6 +28,7 @@ import {
   buildAitkConfig,
   datasetEntry,
   mergeConfig,
+  sampleItem,
   schedulerParams,
   settingsConfig,
   settingsProblem,
@@ -42,6 +45,10 @@ const presets = fs
 const concepts = TrainingConcept.array().parse(read("concepts.json"));
 
 const jobDir = "C:/path/to/training/blmb_test_v1";
+
+/** The concept's prompts as samples, each left to the model. */
+const sampled = (c: TrainingConcept) =>
+  c.samplePrompts.map((prompt, i) => SampleSpec.parse({ id: `s${i}`, prompt }));
 
 describe("buildAitkConfig", () => {
   // Every concept on the biggest tier, and every other tier with the default concept.
@@ -76,7 +83,7 @@ describe("buildAitkConfig", () => {
         : { kind: "hf", repo: preset.hfRepo },
       triggerWord: "blmb",
       tier: tier?.id ?? null,
-      settings: startSettings(preset, concept, {}, tier),
+      settings: startSettings(preset, concept, { samples: sampled(concept) }, tier),
       createdAt: "2026-11-26T00:00:00.000Z",
     });
     const config = buildAitkConfig({
@@ -185,8 +192,7 @@ describe("buildAitkConfig", () => {
 describe("settingsConfig", () => {
   const sd15 = presets.find((p) => p.id === "sd15");
   if (!sd15) throw new Error("no sd15 preset");
-  const settings = (over: object = {}) =>
-    JobSettings.parse({ ...sd15.defaults, samplePrompts: [], ...over });
+  const settings = (over: object = {}) => JobSettings.parse({ ...sd15.defaults, ...over });
 
   it("leaves everything to the model while nothing is set", () => {
     expect(settingsConfig(settings())).toEqual({
@@ -219,11 +225,6 @@ describe("settingsConfig", () => {
           gradientCheckpointing: false,
           saveDtype: "fp16",
           maxSaves: 10,
-          sampleSteps: 20,
-          guidanceScale: 7,
-          sampleSeed: 7,
-          walkSeed: false,
-          negativePrompt: "blurry",
           skipFirstSample: true,
           dop: true,
           dopMultiplier: 0.5,
@@ -251,7 +252,7 @@ describe("settingsConfig", () => {
         diff_output_preservation_class: "woman",
       },
       save: { dtype: "fp16", max_step_saves_to_keep: 10 },
-      sample: { sample_steps: 20, guidance_scale: 7, seed: 7, walk_seed: false, neg: "blurry" },
+      sample: {},
     });
   });
 
@@ -281,9 +282,6 @@ describe("settingsConfig", () => {
         poolDatasets: true,
         textEncoderMode: "unload",
         trainTextEncoder: true,
-        sampleWidth: 768,
-        sampleHeight: 1152,
-        sampleStrength: 0.8,
         guidanceRescale: 0.7,
         sampleStartStep: 100,
         sampleOnStart: true,
@@ -321,9 +319,6 @@ describe("settingsConfig", () => {
       },
       save: {},
       sample: {
-        width: 768,
-        height: 1152,
-        network_multiplier: 0.8,
         guidance_rescale: 0.7,
         sample_start_step: 100,
         format: "png",
@@ -437,7 +432,6 @@ describe("settingsConfig", () => {
       baseModel: { kind: "hf", repo: "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16" },
       settings: JobSettings.parse({
         ...wan.defaults,
-        samplePrompts: [],
         trainingSeed: 7,
         noiseOffset: 0.1,
         wanStages: "low",
@@ -644,7 +638,7 @@ describe("presets per LoRA type", () => {
       // The tier is what fits the GPU, so it wins over the type's resolution.
       resolution: 512,
       lr: 0.0003,
-      samplePrompts: character.samplePrompts,
+      samples: [],
     });
   });
 
@@ -676,6 +670,111 @@ describe("presets per LoRA type", () => {
       createdAt: "2026-11-28T00:00:00.000Z",
     });
     expect(job.concept).toBe("concept");
+  });
+});
+
+describe("samples", () => {
+  const sd15 = presets.find((p) => p.id === "sd15");
+  const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+  if (!sd15 || !concept) throw new Error("no sd15 preset");
+  const sampleConfig = (settings: unknown) => {
+    const job = TrainingJobFile.parse({
+      preset: "sd15",
+      baseModel: { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" },
+      settings,
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const process = buildAitkConfig({
+      name: "t",
+      job,
+      preset: sd15,
+      concept,
+      parts: [{ path: `${jobDir}/dataset/steve_10`, repeats: 10 }],
+      jobDir,
+      controlDb: `${jobDir}/logs/control.db`,
+    }).config.process[0] as { train: Record<string, unknown>; sample: Record<string, unknown> };
+    return { sampling: !process.train.disable_sampling, ...process.sample } as Record<
+      string,
+      unknown
+    >;
+  };
+
+  it("never stops to sample without samples, and sends each one's own settings", () => {
+    expect(sampleConfig({ ...sd15.defaults })).toMatchObject({ sampling: false, samples: [] });
+    const c = sampleConfig({
+      ...sd15.defaults,
+      samples: [
+        {
+          id: "a",
+          prompt: " [trigger] a house ",
+          negative: "blurry",
+          width: 768,
+          height: 1152,
+          seed: 7,
+          steps: 20,
+          guidance: 5.5,
+          strength: 0.8,
+        },
+        // Still being written: not sent, so the next one keeps its place in the files' count.
+        { id: "b", prompt: "  " },
+        { id: "c", prompt: "a tree" },
+      ],
+    });
+    expect(c.sampling).toBe(true);
+    expect(c.samples).toEqual([
+      {
+        prompt: "[trigger] a house",
+        neg: "blurry",
+        width: 768,
+        height: 1152,
+        seed: 7,
+        sample_steps: 20,
+        guidance_scale: 5.5,
+        network_multiplier: 0.8,
+      },
+      // Left to the model: the job's size and the base seed, never the one before it's.
+      { prompt: "a tree", seed: 42 },
+    ]);
+    expect(c).toMatchObject({ width: 512, height: 512, seed: 42 });
+  });
+
+  it("reads the old shape as samples that come out the same", () => {
+    const { samples: _, ...before } = sd15.defaults;
+    const old = (over: object) =>
+      TrainingJobFile.parse({
+        preset: "sd15",
+        baseModel: { kind: "hf", repo: "a/b" },
+        settings: { ...before, samplePrompts: ["one", "two"], ...over },
+        createdAt: "2026-11-28T00:00:00.000Z",
+      }).settings.samples;
+    const seeds = (over: object) => old(over).map((x) => x.seed);
+    // ai-toolkit walked from its base seed, 42, by prompt unless walk_seed was off.
+    expect(seeds({})).toEqual([42, 43]);
+    expect(seeds({ walkSeed: true, sampleSeed: 7 })).toEqual([7, 8]);
+    expect(seeds({ walkSeed: false })).toEqual([42, 42]);
+    expect(seeds({ walkSeed: false, sampleSeed: 7 })).toEqual([7, 7]);
+    const [first] = old({
+      negativePrompt: "blurry",
+      sampleWidth: 768,
+      sampleHeight: null,
+      sampleSteps: 20,
+      guidanceScale: 6,
+      sampleStrength: 0.9,
+    });
+    expect(first && sampleItem(first, 42)).toEqual({
+      prompt: "one",
+      neg: "blurry",
+      width: 768,
+      seed: 42,
+      sample_steps: 20,
+      guidance_scale: 6,
+      network_multiplier: 0.9,
+    });
+    // Unset before is unset now: the model's, and the job's size.
+    expect(old({})[1]).toMatchObject({ width: null, steps: null, guidance: null, negative: null });
+    // New settings are left alone.
+    const now = { ...sd15.defaults, samples: [] };
+    expect(migrateSampleSettings(now)).toBe(now);
   });
 });
 

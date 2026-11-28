@@ -3,13 +3,14 @@
  * defaults, ui/src/app/jobs/new/jobConfig.ts at the pinned commit), then the model preset's
  * `config`, then its VRAM tier's, then, for a local base model, the preset's `pick.config` and
  * the picked text encoder and VAE files, then the concept (timestep bias, caption dropout,
- * flips), then the job: name, paths, settings, dataset parts and sample prompts.
+ * flips), then the job: name, paths, settings, dataset parts and samples.
  *
  * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
 
 import {
+  configValue,
   type Json,
   type ModelFacts,
   mergeConfig,
@@ -26,6 +27,8 @@ import {
   type JobSettings,
   moreSizesOf,
   type Optimizer,
+  type SampleSpec,
+  sentSamples,
   type TrainingConcept,
   type TrainingJobFile,
   type TrainingPreset,
@@ -121,7 +124,7 @@ export function datasetEntry(
 
 /**
  * A new job's settings: the preset's defaults, its VRAM tier's (a smaller GPU trains at a lower
- * resolution), the concept's sample prompts, then the form's.
+ * resolution), then the form's. No samples unless the form brings some.
  */
 export function startSettings(
   preset: TrainingPreset,
@@ -131,7 +134,6 @@ export function startSettings(
 ): JobSettings {
   return {
     ...preset.defaults,
-    samplePrompts: concept.samplePrompts,
     ...preset.concepts[concept.id]?.settings,
     ...tier?.settings,
     ...overrides,
@@ -288,19 +290,28 @@ export function settingsConfig(settings: JobSettings, facts: ModelFacts | null =
     }),
     save: only({ dtype: s.saveDtype, max_step_saves_to_keep: s.maxSaves }),
     sample: only({
-      sample_steps: s.sampleSteps,
-      guidance_scale: s.guidanceScale,
-      seed: s.sampleSeed,
-      walk_seed: s.walkSeed,
-      neg: s.negativePrompt,
-      width: s.sampleWidth,
-      height: s.sampleHeight,
-      network_multiplier: s.sampleStrength,
       guidance_rescale: s.guidanceRescale,
       sample_start_step: s.sampleStartStep,
       format: s.sampleFormat,
     }),
   };
+}
+
+/**
+ * One sample's item. Its seed always goes, the model's when unset: an item without one takes the
+ * one before it's or, walking, the base seed plus its place, which a reorder would change.
+ */
+export function sampleItem(x: SampleSpec, baseSeed: number): Json {
+  return only({
+    prompt: x.prompt.trim(),
+    neg: x.negative,
+    width: x.width,
+    height: x.height,
+    seed: x.seed ?? baseSeed,
+    sample_steps: x.steps,
+    guidance_scale: x.guidance,
+    network_multiplier: x.strength,
+  });
 }
 
 /** What stops these settings from running, in words, or null (ai-toolkit's `validate_configs`). */
@@ -367,14 +378,16 @@ export function buildAitkConfig({
       batch_size: s.batchSize,
       steps: trainSteps(s, seen),
       lr: s.lr,
-      disable_sampling: s.samplePrompts.length === 0,
+      disable_sampling: sentSamples(s).length === 0,
     },
     model: { name_or_path: base.kind === "local" ? base.path : base.repo },
     sample: {
       sample_every: everySteps(s.sampleEvery, s.sampleEveryUnit, seen, s),
       width: s.resolution,
       height: s.resolution,
-      samples: s.samplePrompts.map((prompt) => ({ prompt })),
+      samples: sentSamples(s).map((x) =>
+        sampleItem(x, (configValue(shaped, "sample.seed") as number | undefined) ?? 42),
+      ),
     },
   });
   const tuned = mergeConfig(process, settingsConfig(s, modelFacts(shaped)));

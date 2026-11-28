@@ -8,7 +8,7 @@
  * (required by some types) and the dataset parts. A part is a library dataset, copied into
  * `dataset/<name>_<repeats>/` when the job first starts, or an empty folder of that name to drop
  * images and captions into. The rest of the settings come from the model preset and its tuning
- * for the type, the sample prompts from the type.
+ * for the type; a new job has no samples (a clone keeps its source's).
  *
  * Clone (`cloneFrom`) starts from a job's settings under the next free `_vN` name, keeps its
  * base model unless another is picked, and copies its dataset/ folders instead of making parts.
@@ -228,12 +228,12 @@ export function NewJobDialog({
 
   const create = async () => {
     if (!preset || !ready) return;
-    // A clone keeps every setting of its source (another model starts from its defaults, and
-    // another concept brings its own sample prompts).
+    // A clone keeps every setting of its source, its samples too (another model starts from its
+    // defaults).
     let kept: Partial<JobSettings> = {};
     if (source && source.preset === preset.id) {
-      const { samplePrompts, resolution, ...others } = source.settings;
-      kept = conceptId === source.concept ? { ...others, samplePrompts } : others;
+      const { resolution, ...others } = source.settings;
+      kept = others;
       // Another tier brings its own resolution.
       if ((tier?.id ?? null) === source.tier) kept.resolution = resolution;
     }

@@ -125,11 +125,23 @@ export function configValue(config: Json, at: string): unknown {
  * What a model's config says about the settings it takes (ai-toolkit's form hides the rest per
  * model, extensions_built_in/diffusion_models/ui.tsx): `ddpm` is SD 1.5 and SDXL (conv layers, text
  * encoder training, v-prediction, min-SNR; no quantization or timestep type), the others are
- * flow-match (quantization, low VRAM); `stages` is Wan 2.2's two models (and noise offset raises there).
+ * flow-match (quantization); `stages` is Wan 2.2's two models (and noise offset raises there);
+ * `lowVram` the archs ai-toolkit offers Low VRAM for.
  */
-export function modelFacts(config: Json): { ddpm: boolean; stages: boolean } {
+export function modelFacts(config: Json): ModelFacts {
+  const arch = String(configValue(config, "model.arch") ?? "").split(":")[0] ?? "";
   return {
     ddpm: configValue(config, "train.noise_scheduler") === "ddpm",
     stages: configValue(config, "model.model_kwargs.train_high_noise") !== undefined,
+    lowVram: LOW_VRAM_ARCHS.includes(arch),
   };
 }
+
+export interface ModelFacts {
+  ddpm: boolean;
+  stages: boolean;
+  lowVram: boolean;
+}
+
+/** ai-toolkit's form offers Low VRAM for these (`additionalSections`), of the archs Blombo has presets for. */
+const LOW_VRAM_ARCHS = ["zimage", "flux2_klein_4b", "krea2", "moss_image", "wan22_14b"];

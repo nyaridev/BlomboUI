@@ -1,6 +1,6 @@
 # Training settings: everything the pinned ai-toolkit can take
 
-Research for "every possible setting" in a training job (2026-11-28). **Built** the same day: every proposal not marked *Exp* (ADR-0023 → Update (20)); disk caches wait for the owner's call, and the per-prompt sample settings stay as typed flags. The source is the pinned ai-toolkit,
+Research for "every possible setting" in a training job (2026-11-28). **Built** the same day: the proposals not marked *Exp* (ADR-0023 → Update (20)), except cached text embeddings (ai-toolkit calls them experimental, and they write to disk), disk caches (the owner's call), focus masks (later), Hugging Face upload (the owner's call) and per-prompt sample settings (they work as typed flags). The source is the pinned ai-toolkit,
 0.13.43 at 73c84b0, read from its code:
 
 - every option a LoRA run reads (`toolkit/config_modules.py`: `TrainConfig`, `NetworkConfig`, `ModelConfig`,
@@ -29,7 +29,7 @@ each dataset's. *Shape*: fixes the LoRA's shape, so it joins `SHAPE_SETTINGS` (l
 | Cache latents in memory | `datasets[].cache_latents` | Encodes every image through the VAE once before step 1 and keeps the latents in RAM; steps skip the VAE. **Writes no files** (`_cache_one_latent` with `to_disk` false only fills `file_item._encoded_latent`). Reads a `_latent_cache/` that's already there | **Dataset**, on by default |
 | Cache latents to disk | `datasets[].cache_latents_to_disk` | Writes `_latent_cache/<name>_<hash>.safetensors` next to each image, so a restart or Continue skips the encoding | **Your call** (below) |
 | Random changes stop caching | `augmentations` / `augments` | Any augmentation in a dataset turns both caches off for it, with only a printed warning (`DatasetConfig.__init__`). Mirrored copies (`flip_x`) are fine | Show "Not cached: random changes are on" on that dataset |
-| Cache text embeddings | `train.cache_text_embeddings` | Encodes every caption once, writes `_t_e_cache/` next to the images, then unloads the text encoder (less VRAM). It must be on for **every** dataset or the run refuses to start (`validate_configs`) | **Job** (all parts at once) |
+| Cache text embeddings | `train.cache_text_embeddings` | Encodes every caption once, writes `_t_e_cache/` next to the images, then unloads the text encoder (less VRAM). It must be on for **every** dataset or the run refuses to start (`validate_configs`). ai-toolkit's help calls it experimental | **Job, Exp**, and a disk cache: not built |
 | …and captions | | Caption dropout still works: a second embedding (blank, or the trigger word alone) is cached and swapped in at the dropout rate. **Tag dropout is skipped**, and **shuffle tags and random triggers are drawn once**, at caching, then frozen | Turn those off, or say they're off, while it's on |
 | Unload text encoder | `train.unload_text_encoder` | Encodes only the trigger word and the sample prompts, then unloads the text encoder. **Every caption is ignored** | **Job**, with that warning. ai-toolkit hides it for some models (`disableSections`) |
 | Cache workers | `datasets[].cache_latents_num_workers` | Threads that prepare images for the VAE while caching (default min(6, CPUs)) | Not added: performance only |

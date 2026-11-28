@@ -686,6 +686,32 @@ describe("training jobs", () => {
     await expect(jobs.read(ref.dir)).rejects.toMatchObject({ status: 422 });
   });
 
+  it("needs the start LoRA only on a first start: ai-toolkit reads it only then", async () => {
+    const ref = await newJob("start_lora", 4);
+    const missing = { root: pick.root, id: "loras/gone.safetensors" };
+    await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, startLora: missing });
+    const first = makeRunner();
+    await first.runner.start(ref);
+    const failed = await first.until(ref.name, (j) => j.job.status === "error");
+    expect(failed.job.error).toMatch(/start LoRA isn't there/);
+    // Once it has trained, a moved start LoRA doesn't stop Continue.
+    const file = path.join(ref.dir, "job.json");
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        ...JSON.parse(await fs.readFile(file, "utf8")),
+        startedAt: "2026-11-28T10:00:00.000Z",
+        status: "stopped",
+      }),
+    );
+    const again = makeRunner();
+    await again.runner.start(ref);
+    const done = await again.until(ref.name, (j) => j.job.status === "done");
+    expect(done.job.error).toBeNull();
+    const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
+    expect(config.config.process[0].network).not.toHaveProperty("pretrained_lora_path");
+  });
+
   it("won't start without images", async () => {
     const ref = await jobs.create({
       name: "empty",

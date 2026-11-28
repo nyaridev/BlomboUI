@@ -287,6 +287,10 @@ export const DatasetSettings = z.object({
 });
 export type DatasetSettings = z.infer<typeof DatasetSettings>;
 
+/** The sizes a part also trains at: none while Dimensions cuts every image to one shape. */
+export const moreSizesOf = (s: Pick<DatasetSettings, "trainingSize" | "moreSizes">): number[] =>
+  s.trainingSize?.mode === "exact" ? [] : s.moreSizes;
+
 /** The part's images are encoded once: ai-toolkit can't with random changes, Blombo doesn't with random crops. */
 export const cachesLatents = (s: DatasetSettings): boolean =>
   s.cacheLatents &&
@@ -337,7 +341,7 @@ export function epochImageCount(
             (repeats[i] ?? p.repeats) *
             ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1) *
             (p.settings?.flipCopies ? 2 : 1) *
-            (1 + (p.settings?.moreSizes.length ?? 0)),
+            (1 + (p.settings ? moreSizesOf(p.settings).length : 0)),
     0,
   );
   // With regularization parts every other step is one of theirs, so an epoch takes twice the steps.
@@ -465,8 +469,12 @@ export const TIMESTEP_TYPES = ["sigmoid", "linear", "shift", "weighted"] as cons
 export const TIMESTEP_BIASES = ["balanced", "content", "style"] as const;
 export const LOSS_TYPES = ["mse", "mae", "wavelet", "stepped"] as const;
 export const SAVE_DTYPES = ["bf16", "fp16", "fp32"] as const;
-/** What happens to the text encoder: kept, its caption embeddings cached (and it unloaded), or unloaded with captions ignored. */
-export const TEXT_ENCODER_MODES = ["keep", "cache", "unload"] as const;
+/**
+ * What happens to the text encoder: kept, or unloaded with captions ignored. Not ai-toolkit's
+ * cached captions (`cache_text_embeddings`): it calls them experimental, and they write a
+ * `_t_e_cache` folder into the parts (ADR-0023 §3).
+ */
+export const TEXT_ENCODER_MODES = ["keep", "unload"] as const;
 /** Wan 2.2's two models: which get a LoRA. */
 export const WAN_STAGES = ["both", "high", "low"] as const;
 /** ai-toolkit's quantization types (ui/src/app/jobs/new/options.tsx), "" being none. */
@@ -1278,6 +1286,22 @@ export function exportSize(
     width: Math.max(size.size, Math.round(w * k)),
     height: Math.max(size.size, Math.round(h * k)),
   };
+}
+
+/**
+ * The size a part's images are copied in at: its own training size, or with more sizes to train
+ * at, the largest of them (the job's resolution standing in for a part without its own), since
+ * ai-toolkit never scales an image up and a bigger size would otherwise train at the image's own.
+ */
+export function copyInSize(
+  s: Pick<DatasetSettings, "trainingSize" | "moreSizes"> | undefined,
+  resolution: number,
+): TrainingSize | null {
+  const own = s?.trainingSize ?? null;
+  const more = s ? moreSizesOf(s) : [];
+  if (!more.length) return own;
+  const top = Math.max(own ? own.size : resolution, ...more);
+  return { mode: "size", size: top, width: top, height: top };
 }
 
 /** "512 px" or "512 × 768 px". */

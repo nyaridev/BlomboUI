@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cachesLatents,
+  copyInSize,
   DatasetName,
   DatasetSettings,
   epochImageCount,
@@ -68,6 +69,21 @@ describe("epochImageCount", () => {
     expect(epochImageCount([part(), part({ regularization: true }, 50)], false)).toBe(40);
     // An empty regularization part changes nothing.
     expect(epochImageCount([part(), part({ regularization: true }, 0)], false)).toBe(20);
+  });
+});
+
+describe("copyInSize", () => {
+  const at = (over: object) => DatasetSettings.parse(over);
+  it("copies at the largest size a part trains at", () => {
+    expect(copyInSize(at({}), 1024)).toBeNull();
+    expect(copyInSize(at({ trainingSize: 768 }), 1024)?.size).toBe(768);
+    expect(copyInSize(at({ trainingSize: 512, moreSizes: [768, 1024] }), 1024)?.size).toBe(1024);
+    // Without its own size, the job's resolution is one of them.
+    expect(copyInSize(at({ moreSizes: [768] }), 1024)?.size).toBe(1024);
+    expect(copyInSize(at({ moreSizes: [1280] }), 1024)?.size).toBe(1280);
+    // Dimensions cut every image to one shape: kept as they are.
+    const exact = at({ trainingSize: { width: 512, height: 768 }, moreSizes: [1024] });
+    expect(copyInSize(exact, 1024)).toEqual(exact.trainingSize);
   });
 });
 

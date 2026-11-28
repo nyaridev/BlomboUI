@@ -28,6 +28,7 @@ import {
   type BaseModelPick,
   type CreateJobBody,
   CreateJobBody as CreateJobSchema,
+  copyInSize,
   DATASET_THUMB,
   DatasetSettings,
   DEFAULT_CONCEPT,
@@ -326,12 +327,12 @@ export class TrainingJobs {
         );
       });
       const folder = partFolderName(row.part, row.repeats);
-      // The job's own settings win; their training size decides the crops it's copied in with.
+      // The job's own settings win; their training sizes decide the crops and scale it's copied in with.
       partSettings[row.part] ??= await readDatasetSettings(lib.dir);
       await this.datasets.copyInto(
         lib,
         path.join(ref.dir, "dataset", folder),
-        partSettings[row.part]?.trainingSize ?? null,
+        copyInSize(partSettings[row.part], job.settings.resolution),
       );
     }
     await this.patch(ref.dir, { datasets: [], partSettings });

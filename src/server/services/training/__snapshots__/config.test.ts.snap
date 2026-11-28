@@ -1271,6 +1271,39 @@ exports[`buildAitkConfig > flux2_klein_4b · style 1`] = `
 }
 `;
 
+exports[`buildAitkConfig > gives a library part with untouched settings its dataset entry 1`] = `
+[
+  {
+    "cache_latents": true,
+    "cache_latents_to_disk": false,
+    "caption_dropout_rate": 0.05,
+    "caption_ext": "txt",
+    "controls": [],
+    "default_caption": "",
+    "flip_x": false,
+    "flip_y": false,
+    "folder_path": "C:/path/to/training/blmb_test_v1/dataset/steve_10",
+    "is_reg": false,
+    "keep_tokens": 1,
+    "loss_multiplier": 1,
+    "mask_min_value": 0.1,
+    "mask_path": null,
+    "network_weight": 1,
+    "num_frames": 1,
+    "num_repeats": 10,
+    "random_crop": false,
+    "random_scale": false,
+    "resolution": [
+      512,
+    ],
+    "shrink_video_to_frames": true,
+    "shuffle_tokens": false,
+    "square_crop": false,
+    "token_dropout_rate": 0,
+  },
+]
+`;
+
 exports[`buildAitkConfig > krea2 @ low 1`] = `
 {
   "config": {

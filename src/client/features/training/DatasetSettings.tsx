@@ -465,16 +465,16 @@ export function DatasetSettingsForm({
           label="Random words"
           tip="Words added to the end of a caption at random, up to the number below each step."
           placeholder="One a line"
-          value={s.randomTriggers.join("\n")}
-          onChange={(text) =>
-            set({
-              randomTriggers: text
-                .split("\n")
-                .map((l) => l.trim())
-                .filter(Boolean)
-                .slice(0, 200),
-            })
+          value={s.randomTriggers}
+          format={(list) => list.join("\n")}
+          parse={(text) =>
+            text
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .slice(0, 200)
           }
+          onChange={(randomTriggers) => set({ randomTriggers })}
         />
         <Row
           label="Words at most"
@@ -500,17 +500,17 @@ export function DatasetSettingsForm({
           label="Replace"
           tip="Text swapped in every caption: old|new, one a line."
           placeholder="old|new"
-          value={s.replacements.map((r) => `${r.from}|${r.to}`).join("\n")}
-          onChange={(text) =>
-            set({
-              replacements: text
-                .split("\n")
-                .map((l) => l.split("|"))
-                .filter((p) => p.length === 2 && p[0])
-                .map(([from = "", to = ""]) => ({ from, to }))
-                .slice(0, 50),
-            })
+          value={s.replacements}
+          format={(list) => list.map((r) => `${r.from}|${r.to}`).join("\n")}
+          parse={(text) =>
+            text
+              .split("\n")
+              .map((l) => l.split("|"))
+              .filter((p) => p.length === 2 && p[0])
+              .map(([from = "", to = ""]) => ({ from, to }))
+              .slice(0, 50)
           }
+          onChange={(replacements) => set({ replacements })}
         />
       </Section>
 
@@ -565,7 +565,7 @@ export function DatasetSettingsForm({
         {exact ? null : (
           <Row
             label="Also train at"
-            tip="More sizes each image trains at too, like 768, 1024: the LoRA works at each. An epoch takes each size's turn."
+            tip="More sizes each image trains at too, like 768, 1024: the LoRA works at each. An epoch takes each size's turn. Smaller images are scaled up to the largest when a job copies them in; a job that has started keeps the images it copied in."
           >
             <SizesField value={s.moreSizes} onChange={(moreSizes) => set({ moreSizes })} />
           </Row>
@@ -625,21 +625,43 @@ export function Row({
   );
 }
 
-/** Lines of text, kept as typed while the parsed value goes out. */
-function LinesField({
+/**
+ * Text kept as typed while what it parses to goes out. A value that differs from the last one it
+ * sent came from outside (another dataset, the dataset's settings again), so it shows that.
+ */
+function useTyped<T>(value: T, format: (v: T) => string) {
+  const [text, setText] = useState(format(value));
+  const sent = useRef(JSON.stringify(value));
+  if (JSON.stringify(value) !== sent.current) {
+    sent.current = JSON.stringify(value);
+    setText(format(value));
+  }
+  const typed = (next: string, parsed: T) => {
+    setText(next);
+    sent.current = JSON.stringify(parsed);
+  };
+  return [text, typed] as const;
+}
+
+/** Lines of text, kept as typed while the parsed list goes out. */
+function LinesField<T>({
   label,
   tip,
   placeholder,
   value,
+  format,
+  parse,
   onChange,
 }: {
   label: string;
   tip: string;
   placeholder: string;
-  value: string;
-  onChange: (text: string) => void;
+  value: T[];
+  format: (list: T[]) => string;
+  parse: (text: string) => T[];
+  onChange: (list: T[]) => void;
 }) {
-  const [text, setText] = useState(value);
+  const [text, typed] = useTyped(value, format);
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2" title={tip}>
       <span className="text-xs text-fg-2">{label}</span>
@@ -650,8 +672,9 @@ function LinesField({
         placeholder={placeholder}
         aria-label={label}
         onChange={(e) => {
-          setText(e.target.value);
-          onChange(e.target.value);
+          const list = parse(e.target.value);
+          typed(e.target.value, list);
+          onChange(list);
         }}
       />
     </div>
@@ -660,7 +683,7 @@ function LinesField({
 
 /** Sizes as "768, 1024": only digits, commas and spaces; each kept between 256 and 4096 px. */
 function SizesField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
-  const [text, setText] = useState(value.join(", "));
+  const [text, typed] = useTyped(value, (v) => v.join(", "));
   return (
     <TextField
       size="sm"
@@ -669,13 +692,17 @@ function SizesField({ value, onChange }: { value: number[]; onChange: (v: number
       aria-label="Also train at"
       className="w-36"
       onChange={(e) => {
-        const typed = e.target.value.replace(/[^\d, ]/g, "");
-        setText(typed);
-        const sizes = typed
-          .split(/[, ]+/)
-          .map(Number)
-          .filter((n) => n >= 256 && n <= 4096);
-        onChange([...new Set(sizes)].slice(0, 8));
+        const clean = e.target.value.replace(/[^\d, ]/g, "");
+        const sizes = [
+          ...new Set(
+            clean
+              .split(/[, ]+/)
+              .map(Number)
+              .filter((n) => n >= 256 && n <= 4096),
+          ),
+        ].slice(0, 8);
+        typed(clean, sizes);
+        onChange(sizes);
       }}
     />
   );

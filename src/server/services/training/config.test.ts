@@ -94,6 +94,36 @@ describe("buildAitkConfig", () => {
     expect(config).toMatchSnapshot();
   });
 
+  it("gives a library part with untouched settings its dataset entry", () => {
+    const preset = presets.find((p) => p.id === "sd15");
+    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    if (!preset || !concept) throw new Error("no preset");
+    const job = TrainingJobFile.parse({
+      preset: preset.id,
+      baseModel: { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" },
+      triggerWord: "blmb",
+      settings: startSettings(preset, concept, {}),
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const config = buildAitkConfig({
+      name: "library_part_v1",
+      job,
+      preset,
+      concept,
+      parts: [
+        {
+          path: `${jobDir}/dataset/steve_10`,
+          repeats: 10,
+          images: 4,
+          settings: DatasetSettings.parse({}),
+        },
+      ],
+      jobDir,
+      controlDb: `${jobDir}/logs/control.db`,
+    });
+    expect(config.config.process[0]?.datasets).toMatchSnapshot();
+  });
+
   it("saves and samples every so many epochs in the steps an epoch takes", () => {
     const preset = presets.find((p) => p.sources.includes("hf"));
     const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
@@ -249,7 +279,7 @@ describe("settingsConfig", () => {
         promptDropout: 0.1,
         maxLoss: 2,
         poolDatasets: true,
-        textEncoderMode: "cache",
+        textEncoderMode: "unload",
         trainTextEncoder: true,
         sampleWidth: 768,
         sampleHeight: 1152,
@@ -284,8 +314,7 @@ describe("settingsConfig", () => {
         prompt_dropout_prob: 0.1,
         max_loss: 2,
         pool_datasets: true,
-        cache_text_embeddings: true,
-        unload_text_encoder: false,
+        unload_text_encoder: true,
         train_text_encoder: true,
         switch_boundary_every: 10,
         force_first_sample: true,
@@ -323,7 +352,7 @@ describe("settingsConfig", () => {
       wanStages: "low",
       switchEvery: 5,
     });
-    const sd = settingsConfig(all, { ddpm: true, stages: false });
+    const sd = settingsConfig(all, { ddpm: true, stages: false, lowVram: false });
     expect(sd.network).toEqual({ conv: 16, conv_alpha: 8 });
     expect(sd.model).toEqual({ is_v_pred: true });
     expect(sd.train).toMatchObject({
@@ -333,7 +362,7 @@ describe("settingsConfig", () => {
     });
     expect(sd.train).not.toHaveProperty("timestep_type");
     expect(sd.train).not.toHaveProperty("switch_boundary_every");
-    const wan = settingsConfig(all, { ddpm: false, stages: true });
+    const wan = settingsConfig(all, { ddpm: false, stages: true, lowVram: true });
     expect(wan.network).toEqual({});
     expect(wan.model).toEqual({
       quantize: true,
@@ -341,6 +370,9 @@ describe("settingsConfig", () => {
       model_kwargs: { train_high_noise: false, train_low_noise: true },
     });
     expect(wan.train).toEqual({ timestep_type: "shift", switch_boundary_every: 5 });
+    // Chroma: ai-toolkit offers no Low VRAM there.
+    const chroma = settingsConfig(all, { ddpm: false, stages: false, lowVram: false });
+    expect(chroma.model).toEqual({ quantize: true });
   });
 
   it("refuses keeping the class with keeping the blank prompt", () => {
@@ -528,6 +560,12 @@ describe("datasetEntry", () => {
         datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
           .cache_latents,
       ).toBe(false);
+    // Dimensions cut every image to one shape: no more sizes.
+    const exact = DatasetSettings.parse({
+      trainingSize: { width: 512, height: 768 },
+      moreSizes: [1024],
+    });
+    expect(datasetEntry({ ...part, settings: exact }, concept, 1024).resolution).toEqual([628]);
     // Random scale only with random crop.
     const scale = DatasetSettings.parse({ randomScale: true });
     expect(datasetEntry({ ...part, settings: scale }, concept, 1024).random_scale).toBe(false);

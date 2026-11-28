@@ -86,7 +86,6 @@ const DTYPE_LABELS: Record<(typeof SAVE_DTYPES)[number], string> = {
 };
 const TE_LABELS: Record<(typeof TEXT_ENCODER_MODES)[number], string> = {
   keep: "Keep loaded",
-  cache: "Cache captions",
   unload: "Unload",
 };
 const STAGE_LABELS: Record<(typeof WAN_STAGES)[number], string> = {
@@ -141,11 +140,7 @@ function TrainingSettings({
   const quantizeTe = draft.quantizeTe ?? modelValue("model.quantize_te", false);
   const modelQtype = modelValue("model.qtype", "qfloat8");
   const modelQtypeTe = modelValue("model.qtype_te", "qfloat8");
-  const teMode = modelValue("train.cache_text_embeddings", false)
-    ? "cache"
-    : modelValue("train.unload_text_encoder", false)
-      ? "unload"
-      : "keep";
+  const teMode = modelValue("train.unload_text_encoder", false) ? "unload" : "keep";
   const hasReg = job.parts.some((p) => p.settings.regularization);
   const perStep = imagesPerStep(draft);
   const byEpochs = draft.epochs !== null;
@@ -451,7 +446,7 @@ function TrainingSettings({
               "Less GPU memory for a little speed.",
               modelValue("train.gradient_checkpointing", true),
             )}
-            {!facts.ddpm
+            {facts.lowVram
               ? toggle(
                   "lowVram",
                   "Low VRAM",
@@ -496,7 +491,7 @@ function TrainingSettings({
             {choice(
               "textEncoderMode",
               "Text encoder",
-              "Cache captions: encodes every caption once and frees the text encoder; tag shuffling and tag dropout stop working (caption dropout still works). Unload: frees it and trains on the trigger word alone, captions ignored.",
+              "Unload frees the text encoder's GPU memory and trains on the trigger word alone: every caption is ignored.",
               TE_LABELS,
               teMode,
             )}

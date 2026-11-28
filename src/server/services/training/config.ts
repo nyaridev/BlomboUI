@@ -9,7 +9,13 @@
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
 
-import { type Json, mergeConfig, modelFacts, processDefaults } from "../../../shared/aitk.ts";
+import {
+  type Json,
+  type ModelFacts,
+  mergeConfig,
+  modelFacts,
+  processDefaults,
+} from "../../../shared/aitk.ts";
 import {
   BETAS_OPTIMIZERS,
   cachesLatents,
@@ -18,6 +24,7 @@ import {
   epochRepeats,
   everySteps,
   type JobSettings,
+  moreSizesOf,
   type Optimizer,
   type TrainingConcept,
   type TrainingJobFile,
@@ -67,7 +74,7 @@ export function datasetEntry(
     flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
     // ai-toolkit makes one dataset per size (preprocess_dataset_raw_config).
-    resolution: [...new Set([main, ...(s?.moreSizes ?? [])])],
+    resolution: [...new Set([main, ...(s ? moreSizesOf(s) : [])])],
     num_repeats: part.repeats,
   };
   if (!s) return entry;
@@ -171,14 +178,13 @@ export function schedulerParams(s: JobSettings): Json | null {
   }
 }
 
-type Facts = { ddpm: boolean; stages: boolean };
-
 /** Only what the model takes (`modelFacts`): the rest is left out, as ai-toolkit's form hides it. */
-function forModel(s: JobSettings, facts: Facts | null): JobSettings {
+function forModel(s: JobSettings, facts: ModelFacts | null): JobSettings {
   if (!facts) return s;
-  const { ddpm, stages } = facts;
+  const { ddpm, stages, lowVram } = facts;
   return {
     ...s,
+    ...(lowVram ? {} : { lowVram: null }),
     ...(ddpm
       ? {
           quantize: null,
@@ -201,9 +207,8 @@ function forModel(s: JobSettings, facts: Facts | null): JobSettings {
 }
 
 const TE_MODES = {
-  keep: { cache_text_embeddings: false, unload_text_encoder: false },
-  cache: { cache_text_embeddings: true, unload_text_encoder: false },
-  unload: { cache_text_embeddings: false, unload_text_encoder: true },
+  keep: { unload_text_encoder: false },
+  unload: { unload_text_encoder: true },
 } as const;
 
 /**
@@ -212,7 +217,7 @@ const TE_MODES = {
  * so a job that changes none trains as before, and only those the model takes (`facts`, from its
  * config). ADR-0023 → Updates (16) and (20) have the table.
  */
-export function settingsConfig(settings: JobSettings, facts: Facts | null = null): Json {
+export function settingsConfig(settings: JobSettings, facts: ModelFacts | null = null): Json {
   const s = forModel(settings, facts);
   const params = schedulerParams(s);
   const optimizerParams = only({

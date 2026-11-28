@@ -466,9 +466,14 @@ export class TrainingRunner extends Emitter<Events> {
     const parts = await this.opts.jobs.parts(ref.dir);
     const problem = settingsProblem(job.settings);
     if (problem) throw new Error(problem);
-    const startLora = job.settings.startLora
-      ? await this.opts.jobs.modelFilePath(job.settings.startLora, "start LoRA")
-      : null;
+    // ai-toolkit reads the start LoRA only while the job has no checkpoint, so one moved away
+    // since stops only a first start.
+    const pick = job.settings.startLora;
+    const startLora = !pick
+      ? null
+      : job.startedAt
+        ? await this.opts.jobs.modelFilePath(pick, "start LoRA").catch(() => null)
+        : await this.opts.jobs.modelFilePath(pick, "start LoRA");
     const logs = path.join(ref.dir, "logs");
     await fs.mkdir(logs, { recursive: true });
     const controlDb = this.controlDb(ref.dir);

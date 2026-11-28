@@ -240,7 +240,6 @@ function Outputs({ job }: { job: TrainingJob }) {
               <div
                 key={c.file}
                 className="flex min-h-11 flex-wrap items-center gap-3 px-3 py-2 text-sm"
-                title={c.exists ? undefined : "The trainer didn't keep this one."}
               >
                 <Icon name="layers" size={14} className={c.exists ? "text-fg-3" : "text-fg-4"} />
                 <span

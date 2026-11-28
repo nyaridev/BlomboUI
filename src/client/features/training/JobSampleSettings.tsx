@@ -17,7 +17,7 @@ import type {
   TrainingJob,
   TrainingPreset,
 } from "@shared/training";
-import { SettingsFieldset, useSettingRows } from "./jobSettingRows";
+import { useSettingRows } from "./jobSettingRows";
 
 const FORMAT_LABELS: Record<(typeof SAMPLE_FORMATS)[number], string> = {
   jpg: "JPEG",
@@ -63,7 +63,12 @@ export function JobSampleSettings({
   };
 
   return (
-    <SettingsFieldset lock={r.lock}>
+    // Locked while the job runs or once it's done; the reason shows on hover.
+    <fieldset
+      disabled={!!r.lock}
+      title={r.lock ?? undefined}
+      className="flex min-w-0 flex-col gap-3 disabled:opacity-60"
+    >
       <section className="flex flex-col gap-2">
         <SectionTitle icon="settings">Sampling</SectionTitle>
         <div className="grid grid-cols-1 rounded-lg border border-line bg-surface py-1 md:grid-cols-2 xl:grid-cols-3">
@@ -148,7 +153,7 @@ export function JobSampleSettings({
           </p>
         )}
       </section>
-    </SettingsFieldset>
+    </fieldset>
   );
 }
 
@@ -217,7 +222,7 @@ function SampleCard({
           maxRows={6}
           resizable={false}
           maxLength={1000}
-          placeholder="Prompt; [trigger] is the trigger word"
+          placeholder="Prompt"
           aria-label={`${name}: prompt`}
           onChange={(e) => onChange({ prompt: e.target.value })}
         />

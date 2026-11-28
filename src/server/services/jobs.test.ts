@@ -81,6 +81,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await supervisor.shutdown();
   await fake.close();
+  await workflows.flush();
   await fs.rm(tmp, { recursive: true, force: true });
 });
 

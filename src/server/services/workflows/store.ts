@@ -369,10 +369,13 @@ export class WorkflowService {
     const timer = setTimeout(() => {
       const p = this.pending.get(file);
       if (p?.timer !== timer) return;
-      this.pending.delete(file);
-      void writeJsonAtomic(file, p.manifest).catch((error) =>
-        console.error(`Could not save ${file}:`, error),
-      );
+      // Reads keep getting this version until it's on disk (the file is the old one until the
+      // write's rename), unless a newer one was scheduled meanwhile.
+      void writeJsonAtomic(file, p.manifest)
+        .catch((error) => console.error(`Could not save ${file}:`, error))
+        .finally(() => {
+          if (this.pending.get(file) === p) this.pending.delete(file);
+        });
     }, WRITE_DELAY_MS);
     this.pending.set(file, { file, manifest, timer });
   }

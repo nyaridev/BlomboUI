@@ -79,6 +79,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await fake.close();
+  await workflows.flush();
   await fsp.rm(tmp, { recursive: true, force: true });
 });
 

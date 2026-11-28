@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createConfig, parseFlags } from "../../config.ts";
 import { fakePng, realPng } from "../../lib/test-images.ts";
 import { ProfileService } from "../profiles.ts";
@@ -10,7 +10,11 @@ import { importWorkflow, readWorkflowFile } from "./import.ts";
 import { WorkflowService } from "./store.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-workflows-"));
-afterAll(() => fs.rm(tmp, { recursive: true, force: true }));
+// Saves still waiting or writing go first, or they'd write into the folder as it's removed.
+afterAll(async () => {
+  await workflows.flush();
+  await fs.rm(tmp, { recursive: true, force: true });
+});
 
 const config = createConfig(parseFlags(["--data", tmp]));
 const profiles = new ProfileService(config);
@@ -123,6 +127,26 @@ describe("workflow store", () => {
     );
     expect(onDisk.values).toMatchObject({ "sampler.steps": 33, "sampler.cfg": 4.5 });
     expect(onDisk.run.seedMode).toBe("fixed");
+  });
+
+  it("reads the saved version while it's being written, not the file it replaces", async () => {
+    await importWorkflow({ bytes: bytes(API), filename: "writing.json" }, workflows, null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const steps of [41, 42, 43]) {
+        await workflows.patchValues("writing", { values: { "sampler.steps": steps } });
+        // The quiet period ends and the write starts; it isn't on disk yet.
+        vi.advanceTimersByTime(1000);
+        expect((await workflows.get("writing")).values["sampler.steps"]).toBe(steps);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    await workflows.flush();
+    const onDisk = JSON.parse(
+      await fs.readFile(path.join(workflows.root(), "writing", "workflow.json"), "utf8"),
+    );
+    expect(onDisk.values["sampler.steps"]).toBe(43);
   });
 
   it("duplicates into an independent copy", async () => {

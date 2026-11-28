@@ -13,7 +13,10 @@ import { installPreset } from "./presets.ts";
 import { WorkflowService } from "./store.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-bundle-"));
-afterAll(() => fs.rm(tmp, { recursive: true, force: true }));
+afterAll(async () => {
+  await workflows.flush();
+  await fs.rm(tmp, { recursive: true, force: true });
+});
 
 const config = createConfig(
   parseFlags(["--data", path.join(tmp, "data"), "--runtime", path.join(tmp, "runtime")]),

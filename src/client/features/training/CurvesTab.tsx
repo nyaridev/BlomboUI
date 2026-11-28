@@ -51,14 +51,7 @@ export function CurvesTab({ job }: { job: TrainingJob }) {
       </Notice>
     );
   const series = curves.data?.series ?? [];
-  if (!series.length)
-    return (
-      <EmptyState
-        icon="chart"
-        title="No curves yet"
-        text="The trainer logs the loss and the learning rate from its first step; they show up here (from logs/loss_log.db)."
-      />
-    );
+  if (!series.length) return <EmptyState icon="chart" title="No curves yet" />;
 
   return (
     <div className="flex flex-col gap-4">

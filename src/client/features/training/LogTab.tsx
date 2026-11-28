@@ -9,10 +9,10 @@ import { api } from "@client/lib/api";
 import { followTopic, useLive } from "@client/lib/live";
 import { qk, queryClient, useTrainingLog } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { Button, Notice, Spinner, toast } from "@client/ui";
+import { Button, EmptyState, Notice, Spinner, toast } from "@client/ui";
 import type { TrainingJob } from "@shared/training";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { logLines, MAX_LINES, trimLog } from "./logLines";
+import { logLines, trimLog } from "./logLines";
 
 export function LogTab({ job }: { job: TrainingJob }) {
   useEffect(() => followTopic("training-log"), []);
@@ -64,14 +64,11 @@ export function LogTab({ job }: { job: TrainingJob }) {
       </Notice>
     );
 
+  if (!lines.length) return <EmptyState icon="terminal" title="No logs yet" />;
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-fg-3">
-          {lines.length >= MAX_LINES
-            ? `The last ${MAX_LINES} lines of logs/log.txt`
-            : "logs/log.txt: every start of this job, oldest first"}
-        </span>
+      <div className="flex justify-end">
         <Button
           size="sm"
           variant="ghost"
@@ -85,22 +82,16 @@ export function LogTab({ job }: { job: TrainingJob }) {
           Open logs folder
         </Button>
       </div>
-      {lines.length ? (
-        <pre
-          ref={box}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-          className="scroll-quiet max-h-[60vh] min-h-48 overflow-auto rounded-lg bg-sunken p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-all text-fg-2"
-        >
-          {lines.join("\n")}
-        </pre>
-      ) : (
-        <p className="rounded-lg bg-sunken p-3 text-xs text-fg-3">
-          Nothing yet: the trainer's output lands here once the job starts.
-        </p>
-      )}
+      <pre
+        ref={box}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+        className="scroll-quiet max-h-[60vh] min-h-48 overflow-auto rounded-lg bg-sunken p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-all text-fg-2"
+      >
+        {lines.join("\n")}
+      </pre>
     </div>
   );
 }

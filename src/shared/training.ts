@@ -919,16 +919,18 @@ export type SaveSettingsPresetBody = z.infer<typeof SaveSettingsPresetBody>;
 export const ImportSettingsPresetBody = z.object({ file: z.unknown() });
 
 /**
- * A preset's settings for a job: all of them, but a job that has trained keeps its LoRA's shape
- * (`SHAPE_SETTINGS`: its checkpoints resume only into the same network).
+ * A preset's settings for a job: all of them but the samples, which stay the job's; a job that
+ * has trained also keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints resume only into the
+ * same network).
  */
 export function presetForJob(
   preset: JobSettings,
   job: Pick<TrainingJobFile, "settings" | "startedAt">,
 ): JobSettings {
-  if (!job.startedAt) return preset;
+  const samples = job.settings.samples;
+  if (!job.startedAt) return { ...preset, samples };
   const kept = Object.fromEntries(SHAPE_SETTINGS.map((k) => [k, job.settings[k]]));
-  return { ...preset, ...kept };
+  return { ...preset, ...kept, samples };
 }
 
 /* ── model presets (presets/training/models/<id>.json) ────────────────────── */

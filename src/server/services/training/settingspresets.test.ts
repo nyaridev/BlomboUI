@@ -132,6 +132,10 @@ describe("SettingsPresets", () => {
   it("applies a preset to a trained job without changing its LoRA's shape", () => {
     const job = { settings: { ...settings, rank: 32, alpha: 8 }, startedAt: null };
     expect(presetForJob(settings, job).rank).toBe(16);
+    // The job's samples stay, whatever the preset has.
+    const own = { ...job, settings: { ...job.settings, samples: [] } };
+    expect(presetForJob(settings, own).samples).toEqual([]);
+    expect(presetForJob({ ...settings, samples: [] }, job).samples).toEqual(settings.samples);
     const trained = { ...job, startedAt: "2026-11-28T00:00:00.000Z" };
     expect(presetForJob({ ...settings, lr: 0.0005 }, trained)).toMatchObject({
       rank: 32,

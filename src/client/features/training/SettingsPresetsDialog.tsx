@@ -1,8 +1,8 @@
 /**
  * Training presets: the job's settings saved by name (the profile's training-presets.json),
- * applied to this job, exported as a .json file or imported from one. Applying keeps a trained
- * job's LoRA type, rank and alpha (`presetForJob`); a job that runs, waits or is done can't take
- * one. New job offers them too (NewJobDialog).
+ * applied to this job, exported as a .json file or imported from one. Applying keeps the job's
+ * samples, and a trained job's LoRA type, rank and alpha (`presetForJob`); a job that runs,
+ * waits or is done can't take one. New job offers them too (NewJobDialog).
  */
 import { api, settingsPresetExportUrl } from "@client/lib/api";
 import { qk, queryClient, useSettingsPresets, useTrainingOverview } from "@client/lib/queries";

@@ -28,6 +28,7 @@ import {
   mergeConfig,
   schedulerParams,
   settingsConfig,
+  settingsProblem,
   startSettings,
 } from "./config.ts";
 
@@ -158,7 +159,13 @@ describe("settingsConfig", () => {
     JobSettings.parse({ ...sd15.defaults, samplePrompts: [], ...over });
 
   it("leaves everything to the model while nothing is set", () => {
-    expect(settingsConfig(settings())).toEqual({ network: {}, train: {}, save: {}, sample: {} });
+    expect(settingsConfig(settings())).toEqual({
+      network: {},
+      model: {},
+      train: {},
+      save: {},
+      sample: {},
+    });
   });
 
   it("puts each set value under ai-toolkit's key", () => {
@@ -195,6 +202,7 @@ describe("settingsConfig", () => {
       ),
     ).toEqual({
       network: { type: "lokr", lokr_factor: 8, dropout: 0.1 },
+      model: {},
       train: {
         optimizer: "prodigy",
         optimizer_params: { weight_decay: 0.01 },
@@ -215,6 +223,129 @@ describe("settingsConfig", () => {
       save: { dtype: "fp16", max_step_saves_to_keep: 10 },
       sample: { sample_steps: 20, guidance_scale: 7, seed: 7, walk_seed: false, neg: "blurry" },
     });
+  });
+
+  it("puts the newer settings under their keys", () => {
+    const c = settingsConfig(
+      settings({
+        optimizer: "lion8bit",
+        weightDecay: 0.01,
+        betas: [0.95, 0.98],
+        networkType: "lokr",
+        lokrFullRank: false,
+        onlyLayers: ["attn"],
+        quantize: true,
+        qtype: "uint4",
+        quantizeTe: false,
+        qtypeTe: "uint4",
+        lowVram: true,
+        vPred: true,
+        wanStages: "high",
+        switchEvery: 10,
+        bpp: true,
+        bppMultiplier: 0.5,
+        regWeight: 0.7,
+        trainDtype: "fp16",
+        promptDropout: 0.1,
+        maxLoss: 2,
+        poolDatasets: true,
+        textEncoderMode: "cache",
+        trainTextEncoder: true,
+        sampleWidth: 768,
+        sampleHeight: 1152,
+        sampleStrength: 0.8,
+        guidanceRescale: 0.7,
+        sampleStartStep: 100,
+        sampleOnStart: true,
+        sampleFormat: "png",
+      }),
+    );
+    expect(c).toEqual({
+      network: {
+        type: "lokr",
+        lokr_full_rank: false,
+        network_kwargs: { only_if_contains: ["attn"] },
+      },
+      model: {
+        quantize: true,
+        qtype: "uint4",
+        quantize_te: false,
+        low_vram: true,
+        is_v_pred: true,
+        model_kwargs: { train_high_noise: true, train_low_noise: false },
+      },
+      train: {
+        optimizer: "lion8bit",
+        optimizer_params: { weight_decay: 0.01, betas: [0.95, 0.98] },
+        blank_prompt_preservation: true,
+        blank_prompt_preservation_multiplier: 0.5,
+        reg_weight: 0.7,
+        dtype: "fp16",
+        prompt_dropout_prob: 0.1,
+        max_loss: 2,
+        pool_datasets: true,
+        cache_text_embeddings: true,
+        unload_text_encoder: false,
+        train_text_encoder: true,
+        switch_boundary_every: 10,
+        force_first_sample: true,
+      },
+      save: {},
+      sample: {
+        width: 768,
+        height: 1152,
+        network_multiplier: 0.8,
+        guidance_rescale: 0.7,
+        sample_start_step: 100,
+        format: "png",
+      },
+    });
+    // Betas only for the optimizers that take two.
+    expect(settingsConfig(settings({ optimizer: "adafactor", betas: [0.9, 0.99] })).train).toEqual({
+      optimizer: "adafactor",
+    });
+    // Conv alpha only with conv layers.
+    expect(settingsConfig(settings({ conv: 0, convAlpha: 8 })).network).toEqual({ conv: 0 });
+  });
+
+  it("leaves out what the model doesn't take, as ai-toolkit's form hides it", () => {
+    const all = settings({
+      conv: 16,
+      convAlpha: 8,
+      trainTextEncoder: true,
+      vPred: true,
+      minSnrGamma: 5,
+      guidanceRescale: 0.5,
+      quantize: true,
+      lowVram: true,
+      timestepType: "shift",
+      noiseOffset: 0.05,
+      wanStages: "low",
+      switchEvery: 5,
+    });
+    const sd = settingsConfig(all, { ddpm: true, stages: false });
+    expect(sd.network).toEqual({ conv: 16, conv_alpha: 8 });
+    expect(sd.model).toEqual({ is_v_pred: true });
+    expect(sd.train).toMatchObject({
+      train_text_encoder: true,
+      min_snr_gamma: 5,
+      noise_offset: 0.05,
+    });
+    expect(sd.train).not.toHaveProperty("timestep_type");
+    expect(sd.train).not.toHaveProperty("switch_boundary_every");
+    const wan = settingsConfig(all, { ddpm: false, stages: true });
+    expect(wan.network).toEqual({});
+    expect(wan.model).toEqual({
+      quantize: true,
+      low_vram: true,
+      model_kwargs: { train_high_noise: false, train_low_noise: true },
+    });
+    expect(wan.train).toEqual({ timestep_type: "shift", switch_boundary_every: 5 });
+  });
+
+  it("refuses keeping the class with keeping the blank prompt", () => {
+    expect(settingsProblem(settings({ dop: true, bpp: true }))).toMatch(/can't both be on/);
+    expect(settingsProblem(settings({ dop: true, bpp: false }))).toBeNull();
   });
 
   it("sends a LoKr factor only for LoKr, and min-SNR gamma 0 as off", () => {
@@ -263,6 +394,44 @@ describe("settingsConfig", () => {
         noise_scheduler: "ddpm",
       },
     });
+  });
+
+  it("sends the run's seed and start LoRA as process keys, and only settings the model takes", () => {
+    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    const wan = presets.find((p) => p.id === "wan22_14b");
+    if (!concept || !wan) throw new Error("no concept or Wan preset");
+    const job = TrainingJobFile.parse({
+      preset: "wan22_14b",
+      baseModel: { kind: "hf", repo: "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16" },
+      settings: JobSettings.parse({
+        ...wan.defaults,
+        samplePrompts: [],
+        trainingSeed: 7,
+        noiseOffset: 0.1,
+        wanStages: "low",
+        conv: 16,
+      }),
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const { config } = buildAitkConfig({
+      name: "t",
+      job,
+      preset: wan,
+      concept,
+      parts: [],
+      jobDir,
+      controlDb: "db",
+      startLora: "C:/path/to/start.safetensors",
+    });
+    const p = config.process[0] ?? {};
+    expect(p).toMatchObject({
+      training_seed: 7,
+      network: { pretrained_lora_path: "C:/path/to/start.safetensors", conv: null },
+      // The preset's other model_kwargs stay.
+      model: { model_kwargs: { train_high_noise: false, train_low_noise: true } },
+    });
+    // Noise offset raises on Wan, conv layers are SD only.
+    expect(configValue(p, "train.noise_offset")).toBeUndefined();
   });
 });
 
@@ -323,6 +492,51 @@ describe("datasetEntry", () => {
     expect(plain).not.toHaveProperty("augmentations");
   });
 
+  it("turns the new dataset options into ai-toolkit's, and keeps images in memory unless something changes them each step", () => {
+    const settings = DatasetSettings.parse({
+      captionDropoutRate: 0.2,
+      flipCopies: true,
+      moreSizes: [768, 1024],
+      regularization: true,
+      triggerWord: "anna",
+      randomTriggers: ["smiling", "outdoors"],
+      randomTriggersMax: 2,
+      replacements: [{ from: "girl", to: "woman" }],
+      squareCrop: true,
+    });
+    expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
+      caption_dropout_rate: 0.2,
+      flip_y: true,
+      resolution: [1024, 768],
+      is_reg: true,
+      trigger_word: "anna",
+      random_triggers: ["smiling", "outdoors"],
+      random_triggers_max: 2,
+      replacements: ["girl|woman"],
+      square_crop: true,
+      random_crop: false,
+      cache_latents: true,
+    });
+    const plain = datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024);
+    expect(plain).toMatchObject({ cache_latents: true, caption_dropout_rate: 0.05 });
+    expect(plain).not.toHaveProperty("trigger_word");
+    expect(plain).not.toHaveProperty("random_triggers");
+    expect(plain.cache_latents_to_disk).toBe(false);
+    // Random changes and random crops: encoded every step.
+    for (const over of [{ randomFlip: true }, { rotate: 5 }, { randomCrop: true }])
+      expect(
+        datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
+          .cache_latents,
+      ).toBe(false);
+    // Random scale only with random crop.
+    const scale = DatasetSettings.parse({ randomScale: true });
+    expect(datasetEntry({ ...part, settings: scale }, concept, 1024).random_scale).toBe(false);
+    // ai-toolkit splits each pair at its "|".
+    expect(DatasetSettings.safeParse({ replacements: [{ from: "a|b", to: "c" }] }).success).toBe(
+      false,
+    );
+  });
+
   it("reads an older file's settings: a null mirrorCopies is off, its caption dropout dropped", () => {
     const { data, fixed } = salvage(DatasetSettings, {
       repeats: 5,
@@ -332,6 +546,7 @@ describe("datasetEntry", () => {
     });
     expect(data).toMatchObject({ repeats: 5, mirrorCopies: false, randomFlip: true });
     expect(data).not.toHaveProperty("captionDropout");
+    expect(data.captionDropoutRate).toBeNull();
     expect(fixed).not.toContain("*");
   });
 });

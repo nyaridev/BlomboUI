@@ -16,9 +16,12 @@ export function JobPartSettings({
   job,
   part,
   lock,
+  captionDropout,
 }: {
   job: string;
   part: JobPart;
+  /** The job type's caption dropout, a part without its own takes. */
+  captionDropout?: number;
   /** Why it can't change now (the job runs, waits or is done), or null. */
   lock: string | null;
 }) {
@@ -79,7 +82,13 @@ export function JobPartSettings({
         <span className="font-mono text-sm text-fg">{part.name}</span>
         {lock ? <p className="text-2xs text-fg-3">{lock}</p> : null}
       </div>
-      <DatasetSettingsForm settings={draft} images={part.images} disabled={!!lock} onChange={set} />
+      <DatasetSettingsForm
+        settings={draft}
+        images={part.images}
+        disabled={!!lock}
+        captionDropout={captionDropout}
+        onChange={set}
+      />
     </div>
   );
 }

@@ -512,6 +512,14 @@ describe("training jobs", () => {
     const now = (await jobs.read(ref.dir)).settings;
     await expect(jobs.setSettings(ref, { ...now, rank: 32 })).rejects.toThrow(/Clone the job/);
     await expect(jobs.setSettings(ref, { ...now, networkType: "lokr" })).rejects.toThrow(/stay/);
+    // The newer shape settings too, compared by content.
+    await expect(jobs.setSettings(ref, { ...now, onlyLayers: ["attn"] })).rejects.toThrow(/stay/);
+    await expect(
+      jobs.setSettings(ref, { ...now, startLora: { root: "m", id: "loras/a.safetensors" } }),
+    ).rejects.toThrow(/stay/);
+    await expect(jobs.setSettings(ref, { ...now, dop: true, bpp: true })).rejects.toThrow(
+      /can't both be on/,
+    );
     await jobs.setSettings(ref, { ...now, steps: 20, lrScheduler: "cosine" });
     expect((await jobs.read(ref.dir)).settings).toMatchObject({ steps: 20, lrScheduler: "cosine" });
     await edit({ status: "done" });

@@ -120,3 +120,16 @@ export function configValue(config: Json, at: string): unknown {
   for (const k of at.split(".")) v = v && typeof v === "object" ? (v as Json)[k] : undefined;
   return v;
 }
+
+/**
+ * What a model's config says about the settings it takes (ai-toolkit's form hides the rest per
+ * model, extensions_built_in/diffusion_models/ui.tsx): `ddpm` is SD 1.5 and SDXL (conv layers, text
+ * encoder training, v-prediction, min-SNR; no quantization or timestep type), the others are
+ * flow-match (quantization, low VRAM); `stages` is Wan 2.2's two models (and noise offset raises there).
+ */
+export function modelFacts(config: Json): { ddpm: boolean; stages: boolean } {
+  return {
+    ddpm: configValue(config, "train.noise_scheduler") === "ddpm",
+    stages: configValue(config, "model.model_kwargs.train_high_noise") !== undefined,
+  };
+}

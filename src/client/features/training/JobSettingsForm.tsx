@@ -1,49 +1,56 @@
 /**
- * A job's training settings on its dashboard (ADR-0023 → Update (16)): OneTrainer's Training tab
- * limited to what the pinned ai-toolkit takes (`JobSettings`, `settingsConfig` on the server), in
- * cards of rows like a dataset's settings. A setting left to the model shows what the model's
- * config comes to (`processDefaults`: ai-toolkit's base, the preset's and its tier's), and a set one
- * has a button that hands it back. Changes save a moment later. Locked while the job runs or waits
- * and once it's done; a job that has trained keeps its LoRA's type, rank and alpha (its checkpoints).
- * Epochs is another way to set the steps: from the images an epoch goes through. Save every and
- * Sample every count steps or epochs (`everySteps`: the config gets steps). How samples are made
- * (`part: "samples"`) shows on the Results tab instead.
+ * A job's training settings on its dashboard (ADR-0023 → Updates (16), (20)): OneTrainer's
+ * Training tab limited to what the pinned ai-toolkit takes (`JobSettings`, `settingsConfig` on the
+ * server), in cards of rows like a dataset's settings, each only for the models that take it
+ * (`modelFacts`, as ai-toolkit's own form). Rows, locks and saving are `useSettingRows`. A job that
+ * has trained keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints). Epochs is another way to
+ * set the steps: from the images an epoch goes through. How samples are made (`part: "samples"`)
+ * is JobSampleSettings, on the Results tab.
  */
-import { api } from "@client/lib/api";
-import { IconButton, NumberField, Select, Switch, TextArea, TextField, toast } from "@client/ui";
-import { configValue, processDefaults } from "@shared/aitk";
+import { NumberField, Select, TextField } from "@client/ui";
 import {
+  BETAS_OPTIMIZERS,
   type EveryUnit,
-  everySteps,
   imagesPerStep,
-  JobSettings,
   type LOSS_TYPES,
   type LR_SCHEDULERS,
   type NETWORK_TYPES,
-  type OPTIMIZERS,
+  type Optimizer,
+  QTYPES,
   type SAVE_DTYPES,
+  type TEXT_ENCODER_MODES,
   type TIMESTEP_BIASES,
   type TIMESTEP_TYPES,
   type TrainingConcept,
   type TrainingJob,
   type TrainingPreset,
   trainSteps,
+  type WAN_STAGES,
 } from "@shared/training";
-import { type ReactNode, useRef, useState } from "react";
 import { Row, Section } from "./DatasetSettings";
-import { epochImages, epochsLabel } from "./jobFacts";
+import { JobSampleSettings } from "./JobSampleSettings";
+import { epochsLabel } from "./jobFacts";
+import { EVERY_OPTIONS, SettingsFieldset, useSettingRows } from "./jobSettingRows";
+import { ModelField } from "./ModelPicker";
 
-type Key = keyof JobSettings;
-type KeysOf<T> = { [K in Key]: JobSettings[K] extends T ? K : never }[Key];
-
-const OPTIMIZER_LABELS: Record<(typeof OPTIMIZERS)[number], string> = {
+const OPTIMIZER_LABELS: Record<Optimizer, string> = {
   adamw8bit: "AdamW 8-bit",
   adamw: "AdamW",
   adam: "Adam",
+  adam8bit: "Adam 8-bit",
+  adamw8: "AdamW 8-bit (ai-toolkit)",
+  adam8: "Adam 8-bit (ai-toolkit)",
+  ademamix8bit: "AdEMAMix 8-bit",
+  lion8bit: "Lion 8-bit",
   adafactor: "Adafactor",
+  adagrad: "Adagrad",
   prodigy: "Prodigy",
   prodigy8bit: "Prodigy 8-bit",
   automagic: "Automagic",
+  automagic2: "Automagic 2",
+  automagic3: "Automagic 3",
+  automagic4: "Automagic 4",
+  adamconvrot: "Adam ConvRot",
 };
 const SCHEDULER_LABELS: Record<(typeof LR_SCHEDULERS)[number], string> = {
   constant: "Constant",
@@ -77,21 +84,24 @@ const DTYPE_LABELS: Record<(typeof SAVE_DTYPES)[number], string> = {
   fp16: "FP16",
   fp32: "FP32",
 };
+const TE_LABELS: Record<(typeof TEXT_ENCODER_MODES)[number], string> = {
+  keep: "Keep loaded",
+  cache: "Cache captions",
+  unload: "Unload",
+};
+const STAGE_LABELS: Record<(typeof WAN_STAGES)[number], string> = {
+  both: "Both",
+  high: "High noise",
+  low: "Low noise",
+};
 const LOKR_FACTORS = [-1, 4, 8, 16, 32];
-const EVERY_OPTIONS: { value: EveryUnit; label: string }[] = [
-  { value: "steps", label: "Steps" },
-  { value: "epochs", label: "Epochs" },
-];
 
-/** The settings that can be left to the model (null). */
-const OPTIONAL = new Set(
-  (Object.keys(JobSettings.shape) as Key[]).filter(
-    (k) => JobSettings.shape[k].safeParse(null).success,
-  ),
-);
-
-const options = <T extends string>(labels: Record<T, string>) =>
-  (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
+/** ai-toolkit's names, and the model's own type when it isn't one of them (Wan's carries its adapter). */
+function qtypeLabels(own: string): Record<string, string> {
+  const labels: Record<string, string> = Object.fromEntries(QTYPES.map((q) => [q, q]));
+  if (!(own in labels)) labels[own] = own.includes("|") ? `${own.split("|")[0]} + adapter` : own;
+  return labels;
+}
 
 export function JobSettingsForm({
   job,
@@ -105,280 +115,45 @@ export function JobSettingsForm({
   /** The training settings (the Training tab), or how samples are made (the Results tab). */
   part?: "training" | "samples";
 }) {
-  const { status } = job.job;
-  const [draft, setDraft] = useState(job.job.settings);
-  const [prompts, setPrompts] = useState(job.job.settings.samplePrompts.join("\n"));
-  const timer = useRef<number | undefined>(undefined);
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  if (part === "samples") return <JobSampleSettings job={job} preset={preset} concept={concept} />;
+  return <TrainingSettings job={job} preset={preset} concept={concept} />;
+}
 
-  const lock =
-    status === "running" || status === "queued"
-      ? "Stop the job to change its settings."
-      : status === "done"
-        ? "This job is done. Clone it to train again with other settings."
-        : null;
-  // Its checkpoints resume only into the same network.
-  const shapeLock = job.job.startedAt
-    ? "Fixed once the job has trained: clone it for another type, rank or alpha."
-    : null;
-
-  const set = (patch: Partial<JobSettings>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      chain.current = chain.current
-        .then(() => api.setJobSettings(job.name, next))
-        .catch((e: Error) => {
-          toast(e.message, "error");
-          setDraft(job.job.settings);
-        });
-    }, 400);
-  };
-
-  // What a setting left to the model comes to.
-  const model = preset
-    ? processDefaults(preset, job.job.tier, job.job.baseModel.kind === "local", job.job.concept)
-    : {};
-  const modelValue = <T,>(at: string, fallback: T): T => (configValue(model, at) as T) ?? fallback;
-  const ddpm = configValue(model, "train.noise_scheduler") === "ddpm";
-  const seen = epochImages(job, concept?.flipX);
-
-  /** A reset button for a setting that's set: back to the model's. */
-  const reset = (k: Key, shown: string) =>
-    !OPTIONAL.has(k) || draft[k] === null ? null : (
-      <IconButton
-        icon="undo"
-        size="xs"
-        label={`Use the model's (${shown})`}
-        onClick={() => set({ [k]: null } as Partial<JobSettings>)}
-      />
-    );
-
-  const num = (
-    k: KeysOf<number | null>,
-    label: string,
-    tip: string,
-    o: {
-      fallback: number;
-      min: number;
-      max: number;
-      step?: number;
-      unit?: string;
-      scale?: number;
-      note?: string | null;
-      disabled?: boolean;
-      width?: string;
-    },
-  ): ReactNode => {
-    const scale = o.scale ?? 1;
-    const value = draft[k] ?? o.fallback;
-    return (
-      <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} note={o.note}>
-        <span className="flex items-center gap-1">
-          {reset(k, `${o.fallback * scale}${o.unit ? ` ${o.unit}` : ""}`)}
-          <NumberField
-            label={label}
-            value={Number((value * scale).toFixed(6))}
-            min={o.min}
-            max={o.max}
-            step={o.step ?? 1}
-            unit={o.unit}
-            size="sm"
-            className={o.width ?? "w-28"}
-            disabled={o.disabled}
-            onChange={(v) => set({ [k]: v / scale })}
-          />
-        </span>
-      </Row>
-    );
-  };
-
-  const choice = <T extends string>(
-    k: KeysOf<string | null>,
-    label: string,
-    tip: string,
-    labels: Record<T, string>,
-    fallback: T,
-    o: { disabled?: boolean; note?: string | null } = {},
-  ): ReactNode => (
-    <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} note={o.note}>
-      <span className="flex items-center gap-1">
-        {reset(k, labels[fallback] ?? fallback)}
-        <Select<T>
-          size="sm"
-          label={label}
-          value={(draft[k] as T | null) ?? fallback}
-          options={options(labels)}
-          onChange={(v) => set({ [k]: v })}
-          className="w-36"
-          disabled={o.disabled}
-        />
-      </span>
-    </Row>
-  );
-
-  const toggle = (k: KeysOf<boolean | null>, label: string, tip: string, fallback: boolean) => {
-    const on = draft[k] ?? fallback;
-    return (
-      <Row key={k} label={label} tip={tip} active={on}>
-        <span className="flex items-center gap-1">
-          {reset(k, fallback ? "on" : "off")}
-          <Switch checked={on} onCheckedChange={(v) => set({ [k]: v })} label={label} size="sm" />
-        </span>
-      </Row>
-    );
-  };
-
-  /** Save every / Sample every: a number and what it counts; epochs show the steps they come to. */
-  const every = (
-    k: "saveEvery" | "sampleEvery",
-    unitKey: "saveEveryUnit" | "sampleEveryUnit",
-    label: string,
-    tip: string,
-  ): ReactNode => {
-    const unit = draft[unitKey];
-    const value = draft[k];
-    // Switching keeps about the same interval.
-    const convert = (to: EveryUnit) =>
-      to === "steps"
-        ? everySteps(value, unit, seen, draft)
-        : seen
-          ? Math.max(1, Math.round((value * imagesPerStep(draft)) / seen))
-          : 1;
-    return (
-      <Row
-        key={k}
-        label={label}
-        tip={tip}
-        note={
-          unit === "epochs"
-            ? seen
-              ? `${everySteps(value, unit, seen, draft).toLocaleString()} steps`
-              : "No images yet"
-            : null
-        }
-      >
-        <span className="flex items-center gap-1">
-          <NumberField
-            label={label}
-            value={value}
-            min={1}
-            max={unit === "epochs" ? 10_000 : 200_000}
-            step={unit === "epochs" ? 1 : 50}
-            size="sm"
-            className="w-24"
-            onChange={(v) => set({ [k]: v })}
-          />
-          <Select<EveryUnit>
-            size="sm"
-            label={`${label}: steps or epochs`}
-            value={unit}
-            options={EVERY_OPTIONS}
-            onChange={(u) => u !== unit && set({ [unitKey]: u, [k]: convert(u) })}
-            className="w-24"
-          />
-        </span>
-      </Row>
-    );
-  };
-
-  const optimizer = draft.optimizer ?? modelValue("train.optimizer", "adamw8bit");
+function TrainingSettings({
+  job,
+  preset,
+  concept,
+}: {
+  job: TrainingJob;
+  preset: TrainingPreset | undefined;
+  concept: TrainingConcept | undefined;
+}) {
+  const r = useSettingRows(job, preset, concept);
+  const { draft, set, num, choice, toggle, lines, every, modelValue, facts, seen, shapeLock } = r;
+  const optimizer = draft.optimizer ?? modelValue<Optimizer>("train.optimizer", "adamw8bit");
   const scheduler = draft.lrScheduler ?? "constant";
   const ema = draft.ema ?? modelValue("train.ema_config.use_ema", false);
   const dop = draft.dop ?? modelValue("train.diff_output_preservation", false);
+  const bpp = draft.bpp ?? modelValue("train.blank_prompt_preservation", false);
+  const networkType = draft.networkType ?? modelValue("network.type", "lora");
+  const conv = draft.conv ?? modelValue<number | null>("network.conv", null) ?? 0;
+  const quantize = draft.quantize ?? modelValue("model.quantize", false);
+  const quantizeTe = draft.quantizeTe ?? modelValue("model.quantize_te", false);
+  const modelQtype = modelValue("model.qtype", "qfloat8");
+  const modelQtypeTe = modelValue("model.qtype_te", "qfloat8");
+  const teMode = modelValue("train.cache_text_embeddings", false)
+    ? "cache"
+    : modelValue("train.unload_text_encoder", false)
+      ? "unload"
+      : "keep";
+  const hasReg = job.parts.some((p) => p.settings.regularization);
   const perStep = imagesPerStep(draft);
   const byEpochs = draft.epochs !== null;
   const epochs = seen ? (draft.steps * perStep) / seen : null;
-
-  if (part === "samples")
-    return (
-      <fieldset
-        disabled={!!lock}
-        title={lock ?? undefined}
-        className="flex min-w-0 flex-col gap-3 disabled:opacity-60"
-      >
-        {lock ? <p className="text-xs text-fg-3">{lock}</p> : null}
-        <Section title="Samples" icon="image">
-          {every(
-            "sampleEvery",
-            "sampleEveryUnit",
-            "Every",
-            "Pictures from the sample prompts every this many steps or epochs.",
-          )}
-          {num("sampleSteps", "Sample steps", "Steps each sample picture takes.", {
-            fallback: modelValue("sample.sample_steps", 30),
-            min: 1,
-            max: 150,
-          })}
-          {num("guidanceScale", "Guidance", "How closely the samples follow their prompt (CFG).", {
-            fallback: modelValue("sample.guidance_scale", 4),
-            min: 0,
-            max: 30,
-            step: 0.5,
-          })}
-          {num("sampleSeed", "Seed", "The samples' seed, so they compare from save to save.", {
-            fallback: modelValue("sample.seed", 42),
-            min: 0,
-            max: 2 ** 31 - 1,
-          })}
-          {toggle(
-            "walkSeed",
-            "Next seed per prompt",
-            "Each prompt takes the next seed instead of the same one.",
-            modelValue("sample.walk_seed", true),
-          )}
-          {toggle(
-            "skipFirstSample",
-            "Skip the first samples",
-            "No samples before training starts.",
-            modelValue("train.skip_first_sample", false),
-          )}
-          <Row label="Negative prompt" tip="For every sample picture.">
-            <TextField
-              size="sm"
-              value={draft.negativePrompt ?? modelValue("sample.neg", "")}
-              onChange={(e) => set({ negativePrompt: e.target.value })}
-              placeholder="None"
-              aria-label="Negative prompt"
-              className="w-44"
-            />
-          </Row>
-          <div
-            className="flex flex-col gap-1.5 px-3 py-2"
-            title="One prompt a line; no prompts, no samples."
-          >
-            <span className="text-xs text-fg-2">Prompts</span>
-            <TextArea
-              value={prompts}
-              rows={3}
-              resizable={false}
-              placeholder="One prompt a line; none turns sampling off"
-              aria-label="Sample prompts"
-              onChange={(e) => {
-                setPrompts(e.target.value);
-                set({
-                  samplePrompts: e.target.value
-                    .split("\n")
-                    .map((l) => l.trim())
-                    .filter(Boolean)
-                    .slice(0, 20),
-                });
-              }}
-            />
-          </div>
-        </Section>
-      </fieldset>
-    );
+  const shaped = !!shapeLock;
 
   return (
-    // A disabled fieldset turns off every control in it.
-    <fieldset
-      disabled={!!lock}
-      title={lock ?? undefined}
-      className="flex min-w-0 flex-col gap-3 disabled:opacity-60"
-    >
-      {lock ? <p className="text-xs text-fg-3">{lock}</p> : null}
+    <SettingsFieldset lock={r.lock}>
       <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5 max-xl:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-5">
           <Section title="Steps" icon="steps">
@@ -430,11 +205,7 @@ export function JobSettingsForm({
               "batchSize",
               "Batch size",
               "Images each step trains on at once. More needs more GPU memory.",
-              {
-                fallback: draft.batchSize,
-                min: 1,
-                max: 64,
-              },
+              { fallback: draft.batchSize, min: 1, max: 64 },
             )}
             {num(
               "gradientAccumulation",
@@ -446,13 +217,19 @@ export function JobSettingsForm({
               "resolution",
               "Resolution",
               "The size images train at, unless a dataset has its own.",
-              {
-                fallback: draft.resolution,
-                min: 256,
-                max: 2048,
-                step: 64,
-                unit: "px",
-              },
+              { fallback: draft.resolution, min: 256, max: 2048, step: 64, unit: "px" },
+            )}
+            {toggle(
+              "poolDatasets",
+              "Mix datasets",
+              "One set of buckets for every dataset, so a batch mixes their images.",
+              modelValue("train.pool_datasets", false),
+            )}
+            {r.maybe(
+              "trainingSeed",
+              "Same seed",
+              "The same noise and order on every run, so two runs compare fairly. Off: a new seed each time.",
+              { start: 42, min: 0, max: 2 ** 31 - 1 },
             )}
           </Section>
 
@@ -462,7 +239,7 @@ export function JobSettingsForm({
               "Optimizer",
               "How each update follows the loss. Prodigy finds its own rate.",
               OPTIMIZER_LABELS,
-              modelValue("train.optimizer", "adamw8bit"),
+              modelValue<Optimizer>("train.optimizer", "adamw8bit"),
             )}
             {num("lr", "Learning rate", "How big each update is.", {
               fallback: draft.lr,
@@ -480,6 +257,36 @@ export function JobSettingsForm({
               max: 1,
               step: 0.0001,
             })}
+            {BETAS_OPTIMIZERS.includes(optimizer) ? (
+              <Row
+                label="Betas"
+                tip="How much each update keeps of the earlier ones: the first for the direction, the second for the size. 0.9 and 0.999 are usual."
+              >
+                <span className="flex items-center gap-1">
+                  {r.reset("betas", "0.9, 0.999")}
+                  {[0, 1].map((i) => (
+                    <NumberField
+                      key={i}
+                      label={`Beta ${i + 1}`}
+                      value={draft.betas?.[i] ?? (i ? 0.999 : 0.9)}
+                      min={0}
+                      max={0.99999}
+                      step={0.001}
+                      size="sm"
+                      className="w-20"
+                      onChange={(v) => {
+                        const betas: [number, number] = [...(draft.betas ?? [0.9, 0.999])] as [
+                          number,
+                          number,
+                        ];
+                        betas[i] = v;
+                        set({ betas });
+                      }}
+                    />
+                  ))}
+                </span>
+              </Row>
+            ) : null}
             {choice(
               "lrScheduler",
               "Schedule",
@@ -520,26 +327,35 @@ export function JobSettingsForm({
               "LoRA, or LoKr (a smaller file for the same detail).",
               NETWORK_LABELS,
               modelValue("network.type", "lora"),
-              { disabled: !!shapeLock },
+              { disabled: shaped },
             )}
-            {(draft.networkType ?? modelValue("network.type", "lora")) === "lokr" ? (
-              <Row
-                label="LoKr factor"
-                tip={shapeLock ?? "How the LoKr splits its weights. Auto is ai-toolkit's pick."}
-              >
-                <Select<string>
-                  size="sm"
+            {networkType === "lokr" ? (
+              <>
+                <Row
                   label="LoKr factor"
-                  value={String(draft.lokrFactor ?? modelValue("network.lokr_factor", -1))}
-                  options={LOKR_FACTORS.map((f) => ({
-                    value: String(f),
-                    label: f === -1 ? "Auto" : String(f),
-                  }))}
-                  onChange={(v) => set({ lokrFactor: Number(v) })}
-                  className="w-36"
-                  disabled={!!shapeLock}
-                />
-              </Row>
+                  tip={shapeLock ?? "How the LoKr splits its weights. Auto is ai-toolkit's pick."}
+                >
+                  <Select<string>
+                    size="sm"
+                    label="LoKr factor"
+                    value={String(draft.lokrFactor ?? modelValue("network.lokr_factor", -1))}
+                    options={LOKR_FACTORS.map((f) => ({
+                      value: String(f),
+                      label: f === -1 ? "Auto" : String(f),
+                    }))}
+                    onChange={(v) => set({ lokrFactor: Number(v) })}
+                    className="w-36"
+                    disabled={shaped}
+                  />
+                </Row>
+                {toggle(
+                  "lokrFullRank",
+                  "Full rank",
+                  "The LoKr's small half at full size, not cut to the rank.",
+                  modelValue("network.lokr_full_rank", true),
+                  { disabled: shaped },
+                )}
+              </>
             ) : (
               <>
                 {num(
@@ -550,7 +366,7 @@ export function JobSettingsForm({
                     fallback: draft.rank,
                     min: 1,
                     max: 256,
-                    disabled: !!shapeLock,
+                    disabled: shaped,
                   },
                 )}
                 {num(
@@ -561,9 +377,25 @@ export function JobSettingsForm({
                     fallback: draft.alpha,
                     min: 1,
                     max: 256,
-                    disabled: !!shapeLock,
+                    disabled: shaped,
                   },
                 )}
+                {facts.ddpm
+                  ? num(
+                      "conv",
+                      "Conv rank",
+                      "LoRA layers on the convolutions too, for textures and fine detail (LoCon). 0 is none.",
+                      { fallback: conv, min: 0, max: 256, disabled: shaped },
+                    )
+                  : null}
+                {facts.ddpm && conv > 0
+                  ? num("convAlpha", "Conv alpha", "Scales the convolution layers' updates.", {
+                      fallback: modelValue("network.conv_alpha", conv),
+                      min: 1,
+                      max: 256,
+                      disabled: shaped,
+                    })
+                  : null}
               </>
             )}
             {num(
@@ -578,14 +410,102 @@ export function JobSettingsForm({
                 unit: "%",
               },
             )}
+            {lines(
+              "onlyLayers",
+              "Only layers named",
+              "Trains only the layers whose names contain one of these (attn, for attention only). Empty: every layer.",
+              modelValue<string[]>("network.network_kwargs.only_if_contains", []),
+              { disabled: shaped },
+            )}
+            {lines(
+              "ignoreLayers",
+              "Skip layers named",
+              "Leaves out the layers whose names contain one of these.",
+              modelValue<string[]>("network.network_kwargs.ignore_if_contains", []),
+              { disabled: shaped },
+            )}
+            {/* A disabled fieldset turns off the picker and its clear button. */}
+            <fieldset
+              disabled={shaped}
+              className="flex min-w-0 flex-col gap-1.5 px-3 py-2 disabled:opacity-50"
+              title={
+                shapeLock ??
+                "Starts from this LoRA instead of from nothing. It must have this job's type, rank and alpha."
+              }
+            >
+              <ModelField
+                label="Start from a LoRA"
+                spec={{ kind: "loras" }}
+                value={draft.startLora}
+                onChange={(startLora) => set({ startLora })}
+                placeholder="From nothing"
+                optional
+              />
+            </fieldset>
           </Section>
 
-          <Section title="Memory and EMA" icon="gauge">
+          <Section title="Memory" icon="gauge">
             {toggle(
               "gradientCheckpointing",
               "Gradient checkpointing",
               "Less GPU memory for a little speed.",
               modelValue("train.gradient_checkpointing", true),
+            )}
+            {!facts.ddpm
+              ? toggle(
+                  "lowVram",
+                  "Low VRAM",
+                  "Keeps parts of the model off the GPU while they aren't needed: slower, for smaller cards.",
+                  modelValue("model.low_vram", false),
+                )
+              : null}
+            {!facts.ddpm
+              ? toggle(
+                  "quantize",
+                  "Quantize the model",
+                  "Stores the model's weights in fewer bits: much less GPU memory, a little quality.",
+                  modelValue("model.quantize", false),
+                )
+              : null}
+            {!facts.ddpm && quantize
+              ? choice(
+                  "qtype",
+                  "Model bits",
+                  "How the model's weights are stored. qfloat8 is ai-toolkit's usual; fewer bits, less memory.",
+                  qtypeLabels(modelQtype),
+                  modelQtype,
+                )
+              : null}
+            {!facts.ddpm
+              ? toggle(
+                  "quantizeTe",
+                  "Quantize the text encoder",
+                  "The same for the text encoder.",
+                  modelValue("model.quantize_te", false),
+                )
+              : null}
+            {!facts.ddpm && quantizeTe
+              ? choice(
+                  "qtypeTe",
+                  "Text encoder bits",
+                  "How the text encoder's weights are stored.",
+                  qtypeLabels(modelQtypeTe),
+                  modelQtypeTe,
+                )
+              : null}
+            {choice(
+              "textEncoderMode",
+              "Text encoder",
+              "Cache captions: encodes every caption once and frees the text encoder; tag shuffling and tag dropout stop working (caption dropout still works). Unload: frees it and trains on the trigger word alone, captions ignored.",
+              TE_LABELS,
+              teMode,
+            )}
+            {choice(
+              "trainDtype",
+              "Precision",
+              "The number format the model trains in.",
+              DTYPE_LABELS,
+              modelValue("train.dtype", "bf16"),
             )}
             {toggle(
               "ema",
@@ -611,13 +531,15 @@ export function JobSettingsForm({
 
         <div className="flex min-w-0 flex-col gap-5">
           <Section title="Loss and noise" icon="wave">
-            {choice(
-              "timestepType",
-              "Timesteps",
-              "How the noise levels each step trains on are picked.",
-              TIMESTEP_LABELS,
-              modelValue("train.timestep_type", "sigmoid"),
-            )}
+            {!facts.ddpm
+              ? choice(
+                  "timestepType",
+                  "Timesteps",
+                  "How the noise levels each step trains on are picked.",
+                  TIMESTEP_LABELS,
+                  modelValue("train.timestep_type", "sigmoid"),
+                )
+              : null}
             {choice(
               "timestepBias",
               "Timestep bias",
@@ -632,7 +554,7 @@ export function JobSettingsForm({
               LOSS_LABELS,
               modelValue("train.loss_type", "mse"),
             )}
-            {ddpm
+            {facts.ddpm
               ? num(
                   "minSnrGamma",
                   "Min-SNR gamma",
@@ -645,18 +567,81 @@ export function JobSettingsForm({
                   },
                 )
               : null}
+            {!facts.stages
+              ? num(
+                  "noiseOffset",
+                  "Noise offset",
+                  "Helps the LoRA reach very dark and very bright pictures. Small values, like 0.05.",
+                  {
+                    fallback: modelValue("train.noise_offset", 0) ?? 0,
+                    min: 0,
+                    max: 1,
+                    step: 0.01,
+                  },
+                )
+              : null}
             {num(
-              "noiseOffset",
-              "Noise offset",
-              "Helps the LoRA reach very dark and very bright pictures. Small values, like 0.05.",
+              "promptDropout",
+              "Prompt dropout",
+              "How often the text encoder gets an empty prompt, so the LoRA also works without one.",
               {
-                fallback: modelValue("train.noise_offset", 0) ?? 0,
+                fallback: modelValue("train.prompt_dropout_prob", 0),
                 min: 0,
-                max: 1,
-                step: 0.01,
+                max: 100,
+                scale: 100,
+                unit: "%",
               },
             )}
+            {r.maybe(
+              "maxLoss",
+              "Loss cap",
+              "The highest a step's loss counts, so one odd image can't throw the LoRA off.",
+              { start: 1, min: 0.001, max: 1000, step: 0.01 },
+            )}
           </Section>
+
+          {facts.ddpm || facts.stages ? (
+            <Section title="Model" icon="models">
+              {facts.ddpm
+                ? toggle(
+                    "trainTextEncoder",
+                    "Train the text encoder",
+                    "LoRA layers on the text encoder too, at the same rate: the trigger word sticks better, overtrains sooner.",
+                    modelValue("train.train_text_encoder", false),
+                  )
+                : null}
+              {facts.ddpm
+                ? toggle(
+                    "vPred",
+                    "V-prediction",
+                    "For v-prediction checkpoints, like NoobAI's v-pred ones. On any other checkpoint, samples come out grey.",
+                    modelValue("model.is_v_pred", false),
+                  )
+                : null}
+              {facts.stages
+                ? choice(
+                    "wanStages",
+                    "Train",
+                    "Which of Wan 2.2's two models get a LoRA: high noise shapes the motion and layout, low noise the detail. Both makes two LoRAs.",
+                    STAGE_LABELS,
+                    "both",
+                  )
+                : null}
+              {facts.stages
+                ? num(
+                    "switchEvery",
+                    "Switch every",
+                    "Steps before the run switches to the other model. With low VRAM, 10 to 20: each switch moves a model.",
+                    {
+                      fallback: modelValue("train.switch_boundary_every", 1),
+                      min: 1,
+                      max: 1000,
+                      unit: "steps",
+                    },
+                  )
+                : null}
+            </Section>
+          ) : null}
 
           <Section title="Saving" icon="save">
             {every(
@@ -686,6 +671,7 @@ export function JobSettingsForm({
               "Keep the class",
               "Differential output preservation: also trains the prompt without the trigger word to stay as the model made it, so the LoRA changes only the trigger word.",
               dop,
+              { patch: (on) => (on ? { bpp: false } : {}) },
             )}
             {dop ? (
               <>
@@ -716,10 +702,38 @@ export function JobSettingsForm({
                 </Row>
               </>
             ) : null}
+            {toggle(
+              "bpp",
+              "Keep the blank prompt",
+              "Blank prompt preservation: also trains an empty prompt to stay as the model made it, so the LoRA stays out of pictures that don't ask for it. Not with Keep the class.",
+              bpp,
+              { patch: (on) => (on ? { dop: false } : {}) },
+            )}
+            {bpp
+              ? num(
+                  "bppMultiplier",
+                  "Strength",
+                  "How much keeping the blank prompt counts against learning.",
+                  {
+                    fallback: modelValue("train.blank_prompt_preservation_multiplier", 1),
+                    min: 0,
+                    max: 10,
+                    step: 0.1,
+                  },
+                )
+              : null}
+            {hasReg
+              ? num(
+                  "regWeight",
+                  "Regularization weight",
+                  "How much the regularization datasets' images count.",
+                  { fallback: modelValue("train.reg_weight", 1), min: 0, max: 10, step: 0.05 },
+                )
+              : null}
           </Section>
         </div>
       </div>
-      {shapeLock && !lock ? <p className="text-2xs text-fg-4">{shapeLock}</p> : null}
-    </fieldset>
+      {shapeLock && !r.lock ? <p className="text-2xs text-fg-4">{shapeLock}</p> : null}
+    </SettingsFieldset>
   );
 }

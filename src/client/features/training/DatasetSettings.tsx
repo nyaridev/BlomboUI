@@ -4,7 +4,7 @@
  * with a dataset (`DatasetSettings` in shared/training.ts, `datasetEntry()` on the server). A job
  * takes them as they are when it first starts, and its Training tab edits its own copy with the same
  * form (`DatasetSettingsForm`, JobPartSettings.tsx). Changes show at once and are saved a moment
- * later. Caption dropout is the job's concept's.
+ * later. Caption dropout is the job type's unless the dataset has its own.
  *
  * Laid out so what's set reads at a glance: each section a card of rows (label left, control
  * right), each augmentation a switch with its strength beside it only while it's on. A part counts
@@ -15,15 +15,16 @@ import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { NumberField, SectionTitle, Select, Switch, TextField, toast } from "@client/ui";
-import type {
-  BALANCE_MODES,
-  DatasetDetail,
-  DatasetSettings,
-  TrainingSize,
-  TrainingSizeMode,
+import { NumberField, SectionTitle, Select, Switch, TextArea, TextField, toast } from "@client/ui";
+import {
+  type BALANCE_MODES,
+  cachesLatents,
+  type DatasetDetail,
+  type DatasetSettings,
+  type TrainingSize,
+  type TrainingSizeMode,
 } from "@shared/training";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 type BalanceMode = (typeof BALANCE_MODES)[number];
 
@@ -127,6 +128,7 @@ export function DatasetSettingsForm({
   images,
   under = null,
   disabled = false,
+  captionDropout,
   onChange: set,
 }: {
   settings: DatasetSettings;
@@ -134,8 +136,14 @@ export function DatasetSettingsForm({
   /** How many images are under the training size, when that's known. */
   under?: number | null;
   disabled?: boolean;
+  /** The job type's caption dropout (a library dataset has no job yet). */
+  captionDropout?: number;
   onChange: (patch: Partial<DatasetSettings>) => void;
 }) {
+  const cached = cachesLatents(s);
+  const ownDropout = s.captionDropoutRate !== null;
+  const typeDropout =
+    captionDropout === undefined ? "the job type's" : `${Math.round(captionDropout * 100)} %`;
   const strength = (a: Strength) => (
     <StrengthRow
       key={a.key}
@@ -254,6 +262,45 @@ export function DatasetSettingsForm({
             onChange={(lossWeight) => set({ lossWeight })}
           />
         </Row>
+        <Row
+          label="Regularization"
+          tip="These images keep the model's own idea of the class (pictures of other people, for a person): every other step trains on them, so an epoch takes twice the steps."
+          active={s.regularization}
+        >
+          <Switch
+            checked={s.regularization}
+            onCheckedChange={(regularization) => set({ regularization })}
+            label="Regularization"
+            size="sm"
+          />
+        </Row>
+        <Row
+          label="Keep in memory"
+          tip="Encodes the images once before training instead of every step: faster, more system memory. Nothing is written to disk."
+          active={cached}
+          note={s.cacheLatents && !cached ? "Off: random changes are on" : null}
+        >
+          <Switch
+            checked={s.cacheLatents}
+            onCheckedChange={(cacheLatents) => set({ cacheLatents })}
+            label="Keep in memory"
+            size="sm"
+          />
+        </Row>
+        <Row
+          label="Trigger word"
+          tip="This dataset's own trigger word instead of the job's, for one LoRA with several characters."
+        >
+          <TextField
+            size="sm"
+            value={s.triggerWord ?? ""}
+            maxLength={80}
+            onChange={(e) => set({ triggerWord: e.target.value.trim() ? e.target.value : null })}
+            placeholder="The job's"
+            aria-label="Trigger word"
+            className="w-36"
+          />
+        </Row>
         <div
           className="flex flex-col gap-1.5 px-3 py-2"
           title="The caption of an image without a .txt."
@@ -294,10 +341,93 @@ export function DatasetSettingsForm({
             size="sm"
           />
         </Row>
+        <Row
+          label="Upside-down copies"
+          tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
+          active={s.flipCopies}
+        >
+          <Switch
+            checked={s.flipCopies}
+            onCheckedChange={(flipCopies) => set({ flipCopies })}
+            label="Upside-down copies"
+            size="sm"
+          />
+        </Row>
         {IMAGE.map(strength)}
+        <Row
+          label="Random crop"
+          tip="Each step crops the picture somewhere else, instead of always the middle."
+          active={s.randomCrop}
+        >
+          <Switch
+            checked={s.randomCrop}
+            onCheckedChange={(randomCrop) => set({ randomCrop })}
+            label="Random crop"
+            size="sm"
+          />
+        </Row>
+        <Row
+          label="Random scale"
+          tip={
+            s.randomCrop
+              ? "Random crops at a random size too, between the training size and the whole picture."
+              : "Turn on Random crop to use it."
+          }
+          active={s.randomCrop && s.randomScale}
+          dim={!s.randomCrop}
+        >
+          <Switch
+            checked={s.randomScale}
+            onCheckedChange={(randomScale) => set({ randomScale })}
+            label="Random scale"
+            size="sm"
+            disabled={!s.randomCrop}
+          />
+        </Row>
+        <Row
+          label="Square crop"
+          tip="Every image trains as a square, cut from its middle."
+          active={s.squareCrop}
+        >
+          <Switch
+            checked={s.squareCrop}
+            onCheckedChange={(squareCrop) => set({ squareCrop })}
+            label="Square crop"
+            size="sm"
+          />
+        </Row>
       </Section>
 
       <Section title="Text augmentation" icon="text">
+        <Row
+          label="Caption dropout"
+          tip="How often a caption is left out (the trigger word stays), so the LoRA learns the look and not only the words."
+          active={ownDropout}
+          note={ownDropout ? null : `Off: ${typeDropout}`}
+        >
+          <div className="flex items-center gap-2">
+            {ownDropout ? (
+              <NumberField
+                label="Caption dropout"
+                value={Math.round((s.captionDropoutRate ?? 0) * 100)}
+                min={0}
+                max={100}
+                unit="%"
+                size="sm"
+                className="w-20"
+                onChange={(v) => set({ captionDropoutRate: v / 100 })}
+              />
+            ) : null}
+            <Switch
+              checked={ownDropout}
+              onCheckedChange={(on) =>
+                set({ captionDropoutRate: on ? (captionDropout ?? 0.05) : null })
+              }
+              label="Own caption dropout"
+              size="sm"
+            />
+          </div>
+        </Row>
         <Row
           label="Shuffle tags"
           tip="Each step puts the caption's comma-separated tags in a new order (after the first ones kept)."
@@ -331,6 +461,57 @@ export function DatasetSettingsForm({
             onChange={(keepTags) => set({ keepTags })}
           />
         </Row>
+        <LinesField
+          label="Random words"
+          tip="Words added to the end of a caption at random, up to the number below each step."
+          placeholder="One a line"
+          value={s.randomTriggers.join("\n")}
+          onChange={(text) =>
+            set({
+              randomTriggers: text
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .slice(0, 200),
+            })
+          }
+        />
+        <Row
+          label="Words at most"
+          tip={
+            s.randomTriggers.length
+              ? "How many random words a caption gets at most (from none)."
+              : "Only matters with random words."
+          }
+          dim={!s.randomTriggers.length}
+        >
+          <NumberField
+            label="Random words at most"
+            value={s.randomTriggersMax}
+            min={1}
+            max={20}
+            size="sm"
+            className="w-24"
+            disabled={!s.randomTriggers.length}
+            onChange={(randomTriggersMax) => set({ randomTriggersMax })}
+          />
+        </Row>
+        <LinesField
+          label="Replace"
+          tip="Text swapped in every caption: old|new, one a line."
+          placeholder="old|new"
+          value={s.replacements.map((r) => `${r.from}|${r.to}`).join("\n")}
+          onChange={(text) =>
+            set({
+              replacements: text
+                .split("\n")
+                .map((l) => l.split("|"))
+                .filter((p) => p.length === 2 && p[0])
+                .map(([from = "", to = ""]) => ({ from, to }))
+                .slice(0, 50),
+            })
+          }
+        />
       </Section>
 
       <Section title="Training size" icon="aspect-ratio">
@@ -381,6 +562,14 @@ export function DatasetSettingsForm({
               sizeField("height", "Height", "Every image is sized to this height."),
             ]
           : sizeField("size", "Size", "Images whose shorter edge is smaller are scaled up to it.")}
+        {exact ? null : (
+          <Row
+            label="Also train at"
+            tip="More sizes each image trains at too, like 768, 1024: the LoRA works at each. An epoch takes each size's turn."
+          >
+            <SizesField value={s.moreSizes} onChange={(moreSizes) => set({ moreSizes })} />
+          </Row>
+        )}
       </Section>
     </fieldset>
   );
@@ -433,6 +622,62 @@ export function Row({
       </span>
       {children}
     </div>
+  );
+}
+
+/** Lines of text, kept as typed while the parsed value goes out. */
+function LinesField({
+  label,
+  tip,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  tip: string;
+  placeholder: string;
+  value: string;
+  onChange: (text: string) => void;
+}) {
+  const [text, setText] = useState(value);
+  return (
+    <div className="flex flex-col gap-1.5 px-3 py-2" title={tip}>
+      <span className="text-xs text-fg-2">{label}</span>
+      <TextArea
+        value={text}
+        rows={2}
+        resizable={false}
+        placeholder={placeholder}
+        aria-label={label}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(e.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Sizes as "768, 1024": only digits, commas and spaces; each kept between 256 and 4096 px. */
+function SizesField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+  const [text, setText] = useState(value.join(", "));
+  return (
+    <TextField
+      size="sm"
+      value={text}
+      placeholder="None"
+      aria-label="Also train at"
+      className="w-36"
+      onChange={(e) => {
+        const typed = e.target.value.replace(/[^\d, ]/g, "");
+        setText(typed);
+        const sizes = typed
+          .split(/[, ]+/)
+          .map(Number)
+          .filter((n) => n >= 256 && n <= 4096);
+        onChange([...new Set(sizes)].slice(0, 8));
+      }}
+    />
   );
 }
 

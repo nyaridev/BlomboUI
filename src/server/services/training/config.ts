@@ -9,13 +9,16 @@
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
 
-import { type Json, mergeConfig, processDefaults } from "../../../shared/aitk.ts";
+import { type Json, mergeConfig, modelFacts, processDefaults } from "../../../shared/aitk.ts";
 import {
+  BETAS_OPTIMIZERS,
+  cachesLatents,
   type DatasetSettings,
   epochImageCount,
   epochRepeats,
   everySteps,
   type JobSettings,
+  type Optimizer,
   type TrainingConcept,
   type TrainingJobFile,
   type TrainingPreset,
@@ -57,12 +60,14 @@ export function datasetEntry(
   resolution: number,
 ): Json {
   const s = part.settings;
+  const main = s?.trainingSize ? trainingResolution(s.trainingSize) : resolution;
   const entry: Json = {
     ...BASE_DATASET,
-    caption_dropout_rate: concept.captionDropout,
+    caption_dropout_rate: s?.captionDropoutRate ?? concept.captionDropout,
     flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
-    resolution: [s?.trainingSize ? trainingResolution(s.trainingSize) : resolution],
+    // ai-toolkit makes one dataset per size (preprocess_dataset_raw_config).
+    resolution: [...new Set([main, ...(s?.moreSizes ?? [])])],
     num_repeats: part.repeats,
   };
   if (!s) return entry;
@@ -88,6 +93,20 @@ export function datasetEntry(
     shuffle_tokens: s.shuffleTags,
     keep_tokens: s.keepTags,
     token_dropout_rate: s.tagDropout,
+    flip_y: s.flipCopies,
+    // In memory only: nothing is written into the part (ADR-0023 §3).
+    cache_latents: cachesLatents(s),
+    is_reg: s.regularization,
+    random_crop: s.randomCrop,
+    random_scale: s.randomCrop && s.randomScale,
+    square_crop: s.squareCrop,
+    ...(s.triggerWord ? { trigger_word: s.triggerWord } : {}),
+    ...(s.randomTriggers.length
+      ? { random_triggers: s.randomTriggers, random_triggers_max: s.randomTriggersMax }
+      : {}),
+    ...(s.replacements.length
+      ? { replacements: s.replacements.map((r) => `${r.from}|${r.to}`) }
+      : {}),
     ...(augmentations.length ? { augmentations } : {}),
   };
 }
@@ -123,6 +142,8 @@ export interface ConfigInput {
   parts: Array<{ path: string; repeats: number; images?: number; settings?: DatasetSettings }>;
   jobDir: string;
   controlDb: string;
+  /** The start LoRA's file (`startLora`, resolved in the models folders). */
+  startLora?: string | null;
 }
 
 /** Only the keys whose value is set (`undefined` and `null` leave the model's). */
@@ -150,22 +171,85 @@ export function schedulerParams(s: JobSettings): Json | null {
   }
 }
 
+type Facts = { ddpm: boolean; stages: boolean };
+
+/** Only what the model takes (`modelFacts`): the rest is left out, as ai-toolkit's form hides it. */
+function forModel(s: JobSettings, facts: Facts | null): JobSettings {
+  if (!facts) return s;
+  const { ddpm, stages } = facts;
+  return {
+    ...s,
+    ...(ddpm
+      ? {
+          quantize: null,
+          qtype: null,
+          quantizeTe: null,
+          qtypeTe: null,
+          lowVram: null,
+          timestepType: null,
+        }
+      : {
+          conv: null,
+          convAlpha: null,
+          trainTextEncoder: null,
+          vPred: null,
+          minSnrGamma: null,
+          guidanceRescale: null,
+        }),
+    ...(stages ? { noiseOffset: null } : { wanStages: null, switchEvery: null }),
+  };
+}
+
+const TE_MODES = {
+  keep: { cache_text_embeddings: false, unload_text_encoder: false },
+  cache: { cache_text_embeddings: true, unload_text_encoder: false },
+  unload: { cache_text_embeddings: false, unload_text_encoder: true },
+} as const;
+
 /**
  * The job's settings past the basics, as ai-toolkit config: only the ones set, each under its key
- * in toolkit/config_modules.py (TrainConfig, NetworkConfig, SaveConfig, SampleConfig), so a job
- * that changes none trains as before. ADR-0023 → Update (16) has the table.
+ * in toolkit/config_modules.py (TrainConfig, NetworkConfig, ModelConfig, SaveConfig, SampleConfig),
+ * so a job that changes none trains as before, and only those the model takes (`facts`, from its
+ * config). ADR-0023 → Updates (16) and (20) have the table.
  */
-export function settingsConfig(s: JobSettings): Json {
+export function settingsConfig(settings: JobSettings, facts: Facts | null = null): Json {
+  const s = forModel(settings, facts);
   const params = schedulerParams(s);
+  const optimizerParams = only({
+    weight_decay: s.weightDecay,
+    // Only the optimizers that take two (the model's own when it isn't changed).
+    betas:
+      s.betas && BETAS_OPTIMIZERS.includes((s.optimizer ?? "adamw8bit") as Optimizer)
+        ? s.betas
+        : null,
+  });
   return {
     network: only({
       type: s.networkType,
       lokr_factor: s.networkType === "lokr" ? s.lokrFactor : null,
+      lokr_full_rank: s.networkType === "lokr" ? s.lokrFullRank : null,
       dropout: s.networkDropout,
+      conv: s.conv,
+      conv_alpha: s.conv ? s.convAlpha : null,
+      network_kwargs:
+        s.onlyLayers || s.ignoreLayers
+          ? only({ only_if_contains: s.onlyLayers, ignore_if_contains: s.ignoreLayers })
+          : null,
+    }),
+    model: only({
+      quantize: s.quantize,
+      qtype: s.quantize === false ? null : s.qtype,
+      quantize_te: s.quantizeTe,
+      qtype_te: s.quantizeTe === false ? null : s.qtypeTe,
+      low_vram: s.lowVram,
+      is_v_pred: s.vPred,
+      model_kwargs: s.wanStages
+        ? { train_high_noise: s.wanStages !== "low", train_low_noise: s.wanStages !== "high" }
+        : null,
     }),
     train: only({
       optimizer: s.optimizer,
-      optimizer_params: s.weightDecay === null ? null : { weight_decay: s.weightDecay },
+      optimizer_params: Object.keys(optimizerParams).length ? optimizerParams : null,
       lr_scheduler: s.lrScheduler,
       lr_scheduler_params: params,
       gradient_accumulation: s.gradientAccumulation,
@@ -184,6 +268,17 @@ export function settingsConfig(s: JobSettings): Json {
       diff_output_preservation: s.dop,
       diff_output_preservation_multiplier: s.dopMultiplier,
       diff_output_preservation_class: s.dopClass || null,
+      blank_prompt_preservation: s.bpp,
+      blank_prompt_preservation_multiplier: s.bppMultiplier,
+      reg_weight: s.regWeight,
+      dtype: s.trainDtype,
+      prompt_dropout_prob: s.promptDropout,
+      max_loss: s.maxLoss,
+      pool_datasets: s.poolDatasets,
+      ...(s.textEncoderMode ? TE_MODES[s.textEncoderMode] : {}),
+      train_text_encoder: s.trainTextEncoder,
+      switch_boundary_every: s.switchEvery,
+      force_first_sample: s.sampleOnStart,
     }),
     save: only({ dtype: s.saveDtype, max_step_saves_to_keep: s.maxSaves }),
     sample: only({
@@ -192,8 +287,21 @@ export function settingsConfig(s: JobSettings): Json {
       seed: s.sampleSeed,
       walk_seed: s.walkSeed,
       neg: s.negativePrompt,
+      width: s.sampleWidth,
+      height: s.sampleHeight,
+      network_multiplier: s.sampleStrength,
+      guidance_rescale: s.guidanceRescale,
+      sample_start_step: s.sampleStartStep,
+      format: s.sampleFormat,
     }),
   };
+}
+
+/** What stops these settings from running, in words, or null (ai-toolkit's `validate_configs`). */
+export function settingsProblem(s: JobSettings): string | null {
+  if (s.dop && s.bpp)
+    return "Keep the class and Keep the blank prompt can't both be on. Turn one off.";
+  return null;
 }
 
 export function buildAitkConfig({
@@ -204,6 +312,7 @@ export function buildAitkConfig({
   parts,
   jobDir,
   controlDb,
+  startLora = null,
 }: ConfigInput) {
   const s = job.settings;
   const repeats = parts.some((p) => p.images === undefined)
@@ -216,7 +325,6 @@ export function buildAitkConfig({
         parts.map((p) => ({ images: p.images ?? 0, repeats: p.repeats, settings: p.settings })),
         concept.flipX,
       );
-  const tier = preset.tiers.find((t) => t.id === job.tier);
   const base = job.baseModel;
   // A local base model: its files, and where ai-toolkit takes the parts it has no file for.
   const files =
@@ -237,7 +345,13 @@ export function buildAitkConfig({
     name: "output",
     sqlite_db_path: controlDb,
     trigger_word: job.triggerWord || null,
-    network: { linear: s.rank, linear_alpha: s.alpha },
+    // The run's seed is a process key (jobs/process/BaseTrainProcess.py).
+    ...(s.trainingSeed !== null ? { training_seed: s.trainingSeed } : {}),
+    network: {
+      linear: s.rank,
+      linear_alpha: s.alpha,
+      ...(startLora ? { pretrained_lora_path: startLora } : {}),
+    },
     save: { save_every: everySteps(s.saveEvery, s.saveEveryUnit, seen, s) },
     datasets: parts.map((p, i) =>
       datasetEntry({ ...p, repeats: repeats[i] ?? p.repeats }, concept, s.resolution),
@@ -257,7 +371,7 @@ export function buildAitkConfig({
       samples: s.samplePrompts.map((prompt) => ({ prompt })),
     },
   });
-  const tuned = mergeConfig(process, settingsConfig(s));
+  const tuned = mergeConfig(process, settingsConfig(s, modelFacts(shaped)));
   return {
     job: "extension",
     config: { name, process: [tuned] },

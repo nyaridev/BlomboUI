@@ -240,8 +240,63 @@ export const DatasetSettings = z.object({
   keepTags: z.number().int().min(0).max(50).default(1),
   /** How often each tag after the first `keepTags` is left out. */
   tagDropout: z.number().min(0).max(1).default(0),
+  /**
+   * Encode the images once and keep them in memory (`cache_latents`; nothing is written). Random
+   * changes and random crops make it encode each step instead (`cachesLatents`).
+   */
+  cacheLatents: z.boolean().default(true),
+  /**
+   * How often a caption is left out; null: the job's type's. Not `captionDropout`: older files
+   * carry one from before it moved to the type, which isn't this dataset's choice.
+   */
+  captionDropoutRate: z.number().min(0).max(1).nullable().default(null),
+  /** An upside-down copy of every image (flip_y: twice the images, four times with mirrored copies). */
+  flipCopies: z.boolean().default(false),
+  /** Sizes it also trains at, each image at each (one dataset entry per size). */
+  moreSizes: z.array(side).max(8).default([]),
+  /** Regularization images: they keep the model's idea of the class (`is_reg`, every other step). */
+  regularization: z.boolean().default(false),
+  /** This part's trigger word instead of the job's; null: the job's. */
+  triggerWord: z.string().trim().max(80).nullable().default(null),
+  /** Words added to a caption at random, at most `randomTriggersMax` of them. */
+  randomTriggers: z.array(z.string().trim().min(1).max(200)).max(200).default([]),
+  randomTriggersMax: z.number().int().min(1).max(20).default(1),
+  /** Text swapped in every caption. */
+  replacements: z
+    // ai-toolkit splits each pair at its "|".
+    .array(
+      z.object({
+        from: z
+          .string()
+          .min(1)
+          .max(200)
+          .regex(/^[^|]*$/),
+        to: z
+          .string()
+          .max(200)
+          .regex(/^[^|]*$/),
+      }),
+    )
+    .max(50)
+    .default([]),
+  /** Each step crops the picture somewhere else; with random scale, at a random size too. */
+  randomCrop: z.boolean().default(false),
+  randomScale: z.boolean().default(false),
+  /** Every image trains as a square (one square bucket). */
+  squareCrop: z.boolean().default(false),
 });
 export type DatasetSettings = z.infer<typeof DatasetSettings>;
+
+/** The part's images are encoded once: ai-toolkit can't with random changes, Blombo doesn't with random crops. */
+export const cachesLatents = (s: DatasetSettings): boolean =>
+  s.cacheLatents &&
+  !s.randomFlip &&
+  !s.randomCrop &&
+  s.rotate === 0 &&
+  !s.brightness &&
+  !s.contrast &&
+  !s.saturation &&
+  !s.hue;
 
 /**
  * Each part's whole repeats for ai-toolkit, which can only list a dataset's images a whole number
@@ -273,14 +328,20 @@ export function epochImageCount(
   flipX: boolean | undefined,
 ): number {
   const repeats = epochRepeats(parts);
-  return parts.reduce(
+  const training = parts.reduce(
     (n, p, i) =>
-      n +
-      p.images *
-        (repeats[i] ?? p.repeats) *
-        ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1),
+      p.settings?.regularization
+        ? n
+        : n +
+          p.images *
+            (repeats[i] ?? p.repeats) *
+            ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1) *
+            (p.settings?.flipCopies ? 2 : 1) *
+            (1 + (p.settings?.moreSizes.length ?? 0)),
     0,
   );
+  // With regularization parts every other step is one of theirs, so an epoch takes twice the steps.
+  return parts.some((p) => p.settings?.regularization && p.images > 0) ? training * 2 : training;
 }
 
 /** A library dataset's settings file, in its folder (images and captions are all a job copies). */
@@ -353,6 +414,10 @@ export const SetHuggingFaceKeyBody = z.object({
 });
 export type SetHuggingFaceKeyBody = z.input<typeof SetHuggingFaceKeyBody>;
 
+/** A file in the models folders: `root` is the profile's models folder id, `id` "checkpoints/v1-5.safetensors". */
+export const LocalFilePick = z.object({ root: z.string().min(1), id: z.string().min(1) });
+export type LocalFilePick = z.infer<typeof LocalFilePick>;
+
 /* ── what ai-toolkit (at the pin) takes for a job's training settings ─────────── */
 
 /** toolkit/optimizer.py: the ones its own job form offers. Prodigy picks its own rate. */
@@ -364,7 +429,32 @@ export const OPTIMIZERS = [
   "prodigy",
   "prodigy8bit",
   "automagic",
+  // Also in toolkit/optimizer.py and installed at the pin (bitsandbytes, ai-toolkit's own).
+  "adam8bit",
+  "ademamix8bit",
+  "lion8bit",
+  "adam8",
+  "adamw8",
+  "adagrad",
+  "automagic2",
+  "automagic3",
+  "automagic4",
+  "adamconvrot",
 ] as const;
+export type Optimizer = (typeof OPTIMIZERS)[number];
+/** The optimizers that take two betas (AdEMAMix takes three, the others none). */
+export const BETAS_OPTIMIZERS: readonly Optimizer[] = [
+  "adamw8bit",
+  "adamw",
+  "adam",
+  "prodigy",
+  "prodigy8bit",
+  "adam8bit",
+  "lion8bit",
+  "adam8",
+  "adamw8",
+  "adamconvrot",
+];
 /**
  * toolkit/scheduler.py, the ones that work from a job's settings: cosine with restarts gets the
  * whole run as its first cycle (so it never restarts), and only constant_with_warmup warms up.
@@ -375,6 +465,35 @@ export const TIMESTEP_TYPES = ["sigmoid", "linear", "shift", "weighted"] as cons
 export const TIMESTEP_BIASES = ["balanced", "content", "style"] as const;
 export const LOSS_TYPES = ["mse", "mae", "wavelet", "stepped"] as const;
 export const SAVE_DTYPES = ["bf16", "fp16", "fp32"] as const;
+/** What happens to the text encoder: kept, its caption embeddings cached (and it unloaded), or unloaded with captions ignored. */
+export const TEXT_ENCODER_MODES = ["keep", "cache", "unload"] as const;
+/** Wan 2.2's two models: which get a LoRA. */
+export const WAN_STAGES = ["both", "high", "low"] as const;
+/** ai-toolkit's quantization types (ui/src/app/jobs/new/options.tsx), "" being none. */
+export const QTYPES = [
+  "qfloat8",
+  "float8",
+  "convrot8",
+  "convrot4",
+  "nvfp4",
+  "convrotint7",
+  "convrotint6",
+  "convrotint5",
+  "convrotint4",
+  "convrotint3",
+  "convrotint2",
+  "convrotbitnet",
+  "uint7",
+  "uint6",
+  "uint5",
+  "uint4",
+  "uint3",
+  "uint2",
+  "convrotw4a8",
+] as const;
+export const SAMPLE_FORMATS = ["jpg", "png", "webp"] as const;
+/** A layer-name filter: one part of a module's name per entry. */
+const LayerFilter = z.array(z.string().trim().min(1).max(200)).max(50);
 
 /** What Save every and Sample every count. */
 export const EVERY_UNITS = ["steps", "epochs"] as const;
@@ -445,6 +564,59 @@ export const JobSettings = z.object({
   dop: unset(z.boolean()),
   dopMultiplier: unset(z.number().min(0).max(10)),
   dopClass: unset(z.string().trim().max(80)),
+  /** Blank prompt preservation (BPP); ai-toolkit refuses it with DOP. */
+  bpp: unset(z.boolean()),
+  bppMultiplier: unset(z.number().min(0).max(10)),
+  /** How much a regularization part's images count (`train.reg_weight`). */
+  regWeight: unset(z.number().min(0).max(10)),
+  /** The run's seed (noise, order): the same seed, the same run. */
+  trainingSeed: unset(
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(2 ** 31 - 1),
+  ),
+  /** What the model trains in (`train.dtype`). */
+  trainDtype: unset(z.enum(SAVE_DTYPES)),
+  betas: unset(z.tuple([z.number().min(0).max(0.99999), z.number().min(0).max(0.99999)])),
+  /** Drops each text encoder's prompt before encoding (`prompt_dropout_prob`). */
+  promptDropout: unset(z.number().min(0).max(1)),
+  /** Clips a step's loss (`max_loss`). */
+  maxLoss: unset(z.number().positive().max(1000)),
+  /** One set of buckets for every part, so a batch mixes them. */
+  poolDatasets: unset(z.boolean()),
+  textEncoderMode: unset(z.enum(TEXT_ENCODER_MODES)),
+  /** SD 1.5 and SDXL: the text encoder gets LoRA layers too (at the same rate). */
+  trainTextEncoder: unset(z.boolean()),
+  /** SD 1.5 and SDXL v-prediction checkpoints (NoobAI's). */
+  vPred: unset(z.boolean()),
+  wanStages: unset(z.enum(WAN_STAGES)),
+  /** How often Wan's run switches between its two models. */
+  switchEvery: unset(z.number().int().min(1).max(1000)),
+  quantize: unset(z.boolean()),
+  qtype: unset(z.enum(QTYPES)),
+  quantizeTe: unset(z.boolean()),
+  qtypeTe: unset(z.enum(QTYPES)),
+  lowVram: unset(z.boolean()),
+  /** SD 1.5 and SDXL: LoRA layers on the convolutions too (0: none). */
+  conv: unset(z.number().int().min(0).max(256)),
+  convAlpha: unset(z.number().int().min(1).max(256)),
+  lokrFullRank: unset(z.boolean()),
+  /** Train only layers whose names contain one of these, or skip those that do. */
+  onlyLayers: unset(LayerFilter),
+  ignoreLayers: unset(LayerFilter),
+  /** Start from this LoRA (same shape) while the job has no checkpoint of its own. */
+  startLora: unset(LocalFilePick),
+  sampleWidth: unset(z.number().int().min(256).max(4096)),
+  sampleHeight: unset(z.number().int().min(256).max(4096)),
+  /** The LoRA's strength in samples. */
+  sampleStrength: unset(z.number().min(-4).max(4)),
+  guidanceRescale: unset(z.number().min(0).max(1)),
+  sampleStartStep: unset(z.number().int().min(0).max(200_000)),
+  /** Samples on every start, Continue too (`force_first_sample`). */
+  sampleOnStart: unset(z.boolean()),
+  sampleFormat: unset(z.enum(SAMPLE_FORMATS)),
 });
 export type JobSettings = z.infer<typeof JobSettings>;
 
@@ -477,7 +649,22 @@ export function trainSteps(
 }
 
 /** What fixes the LoRA's shape: a job that has trained can't change them (its checkpoints). */
-export const SHAPE_SETTINGS = ["networkType", "rank", "alpha", "lokrFactor"] as const;
+export const SHAPE_SETTINGS = [
+  "networkType",
+  "rank",
+  "alpha",
+  "lokrFactor",
+  "conv",
+  "convAlpha",
+  "lokrFullRank",
+  "onlyLayers",
+  "ignoreLayers",
+  "startLora",
+] as const;
+
+/** Whether two values of a setting are the same (layer lists and file picks by content). */
+export const sameSetting = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export const JOB_STATUSES = ["draft", "queued", "running", "stopped", "done", "error"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -562,10 +749,6 @@ export const TrainingJob = z.object({
   progress: JobProgress.nullable(),
 });
 export type TrainingJob = z.infer<typeof TrainingJob>;
-
-/** A file in the models folders: `root` is the profile's models folder id, `id` "checkpoints/v1-5.safetensors". */
-export const LocalFilePick = z.object({ root: z.string().min(1), id: z.string().min(1) });
-export type LocalFilePick = z.infer<typeof LocalFilePick>;
 
 /** A base model as the New job form picks it: local files by folder and path, or a repo. */
 export const BaseModelPick = z.discriminatedUnion("kind", [

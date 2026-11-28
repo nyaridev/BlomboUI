@@ -1,6 +1,6 @@
 # Training settings: everything the pinned ai-toolkit can take
 
-Research for "every possible setting" in a training job (2026-11-28). The source is the pinned ai-toolkit,
+Research for "every possible setting" in a training job (2026-11-28). **Built** the same day: every proposal not marked *Exp* (ADR-0023 → Update (20)); disk caches wait for the owner's call, and the per-prompt sample settings stay as typed flags. The source is the pinned ai-toolkit,
 0.13.43 at 73c84b0, read from its code:
 
 - every option a LoRA run reads (`toolkit/config_modules.py`: `TrainConfig`, `NetworkConfig`, `ModelConfig`,

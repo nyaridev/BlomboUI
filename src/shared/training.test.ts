@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  cachesLatents,
   DatasetName,
   DatasetSettings,
+  epochImageCount,
   epochRepeats,
   exportSize,
   prepDatasetName,
@@ -46,6 +48,38 @@ describe("epochRepeats", () => {
 
   it("leaves an empty part alone", () => {
     expect(epochRepeats([{ images: 0, repeats: 3, settings: by("samples", 5) }])).toEqual([3]);
+  });
+});
+
+describe("epochImageCount", () => {
+  const part = (over: object = {}, images = 10) => ({
+    images,
+    repeats: 2,
+    settings: DatasetSettings.parse({ repeats: 2, ...over }),
+  });
+
+  it("counts each image's copies and sizes", () => {
+    expect(epochImageCount([part()], false)).toBe(20);
+    expect(epochImageCount([part({ mirrorCopies: true, flipCopies: true })], false)).toBe(80);
+    expect(epochImageCount([part({ moreSizes: [768, 1024] })], false)).toBe(60);
+  });
+
+  it("leaves regularization images out, and doubles the steps an epoch takes with them", () => {
+    expect(epochImageCount([part(), part({ regularization: true }, 50)], false)).toBe(40);
+    // An empty regularization part changes nothing.
+    expect(epochImageCount([part(), part({ regularization: true }, 0)], false)).toBe(20);
+  });
+});
+
+describe("cachesLatents", () => {
+  it("keeps images in memory unless something changes them each step", () => {
+    expect(cachesLatents(DatasetSettings.parse({}))).toBe(true);
+    expect(cachesLatents(DatasetSettings.parse({ cacheLatents: false }))).toBe(false);
+    expect(cachesLatents(DatasetSettings.parse({ mirrorCopies: true, flipCopies: true }))).toBe(
+      true,
+    );
+    for (const over of [{ randomFlip: true }, { hue: 0.1 }, { randomCrop: true }])
+      expect(cachesLatents(DatasetSettings.parse(over))).toBe(false);
   });
 });
 

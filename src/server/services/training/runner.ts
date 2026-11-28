@@ -38,7 +38,7 @@ import {
   trainingTempDir,
   venvPython,
 } from "./aitk.ts";
-import { buildAitkConfig } from "./config.ts";
+import { buildAitkConfig, settingsProblem } from "./config.ts";
 import type { TrainingHub } from "./hub.ts";
 import type { JobRef, TrainingJobs } from "./jobs.ts";
 import { LOG_CHUNK, readLogPiece, readLogTail } from "./logfile.ts";
@@ -464,6 +464,11 @@ export class TrainingRunner extends Emitter<Events> {
     const preset = await this.opts.jobs.preset(job.preset);
     const concept = await this.opts.jobs.concept(job.concept);
     const parts = await this.opts.jobs.parts(ref.dir);
+    const problem = settingsProblem(job.settings);
+    if (problem) throw new Error(problem);
+    const startLora = job.settings.startLora
+      ? await this.opts.jobs.modelFilePath(job.settings.startLora, "start LoRA")
+      : null;
     const logs = path.join(ref.dir, "logs");
     await fs.mkdir(logs, { recursive: true });
     const controlDb = this.controlDb(ref.dir);
@@ -484,6 +489,7 @@ export class TrainingRunner extends Emitter<Events> {
         })),
       jobDir: ref.dir,
       controlDb,
+      startLora,
     });
     // Epochs became steps in the config (trainSteps), from the parts it trains.
     const total =

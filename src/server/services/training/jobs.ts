@@ -41,6 +41,7 @@ import {
   pickTier,
   SAMPLE_THUMB,
   SHAPE_SETTINGS,
+  sameSetting,
   TRAINED_LORAS,
   type TrainingCheckpoint,
   TrainingConcept,
@@ -63,7 +64,7 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
-import { startSettings } from "./config.ts";
+import { settingsProblem, startSettings } from "./config.ts";
 import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
 import { SettingsPresets } from "./settingspresets.ts";
 
@@ -427,12 +428,14 @@ export class TrainingJobs {
    */
   async setSettings(ref: JobRef, settings: JobSettings): Promise<void> {
     const job = await this.notDone(ref);
-    if (job.startedAt && SHAPE_SETTINGS.some((k) => settings[k] !== job.settings[k]))
+    if (job.startedAt && SHAPE_SETTINGS.some((k) => !sameSetting(settings[k], job.settings[k])))
       throw new HttpError(
         409,
-        "The LoRA's type, rank and alpha stay once it has trained. Clone the job to change them.",
+        "The LoRA's shape (type, rank, alpha, layers, start LoRA) stays once it has trained. Clone the job to change it.",
         "shape_fixed",
       );
+    const problem = settingsProblem(settings);
+    if (problem) throw new HttpError(400, problem, "settings");
     await this.patch(ref.dir, { settings });
   }
 
@@ -488,19 +491,31 @@ export class TrainingJobs {
     await this.patch(ref.dir, { partSettings: rest });
   }
 
+  /** A file picked in the active profile's models folders (a start LoRA), as an absolute path. */
+  async modelFilePath(file: LocalFilePick, what: string): Promise<string> {
+    const id = this.profiles.active;
+    return this.modelFile(id ? (await this.profiles.get(id)).folders.models : [], file, what);
+  }
+
+  private async modelFile(
+    folders: Array<{ id: string; path: string }>,
+    file: LocalFilePick,
+    what: string,
+  ): Promise<string> {
+    const folder = folders.find((f) => f.id === file.root);
+    if (!folder) throw new HttpError(400, "That models folder isn't in this profile.", "base");
+    const abs = resolveInside(folder.path, file.id);
+    if (!(await exists(abs)))
+      throw new HttpError(400, `The ${what} isn't there any more: ${file.id}`, "base");
+    return abs;
+  }
+
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */
   private async resolveBase(pick: BaseModelPick, preset: TrainingPreset): Promise<BaseModel> {
     if (pick.kind === "hf") return pick;
     const id = this.profiles.active;
     const folders = id ? (await this.profiles.get(id)).folders.models : [];
-    const resolve = async (file: LocalFilePick, what: string) => {
-      const folder = folders.find((f) => f.id === file.root);
-      if (!folder) throw new HttpError(400, "That models folder isn't in this profile.", "base");
-      const abs = resolveInside(folder.path, file.id);
-      if (!(await exists(abs)))
-        throw new HttpError(400, `The ${what} isn't there any more: ${file.id}`, "base");
-      return abs;
-    };
+    const resolve = (file: LocalFilePick, what: string) => this.modelFile(folders, file, what);
     return {
       kind: "local",
       path: await resolve(pick, "base model"),

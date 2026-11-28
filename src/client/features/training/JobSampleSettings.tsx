@@ -1,6 +1,6 @@
 /**
  * How a job's samples are made, the Results tab's Sample settings (ADR-0023 → Updates (16), (20),
- * (22)): when (every, from, before training and again on Continue), guidance rescale and the format
+ * (22)): when (every, from, on start and again on Continue), guidance rescale and the format
  * for all of them, then the samples, each with its own prompt, negative prompt, size, steps,
  * guidance, LoRA strength and seed. None by default, and then the run never stops to sample. A
  * new sample copies the last one; the first takes the LoRA type's first prompt and the model's
@@ -189,7 +189,7 @@ export function JobSampleSettings({
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             <Toggle
-              label="Sample before training"
+              label="Sample on start"
               tip="Makes the samples at step 0, before the LoRA has learned anything, to compare with."
               checked={before}
               onChange={(v) => set({ skipFirstSample: !v })}

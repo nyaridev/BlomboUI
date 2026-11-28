@@ -7,26 +7,39 @@
  * later. Caption dropout is the job type's unless the dataset has its own.
  *
  * Laid out so what's set reads at a glance: each section a card of rows (label left, control
- * right), each augmentation a switch with its strength beside it only while it's on. A part counts
- * per epoch by repeats or by samples (`balance`). What a row does shows on hover.
+ * right), each augmentation a switch with its strength beside it only while it's on. A setting
+ * that isn't the default has a reset beside it. A part counts per epoch by repeats or by samples
+ * (`balance`). What a row does shows on hover.
  */
 import type { IconName } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { NumberField, SectionTitle, Select, Switch, TextArea, TextField, toast } from "@client/ui";
+import {
+  IconButton,
+  NumberField,
+  SectionTitle,
+  Select,
+  Switch,
+  TextArea,
+  TextField,
+  toast,
+} from "@client/ui";
 import {
   type BALANCE_MODES,
   cachesLatents,
   type DatasetDetail,
-  type DatasetSettings,
+  DatasetSettings,
   type TrainingSize,
   type TrainingSizeMode,
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
 
 type BalanceMode = (typeof BALANCE_MODES)[number];
+
+/** What a setting goes back to: a new dataset's. */
+const DEFAULTS = DatasetSettings.parse({});
 
 const EACH_STEP = "Each step changes a picture by up to this much, either way.";
 
@@ -144,10 +157,21 @@ export function DatasetSettingsForm({
   const ownDropout = s.captionDropoutRate !== null;
   const typeDropout =
     captionDropout === undefined ? "the job type's" : `${Math.round(captionDropout * 100)} %`;
+  /** A reset for a row whose settings aren't the defaults, back to them. */
+  const undo = (label: string, ...keys: (keyof DatasetSettings)[]) =>
+    keys.some((k) => JSON.stringify(s[k]) !== JSON.stringify(DEFAULTS[k])) ? (
+      <IconButton
+        icon="undo"
+        size="xs"
+        label={`Reset ${label.toLowerCase()} to the default`}
+        onClick={() => set(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])))}
+      />
+    ) : null;
   const strength = (a: Strength) => (
     <StrengthRow
       key={a.key}
       strength={a}
+      reset={undo(a.label, a.key)}
       value={Math.round(s[a.key] * a.scale)}
       onChange={(v) => set({ [a.key]: v / a.scale })}
     />
@@ -187,6 +211,7 @@ export function DatasetSettingsForm({
       <Section title="General" icon="steps">
         <Row
           label="Balance by"
+          reset={undo("Balance by", "balance")}
           tip="Repeats: every image a number of times per epoch. Samples: a number of its images per epoch."
         >
           <Select<BalanceMode>
@@ -211,6 +236,7 @@ export function DatasetSettingsForm({
         {s.balance === "samples" ? (
           <Row
             label="Samples"
+            reset={undo("Samples", "samples")}
             tip="How many of its images an epoch takes. ai-toolkit only repeats, so a job turns this into repeats, and when it's fewer than all the images, repeats every part more to keep the shares."
             note={
               images
@@ -233,6 +259,7 @@ export function DatasetSettingsForm({
         ) : (
           <Row
             label="Repeats"
+            reset={undo("Repeats", "repeats")}
             tip="How many times each image is seen per epoch. New jobs take this."
             note={images ? `${images * s.repeats} per epoch` : null}
           >
@@ -249,6 +276,7 @@ export function DatasetSettingsForm({
         )}
         <Row
           label="Loss weight"
+          reset={undo("Loss weight", "lossWeight")}
           tip="How much these images count against the job's other parts. 1 is even; lower for regularization images."
         >
           <NumberField
@@ -264,6 +292,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Regularization"
+          reset={undo("Regularization", "regularization")}
           tip="These images keep the model's own idea of the class (pictures of other people, for a person): every other step trains on them, so an epoch takes twice the steps."
           active={s.regularization}
         >
@@ -276,6 +305,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Cache latents"
+          reset={undo("Cache latents", "cacheLatents")}
           tip="Encodes the images once before training instead of every step, and keeps them in memory: faster, more system memory."
           active={cached}
           note={s.cacheLatents && !cached ? "Off: random changes are on" : null}
@@ -289,6 +319,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Cache on disk"
+          reset={undo("Cache on disk", "cacheLatentsToDisk")}
           tip={
             s.cacheLatents
               ? "Also saves them in a _latent_cache folder in the job's copy of the images, so a restart or Continue skips encoding. The library's images get none."
@@ -309,7 +340,7 @@ export function DatasetSettingsForm({
           className="flex flex-col gap-1.5 px-3 py-2"
           title="The caption of an image without a .txt."
         >
-          <span className="text-xs text-fg-2">Default caption</span>
+          <LineLabel label="Default caption" reset={undo("Default caption", "defaultCaption")} />
           <TextField
             value={s.defaultCaption}
             maxLength={1000}
@@ -323,6 +354,7 @@ export function DatasetSettingsForm({
       <Section title="Image augmentation" icon="image">
         <Row
           label="Mirrored copies"
+          reset={undo("Mirrored copies", "mirrorCopies")}
           tip="Adds a mirrored copy of every image, so twice the images."
           active={s.mirrorCopies}
         >
@@ -335,6 +367,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Random flip"
+          reset={undo("Random flip", "randomFlip")}
           tip="Each step flips a picture or not, at random."
           active={s.randomFlip}
         >
@@ -347,6 +380,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Upside-down copies"
+          reset={undo("Upside-down copies", "flipCopies")}
           tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
           active={s.flipCopies}
         >
@@ -360,6 +394,7 @@ export function DatasetSettingsForm({
         {IMAGE.map(strength)}
         <Row
           label="Random crop"
+          reset={undo("Random crop", "randomCrop")}
           tip="Each step crops the picture somewhere else, instead of always the middle."
           active={s.randomCrop}
         >
@@ -372,6 +407,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Random scale"
+          reset={undo("Random scale", "randomScale")}
           tip={
             s.randomCrop
               ? "Random crops at a random size too, between the training size and the whole picture."
@@ -390,6 +426,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Square crop"
+          reset={undo("Square crop", "squareCrop")}
           tip="Every image trains as a square, cut from its middle."
           active={s.squareCrop}
         >
@@ -434,6 +471,7 @@ export function DatasetSettingsForm({
         </Row>
         <Row
           label="Shuffle tags"
+          reset={undo("Shuffle tags", "shuffleTags")}
           tip="Each step puts the caption's comma-separated tags in a new order (after the first ones kept)."
           active={s.shuffleTags}
         >
@@ -447,6 +485,7 @@ export function DatasetSettingsForm({
         {strength(TAG_DROPOUT)}
         <Row
           label="Keep first tags"
+          reset={undo("Keep first tags", "keepTags")}
           tip={
             keepsTags
               ? "Shuffling and tag dropout leave this many tags (a trigger word) in place."
@@ -467,6 +506,7 @@ export function DatasetSettingsForm({
         </Row>
         <LinesField
           label="Random words"
+          reset={undo("Random words", "randomTriggers")}
           tip="Words added to the end of a caption at random, up to the number below each step."
           placeholder="One a line"
           value={s.randomTriggers}
@@ -482,6 +522,7 @@ export function DatasetSettingsForm({
         />
         <Row
           label="Words at most"
+          reset={undo("Words at most", "randomTriggersMax")}
           tip={
             s.randomTriggers.length
               ? "How many random words a caption gets at most (from none)."
@@ -502,6 +543,7 @@ export function DatasetSettingsForm({
         </Row>
         <LinesField
           label="Replace"
+          reset={undo("Replace", "replacements")}
           tip="Text swapped in every caption: old|new, one a line."
           placeholder="old|new"
           value={s.replacements}
@@ -521,6 +563,7 @@ export function DatasetSettingsForm({
       <Section title="Training size" icon="aspect-ratio">
         <Row
           label="Train at its own size"
+          reset={undo("Train at its own size", "trainingSize")}
           tip="Train these images at this size instead of the job's resolution. Smaller images are scaled up to it and marked red: a picture that small can lower the LoRA's quality. A job that has started keeps the images it copied in."
           active={sized}
           note={
@@ -569,6 +612,7 @@ export function DatasetSettingsForm({
         {exact ? null : (
           <Row
             label="Also train at"
+            reset={undo("Also train at", "moreSizes")}
             tip="More sizes each image trains at too, like 768, 1024: the LoRA works at each. An epoch takes each size's turn. Smaller images are scaled up to the largest when a job copies them in; a job that has started keeps the images it copied in."
           >
             <SizesField value={s.moreSizes} onChange={(moreSizes) => set({ moreSizes })} />
@@ -599,13 +643,18 @@ export function Section({
   );
 }
 
-/** A label and its control on one line; `tip` shows on hover, `note` under the label. */
+/**
+ * A label and its control on one line; `tip` shows on hover, `note` under the label, `reset`
+ * before the control. Every row is as tall as a field, so a field or a note showing up never
+ * moves the rows under it.
+ */
 export function Row({
   label,
   tip,
   note,
   active,
   dim,
+  reset,
   children,
 }: {
   label: string;
@@ -614,18 +663,39 @@ export function Row({
   /** It's on: the label reads stronger. */
   active?: boolean;
   dim?: boolean;
+  reset?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-10 items-center justify-between gap-3 px-3 py-1.5" title={tip}>
-      <span className="flex min-w-0 flex-col">
-        <span className={cn("text-xs", active ? "text-fg" : dim ? "text-fg-4" : "text-fg-2")}>
+    <div className="flex items-center justify-between gap-3 px-3 py-1.5" title={tip}>
+      <span className="flex min-h-7 min-w-0 flex-col justify-center">
+        <span
+          className={cn(
+            "truncate text-xs leading-4",
+            active ? "text-fg" : dim ? "text-fg-4" : "text-fg-2",
+          )}
+        >
           {label}
         </span>
-        {note ? <span className="text-2xs whitespace-nowrap text-fg-3 tabular">{note}</span> : null}
+        {note ? (
+          <span className="text-2xs leading-3 whitespace-nowrap text-fg-3 tabular">{note}</span>
+        ) : null}
       </span>
-      {children}
+      <span className="flex min-h-7 shrink-0 items-center gap-1">
+        {reset}
+        {children}
+      </span>
     </div>
+  );
+}
+
+/** A label over a field, with its reset on the right; as tall with or without it. */
+function LineLabel({ label, reset }: { label: string; reset: ReactNode }) {
+  return (
+    <span className="flex h-5 items-center justify-between gap-2">
+      <span className="text-xs text-fg-2">{label}</span>
+      {reset}
+    </span>
   );
 }
 
@@ -650,6 +720,7 @@ function useTyped<T>(value: T, format: (v: T) => string) {
 /** Lines of text, kept as typed while the parsed list goes out. */
 function LinesField<T>({
   label,
+  reset,
   tip,
   placeholder,
   value,
@@ -658,6 +729,7 @@ function LinesField<T>({
   onChange,
 }: {
   label: string;
+  reset: ReactNode;
   tip: string;
   placeholder: string;
   value: T[];
@@ -668,7 +740,7 @@ function LinesField<T>({
   const [text, typed] = useTyped(value, format);
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2" title={tip}>
-      <span className="text-xs text-fg-2">{label}</span>
+      <LineLabel label={label} reset={reset} />
       <TextArea
         value={text}
         rows={2}
@@ -716,15 +788,17 @@ function SizesField({ value, onChange }: { value: number[]; onChange: (v: number
 function StrengthRow({
   strength: a,
   value,
+  reset,
   onChange,
 }: {
   strength: Strength;
   value: number;
+  reset: ReactNode;
   onChange: (v: number) => void;
 }) {
   const on = value > 0;
   return (
-    <Row label={a.label} tip={a.tip} active={on}>
+    <Row label={a.label} tip={a.tip} active={on} reset={reset}>
       <div className="flex items-center gap-2">
         {on ? (
           <NumberField

@@ -516,16 +516,6 @@ export class TrainingJobs {
     });
   }
 
-  /** Drop the job's own settings for a part: one still to copy in takes its dataset's again. */
-  async resetPartSettings(ref: JobRef, folder: string): Promise<void> {
-    const job = await this.read(ref.dir);
-    const part = (await this.parts(ref.dir)).find((p) => p.folder === folder);
-    if (!part)
-      throw new HttpError(404, `The job has no dataset part "${folder}". Reload it.`, "no_part");
-    const { [part.name]: _gone, ...rest } = job.partSettings;
-    await this.patch(ref.dir, { partSettings: rest });
-  }
-
   /** A file picked in the active profile's models folders (a start LoRA), as an absolute path. */
   async modelFilePath(file: LocalFilePick, what: string): Promise<string> {
     const id = this.profiles.active;

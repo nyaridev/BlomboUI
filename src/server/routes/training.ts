@@ -251,11 +251,6 @@ export function trainingRoutes(deps: {
     await jobs.setPartSettings(ref, c.req.param("folder"), await readJson(c, DatasetSettings));
     return c.json(await changed(ref));
   });
-  r.delete("/jobs/:name/parts/:folder/settings", async (c) => {
-    const ref = await editPart(c.req.param("name"));
-    await jobs.resetPartSettings(ref, c.req.param("folder"));
-    return c.json(await changed(ref));
-  });
 
   r.post("/jobs/:name/save", (c) => {
     runner.flag(c.req.param("name"), "save_now");

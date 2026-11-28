@@ -684,12 +684,12 @@ export const api = {
       "DELETE",
       `/training/jobs/${encodeURIComponent(job)}/parts/${encodeURIComponent(folder)}`,
     ),
-  /** A job part's own settings (new repeats rename its folder); null drops them. */
-  setJobPartSettings: (job: string, folder: string, settings: DatasetSettings | null) =>
+  /** A job part's own settings (new repeats rename its folder). */
+  setJobPartSettings: (job: string, folder: string, settings: DatasetSettings) =>
     request<TrainingJob>(
-      settings ? "PUT" : "DELETE",
+      "PUT",
       `/training/jobs/${encodeURIComponent(job)}/parts/${encodeURIComponent(folder)}/settings`,
-      settings ?? undefined,
+      settings,
     ),
   saveDatasetSettings: (name: string, settings: DatasetSettings) =>
     request<DatasetSettings>(

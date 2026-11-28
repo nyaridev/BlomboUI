@@ -32,5 +32,9 @@
     "train": { "noise_scheduler": "ddpm" },
     "sample": { "sampler": "ddpm", "guidance_scale": 6 }
   },
-  "concepts": { "character": {}, "style": {}, "concept": {} }
+  "concepts": {
+    "character": { "settings": { "steps": 2500, "rank": 32, "alpha": 32, "lr": 0.0001, "lrScheduler": "cosine", "minSnrGamma": 5 } },
+    "style": { "settings": { "steps": 3000, "rank": 64, "alpha": 32, "lr": 0.0001, "lrScheduler": "cosine", "minSnrGamma": 5 } },
+    "concept": { "settings": { "steps": 2500, "rank": 32, "alpha": 32, "lr": 0.0001, "lrScheduler": "cosine", "minSnrGamma": 5 } }
+  }
 }

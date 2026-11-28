@@ -133,7 +133,18 @@ export function NewJobDialog({
         : { unit: "steps", n: source.settings.steps }
       : null,
   );
-  const presetSettings = saved?.settings ?? (preset ? { ...preset.defaults, epochs: null } : null);
+  // What the job starts from, as the server's startSettings builds it: the model's, its tuning
+  // for the type, then its tier's.
+  const presetSettings =
+    saved?.settings ??
+    (preset
+      ? {
+          ...preset.defaults,
+          epochs: null,
+          ...preset.concepts[conceptId]?.settings,
+          ...tier?.settings,
+        }
+      : null);
   const shownLength =
     length ??
     (presetSettings?.epochs != null

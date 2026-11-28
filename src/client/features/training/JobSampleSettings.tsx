@@ -17,6 +17,7 @@ import type {
   TrainingJob,
   TrainingPreset,
 } from "@shared/training";
+import type { ReactNode } from "react";
 import { useSettingRows } from "./jobSettingRows";
 
 const FORMAT_LABELS: Record<(typeof SAMPLE_FORMATS)[number], string> = {
@@ -176,10 +177,9 @@ function SampleCard({
   const field = (
     k: "width" | "height" | "steps" | "guidance" | "strength" | "seed",
     label: string,
-    o: { min: number; max: number; step?: number; unit?: string; width?: string },
+    o: { min: number; max: number; step?: number; unit?: string },
   ) => (
-    <span className="flex flex-col gap-1">
-      <span className="text-2xs text-fg-3">{label}</span>
+    <Field label={label}>
       <NumberField
         label={`${name}: ${label}`}
         value={x[k] ?? model[k]}
@@ -188,61 +188,81 @@ function SampleCard({
         step={o.step ?? 1}
         unit={o.unit}
         size="sm"
-        className={o.width ?? "w-24"}
+        className="w-full"
         onChange={(v) => onChange({ [k]: v })}
       />
-    </span>
+    </Field>
   );
   return (
     <li
       ref={sortable.ref}
       className={cn(
-        "flex gap-2 rounded-lg border border-line bg-surface p-2 transition-[box-shadow] duration-150",
+        "flex flex-col rounded-lg border border-line bg-surface transition-[box-shadow] duration-150",
         sortable.dragging && DRAG_LIFT,
       )}
     >
-      <button
-        type="button"
-        aria-label={`Drag ${name} to reorder`}
-        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        {...sortable.handle}
-        onKeyDown={sortable.onKeyDown}
-        className="grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-fg-4 hover:text-fg-2 focus-ring active:cursor-grabbing"
-      >
-        <Icon name="grip" size={14} />
-      </button>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-fg-2 tabular">{name}</span>
-          <IconButton icon="trash" size="xs" label={`Remove ${name}`} onClick={onRemove} />
-        </div>
-        <TextArea
-          value={x.prompt}
-          rows={2}
-          maxRows={6}
-          resizable={false}
-          maxLength={1000}
-          placeholder="Prompt"
-          aria-label={`${name}: prompt`}
-          onChange={(e) => onChange({ prompt: e.target.value })}
-        />
-        <TextField
+      <div className="flex items-center gap-1.5 border-b border-line py-1 pr-1.5 pl-1">
+        <button
+          type="button"
+          aria-label={`Drag ${name} to reorder`}
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+          {...sortable.handle}
+          onKeyDown={sortable.onKeyDown}
+          className="grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-fg-4 hover:text-fg-2 focus-ring active:cursor-grabbing"
+        >
+          <Icon name="grip" size={14} />
+        </button>
+        <span className="flex-1 text-xs font-medium text-fg tabular">{name}</span>
+        <IconButton
+          icon="trash"
           size="sm"
-          value={x.negative ?? model.negative}
-          maxLength={1000}
-          placeholder="Negative prompt"
-          aria-label={`${name}: negative prompt`}
-          onChange={(e) => onChange({ negative: e.target.value })}
+          variant="danger"
+          label={`Remove ${name}`}
+          onClick={onRemove}
         />
-        <div className="flex flex-wrap gap-x-3 gap-y-2">
+      </div>
+      <div className="grid gap-x-4 gap-y-3 p-3 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Field label="Prompt">
+            <TextArea
+              value={x.prompt}
+              rows={2}
+              maxRows={6}
+              resizable={false}
+              maxLength={1000}
+              aria-label={`${name}: prompt`}
+              onChange={(e) => onChange({ prompt: e.target.value })}
+            />
+          </Field>
+          <Field label="Negative prompt">
+            <TextField
+              size="sm"
+              value={x.negative ?? model.negative}
+              maxLength={1000}
+              aria-label={`${name}: negative prompt`}
+              onChange={(e) => onChange({ negative: e.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 content-start gap-x-3 gap-y-3 sm:grid-cols-3 lg:grid-cols-2">
           {field("width", "Width", { min: 256, max: 4096, step: 64, unit: "px" })}
           {field("height", "Height", { min: 256, max: 4096, step: 64, unit: "px" })}
-          {field("steps", "Steps", { min: 1, max: 150, width: "w-20" })}
-          {field("guidance", "Guidance", { min: 0, max: 30, step: 0.5, width: "w-20" })}
+          {field("steps", "Steps", { min: 1, max: 150 })}
+          {field("guidance", "Guidance", { min: 0, max: 30, step: 0.5 })}
           {field("strength", "LoRA strength", { min: -4, max: 4, step: 0.05 })}
-          {field("seed", "Seed", { min: 0, max: 2 ** 31 - 1, width: "w-32" })}
+          {field("seed", "Seed", { min: 0, max: 2 ** 31 - 1 })}
         </div>
       </div>
     </li>
+  );
+}
+
+/** A small label over its control. */
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-2xs text-fg-3">{label}</span>
+      {children}
+    </div>
   );
 }

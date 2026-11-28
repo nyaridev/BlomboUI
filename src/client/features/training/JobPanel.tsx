@@ -121,7 +121,8 @@ export function JobPanel({
   return (
     // Laid out like a dataset: the job scrolls on the left, the picked part's settings on the right.
     <div className="flex h-full min-h-0 gap-6 max-lg:h-auto max-lg:flex-col">
-      <div className="scroll-quiet flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto max-lg:overflow-visible">
+      {/* Room at the sides, so outlines and focus rings at the edges aren't cut off by the scroll. */}
+      <div className="scroll-quiet -mx-2 flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-2 max-lg:overflow-visible">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-mono text-lg font-medium text-fg">{job.name}</h2>
           <StatusBadge status={status} />

@@ -33,4 +33,6 @@ Full spec: `docs/design-system.md`. Live reference: the Design Lab (`/lab`).
 
 **Copy.** Sentence case. Buttons say what happens. Errors say what to do next. In the UI it's *workflow*, *layout*, *profile*, *stage*; never *binding* or *manifest*.
 
+**No flavor text.** The owner's explicit rule: don't add explanatory sentences to the UI. Labels, buttons, values and errors only. No captions under headings, no "they show up here" lines, no file paths or how-it-works notes, no descriptions of what a control does next to the control (a `tip` on hover is the most a setting gets). An empty state is its title alone ("No logs yet"), plus a short next step only when there's an action to take. When unsure, leave the text out. This holds for every view, the Training tab above all.
+
 **Accessibility.** Visible focus (`focus-ring`), labels on icon-only controls, arrow keys in segmented/tabs/menus/selects, Enter/Escape in editable values. A modal layer that isn't a `Dialog` uses `useModalFocus`. A new text color token goes into `styles/contrast.test.ts` (4.5:1, hints 3:1, in every theme and accent).

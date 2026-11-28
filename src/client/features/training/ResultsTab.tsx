@@ -40,7 +40,6 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { JobSampleSettings } from "./JobSampleSettings";
-import { everyText } from "./jobFacts";
 import { useTrainingUi } from "./state";
 
 export function ResultsTab({
@@ -186,44 +185,31 @@ function Outputs({ job }: { job: TrainingJob }) {
           </Button>
         </div>
         {steps.length === 0 ? (
-          <EmptyState
-            icon="image"
-            title="No samples yet"
-            text={
-              sentSamples(job.job.settings).length
-                ? `The trainer makes samples ${everyText(job.job.settings.sampleEvery, job.job.settings.sampleEveryUnit)} (and Sample now makes some at once). They show up here.`
-                : "Add samples in Sample settings to see the LoRA as it trains."
-            }
-          />
+          <EmptyState icon="image" title="No samples yet" />
         ) : (
-          <>
-            <p className="text-xs text-fg-3">
-              Click a sample to open it; Ctrl + click two to compare them.
-            </p>
-            <div
-              className="grid gap-2"
-              // Columns share the width, but a lone prompt's samples don't grow past 13rem.
-              style={{ gridTemplateColumns: `4.5rem repeat(${columns}, minmax(0, 13rem))` }}
-            >
-              <span />
-              {Array.from({ length: columns }, (_, i) => (
-                <span key={i} title={prompts[i]} className="truncate text-xs text-fg-3">
-                  {prompts[i] ?? `Sample ${i + 1}`}
-                </span>
-              ))}
-              {steps.map((step) => (
-                <Row
-                  key={step}
-                  step={step}
-                  columns={columns}
-                  byCell={byCell}
-                  picks={picks}
-                  onOpen={open}
-                  onPick={pick}
-                />
-              ))}
-            </div>
-          </>
+          <div
+            className="grid gap-2"
+            // Columns share the width, but a lone prompt's samples don't grow past 13rem.
+            style={{ gridTemplateColumns: `4.5rem repeat(${columns}, minmax(0, 13rem))` }}
+          >
+            <span />
+            {Array.from({ length: columns }, (_, i) => (
+              <span key={i} title={prompts[i]} className="truncate text-xs text-fg-3">
+                {prompts[i] ?? `Sample ${i + 1}`}
+              </span>
+            ))}
+            {steps.map((step) => (
+              <Row
+                key={step}
+                step={step}
+                columns={columns}
+                byCell={byCell}
+                picks={picks}
+                onOpen={open}
+                onPick={pick}
+              />
+            ))}
+          </div>
         )}
         {picks.length ? (
           <div className="pointer-events-none sticky bottom-4 z-30 flex justify-center">

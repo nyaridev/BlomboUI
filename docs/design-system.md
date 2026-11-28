@@ -229,6 +229,7 @@ layout. Desktop classes stay as they are; the compact rules are `max-lg:` additi
 - Sentence case everywhere. Buttons say exactly what happens ("Create profile", "Unload models from VRAM").
 - Errors say what went wrong and what to do: "Add your API key in Settings → Civitai."
 - Name things the way people see them: *workflow*, *layout*, *profile*, *stage*, never *manifest* or *binding* in the UI .
+- No flavor text (the owner's rule): labels, buttons, values and errors only. No captions, explanations, file paths or "shows up here" lines on screen; a setting's explanation goes in its hover tip. Empty states are a title ("No logs yet"), with a short next step only when there's an action to take.
 - Toasts confirm in past tense: "Workflow saved", "Moved "Anime" to trash".
 - Times of day follow the OS clock (Windows' short time: "17:17" or "5:17 PM", whatever the browser's language) unless Settings → Appearance → Time format picks 24-hour or AM/PM: format them with `useClock()` from `lib/clock.ts` (`time`, `dateTime`), never `toLocaleTimeString` or a date's `toLocaleString`.
 

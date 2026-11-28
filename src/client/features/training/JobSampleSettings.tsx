@@ -144,7 +144,7 @@ export function JobSampleSettings({
           </ol>
         ) : (
           <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-fg-3">
-            No samples, so training never stops to make any.
+            No samples
           </p>
         )}
       </section>

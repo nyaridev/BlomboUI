@@ -275,16 +275,34 @@ export function DatasetSettingsForm({
           />
         </Row>
         <Row
-          label="Keep in memory"
-          tip="Encodes the images once before training instead of every step: faster, more system memory. Nothing is written to disk."
+          label="Cache latents"
+          tip="Encodes the images once before training instead of every step, and keeps them in memory: faster, more system memory."
           active={cached}
           note={s.cacheLatents && !cached ? "Off: random changes are on" : null}
         >
           <Switch
             checked={s.cacheLatents}
             onCheckedChange={(cacheLatents) => set({ cacheLatents })}
-            label="Keep in memory"
+            label="Cache latents"
             size="sm"
+          />
+        </Row>
+        <Row
+          label="Cache on disk"
+          tip={
+            s.cacheLatents
+              ? "Also saves them in a _latent_cache folder in the job's copy of the images, so a restart or Continue skips encoding. The library's images get none."
+              : "Turn on Cache latents to use it."
+          }
+          active={cached && s.cacheLatentsToDisk}
+          dim={!s.cacheLatents}
+        >
+          <Switch
+            checked={s.cacheLatents && s.cacheLatentsToDisk}
+            onCheckedChange={(cacheLatentsToDisk) => set({ cacheLatentsToDisk })}
+            label="Cache on disk"
+            size="sm"
+            disabled={!s.cacheLatents}
           />
         </Row>
         <Row

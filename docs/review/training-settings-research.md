@@ -1,6 +1,6 @@
 # Training settings: everything the pinned ai-toolkit can take
 
-Research for "every possible setting" in a training job (2026-11-28). **Built** the same day: the proposals not marked *Exp* (ADR-0023 → Update (20)), except cached text embeddings (ai-toolkit calls them experimental, and they write to disk), disk caches (the owner's call), focus masks (later), Hugging Face upload (the owner's call) and per-prompt sample settings (they work as typed flags). The source is the pinned ai-toolkit,
+Research for "every possible setting" in a training job (2026-11-28). Disk caches for latents were built as Cache on disk (Update (21)), in the job's copies only. **Built** the same day: the proposals not marked *Exp* (ADR-0023 → Update (20)), except cached text embeddings (ai-toolkit calls them experimental, and they write to disk), focus masks (later), Hugging Face upload (the owner's call) and per-prompt sample settings (they work as typed flags). The source is the pinned ai-toolkit,
 0.13.43 at 73c84b0, read from its code:
 
 - every option a LoRA run reads (`toolkit/config_modules.py`: `TrainConfig`, `NetworkConfig`, `ModelConfig`,

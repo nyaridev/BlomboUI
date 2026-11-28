@@ -43,7 +43,7 @@ const BASE_DATASET: Json = {
   default_caption: "",
   caption_ext: "txt",
   caption_dropout_rate: 0.05,
-  // Off on purpose: it would write cache folders into the dataset parts (ADR-0023 §3).
+  // Off unless a part's settings ask: it writes cache folders into the job's part (ADR-0023 §3).
   cache_latents_to_disk: false,
   is_reg: false,
   network_weight: 1,
@@ -101,8 +101,9 @@ export function datasetEntry(
     keep_tokens: s.keepTags,
     token_dropout_rate: s.tagDropout,
     flip_y: s.flipCopies,
-    // In memory only: nothing is written into the part (ADR-0023 §3).
+    // In memory, and on disk (`_latent_cache/` in the job's own copy) only when asked.
     cache_latents: cachesLatents(s),
+    cache_latents_to_disk: cachesLatents(s) && s.cacheLatentsToDisk,
     is_reg: s.regularization,
     random_crop: s.randomCrop,
     random_scale: s.randomCrop && s.randomScale,

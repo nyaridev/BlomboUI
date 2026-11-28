@@ -69,6 +69,9 @@ import { settingsProblem, startSettings } from "./config.ts";
 import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
 import { SettingsPresets } from "./settingspresets.ts";
 
+/** ai-toolkit's cache folders in a part (latents, text embeddings). */
+const CACHE_FOLDER = /[\\/]_(?:latent|t_e)_cache(?:[\\/]|$)/;
+
 /** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
 const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
 
@@ -602,6 +605,8 @@ export class TrainingJobs {
         recursive: true,
         errorOnExist: true,
         force: false,
+        // Images and captions only: ai-toolkit's caches build again.
+        filter: (src) => !CACHE_FOLDER.test(src),
       });
     await fs.mkdir(path.join(dir, "dataset"), { recursive: true });
     // Library parts get their folder when they're copied in; the others start empty.

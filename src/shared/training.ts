@@ -246,6 +246,12 @@ export const DatasetSettings = z.object({
    */
   cacheLatents: z.boolean().default(true),
   /**
+   * Also keep them on disk (`cache_latents_to_disk`), so a restart or Continue doesn't encode
+   * again: ai-toolkit writes `_latent_cache/` into the job's own copy of the part, never the
+   * library. Only with `cacheLatents`.
+   */
+  cacheLatentsToDisk: z.boolean().default(false),
+  /**
    * How often a caption is left out; null: the job's type's. Not `captionDropout`: older files
    * carry one from before it moved to the type, which isn't this dataset's choice.
    */

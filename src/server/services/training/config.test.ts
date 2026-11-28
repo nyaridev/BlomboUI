@@ -554,6 +554,13 @@ describe("datasetEntry", () => {
     expect(plain).not.toHaveProperty("trigger_word");
     expect(plain).not.toHaveProperty("random_triggers");
     expect(plain.cache_latents_to_disk).toBe(false);
+    // On disk only with caching on, and only when caching can happen.
+    const disk = (over: object) =>
+      datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
+        .cache_latents_to_disk;
+    expect(disk({ cacheLatentsToDisk: true })).toBe(true);
+    expect(disk({ cacheLatents: false, cacheLatentsToDisk: true })).toBe(false);
+    expect(disk({ cacheLatentsToDisk: true, randomFlip: true })).toBe(false);
     // Random changes and random crops: encoded every step.
     for (const over of [{ randomFlip: true }, { rotate: 5 }, { randomCrop: true }])
       expect(

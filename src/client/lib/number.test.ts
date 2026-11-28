@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decimalsOf, formatEta, parseNumberInput, snap } from "./number";
+import { cleanNumberText, decimalsOf, formatEta, parseNumberInput, snap } from "./number";
 
 describe("number helpers", () => {
   it("counts step decimals", () => {
@@ -18,9 +18,26 @@ describe("number helpers", () => {
 
   it("parses typed input, including small math", () => {
     expect(parseNumberInput("1,5")).toBe(1.5);
-    expect(parseNumberInput("512*2")).toBe(1024);
+    expect(parseNumberInput("-0.5")).toBe(-0.5);
+    expect(parseNumberInput(".5")).toBe(0.5);
+    expect(parseNumberInput("7.")).toBe(7);
+    expect(parseNumberInput("512*2")).toBeNull();
     expect(parseNumberInput("abc")).toBeNull();
     expect(parseNumberInput("")).toBeNull();
+    expect(parseNumberInput("-")).toBeNull();
+    expect(parseNumberInput(".")).toBeNull();
+  });
+
+  it("keeps only digits, one dot for decimal steps and a leading minus below zero", () => {
+    expect(cleanNumberText("12 px", 0, 1)).toBe("12");
+    expect(cleanNumberText("1e-4", 0, 0.0001)).toBe("14");
+    expect(cleanNumberText("0,0001", 0, 0.0001)).toBe("0.0001");
+    expect(cleanNumberText("1.2.3", 0, 0.1)).toBe("1.23");
+    expect(cleanNumberText("1.5", 0, 1)).toBe("15");
+    expect(cleanNumberText("-3", 0, 1)).toBe("3");
+    expect(cleanNumberText("-3", -10, 1)).toBe("-3");
+    expect(cleanNumberText("3-", -10, 1)).toBe("3");
+    expect(cleanNumberText("abc", 0, 1)).toBe("");
   });
 });
 

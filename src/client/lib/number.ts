@@ -29,45 +29,28 @@ export function formatNumber(value: number, step: number): string {
   return value.toFixed(decimalsOf(step));
 }
 
-/** Parse what a person typed: accepts "1,5" and simple math like "512*2" or "(832+64)/2". */
-export function parseNumberInput(text: string): number | null {
-  const src = text.trim().replace(",", ".").replace(/\s+/g, "");
-  if (!src || !/^[-+*/().\d]+$/.test(src)) return null;
-  let i = 0;
-  const peek = () => src[i];
-  const num = (): number => {
-    if (peek() === "(") {
-      i++;
-      const v = expr();
-      if (peek() !== ")") throw new Error("paren");
-      i++;
-      return v;
-    }
-    if (peek() === "-" || peek() === "+") {
-      const sign = src[i++] === "-" ? -1 : 1;
-      return sign * num();
-    }
-    const m = /^\d*\.?\d+|^\d+\.?/.exec(src.slice(i));
-    if (!m) throw new Error("number");
-    i += m[0].length;
-    return Number(m[0]);
-  };
-  const term = (): number => {
-    let v = num();
-    while (peek() === "*" || peek() === "/") v = src[i++] === "*" ? v * num() : v / num();
-    return v;
-  };
-  const expr = (): number => {
-    let v = term();
-    while (peek() === "+" || peek() === "-") v = src[i++] === "+" ? v + term() : v - term();
-    return v;
-  };
-  try {
-    const value = expr();
-    return i === src.length && Number.isFinite(value) ? value : null;
-  } catch {
-    return null;
+/**
+ * What a number box keeps of what's typed or pasted: digits, one dot (a comma becomes one) when
+ * the step has decimals, and a minus at the start when the box goes below zero. Letters, spaces
+ * and anything else are dropped.
+ */
+export function cleanNumberText(text: string, min: number, step: number): string {
+  const decimals = decimalsOf(step) > 0;
+  let out = "";
+  for (const ch of text.replace(/,/g, ".")) {
+    if (ch >= "0" && ch <= "9") out += ch;
+    else if (ch === "." && decimals && !out.includes(".")) out += ch;
+    else if (ch === "-" && min < 0 && out === "") out += ch;
   }
+  return out;
+}
+
+/** A typed number ("1,5" too), or null: an empty box (or "-", ".") keeps the value it had. */
+export function parseNumberInput(text: string): number | null {
+  const src = text.trim().replace(",", ".");
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(src)) return null;
+  const value = Number(src);
+  return Number.isFinite(value) ? value : null;
 }
 
 /** Time left for a download at its current speed ("3 min left"), or null. */

@@ -1,11 +1,12 @@
 /**
  * NumberField: a typed number input with steppers. Click to type or select text like any text
  * box (no drag to scrub: that's ScrubField); wheel changes the value while focused; arrows step
- * (Shift ×10). Tabbing in selects the whole number.
+ * (Shift ×10). Tabbing in selects the whole number. It takes only a number (`cleanNumberText`);
+ * left empty, it goes back to the value it had.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
-import { formatNumber, parseNumberInput, snap } from "@client/lib/number";
+import { cleanNumberText, formatNumber, parseNumberInput, snap } from "@client/lib/number";
 import { useEffect, useRef, useState } from "react";
 import type { NumberControlProps } from "./Slider";
 
@@ -26,6 +27,7 @@ export function NumberField({
   const [focused, setFocused] = useState(false);
   // A click puts the caret where you click; only keyboard focus selects the whole number.
   const pointer = useRef(false);
+  const cancelled = useRef(false);
 
   useEffect(() => {
     if (!focused) setText(formatNumber(value, step));
@@ -75,7 +77,7 @@ export function NumberField({
         aria-label={typeof label === "string" ? label : undefined}
         value={text}
         disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => setText(cleanNumberText(e.target.value, min, step))}
         onPointerDown={() => {
           pointer.current = true;
         }}
@@ -86,12 +88,15 @@ export function NumberField({
         }}
         onBlur={() => {
           setFocused(false);
-          commit();
+          if (cancelled.current) setText(formatNumber(value, step));
+          else commit();
+          cancelled.current = false;
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
           if (e.key === "Escape") {
-            setText(formatNumber(value, step));
+            // The blur that follows still sees the typed text: it mustn't commit it.
+            cancelled.current = true;
             e.currentTarget.blur();
           }
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {

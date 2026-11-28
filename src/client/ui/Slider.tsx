@@ -6,7 +6,7 @@
  * Both: arrows ±step, Shift ×10, PageUp/PageDown ×10, Home/End, double-click resets to default.
  */
 import { cn } from "@client/lib/cn";
-import { clamp, formatNumber, parseNumberInput, snap } from "@client/lib/number";
+import { clamp, cleanNumberText, formatNumber, parseNumberInput, snap } from "@client/lib/number";
 import {
   createContext,
   type KeyboardEvent,
@@ -62,6 +62,54 @@ function keyStep(
   }
 }
 
+/**
+ * The box a value is typed into: only a number goes in (`cleanNumberText`), Enter or leaving
+ * commits it, Esc cancels, and an empty box keeps the value it had.
+ */
+function TypedNumber({
+  value,
+  step,
+  min,
+  max,
+  onCommit,
+  onDone,
+  className,
+}: {
+  value: number;
+  step: number;
+  min: number;
+  max: number;
+  onCommit: (v: number) => void;
+  onDone: () => void;
+  className?: string;
+}) {
+  const [text, setText] = useState(() => formatNumber(value, step));
+  const cancelled = useRef(false);
+  return (
+    <input
+      autoFocus
+      inputMode="decimal"
+      value={text}
+      className={className}
+      onChange={(e) => setText(cleanNumberText(e.target.value, min, step))}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => {
+        const parsed = cancelled.current ? null : parseNumberInput(text);
+        if (parsed !== null) onCommit(snap(parsed, step, min, max));
+        onDone();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          // A blur may follow as the box goes: it mustn't commit what was typed.
+          cancelled.current = true;
+          onDone();
+        }
+      }}
+    />
+  );
+}
+
 /** Inline editable value: shows text, click to type, Enter commits, Esc cancels. */
 function ValueEdit({
   value,
@@ -86,23 +134,17 @@ function ValueEdit({
   const shown = format ? format(value) : formatNumber(value, step);
   if (editing) {
     return (
-      <input
-        autoFocus
-        defaultValue={formatNumber(value, step)}
+      <TypedNumber
+        value={value}
+        step={step}
+        min={min}
+        max={max}
+        onCommit={onCommit}
+        onDone={() => setEditing(false)}
         className={cn(
           "w-16 rounded-xs bg-field px-1 text-right font-mono text-xs text-fg outline outline-accent-ink tabular",
           className,
         )}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => {
-          const parsed = parseNumberInput(e.currentTarget.value);
-          if (parsed !== null) onCommit(snap(parsed, step, min, max));
-          setEditing(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") setEditing(false);
-        }}
       />
     );
   }
@@ -364,20 +406,14 @@ export function ScrubField({
         style={{ width: `${pct}%` }}
       />
       {editing ? (
-        <input
-          autoFocus
-          defaultValue={formatNumber(value, step)}
+        <TypedNumber
+          value={value}
+          step={step}
+          min={min}
+          max={max}
+          onCommit={onChange}
+          onDone={() => setEditing(false)}
           className="relative z-10 h-full w-full bg-transparent px-2.5 text-right font-mono text-sm text-fg outline-none tabular"
-          onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => {
-            const parsed = parseNumberInput(e.currentTarget.value);
-            if (parsed !== null) onChange(snap(parsed, step, min, max));
-            setEditing(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") setEditing(false);
-          }}
         />
       ) : (
         <>

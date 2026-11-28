@@ -69,13 +69,15 @@
     "sample": { "num_frames": 1, "fps": 16, "guidance_scale": 3.5, "sample_steps": 25 }
   },
   "tiers": [
-    { "id": "24gb", "label": "24 GB and up", "minVram": 23 },
+    { "id": "24gb", "label": "24 GB and up", "short": "24 GB", "minVram": 23 },
     {
       "id": "low",
       "label": "Under 24 GB",
+      "short": "16 GB",
       "minVram": 0,
       "settings": { "resolution": 512 },
       "config": { "model": { "layer_offloading_transformer_percent": 1 } }
     }
-  ]
+  ],
+  "concepts": { "character": {}, "style": {}, "concept": {} }
 }

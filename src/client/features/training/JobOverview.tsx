@@ -33,7 +33,7 @@ import {
 import { useState } from "react";
 import { revealJob } from "./JobPanel";
 import { JobSettingsForm } from "./JobSettingsForm";
-import { epochsLabel, jobDate, jobEpochs } from "./jobFacts";
+import { epochsLabel, jobDate, jobEpochs, jobSteps } from "./jobFacts";
 import { SettingsPresetsDialog } from "./SettingsPresetsDialog";
 import { useTrainingUi } from "./state";
 
@@ -150,12 +150,21 @@ export function JobOverview({
       <Panel>
         <StatStrip
           stats={[
-            {
-              icon: "steps",
-              label: "Steps",
-              value: settings.steps.toLocaleString(),
-              sub: epochs ? epochsLabel(epochs) : "No images yet",
-            },
+            settings.epochs !== null
+              ? {
+                  icon: "steps",
+                  label: "Epochs",
+                  value: settings.epochs.toLocaleString(),
+                  sub: images
+                    ? `${jobSteps(job, concept?.flipX).toLocaleString()} steps`
+                    : "No images yet",
+                }
+              : {
+                  icon: "steps",
+                  label: "Steps",
+                  value: settings.steps.toLocaleString(),
+                  sub: epochs ? epochsLabel(epochs) : "No images yet",
+                },
             {
               icon: "image",
               label: "Images",
@@ -278,7 +287,7 @@ export function JobOverview({
             labelWidth={110}
             items={[
               { label: "Model", value: preset?.label ?? job.job.preset },
-              { label: "Concept", value: concept?.label ?? job.job.concept },
+              { label: "Type", value: concept?.label ?? job.job.concept },
               baseModel.kind === "local"
                 ? {
                     label: "Base model",

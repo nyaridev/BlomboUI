@@ -9,6 +9,7 @@ import {
   imagesPerStep,
   type JobStatus,
   type TrainingJob,
+  trainSteps,
 } from "@shared/training";
 
 /** Images one epoch goes through. `flipX`: the concept's mirroring, for parts without settings. */
@@ -20,10 +21,30 @@ export function epochImages(job: TrainingJob, flipX: boolean | undefined): numbe
   );
 }
 
+/** The steps the job trains: its epochs in steps when it trains epochs (trainSteps). */
+export const jobSteps = (job: TrainingJob, flipX: boolean | undefined): number =>
+  trainSteps(job.job.settings, epochImages(job, flipX));
+
 /** The job's steps as epochs, or null without images. */
 export function jobEpochs(job: TrainingJob, flipX: boolean | undefined): number | null {
   const seen = epochImages(job, flipX);
-  return seen ? (job.job.settings.steps * imagesPerStep(job.job.settings)) / seen : null;
+  return seen ? (jobSteps(job, flipX) * imagesPerStep(job.job.settings)) / seen : null;
+}
+
+/**
+ * How long a job trains, for its list row: "2,000 steps · 3.3 epochs", or for a job that trains
+ * epochs "10 epochs · 4,150 steps" ("10 epochs" without images).
+ */
+export function lengthText(job: TrainingJob, flipX: boolean | undefined): string {
+  const { epochs } = job.job.settings;
+  const seen = epochImages(job, flipX);
+  const steps = `${jobSteps(job, flipX).toLocaleString()} steps`;
+  if (epochs !== null)
+    return seen
+      ? `${epochs} epoch${epochs === 1 ? "" : "s"} · ${steps}`
+      : `${epochs} epoch${epochs === 1 ? "" : "s"}`;
+  const e = jobEpochs(job, flipX);
+  return e ? `${steps} · ${epochsText(e)}` : steps;
 }
 
 /** 3.3, 12 (a tenth under 10, whole above). */

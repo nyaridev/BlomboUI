@@ -20,6 +20,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { configValue } from "../../../shared/aitk.ts";
 import type {
   JobPart,
   JobProgress,
@@ -484,6 +485,9 @@ export class TrainingRunner extends Emitter<Events> {
       jobDir: ref.dir,
       controlDb,
     });
+    // Epochs became steps in the config (trainSteps), from the parts it trains.
+    const total =
+      Number(configValue(config.config.process[0] ?? {}, "train.steps")) || job.settings.steps;
     const configFile = path.join(logs, "config.json");
     await writeJsonAtomic(configFile, config);
     const logFile = path.join(logs, "log.txt");
@@ -546,7 +550,7 @@ export class TrainingRunner extends Emitter<Events> {
       profileId: ref.profileId,
       pid,
       startedAt: Date.now(),
-      total: job.settings.steps,
+      total,
     };
     await writeJsonAtomic(this.activeFile(), this.active);
     this.activeJob = await this.opts.jobs.patch(ref.dir, {
@@ -561,7 +565,7 @@ export class TrainingRunner extends Emitter<Events> {
     this.activeParts = parts;
     this.progress = {
       step: 0,
-      totalSteps: job.settings.steps,
+      totalSteps: total,
       speed: "",
       info: "Starting",
       stopping: null,

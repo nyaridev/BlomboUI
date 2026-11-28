@@ -61,6 +61,8 @@ export function SettingsPresetsDialog({
           id: same?.id,
           name: name.trim(),
           model: job.job.preset,
+          tier: job.job.tier,
+          concept: job.job.concept,
           settings: job.job.settings,
         }),
       same ? `Replaced “${same.name}”` : `Saved “${name.trim()}”`,

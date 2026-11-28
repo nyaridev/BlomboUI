@@ -314,7 +314,7 @@ exports[`buildAitkConfig > chroma 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > chroma · object 1`] = `
+exports[`buildAitkConfig > chroma · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -404,13 +404,13 @@ exports[`buildAitkConfig > chroma · object 1`] = `
           "sampler": "flowmatch",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -951,7 +951,7 @@ exports[`buildAitkConfig > flux2_klein_4b 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > flux2_klein_4b · object 1`] = `
+exports[`buildAitkConfig > flux2_klein_4b · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -1044,13 +1044,13 @@ exports[`buildAitkConfig > flux2_klein_4b · object 1`] = `
           "sampler": "flowmatch",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -1588,7 +1588,7 @@ exports[`buildAitkConfig > krea2 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > krea2 · object 1`] = `
+exports[`buildAitkConfig > krea2 · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -1678,13 +1678,13 @@ exports[`buildAitkConfig > krea2 · object 1`] = `
           "sampler": "flowmatch",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -2235,7 +2235,7 @@ exports[`buildAitkConfig > moss_image 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > moss_image · object 1`] = `
+exports[`buildAitkConfig > moss_image · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -2333,13 +2333,13 @@ exports[`buildAitkConfig > moss_image · object 1`] = `
           "sampler": "flowmatch",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -2722,7 +2722,7 @@ exports[`buildAitkConfig > sd15 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > sd15 · object 1`] = `
+exports[`buildAitkConfig > sd15 · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -2812,13 +2812,13 @@ exports[`buildAitkConfig > sd15 · object 1`] = `
           "sampler": "ddpm",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -3193,7 +3193,7 @@ exports[`buildAitkConfig > sdxl 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > sdxl · object 1`] = `
+exports[`buildAitkConfig > sdxl · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -3283,13 +3283,13 @@ exports[`buildAitkConfig > sdxl · object 1`] = `
           "sampler": "ddpm",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -3833,7 +3833,7 @@ exports[`buildAitkConfig > wan22_14b 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > wan22_14b · object 1`] = `
+exports[`buildAitkConfig > wan22_14b · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -3929,13 +3929,13 @@ exports[`buildAitkConfig > wan22_14b · object 1`] = `
           "sampler": "flowmatch",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,
@@ -4478,7 +4478,7 @@ exports[`buildAitkConfig > zimage 1`] = `
 }
 `;
 
-exports[`buildAitkConfig > zimage · object 1`] = `
+exports[`buildAitkConfig > zimage · concept 1`] = `
 {
   "config": {
     "name": "blmb_test_v1",
@@ -4569,13 +4569,13 @@ exports[`buildAitkConfig > zimage · object 1`] = `
           "sampler": "flowmatch",
           "samples": [
             {
-              "prompt": "[trigger] on a wooden table, studio lighting",
+              "prompt": "a woman in a park, [trigger]",
             },
             {
-              "prompt": "a person holding [trigger], outdoors",
+              "prompt": "an old man in a kitchen, [trigger]",
             },
             {
-              "prompt": "[trigger] on a shelf in a cozy room",
+              "prompt": "a knight in armor on a hill, [trigger]",
             },
           ],
           "seed": 42,

@@ -99,11 +99,18 @@ export function mergeConfig(base: Json, over: Json): Json {
  * The process config a job of this preset starts from, before its own settings: the base, the
  * preset's, its tier's, and for a local base model the preset's `pick.config`.
  */
-export function processDefaults(preset: TrainingPreset, tier: string | null, local: boolean): Json {
-  const shaped = mergeConfig(
+export function processDefaults(
+  preset: TrainingPreset,
+  tier: string | null,
+  local: boolean,
+  concept: string | null = null,
+): Json {
+  // ai-toolkit's base, the model's, its LoRA type's, then its tier's (what fits the GPU).
+  const typed = mergeConfig(
     mergeConfig(BASE_PROCESS, preset.config),
-    preset.tiers.find((t) => t.id === tier)?.config ?? {},
+    (concept && preset.concepts[concept]?.config) || {},
   );
+  const shaped = mergeConfig(typed, preset.tiers.find((t) => t.id === tier)?.config ?? {});
   return local ? mergeConfig(shaped, preset.pick.config) : shaped;
 }
 

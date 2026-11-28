@@ -15,7 +15,7 @@ import type { TrainingConcept, TrainingJob } from "@shared/training";
 import { Fragment, useState } from "react";
 import { GroupHeader } from "./GroupHeader";
 import { queuePlace, revealJob, StatusBadge } from "./JobPanel";
-import { epochsText, type JobGroup, jobDate, jobEpochs } from "./jobFacts";
+import { type JobGroup, jobDate, lengthText } from "./jobFacts";
 import { StopJobDialog, stopJob, stopNeedsQuestion } from "./StopJobDialog";
 import { useTrainingUi } from "./state";
 
@@ -109,10 +109,10 @@ export function JobList({
               </li>
             ) : null}
             {(collapsed[`jobs:${g.id}`] ? [] : g.jobs).map((j) => {
-              const { status, settings } = j.job;
+              const { status } = j.job;
               const p = j.progress;
               const place = status === "queued" ? placeOf(j.name) : null;
-              const epochs = jobEpochs(j, concepts.find((c) => c.id === j.job.concept)?.flipX);
+              const flipX = concepts.find((c) => c.id === j.job.concept)?.flipX;
               return (
                 <li key={j.name}>
                   <button
@@ -150,7 +150,7 @@ export function JobList({
                           : // How far a run got while it runs (or just stopped), else what it trains.
                             p && status !== "draft" && status !== "done"
                             ? `${p.step} / ${p.totalSteps} steps`
-                            : `${settings.steps} steps${epochs ? ` · ${epochsText(epochs)}` : ""}`}
+                            : lengthText(j, flipX)}
                       </span>
                       <span className="truncate text-2xs text-fg-4 tabular">
                         {jobDate(j.job.createdAt)}

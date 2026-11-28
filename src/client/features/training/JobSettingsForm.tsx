@@ -27,10 +27,11 @@ import {
   type TrainingConcept,
   type TrainingJob,
   type TrainingPreset,
+  trainSteps,
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
 import { Row, Section } from "./DatasetSettings";
-import { epochImages, roundEpochs } from "./jobFacts";
+import { epochImages, epochsLabel } from "./jobFacts";
 
 type Key = keyof JobSettings;
 type KeysOf<T> = { [K in Key]: JobSettings[K] extends T ? K : never }[Key];
@@ -137,7 +138,7 @@ export function JobSettingsForm({
 
   // What a setting left to the model comes to.
   const model = preset
-    ? processDefaults(preset, job.job.tier, job.job.baseModel.kind === "local")
+    ? processDefaults(preset, job.job.tier, job.job.baseModel.kind === "local", job.job.concept)
     : {};
   const modelValue = <T,>(at: string, fallback: T): T => (configValue(model, at) as T) ?? fallback;
   const ddpm = configValue(model, "train.noise_scheduler") === "ddpm";
@@ -287,6 +288,7 @@ export function JobSettingsForm({
   const ema = draft.ema ?? modelValue("train.ema_config.use_ema", false);
   const dop = draft.dop ?? modelValue("train.diff_output_preservation", false);
   const perStep = imagesPerStep(draft);
+  const byEpochs = draft.epochs !== null;
   const epochs = seen ? (draft.steps * perStep) / seen : null;
 
   if (part === "samples")
@@ -380,28 +382,49 @@ export function JobSettingsForm({
       <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5 max-xl:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-5">
           <Section title="Steps" icon="steps">
-            {num("steps", "Steps", "How many times the LoRA is updated.", {
-              fallback: draft.steps,
-              min: 1,
-              max: 200_000,
-              step: 50,
-            })}
             <Row
-              label="Epochs"
-              tip="Another way to set the steps: how many times every image (with its repeats) is seen."
-              note={seen ? `${seen.toLocaleString()} images an epoch` : "No images yet"}
+              label="Train for"
+              tip="Steps: how many times the LoRA is updated. Epochs: how many times every image, with its repeats, is seen; they become steps from the datasets on each start."
+              note={
+                byEpochs
+                  ? seen
+                    ? `${trainSteps(draft, seen).toLocaleString()} steps`
+                    : "No images yet"
+                  : epochs
+                    ? epochsLabel(epochs)
+                    : null
+              }
             >
-              <NumberField
-                label="Epochs"
-                value={epochs ? roundEpochs(epochs) : 0}
-                min={0.1}
-                max={100_000}
-                step={0.1}
-                size="sm"
-                className="w-28"
-                disabled={!seen}
-                onChange={(v) => set({ steps: Math.max(1, Math.round((v * seen) / perStep)) })}
-              />
+              <span className="flex items-center gap-1">
+                <NumberField
+                  label="Train for"
+                  value={byEpochs ? (draft.epochs ?? 1) : draft.steps}
+                  min={1}
+                  max={byEpochs ? 10_000 : 200_000}
+                  step={byEpochs ? 1 : 50}
+                  size="sm"
+                  className="w-24"
+                  onChange={(v) => set(byEpochs ? { epochs: v } : { steps: v })}
+                />
+                <Select<EveryUnit>
+                  size="sm"
+                  label="Train for: steps or epochs"
+                  value={byEpochs ? "epochs" : "steps"}
+                  options={EVERY_OPTIONS}
+                  onChange={(u) =>
+                    // Switching keeps about the same length.
+                    u === "epochs"
+                      ? !byEpochs &&
+                        set({
+                          epochs: seen
+                            ? Math.max(1, Math.round((draft.steps * perStep) / seen))
+                            : 10,
+                        })
+                      : byEpochs && set({ steps: trainSteps(draft, seen), epochs: null })
+                  }
+                  className="w-24"
+                />
+              </span>
             </Row>
             {num(
               "batchSize",

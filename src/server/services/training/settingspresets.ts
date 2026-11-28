@@ -63,6 +63,8 @@ export class SettingsPresets {
       id: over?.id ?? freeId(body.name, list),
       name: body.name.trim(),
       model: body.model ?? null,
+      tier: body.tier ?? null,
+      concept: body.concept ?? null,
       settings: body.settings,
       savedAt: new Date().toISOString(),
     };
@@ -87,6 +89,8 @@ export class SettingsPresets {
         format: "blombo.training-preset/1",
         name: p.name,
         model: p.model,
+        tier: p.tier,
+        concept: p.concept,
         settings: p.settings,
       },
     };
@@ -110,7 +114,7 @@ export class SettingsPresets {
     const taken = new Set(list.map((p) => p.name.toLowerCase()));
     let name = data.name;
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${data.name.slice(0, 74)} (${n})`;
-    return this.save({ name, model: data.model, settings: data.settings });
+    return this.save({ ...data, name });
   }
 }
 

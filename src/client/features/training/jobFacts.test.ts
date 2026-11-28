@@ -19,7 +19,7 @@ const job = (over: { createdAt?: string; name?: string; mirror?: boolean; status
     job: {
       createdAt: over.createdAt ?? "2026-11-27T10:00:00.000Z",
       status: over.status ?? "draft",
-      settings: { steps: 300, batchSize: 1 },
+      settings: { steps: 300, batchSize: 1, gradientAccumulation: null, epochs: null },
     },
     parts: [
       {

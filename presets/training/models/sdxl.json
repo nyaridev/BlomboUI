@@ -31,5 +31,6 @@
     "model": { "arch": "sdxl", "quantize": false, "quantize_te": false },
     "train": { "noise_scheduler": "ddpm" },
     "sample": { "sampler": "ddpm", "guidance_scale": 6 }
-  }
+  },
+  "concepts": { "character": {}, "style": {}, "concept": {} }
 }

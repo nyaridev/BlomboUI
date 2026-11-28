@@ -9,7 +9,7 @@
  * saves into <job>/output/ while the LoRA files carry the job's name (`<name>_000000250.safetensors`).
  */
 
-import { BASE_PROCESS, type Json, mergeConfig } from "../../../shared/aitk.ts";
+import { type Json, mergeConfig, processDefaults } from "../../../shared/aitk.ts";
 import {
   type DatasetSettings,
   epochImageCount,
@@ -21,6 +21,7 @@ import {
   type TrainingPreset,
   type TrainingTier,
   trainingResolution,
+  trainSteps,
 } from "../../../shared/training.ts";
 
 export { mergeConfig };
@@ -103,8 +104,9 @@ export function startSettings(
 ): JobSettings {
   return {
     ...preset.defaults,
-    ...tier?.settings,
     samplePrompts: concept.samplePrompts,
+    ...preset.concepts[concept.id]?.settings,
+    ...tier?.settings,
     ...overrides,
   };
 }
@@ -228,10 +230,7 @@ export function buildAitkConfig({
           },
         })
       : {};
-  const shaped = mergeConfig(
-    mergeConfig(mergeConfig(BASE_PROCESS, preset.config), tier?.config ?? {}),
-    files,
-  );
+  const shaped = mergeConfig(processDefaults(preset, job.tier, false, concept.id), files);
   // The concept's timestep bias, under the job's settings (which win where they're set).
   const process = mergeConfig(shaped, {
     training_folder: jobDir,
@@ -246,7 +245,7 @@ export function buildAitkConfig({
     train: {
       content_or_style: concept.contentOrStyle,
       batch_size: s.batchSize,
-      steps: s.steps,
+      steps: trainSteps(s, seen),
       lr: s.lr,
       disable_sampling: s.samplePrompts.length === 0,
     },

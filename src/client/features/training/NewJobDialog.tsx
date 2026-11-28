@@ -1,11 +1,14 @@
 /**
- * New training job (ADR-0023 §6): a name (its folder and its LoRA's name), the model preset,
- * a base model (files from the models folders, picked as cards, with a text encoder and VAE
- * where the preset takes them, or the preset's Hugging Face repo; Get base model downloads
- * them), the concept, a trigger word (required by some concepts), steps, and the dataset parts. A part is a library dataset, copied into
+ * New training job (ADR-0023 §6): a name (its folder and its LoRA's name), the preset (one list:
+ * each model on each of its VRAM tiers, "Krea 2 [16 GB]", then the user's saved presets, which
+ * bring their model, tier, type and settings), how long it trains (steps, or epochs that become
+ * steps from its datasets on each start), a base model (files from the models folders, picked as
+ * cards, with a text encoder and VAE where the preset takes them, or the preset's Hugging Face
+ * repo; Get base model downloads them), the LoRA type (character, style, concept), a trigger word
+ * (required by some types) and the dataset parts. A part is a library dataset, copied into
  * `dataset/<name>_<repeats>/` when the job first starts, or an empty folder of that name to drop
- * images and captions into. The rest of the settings come from the preset, the sample prompts
- * from the concept, unless a saved training preset is picked (Settings): then all of them.
+ * images and captions into. The rest of the settings come from the model preset and its tuning
+ * for the type, the sample prompts from the type.
  *
  * Clone (`cloneFrom`) starts from a job's settings under the next free `_vN` name, keeps its
  * base model unless another is picked, and copies its dataset/ folders instead of making parts.
@@ -27,12 +30,14 @@ import {
 import {
   type BaseModelPick,
   DEFAULT_CONCEPT,
+  type EveryUnit,
   JobName,
   type JobSettings,
   type LocalFilePick,
   nextVersionName,
   PartName,
   pickTier,
+  presetChoices,
   type TrainingConcept,
   type TrainingDataset,
   type TrainingJob,
@@ -98,6 +103,10 @@ export function NewJobDialog({
   const [name, setName] = useState(() => (cloneFrom ? nextVersionName(cloneFrom.name, taken) : ""));
   const [presetId, setPresetId] = useState(source?.preset ?? presets[0]?.id ?? "");
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+  // A training preset the user saved (SettingsPresetsDialog): its model, tier, type and settings.
+  const savedPresets = useSettingsPresets().data ?? [];
+  const [savedId, setSavedId] = useState("");
+  const saved = savedPresets.find((p) => p.id === savedId);
   const hfRepo = preset?.sources.includes("hf") ? preset.hfRepo : null;
   const [from, setFrom] = useState<From>(() => fromFor(preset, source?.preset));
   const [files, setFiles] = useState<Record<Role, LocalFilePick | null>>({
@@ -115,16 +124,57 @@ export function NewJobDialog({
   const concept = concepts.find((c) => c.id === conceptId);
   const [trigger, setTrigger] = useState(source?.triggerWord ?? "");
   const needsTrigger = !!concept?.triggerRequired && !trigger.trim();
-  const [steps, setSteps] = useState<number | null>(source?.settings.steps ?? null);
-  // A training preset the user saved (SettingsPresetsDialog): all of its settings.
-  const savedPresets = useSettingsPresets().data ?? [];
-  const [savedId, setSavedId] = useState("");
-  const saved = savedPresets.find((p) => p.id === savedId);
+  // How long it trains: steps, or epochs (steps from its datasets on each start). Null: the
+  // picked preset's.
+  const [length, setLength] = useState<{ unit: EveryUnit; n: number } | null>(() =>
+    source
+      ? source.settings.epochs !== null
+        ? { unit: "epochs", n: source.settings.epochs }
+        : { unit: "steps", n: source.settings.steps }
+      : null,
+  );
+  const presetSettings = saved?.settings ?? (preset ? { ...preset.defaults, epochs: null } : null);
+  const shownLength =
+    length ??
+    (presetSettings?.epochs != null
+      ? { unit: "epochs" as const, n: presetSettings.epochs }
+      : { unit: "steps" as const, n: presetSettings?.steps ?? 1000 });
   // None to start with: datasets can be added on the job too.
   const [parts, setParts] = useState<PartRow[]>([]);
   const editPart = (key: number, patch: Partial<PartRow>) =>
     setParts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const [saving, setSaving] = useState(false);
+
+  // The preset list: each model on each of its tiers, then the user's saved presets.
+  const choices = presetChoices(presets);
+  const choose = (id: string, tier: string | null) => {
+    // Files picked for another model don't fit this one.
+    if (id !== presetId) {
+      setFrom(
+        fromFor(
+          presets.find((p) => p.id === id),
+          source?.preset,
+        ),
+      );
+      setFiles({ model: null, textEncoder: null, vae: null });
+    }
+    setPresetId(id);
+    setTierId(tier);
+  };
+  const pickPreset = (value: string) => {
+    const mine = savedPresets.find((p) => `saved:${p.id}` === value);
+    if (mine?.model) {
+      choose(mine.model, mine.tier);
+      if (mine.concept && concepts.some((c) => c.id === mine.concept)) setConceptId(mine.concept);
+      setSavedId(mine.id);
+    } else {
+      const [id = "", tier = ""] = value.split(":");
+      choose(id, tier || null);
+      setSavedId("");
+    }
+    // The length comes with the preset.
+    setLength(null);
+  };
 
   const baseModel: BaseModelPick | undefined =
     from === "hf" && hfRepo
@@ -192,7 +242,12 @@ export function NewJobDialog({
               repeats: p.repeats,
               dataset: p.dataset === EMPTY ? undefined : p.dataset,
             })),
-        settings: { ...(saved?.settings ?? kept), ...(steps ? { steps } : {}) },
+        settings: {
+          ...(saved?.settings ?? kept),
+          ...(shownLength.unit === "epochs"
+            ? { epochs: shownLength.n }
+            : { steps: shownLength.n, epochs: null }),
+        },
         cloneOf: cloneFrom?.name,
       });
       await queryClient.invalidateQueries({ queryKey: ["training"] });
@@ -210,11 +265,6 @@ export function NewJobDialog({
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={cloneFrom ? `Clone ${cloneFrom.name}` : "New training job"}
-      description={
-        cloneFrom
-          ? "A new job with these settings and a copy of its dataset folders. Its LoRAs, samples and logs stay where they are."
-          : "Makes a folder for the job in your training folder, with logs/, output/ and a dataset/ folder for each part."
-      }
       width={560}
       footer={
         <>
@@ -234,11 +284,7 @@ export function NewJobDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <Field
-          label="Name"
-          hint="The folder's name and the LoRA's file name, like minecraft_style_k2_v1"
-          error={nameError}
-        >
+        <Field label="Name" error={nameError}>
           {(id) => (
             <TextField
               id={id}
@@ -251,63 +297,55 @@ export function NewJobDialog({
           )}
         </Field>
         <div className="grid grid-cols-2 gap-3 max-lg:grid-cols-1">
-          <Field label="Model">
+          <Field label="Preset">
             <Select<string>
-              value={preset?.id ?? ""}
-              onChange={(id) => {
-                setPresetId(id);
-                setTierId(id === source?.preset ? source.tier : null);
-                // Files picked for another model don't fit this one.
-                setFrom(
-                  fromFor(
-                    presets.find((p) => p.id === id),
-                    source?.preset,
-                  ),
-                );
-                setFiles({ model: null, textEncoder: null, vae: null });
-              }}
-              options={presets.map((p) => ({ value: p.id, label: p.label }))}
-            />
-          </Field>
-          <Field label="Steps" hint={`${preset?.defaults.steps ?? ""} by default`}>
-            <NumberField
-              value={steps ?? saved?.settings.steps ?? preset?.defaults.steps ?? 1000}
-              onChange={setSteps}
-              min={10}
-              max={200_000}
-              step={10}
-              label="Steps"
-            />
-          </Field>
-        </div>
-        {savedPresets.length ? (
-          <Field label="Settings">
-            <Select<string>
-              label="Settings"
-              value={savedId}
-              onChange={setSavedId}
+              label="Preset"
+              value={saved ? `saved:${saved.id}` : `${preset?.id ?? ""}:${tier?.id ?? ""}`}
+              onChange={pickPreset}
               options={[
-                {
-                  value: "",
-                  label: cloneFrom ? `Same as ${cloneFrom.name}` : "The model's defaults",
-                },
-                ...savedPresets.map((p) => ({ value: p.id, label: p.name })),
+                ...choices.map((c) => ({
+                  value: `${c.preset.id}:${c.tier?.id ?? ""}`,
+                  label: c.label,
+                  group: "Built-in",
+                })),
+                ...savedPresets.map((p) => ({
+                  value: `saved:${p.id}`,
+                  label: p.name,
+                  group: "Yours",
+                  disabled: !presets.some((m) => m.id === p.model),
+                })),
               ]}
             />
           </Field>
-        ) : null}
+          <Field label="Train for">
+            <span className="flex gap-1.5">
+              <NumberField
+                value={shownLength.n}
+                onChange={(n) => setLength({ ...shownLength, n })}
+                min={1}
+                max={shownLength.unit === "epochs" ? 10_000 : 200_000}
+                step={shownLength.unit === "epochs" ? 1 : 10}
+                label="Train for"
+                className="min-w-0 flex-1"
+              />
+              <Select<EveryUnit>
+                label="Steps or epochs"
+                value={shownLength.unit}
+                onChange={(unit) =>
+                  setLength({ unit, n: unit === "epochs" ? 10 : (presetSettings?.steps ?? 1000) })
+                }
+                options={[
+                  { value: "steps", label: "Steps" },
+                  { value: "epochs", label: "Epochs" },
+                ]}
+                className="w-28"
+              />
+            </span>
+          </Field>
+        </div>
         {preset ? (
           <Field
             label="Base model"
-            hint={
-              from === "hf"
-                ? `${hfRepo} from Hugging Face, downloaded on the job's first start`
-                : from === "same"
-                  ? source?.baseModel.kind === "local"
-                    ? source.baseModel.path
-                    : source?.baseModel.repo
-                  : "Files from your models folders. Get base model downloads what's missing."
-            }
             action={
               preset.parts.length ? (
                 <Button size="sm" variant="ghost" icon="download" onClick={() => setGetting(true)}>
@@ -339,7 +377,6 @@ export function NewJobDialog({
             {preset.pick.textEncoder ? (
               <ModelField
                 label="Text encoder"
-                hint="Optional: without one, ai-toolkit downloads its own"
                 spec={specOf(preset, "textEncoder")}
                 value={files.textEncoder}
                 onChange={(textEncoder) => setFiles((f) => ({ ...f, textEncoder }))}
@@ -350,7 +387,6 @@ export function NewJobDialog({
             {preset.pick.vae ? (
               <ModelField
                 label="VAE"
-                hint="Optional: without one, ai-toolkit downloads its own"
                 spec={specOf(preset, "vae")}
                 value={files.vae}
                 onChange={(vae) => setFiles((f) => ({ ...f, vae }))}
@@ -371,43 +407,16 @@ export function NewJobDialog({
             }}
           />
         ) : null}
-        {preset && tier ? (
-          <Field
-            label="GPU memory"
-            hint={
-              vram === null
-                ? "Your GPU's memory isn't known yet, so the smallest is picked"
-                : `Your GPU has ${Math.round(vram)} GB. A smaller size trains at a lower resolution, and may run slower`
-            }
-          >
-            <Select<string>
-              value={tier.id}
-              onChange={setTierId}
-              options={tiers.map((t) => ({
-                value: t.id,
-                label: t.label,
-                hint: `${t.settings.resolution ?? preset.defaults.resolution} px`,
-              }))}
-            />
-          </Field>
-        ) : null}
-        <Field label="Concept" hint={concept?.description}>
+        <Field label="Type">
           <Segmented<string>
             value={conceptId}
             onChange={setConceptId}
             options={concepts.map((c) => ({ value: c.id, label: c.label }))}
-            label="Concept"
+            label="Type"
             full
           />
         </Field>
-        <Field
-          label="Trigger word"
-          hint={
-            concept?.triggerRequired
-              ? `${concept.label} LoRAs need one: the word that calls the LoRA up in a prompt`
-              : "Optional: goes into captions and sample prompts as [trigger]"
-          }
-        >
+        <Field label="Trigger word" hint={needsTrigger ? "Required" : undefined}>
           {(id) => (
             <TextField
               id={id}
@@ -418,7 +427,7 @@ export function NewJobDialog({
           )}
         </Field>
         {cloneFrom ? (
-          <Field label="Dataset" hint="Copied from the job you clone">
+          <Field label="Datasets">
             <ul className="flex flex-col gap-1 rounded-md bg-sunken px-3 py-2 font-mono text-xs text-fg-2">
               {cloneFrom.parts.length ? (
                 cloneFrom.parts.map((p) => (
@@ -436,10 +445,7 @@ export function NewJobDialog({
             </ul>
           </Field>
         ) : (
-          <Field
-            label="Datasets"
-            hint="Optional: add them on the job later too. Each is a folder, dataset/<name>_<repeats>: a library dataset, copied in when the job starts, or an empty folder to fill in Explorer. A part with 100 repeats comes up twice as often as one with 50. A job trains only once it has images."
-          >
+          <Field label="Datasets">
             <div className="flex flex-col gap-2">
               {parts.map((p, i) => (
                 <div key={p.key} className="flex flex-wrap items-center gap-2">

@@ -400,6 +400,11 @@ export const JobSettings = z.object({
   /** What `saveEvery` and `sampleEvery` count; epochs become steps in the config (`everySteps`). */
   saveEveryUnit: z.enum(EVERY_UNITS).default("steps"),
   sampleEveryUnit: z.enum(EVERY_UNITS).default("steps"),
+  /**
+   * Train this many epochs instead of `steps` (null: train `steps`). They become steps from the
+   * job's datasets on each start (`trainSteps`), so adding a dataset makes the run longer.
+   */
+  epochs: unset(z.number().int().min(1).max(10_000)),
   samplePrompts: z.array(z.string().trim().min(1).max(1000)).max(20),
   optimizer: unset(z.enum(OPTIMIZERS)),
   weightDecay: unset(z.number().min(0).max(1)),
@@ -461,6 +466,16 @@ export function everySteps(
   return Math.max(1, Math.round((n * epochImages) / imagesPerStep(s)));
 }
 
+/** The steps a job trains: its `epochs` in steps when set and it has images, else `steps`. */
+export function trainSteps(
+  s: Pick<JobSettings, "steps" | "epochs" | "batchSize" | "gradientAccumulation">,
+  epochImages: number,
+): number {
+  return s.epochs !== null && epochImages > 0
+    ? everySteps(s.epochs, "epochs", epochImages, s)
+    : s.steps;
+}
+
 /** What fixes the LoRA's shape: a job that has trained can't change them (its checkpoints). */
 export const SHAPE_SETTINGS = ["networkType", "rank", "alpha", "lokrFactor"] as const;
 
@@ -474,8 +489,12 @@ export const DEFAULT_CONCEPT = "character";
 export const TrainingJobFile = z.object({
   version: z.literal(1).default(1),
   preset: z.string().min(1),
-  /** A concept id from presets/training/concepts.json. */
-  concept: z.string().min(1).default(DEFAULT_CONCEPT),
+  /** A concept id from presets/training/concepts.json ("object" became "concept"). */
+  concept: z
+    .string()
+    .min(1)
+    .default(DEFAULT_CONCEPT)
+    .transform((c) => (c === "object" ? "concept" : c)),
   baseModel: BaseModel,
   triggerWord: z.string().trim().max(80).default(""),
   /** The preset's VRAM tier id, or null (a preset without tiers). */
@@ -604,8 +623,10 @@ export type RevealJobBody = z.input<typeof RevealJobBody>;
 export const SettingsPreset = z.object({
   id: z.string().min(1).max(60),
   name: z.string().trim().min(1).max(80),
-  /** The model preset it was saved from (sd15, sdxl…): a hint, since rates differ per model. */
+  /** The model preset, tier and LoRA type it was saved from: picking it in New job sets them. */
   model: z.string().nullable().default(null),
+  tier: z.string().nullable().default(null),
+  concept: z.string().nullable().default(null),
   settings: JobSettings,
   savedAt: z.string(),
 });
@@ -623,6 +644,8 @@ export const SettingsPresetExport = z.object({
   format: z.literal("blombo.training-preset/1"),
   name: SettingsPreset.shape.name,
   model: SettingsPreset.shape.model,
+  tier: SettingsPreset.shape.tier,
+  concept: SettingsPreset.shape.concept,
   settings: JobSettings,
 });
 export type SettingsPresetExport = z.infer<typeof SettingsPresetExport>;
@@ -632,6 +655,8 @@ export const SaveSettingsPresetBody = z.object({
   id: SettingsPreset.shape.id.optional(),
   name: SettingsPreset.shape.name,
   model: SettingsPreset.shape.model,
+  tier: SettingsPreset.shape.tier,
+  concept: SettingsPreset.shape.concept,
   settings: JobSettings,
 });
 export type SaveSettingsPresetBody = z.infer<typeof SaveSettingsPresetBody>;
@@ -664,6 +689,8 @@ export const TrainingTier = z.object({
   label: z.string(),
   /** GPU memory in GiB, as the stats report it (a 16 GB card reads about 15.9). */
   minVram: z.number().min(0),
+  /** The card size New job's preset list names a smaller tier by ("Krea 2 [16 GB]"). */
+  short: z.string().optional(),
   settings: JobSettings.pick({ resolution: true }).partial().default({}),
   config: z.record(z.string(), z.unknown()).default({}),
 });
@@ -730,6 +757,13 @@ export type TrainingPartStatus = z.infer<typeof TrainingPartStatus>;
 export const PartsQueued = z.object({ queued: z.number().int() });
 export type PartsQueued = z.infer<typeof PartsQueued>;
 
+/** A model preset's tuning for one LoRA type (`TrainingPreset.concepts`). */
+export const PresetTuning = z.object({
+  settings: JobSettings.partial().default({}),
+  config: z.record(z.string(), z.unknown()).default({}),
+});
+export type PresetTuning = z.infer<typeof PresetTuning>;
+
 export const TrainingPreset = z.object({
   id: z.string(),
   label: z.string(),
@@ -767,8 +801,36 @@ export const TrainingPreset = z.object({
   config: z.record(z.string(), z.unknown()).default({}),
   /** VRAM tiers, biggest first; none where ai-toolkit has nothing to change (SD 1.5, SDXL). */
   tiers: z.array(TrainingTier).default([]),
+  /**
+   * Tuning per LoRA type, by concept id (character, style, concept): settings over `defaults`
+   * and config over `config`; a tier's still win, since they're what fits the GPU.
+   */
+  concepts: z.record(z.string(), PresetTuning).default({}),
 });
 export type TrainingPreset = z.infer<typeof TrainingPreset>;
+
+/** One entry of New job's preset list: a model preset on one of its tiers ("Krea 2 [16 GB]"). */
+export interface PresetChoice {
+  /** "krea2:low", or the model's id without tiers. */
+  id: string;
+  preset: TrainingPreset;
+  tier: TrainingTier | null;
+  label: string;
+}
+
+export function presetChoices(presets: TrainingPreset[]): PresetChoice[] {
+  return presets.flatMap((p): PresetChoice[] =>
+    p.tiers.length
+      ? p.tiers.map((t, i) => ({
+          id: `${p.id}:${t.id}`,
+          preset: p,
+          tier: t,
+          // The biggest tier is the model's plain name.
+          label: i === 0 ? p.label : `${p.label} [${t.short ?? t.label}]`,
+        }))
+      : [{ id: p.id, preset: p, tier: null, label: p.label }],
+  );
+}
 
 /**
  * What a job trains (presets/training/concepts.json, ADR-0023 §4): only settings the pinned

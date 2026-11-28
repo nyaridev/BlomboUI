@@ -8,16 +8,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { configValue, processDefaults } from "../../../shared/aitk.ts";
 import { salvage } from "../../../shared/salvage.ts";
 import {
   DatasetSettings,
   DEFAULT_CONCEPT,
   JobSettings,
   pickTier,
+  presetChoices,
   TrainingConcept,
   TrainingJobFile,
   TrainingPreset,
   TrainingTier,
+  trainSteps,
 } from "../../../shared/training.ts";
 import {
   buildAitkConfig,
@@ -350,7 +353,69 @@ describe("pickTier", () => {
       const sizes = preset.tiers.map((t) => t.minVram);
       expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
       expect(sizes.at(-1)).toBe(0);
+      expect(preset.tiers.every((t) => t.short)).toBe(true);
     }
+  });
+});
+
+describe("presets per LoRA type", () => {
+  const krea = presets.find((p) => p.id === "krea2");
+  const character = concepts.find((c) => c.id === "character");
+  if (!krea || !character) throw new Error("no krea2 or character");
+
+  it("lists each model on each of its tiers, the biggest by the model's name", () => {
+    const labels = presetChoices(presets).map((c) => c.label);
+    expect(labels).toContain("Krea 2");
+    expect(labels).toContain("Krea 2 [16 GB]");
+    expect(labels).toContain("SD 1.5");
+    // Every preset has a section for each type, so they can be tuned.
+    for (const p of presets)
+      expect(Object.keys(p.concepts).sort()).toEqual(concepts.map((c) => c.id).sort());
+  });
+
+  it("starts a job from the model, its type's tuning, then its tier, then what was asked", () => {
+    const tuned = TrainingPreset.parse({
+      ...krea,
+      concepts: { character: { settings: { rank: 16, resolution: 768, lr: 0.0002 } } },
+    });
+    const low = tuned.tiers.find((t) => t.id === "low") ?? null;
+    expect(startSettings(tuned, character, { lr: 0.0003 }, low)).toMatchObject({
+      rank: 16,
+      // The tier is what fits the GPU, so it wins over the type's resolution.
+      resolution: 512,
+      lr: 0.0003,
+      samplePrompts: character.samplePrompts,
+    });
+  });
+
+  it("puts a type's config between the model's and the tier's", () => {
+    const tuned = TrainingPreset.parse({
+      ...krea,
+      concepts: {
+        character: { config: { train: { timestep_type: "sigmoid" }, model: { low_vram: false } } },
+      },
+    });
+    const config = processDefaults(tuned, "low", false, "character");
+    expect(configValue(config, "train.timestep_type")).toBe("sigmoid");
+    expect(configValue(config, "model.layer_offloading")).toBe(true);
+    expect(configValue(processDefaults(tuned, "low", false, "style"), "train.timestep_type")).toBe(
+      "linear",
+    );
+  });
+
+  it("trains epochs as steps from the datasets, and reads an old object job as a concept", () => {
+    const s = { steps: 2000, epochs: 10, batchSize: 2, gradientAccumulation: null };
+    expect(trainSteps(s, 40)).toBe(200);
+    expect(trainSteps(s, 0)).toBe(2000);
+    expect(trainSteps({ ...s, epochs: null }, 40)).toBe(2000);
+    const job = TrainingJobFile.parse({
+      preset: "sd15",
+      concept: "object",
+      baseModel: { kind: "hf", repo: "a/b" },
+      settings: startSettings(krea, character, {}),
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    expect(job.concept).toBe("concept");
   });
 });
 

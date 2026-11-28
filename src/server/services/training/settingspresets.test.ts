@@ -27,14 +27,28 @@ const settings = JobSettings.parse({
 describe("SettingsPresets", () => {
   it("saves, replaces by id, exports, imports and deletes", async () => {
     expect(await presets.list()).toEqual([]);
-    const a = await presets.save({ name: "Faces SDXL", model: "sdxl", settings });
+    const a = await presets.save({
+      name: "Faces SDXL",
+      model: "sdxl",
+      tier: null,
+      concept: "style",
+      settings,
+    });
     expect(a).toMatchObject({ id: "faces-sdxl", name: "Faces SDXL", model: "sdxl" });
-    const again = await presets.save({ name: "Faces SDXL", model: "sdxl", settings });
+    const again = await presets.save({
+      name: "Faces SDXL",
+      model: "sdxl",
+      tier: null,
+      concept: "style",
+      settings,
+    });
     expect(again.id).toBe("faces-sdxl-2");
     await presets.save({
       id: a.id,
       name: "Faces SDXL",
       model: "sdxl",
+      tier: null,
+      concept: "style",
       settings: { ...settings, steps: 2000 },
     });
     expect((await presets.list()).map((p) => [p.id, p.settings.steps])).toEqual([
@@ -47,7 +61,7 @@ describe("SettingsPresets", () => {
     expect(out.file).toMatchObject({ format: "blombo.training-preset/1", name: "Faces SDXL" });
     // A name already taken gets a number; the settings come along as saved.
     const imported = await presets.import(JSON.parse(JSON.stringify(out.file)));
-    expect(imported).toMatchObject({ name: "Faces SDXL (2)", model: "sdxl" });
+    expect(imported).toMatchObject({ name: "Faces SDXL (2)", model: "sdxl", concept: "style" });
     expect(imported.settings.steps).toBe(2000);
 
     await expect(presets.import({ hello: "world" })).rejects.toThrow(/isn't a BlomboUI/);

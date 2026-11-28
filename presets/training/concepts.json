@@ -28,17 +28,17 @@
     ]
   },
   {
-    "id": "object",
-    "label": "Object",
-    "description": "A thing, a creature or an idea that isn't a person. Leans on high-noise steps, where shape and composition are learned.",
+    "id": "concept",
+    "label": "Concept",
+    "description": "A pose, an action, an expression or a situation, on anyone. Leans on high-noise steps, where shape and composition are learned.",
     "contentOrStyle": "content",
     "captionDropout": 0.05,
     "flipX": false,
     "triggerRequired": true,
     "samplePrompts": [
-      "[trigger] on a wooden table, studio lighting",
-      "a person holding [trigger], outdoors",
-      "[trigger] on a shelf in a cozy room"
+      "a woman in a park, [trigger]",
+      "an old man in a kitchen, [trigger]",
+      "a knight in armor on a hill, [trigger]"
     ]
   }
 ]

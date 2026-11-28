@@ -49,10 +49,11 @@
     "sample": { "sample_steps": 30 }
   },
   "tiers": [
-    { "id": "16gb", "label": "16 GB and up", "minVram": 15 },
+    { "id": "16gb", "label": "16 GB and up", "short": "16 GB", "minVram": 15 },
     {
       "id": "8gb",
       "label": "Under 16 GB",
+      "short": "8 GB",
       "minVram": 0,
       "settings": { "resolution": 512 },
       "config": {
@@ -63,5 +64,6 @@
         }
       }
     }
-  ]
+  ],
+  "concepts": { "character": {}, "style": {}, "concept": {} }
 }

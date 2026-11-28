@@ -74,18 +74,10 @@ export function JobPartSettings({
             ) : null
           }
         >
-          Part settings
+          Dataset settings
         </SectionTitle>
         <span className="font-mono text-sm text-fg">{part.name}</span>
-        <p className="text-2xs text-fg-3">
-          {lock
-            ? lock
-            : own
-              ? "This job's own settings; the dataset's stay as they are."
-              : part.dataset
-                ? `Settings from the dataset ${part.dataset}. A change here is for this job only.`
-                : "The defaults. A change here is for this job only."}
-        </p>
+        {lock ? <p className="text-2xs text-fg-3">{lock}</p> : null}
       </div>
       <DatasetSettingsForm settings={draft} images={part.images} disabled={!!lock} onChange={set} />
     </div>

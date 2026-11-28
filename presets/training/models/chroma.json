@@ -38,7 +38,8 @@
     "sample": { "sample_steps": 25 }
   },
   "tiers": [
-    { "id": "24gb", "label": "24 GB and up", "minVram": 23 },
-    { "id": "low", "label": "Under 24 GB", "minVram": 0, "settings": { "resolution": 512 } }
-  ]
+    { "id": "24gb", "label": "24 GB and up", "short": "24 GB", "minVram": 23 },
+    { "id": "low", "label": "Under 24 GB", "short": "16 GB", "minVram": 0, "settings": { "resolution": 512 } }
+  ],
+  "concepts": { "character": {}, "style": {}, "concept": {} }
 }

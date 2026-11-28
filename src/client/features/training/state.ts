@@ -10,8 +10,8 @@ import { create } from "zustand";
 export type TrainingMode = "jobs" | "datasets";
 export type JobTab = "training" | "results" | "curves" | "log";
 export type DatasetView = "grid" | "one" | "duplicates" | "removed";
-/** The Results tab's views: what the run made, or how samples are made. */
-export type ResultsView = "outputs" | "samples";
+/** The Results tab's views: how samples are made, the sample pictures, the LoRAs. */
+export type ResultsView = "settings" | "samples" | "loras";
 
 interface TrainingUi {
   mode: TrainingMode;
@@ -51,7 +51,7 @@ const START = {
 export const useTrainingUi = create<TrainingUi>((set) => ({
   ...START,
   saveOnStop: true,
-  resultsView: "outputs",
+  resultsView: "samples",
   setResultsView: (resultsView) => set({ resultsView }),
   setSaveOnStop: (saveOnStop) => set({ saveOnStop }),
   toggleGroup: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),

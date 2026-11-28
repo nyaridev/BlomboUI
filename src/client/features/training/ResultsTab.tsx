@@ -1,11 +1,11 @@
 /**
- * A job's Results tab (ADR-0023 §6), in two views. Sample settings: how samples are made and the
- * samples (JobSampleSettings). Samples and LoRAs: the sample pictures in a grid, steps down
- * (newest first) and samples across, each opening in the image viewer, where the arrows step
- * through that sample's pictures; Ctrl, ⌘ or Shift + click (or a picture's corner box) picks two
- * to compare. Below, every LoRA the job saved (the final one first): the ones ai-toolkit still
- * keeps with Save to LoRAs (into loras/trained/<job>/) and Try in Generate, the others without.
- * New files arrive as `training.files` messages, which refresh it.
+ * A job's Results tab (ADR-0023 §6), in three views. Sample settings: how samples are made and the
+ * samples (JobSampleSettings). Samples: the sample pictures in a grid, steps down (newest first)
+ * and samples across, each opening in the image viewer, where the arrows step through that
+ * sample's pictures; Ctrl, ⌘ or Shift + click (or a picture's corner box) picks two to compare.
+ * LoRAs: every LoRA the job saved (the final one first), the ones ai-toolkit still keeps with Save
+ * to LoRAs (into loras/trained/<job>/) and Try in Generate, the others without. New files arrive
+ * as `training.files` messages, which refresh it.
  */
 import { tryTrainedLora } from "@client/features/generate/applySettings";
 import { Icon } from "@client/icons/Icon";
@@ -31,6 +31,7 @@ import {
 import {
   fillTrigger,
   sentSamples,
+  type TrainingCheckpoint,
   type TrainingConcept,
   type TrainingJob,
   type TrainingPreset,
@@ -55,27 +56,43 @@ export function ResultsTab({
   const setView = useTrainingUi((s) => s.setResultsView);
   return (
     <div className="flex flex-col gap-4">
-      <Segmented
-        size="sm"
-        label="Results view"
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "samples", label: "Sample settings" },
-          { value: "outputs", label: "Samples and LoRAs" },
-        ]}
-        className="self-start"
-      />
-      {view === "samples" ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          size="sm"
+          label="Results view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "settings", label: "Sample settings" },
+            { value: "samples", label: "Samples" },
+            { value: "loras", label: "LoRAs" },
+          ]}
+        />
+        {view === "settings" ? null : (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="folder-open"
+            onClick={() =>
+              void api
+                .revealTrainingJob(job.name, "output")
+                .catch((e: Error) => toast(e.message, "error"))
+            }
+          >
+            Open output folder
+          </Button>
+        )}
+      </div>
+      {view === "settings" ? (
         <JobSampleSettings key={job.name} job={job} preset={preset} concept={concept} />
       ) : (
-        <Outputs job={job} />
+        <Outputs job={job} part={view} />
       )}
     </div>
   );
 }
 
-function Outputs({ job }: { job: TrainingJob }) {
+function Outputs({ job, part }: { job: TrainingJob; part: "samples" | "loras" }) {
   const results = useTrainingResults(job.name);
   const [viewing, setViewing] = useState<{ images: ViewerImage[]; index: number } | null>(null);
   const [copying, setCopying] = useState<string | null>(null);
@@ -166,24 +183,36 @@ function Outputs({ job }: { job: TrainingJob }) {
       </Notice>
     );
 
+  if (part === "loras")
+    return (
+      <section className="flex flex-col gap-2">
+        {data.checkpoints.length ? (
+          <Panel className="divide-y divide-line">
+            {data.checkpoints.map((c) => (
+              <LoraRow
+                key={c.file}
+                c={c}
+                busy={copying}
+                canSave={!!data.lorasFolder}
+                onSave={() => void copy(c.file)}
+                onTry={() => void tryIt(c.file, c.saved)}
+              />
+            ))}
+          </Panel>
+        ) : (
+          <EmptyState icon="layers" title="No LoRAs yet" />
+        )}
+        {data.lorasFolder ? null : (
+          <p className="text-xs text-fg-3">
+            Add a models folder (Settings → Folders) to save LoRAs.
+          </p>
+        )}
+      </section>
+    );
+
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="label-caps text-fg-3">Sample pictures</h3>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="folder-open"
-            onClick={() =>
-              void api
-                .revealTrainingJob(job.name, "output")
-                .catch((e: Error) => toast(e.message, "error"))
-            }
-          >
-            Open output folder
-          </Button>
-        </div>
         {steps.length === 0 ? (
           <EmptyState icon="image" title="No samples yet" />
         ) : (
@@ -232,70 +261,6 @@ function Outputs({ job }: { job: TrainingJob }) {
         ) : null}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="label-caps text-fg-3">LoRAs</h3>
-        {data.checkpoints.length ? (
-          <Panel className="divide-y divide-line">
-            {data.checkpoints.map((c) => (
-              <div
-                key={c.file}
-                className="flex min-h-11 flex-wrap items-center gap-3 px-3 py-2 text-sm"
-              >
-                <Icon name="layers" size={14} className={c.exists ? "text-fg-3" : "text-fg-4"} />
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate font-mono",
-                    c.exists ? "text-fg" : "text-fg-4",
-                  )}
-                >
-                  {c.file}
-                </span>
-                <span className={cn("text-xs tabular", c.exists ? "text-fg-3" : "text-fg-4")}>
-                  {c.step === null ? "Final" : `Step ${c.step}`}
-                  {c.size !== null ? ` · ${formatBytes(c.size)}` : " · not kept"}
-                </span>
-                {c.exists ? (
-                  <>
-                    {c.saved ? (
-                      <Badge tone="success">
-                        <Icon name="check" size={12} /> Saved
-                      </Badge>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon="save"
-                        loading={copying === c.file}
-                        disabled={!data.lorasFolder || !!copying}
-                        onClick={() => void copy(c.file)}
-                      >
-                        Save to LoRAs
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon="generate"
-                      disabled={!data.lorasFolder || !!copying}
-                      onClick={() => void tryIt(c.file, c.saved)}
-                    >
-                      Try in Generate
-                    </Button>
-                  </>
-                ) : null}
-              </div>
-            ))}
-          </Panel>
-        ) : (
-          <p className="text-xs text-fg-3">No LoRAs yet</p>
-        )}
-        {data.lorasFolder ? null : (
-          <p className="text-xs text-fg-3">
-            Add a models folder (Settings → Folders) to save LoRAs.
-          </p>
-        )}
-      </section>
-
       {viewing ? (
         <ImageViewer
           images={viewing.images}
@@ -311,6 +276,62 @@ function Outputs({ job }: { job: TrainingJob }) {
           b={side(picks[1], picks[0], "B")}
           onClose={() => setComparing(false)}
         />
+      ) : null}
+    </div>
+  );
+}
+
+function LoraRow({
+  c,
+  busy,
+  canSave,
+  onSave,
+  onTry,
+}: {
+  c: TrainingCheckpoint;
+  busy: string | null;
+  canSave: boolean;
+  onSave: () => void;
+  onTry: () => void;
+}) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-3 px-3 py-2 text-sm">
+      <Icon name="layers" size={14} className={c.exists ? "text-fg-3" : "text-fg-4"} />
+      <span className={cn("min-w-0 flex-1 truncate font-mono", c.exists ? "text-fg" : "text-fg-4")}>
+        {c.file}
+      </span>
+      <span className={cn("text-xs tabular", c.exists ? "text-fg-3" : "text-fg-4")}>
+        {c.step === null ? "Final" : `Step ${c.step}`}
+        {c.size !== null ? ` · ${formatBytes(c.size)}` : " · not kept"}
+      </span>
+      {c.exists ? (
+        <>
+          {c.saved ? (
+            <Badge tone="success">
+              <Icon name="check" size={12} /> Saved
+            </Badge>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="save"
+              loading={busy === c.file}
+              disabled={!canSave || !!busy}
+              onClick={onSave}
+            >
+              Save to LoRAs
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="generate"
+            disabled={!canSave || !!busy}
+            onClick={onTry}
+          >
+            Try in Generate
+          </Button>
+        </>
       ) : null}
     </div>
   );

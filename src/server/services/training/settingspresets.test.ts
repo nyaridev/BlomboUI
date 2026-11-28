@@ -21,7 +21,7 @@ const settings = JobSettings.parse({
   resolution: 1024,
   saveEvery: 250,
   sampleEvery: 250,
-  samplePrompts: ["[trigger] a portrait"],
+  samples: [{ id: "a", prompt: "[trigger] a portrait", seed: 5 }],
 });
 
 describe("SettingsPresets", () => {
@@ -63,6 +63,7 @@ describe("SettingsPresets", () => {
     const imported = await presets.import(JSON.parse(JSON.stringify(out.file)));
     expect(imported).toMatchObject({ name: "Faces SDXL (2)", model: "sdxl", concept: "style" });
     expect(imported.settings.steps).toBe(2000);
+    expect(imported.settings.samples).toEqual(settings.samples);
 
     await expect(presets.import({ hello: "world" })).rejects.toThrow(/isn't a BlomboUI/);
     await presets.remove(again.id);
@@ -86,6 +87,46 @@ describe("SettingsPresets", () => {
     const list = await presets.list();
     expect(list.map((p) => p.id)).toEqual(["ok"]);
     expect(list[0]?.settings.saveEveryUnit).toBe("steps");
+  });
+
+  it("reads presets saved and exported before samples had their own settings", async () => {
+    const { samples: _, ...rest } = settings;
+    const before = {
+      ...rest,
+      samplePrompts: ["[trigger] a portrait", "[trigger] a castle"],
+      sampleSeed: 9,
+      negativePrompt: "blurry",
+    };
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        format: "blombo.training-presets/1",
+        presets: [
+          { id: "old", name: "Old", settings: before, savedAt: "2026-11-01T00:00:00.000Z" },
+        ],
+      }),
+    );
+    const [old] = await presets.list();
+    expect(old?.settings.samples.map((x) => [x.prompt, x.seed, x.negative])).toEqual([
+      ["[trigger] a portrait", 9, "blurry"],
+      ["[trigger] a castle", 10, "blurry"],
+    ]);
+    const imported = await presets.import({
+      format: "blombo.training-preset/1",
+      name: "Exported before",
+      model: null,
+      tier: null,
+      concept: null,
+      settings: before,
+    });
+    expect(imported.settings.samples.map((x) => x.prompt)).toEqual([
+      "[trigger] a portrait",
+      "[trigger] a castle",
+    ]);
+    // Saved again in the new shape.
+    const saved = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(saved.presets[1].settings).not.toHaveProperty("samplePrompts");
+    expect(saved.presets[1].settings.samples).toHaveLength(2);
   });
 
   it("applies a preset to a trained job without changing its LoRA's shape", () => {

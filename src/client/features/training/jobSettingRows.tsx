@@ -35,6 +35,18 @@ const OPTIONAL = new Set(
   ),
 );
 
+/** Save every / Sample every's number in the other unit, for about the same interval. */
+export function convertEvery(
+  value: number,
+  unit: EveryUnit,
+  to: EveryUnit,
+  seen: number,
+  s: Pick<JobSettings, "batchSize" | "gradientAccumulation">,
+): number {
+  if (to === "steps") return everySteps(value, unit, seen, s);
+  return seen ? Math.max(1, Math.round((value * imagesPerStep(s)) / seen)) : 1;
+}
+
 export const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
@@ -250,12 +262,7 @@ export function useSettingRows(
     const unit = draft[unitKey];
     const value = draft[k];
     // Switching keeps about the same interval.
-    const convert = (to: EveryUnit) =>
-      to === "steps"
-        ? everySteps(value, unit, seen, draft)
-        : seen
-          ? Math.max(1, Math.round((value * imagesPerStep(draft)) / seen))
-          : 1;
+    const convert = (to: EveryUnit) => convertEvery(value, unit, to, seen, draft);
     return (
       <Row
         key={k}

@@ -1,30 +1,42 @@
 /**
- * How a job's samples are made, at the top of its Results tab (ADR-0023 → Updates (16), (20),
+ * How a job's samples are made, the Results tab's Sample settings (ADR-0023 → Updates (16), (20),
  * (22)): when (every, from step, first and on every start), guidance rescale and the file format
  * for all of them, then the samples, each with its own prompt, negative prompt, size, steps,
  * guidance, LoRA strength and seed. None by default, and then the run never stops to sample. A
  * new sample copies the last one; the first takes the LoRA type's first prompt and the model's
- * values. Dragged by their handle into another order. Rows from `useSettingRows`.
+ * values. Dragged by their handle into another order. Drafts and saving from `useSettingRows`.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { DRAG_LIFT, moveItem, type Sortable, useSortableRow } from "@client/lib/sortable";
-import { Button, IconButton, NumberField, SectionTitle, TextArea, TextField } from "@client/ui";
-import type {
+import {
+  Button,
+  IconButton,
+  NumberField,
+  SectionTitle,
+  Select,
+  Switch,
+  TextArea,
+  TextField,
+} from "@client/ui";
+import {
+  type EveryUnit,
+  everySteps,
   SAMPLE_FORMATS,
-  SampleSpec,
-  TrainingConcept,
-  TrainingJob,
-  TrainingPreset,
+  type SampleSpec,
+  type TrainingConcept,
+  type TrainingJob,
+  type TrainingPreset,
 } from "@shared/training";
 import type { ReactNode } from "react";
-import { useSettingRows } from "./jobSettingRows";
+import { convertEvery, EVERY_OPTIONS, useSettingRows } from "./jobSettingRows";
 
 const FORMAT_LABELS: Record<(typeof SAMPLE_FORMATS)[number], string> = {
   jpg: "JPEG",
   png: "PNG",
   webp: "WebP",
 };
+const FORMAT_OPTIONS = SAMPLE_FORMATS.map((value) => ({ value, label: FORMAT_LABELS[value] }));
 
 /** ai-toolkit's limit is ours: `JobSettings.samples`. */
 const MAX_SAMPLES = 20;
@@ -42,7 +54,7 @@ export function JobSampleSettings({
   concept: TrainingConcept | undefined;
 }) {
   const r = useSettingRows(job, preset, concept);
-  const { draft, set, num, toggle, choice, every, modelValue, facts } = r;
+  const { draft, set, reset, modelValue, facts, seen } = r;
   const samples = draft.samples;
   const model: SampleValues = {
     prompt: concept?.samplePrompts[0] ?? "",
@@ -63,55 +75,126 @@ export function JobSampleSettings({
     setSamples([...samples, { ...(last ?? model), id: crypto.randomUUID().slice(0, 8) }]);
   };
 
+  const unit = draft.sampleEveryUnit;
+  const startStep = modelValue("sample.sample_start_step", 0);
+  const format = modelValue<(typeof SAMPLE_FORMATS)[number]>("sample.format", "jpg");
+  const rescale = modelValue("sample.guidance_rescale", 0);
+  const skipFirst = modelValue("train.skip_first_sample", false);
+  const onStart = modelValue("train.force_first_sample", false);
+
   return (
     // Locked while the job runs or once it's done; the reason shows on hover.
     <fieldset
       disabled={!!r.lock}
       title={r.lock ?? undefined}
-      className="flex min-w-0 flex-col gap-3 disabled:opacity-60"
+      className="flex min-w-0 flex-col gap-4 disabled:opacity-60"
     >
       <section className="flex flex-col gap-2">
         <SectionTitle icon="settings">Sampling</SectionTitle>
-        <div className="grid grid-cols-1 rounded-lg border border-line bg-surface py-1 md:grid-cols-2 xl:grid-cols-3">
-          {every(
-            "sampleEvery",
-            "sampleEveryUnit",
-            "Every",
-            "Makes the samples every this many steps or epochs.",
-          )}
-          {num("sampleStartStep", "From step", "No samples before this step.", {
-            fallback: modelValue("sample.sample_start_step", 0),
-            min: 0,
-            max: 200_000,
-            step: 50,
-          })}
-          {toggle(
-            "skipFirstSample",
-            "Skip the first samples",
-            "No samples before training starts.",
-            modelValue("train.skip_first_sample", false),
-          )}
-          {toggle(
-            "sampleOnStart",
-            "Sample on every start",
-            "Samples when Continue starts it again too, so changed samples show at once.",
-            modelValue("train.force_first_sample", false),
-          )}
-          {facts.ddpm
-            ? num(
-                "guidanceRescale",
-                "Guidance rescale",
-                "Tones down the washed-out look strong guidance gives.",
-                { fallback: modelValue("sample.guidance_rescale", 0), min: 0, max: 1, step: 0.05 },
-              )
-            : null}
-          {choice(
-            "sampleFormat",
-            "Format",
-            "The sample pictures' file format.",
-            FORMAT_LABELS,
-            modelValue("sample.format", "jpg"),
-          )}
+        <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
+            <Field
+              label="Every"
+              tip="Makes the samples every this many steps or epochs."
+              className="col-span-2 md:col-span-1"
+              note={
+                unit === "epochs" && seen
+                  ? `${everySteps(draft.sampleEvery, unit, seen, draft).toLocaleString()} steps`
+                  : null
+              }
+            >
+              <span className="flex gap-1">
+                <NumberField
+                  label="Sample every"
+                  value={draft.sampleEvery}
+                  min={1}
+                  max={unit === "epochs" ? 10_000 : 200_000}
+                  step={unit === "epochs" ? 1 : 50}
+                  size="sm"
+                  className="min-w-0 flex-1"
+                  onChange={(v) => set({ sampleEvery: v })}
+                />
+                <Select<EveryUnit>
+                  size="sm"
+                  label="Sample every: steps or epochs"
+                  value={unit}
+                  options={EVERY_OPTIONS}
+                  onChange={(u) =>
+                    u !== unit &&
+                    set({
+                      sampleEveryUnit: u,
+                      sampleEvery: convertEvery(draft.sampleEvery, unit, u, seen, draft),
+                    })
+                  }
+                  className="w-24"
+                />
+              </span>
+            </Field>
+            <Field
+              label="From step"
+              tip="No samples before this step."
+              reset={reset("sampleStartStep", String(startStep))}
+            >
+              <NumberField
+                label="From step"
+                value={draft.sampleStartStep ?? startStep}
+                min={0}
+                max={200_000}
+                step={50}
+                size="sm"
+                className="w-full"
+                onChange={(v) => set({ sampleStartStep: v })}
+              />
+            </Field>
+            <Field
+              label="Format"
+              tip="The sample pictures' file format."
+              reset={reset("sampleFormat", FORMAT_LABELS[format])}
+            >
+              <Select
+                size="sm"
+                label="Format"
+                value={draft.sampleFormat ?? format}
+                options={FORMAT_OPTIONS}
+                onChange={(v) => set({ sampleFormat: v })}
+                className="w-full"
+              />
+            </Field>
+            {facts.ddpm ? (
+              <Field
+                label="Guidance rescale"
+                tip="Tones down the washed-out look strong guidance gives."
+                reset={reset("guidanceRescale", String(rescale))}
+              >
+                <NumberField
+                  label="Guidance rescale"
+                  value={draft.guidanceRescale ?? rescale}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  size="sm"
+                  className="w-full"
+                  onChange={(v) => set({ guidanceRescale: v })}
+                />
+              </Field>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <Toggle
+              label="Skip the first samples"
+              tip="No samples before training starts."
+              checked={draft.skipFirstSample ?? skipFirst}
+              onChange={(v) => set({ skipFirstSample: v })}
+              reset={reset("skipFirstSample", skipFirst ? "on" : "off")}
+            />
+            <Toggle
+              label="Sample on every start"
+              tip="Samples when Continue starts it again too, so changed samples show at once."
+              checked={draft.sampleOnStart ?? onStart}
+              onChange={(v) => set({ sampleOnStart: v })}
+              reset={reset("sampleOnStart", onStart ? "on" : "off")}
+            />
+          </div>
         </div>
       </section>
 
@@ -158,6 +241,56 @@ export function JobSampleSettings({
   );
 }
 
+/** A small label (and the button that hands it back to the model) over its control. */
+function Field({
+  label,
+  tip,
+  note,
+  reset,
+  className,
+  children,
+}: {
+  label: string;
+  tip?: string;
+  note?: string | null;
+  reset?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", className)} title={tip}>
+      <span className="flex h-4 items-center gap-1.5 text-2xs text-fg-3">
+        {label}
+        {note ? <span className="text-fg-4 tabular">{note}</span> : null}
+        {reset ? <span className="ml-auto">{reset}</span> : null}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function Toggle({
+  label,
+  tip,
+  checked,
+  onChange,
+  reset,
+}: {
+  label: string;
+  tip: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  reset: ReactNode;
+}) {
+  return (
+    <span className="flex items-center gap-2" title={tip}>
+      <Switch checked={checked} onCheckedChange={onChange} label={label} size="sm" />
+      <span className={cn("text-xs", checked ? "text-fg" : "text-fg-2")}>{label}</span>
+      {reset}
+    </span>
+  );
+}
+
 function SampleCard({
   sample: x,
   index,
@@ -197,54 +330,50 @@ function SampleCard({
     <li
       ref={sortable.ref}
       className={cn(
-        "flex flex-col rounded-lg border border-line bg-surface transition-[box-shadow] duration-150",
+        "flex gap-2 rounded-lg border border-line bg-surface p-2 transition-[box-shadow] duration-150",
         sortable.dragging && DRAG_LIFT,
       )}
     >
-      <div className="flex items-center gap-1.5 border-b border-line py-1 pr-1.5 pl-1">
-        <button
-          type="button"
-          aria-label={`Drag ${name} to reorder`}
-          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-          {...sortable.handle}
-          onKeyDown={sortable.onKeyDown}
-          className="grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-fg-4 hover:text-fg-2 focus-ring active:cursor-grabbing"
-        >
-          <Icon name="grip" size={14} />
-        </button>
-        <span className="flex-1 text-xs font-medium text-fg tabular">{name}</span>
-        <IconButton
-          icon="trash"
-          size="sm"
-          variant="danger"
-          label={`Remove ${name}`}
-          onClick={onRemove}
-        />
-      </div>
-      <div className="grid gap-x-4 gap-y-3 p-3 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <Field label="Prompt">
-            <TextArea
-              value={x.prompt}
-              rows={2}
-              maxRows={6}
-              resizable={false}
-              maxLength={1000}
-              aria-label={`${name}: prompt`}
-              onChange={(e) => onChange({ prompt: e.target.value })}
-            />
-          </Field>
-          <Field label="Negative prompt">
-            <TextField
-              size="sm"
-              value={x.negative ?? model.negative}
-              maxLength={1000}
-              aria-label={`${name}: negative prompt`}
-              onChange={(e) => onChange({ negative: e.target.value })}
-            />
-          </Field>
+      <button
+        type="button"
+        aria-label={`Drag ${name} to reorder`}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        {...sortable.handle}
+        onKeyDown={sortable.onKeyDown}
+        className="grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-fg-4 hover:text-fg-2 focus-ring active:cursor-grabbing"
+      >
+        <Icon name="grip" size={14} />
+      </button>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex h-7 items-center justify-between gap-2">
+          <span className="text-xs font-medium text-fg-2 tabular">{name}</span>
+          <IconButton
+            icon="trash"
+            size="xs"
+            variant="danger"
+            label={`Remove ${name}`}
+            onClick={onRemove}
+          />
         </div>
-        <div className="grid grid-cols-2 content-start gap-x-3 gap-y-3 sm:grid-cols-3 lg:grid-cols-2">
+        <TextArea
+          value={x.prompt}
+          rows={2}
+          maxRows={6}
+          resizable={false}
+          maxLength={1000}
+          placeholder="Prompt"
+          aria-label={`${name}: prompt`}
+          onChange={(e) => onChange({ prompt: e.target.value })}
+        />
+        <TextField
+          size="sm"
+          value={x.negative ?? model.negative}
+          maxLength={1000}
+          placeholder="Negative prompt"
+          aria-label={`${name}: negative prompt`}
+          onChange={(e) => onChange({ negative: e.target.value })}
+        />
+        <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 md:grid-cols-6">
           {field("width", "Width", { min: 256, max: 4096, step: 64, unit: "px" })}
           {field("height", "Height", { min: 256, max: 4096, step: 64, unit: "px" })}
           {field("steps", "Steps", { min: 1, max: 150 })}
@@ -254,15 +383,5 @@ function SampleCard({
         </div>
       </div>
     </li>
-  );
-}
-
-/** A small label over its control. */
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-2xs text-fg-3">{label}</span>
-      {children}
-    </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
- * The Jobs view's list in its fixed groups (jobFacts' jobGroups: the ones being worked on, then
- * Not started, then Done, each newest first; Not started and Done fold away like the dataset
- * list's groups): each row its cover, name, status, the steps it
+ * The Jobs view's list in its fixed groups, only those with jobs (jobFacts' jobGroups: the ones
+ * running, waiting or failed, then Not started, Stopped and Done, each newest first; the named
+ * ones fold away like the dataset list's groups): each row its cover, name, status, the steps it
  * trains (and what they come to in epochs, or how far a run got) and when it was made. Right-click a
  * row for Start / Continue or Stop, Open folder, Clone and Delete. Delete's question is
  * DeleteJobDialog, which the job panel's menu opens too.

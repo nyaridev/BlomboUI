@@ -72,8 +72,9 @@ describe("job facts", () => {
       job({ name: "stopped", status: "stopped", createdAt: "2026-11-02T10:00:00.000Z" }),
     ];
     expect(jobGroups(list).map((g) => [g.id, g.jobs.map((j) => j.name)])).toEqual([
-      ["active", ["failed", "stopped"]],
+      ["active", ["failed"]],
       ["new", ["draft"]],
+      ["stopped", ["stopped"]],
       ["done", ["done-new", "done-old"]],
     ]);
     expect(jobGroups([job({ status: "done" })]).map((g) => g.id)).toEqual(["done"]);

@@ -208,7 +208,7 @@ function Outputs({ job, part }: { job: TrainingJob; part: "samples" | "loras" })
           >
             <span />
             {Array.from({ length: columns }, (_, i) => (
-              <span key={i} className="self-end text-xs break-words text-fg-3">
+              <span key={i} className="self-start text-xs break-words text-fg-3">
                 {prompts[i] ?? `Sample ${i + 1}`}
               </span>
             ))}

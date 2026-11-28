@@ -595,6 +595,63 @@ export const JOB_FOLDERS = ["job", "dataset", "output", "logs"] as const;
 export const RevealJobBody = z.object({ folder: z.enum(JOB_FOLDERS).default("job") });
 export type RevealJobBody = z.input<typeof RevealJobBody>;
 
+/* ── settings presets (the profile's training-presets.json) ───────────────── */
+
+/**
+ * A job's training settings saved under a name, to apply to a job or a new one, and to export
+ * and import as a file. Not to be confused with the model presets below (sd15, sdxl…).
+ */
+export const SettingsPreset = z.object({
+  id: z.string().min(1).max(60),
+  name: z.string().trim().min(1).max(80),
+  /** The model preset it was saved from (sd15, sdxl…): a hint, since rates differ per model. */
+  model: z.string().nullable().default(null),
+  settings: JobSettings,
+  savedAt: z.string(),
+});
+export type SettingsPreset = z.infer<typeof SettingsPreset>;
+
+/** Read with `salvage`, so one broken preset doesn't lose the others. */
+export const SettingsPresetsFile = z.object({
+  format: z.literal("blombo.training-presets/1").default("blombo.training-presets/1"),
+  presets: z.array(SettingsPreset).max(200).default([]),
+});
+export type SettingsPresetsFile = z.infer<typeof SettingsPresetsFile>;
+
+/** A preset as an exported .json file. */
+export const SettingsPresetExport = z.object({
+  format: z.literal("blombo.training-preset/1"),
+  name: SettingsPreset.shape.name,
+  model: SettingsPreset.shape.model,
+  settings: JobSettings,
+});
+export type SettingsPresetExport = z.infer<typeof SettingsPresetExport>;
+
+/** Save settings as a new preset, or over the preset `id`. */
+export const SaveSettingsPresetBody = z.object({
+  id: SettingsPreset.shape.id.optional(),
+  name: SettingsPreset.shape.name,
+  model: SettingsPreset.shape.model,
+  settings: JobSettings,
+});
+export type SaveSettingsPresetBody = z.infer<typeof SaveSettingsPresetBody>;
+
+/** An exported file's parsed JSON, checked on the server (`SettingsPresetExport`). */
+export const ImportSettingsPresetBody = z.object({ file: z.unknown() });
+
+/**
+ * A preset's settings for a job: all of them, but a job that has trained keeps its LoRA's shape
+ * (`SHAPE_SETTINGS`: its checkpoints resume only into the same network).
+ */
+export function presetForJob(
+  preset: JobSettings,
+  job: Pick<TrainingJobFile, "settings" | "startedAt">,
+): JobSettings {
+  if (!job.startedAt) return preset;
+  const kept = Object.fromEntries(SHAPE_SETTINGS.map((k) => [k, job.settings[k]]));
+  return { ...preset, ...kept };
+}
+
 /* ── model presets (presets/training/models/<id>.json) ────────────────────── */
 
 /**

@@ -120,6 +120,8 @@ export const qk = {
   /** The dataset library: apart from ["training"], which a running job's messages refresh. */
   trainingDatasets: (profileId: string | null) => ["training-datasets", profileId] as const,
   datasetGroups: (profileId: string | null) => ["dataset-groups", profileId] as const,
+  /** Training settings presets (its own key: a running job's messages refresh ["training"]). */
+  settingsPresets: (profileId: string | null) => ["settings-presets", profileId] as const,
   trainingDataset: (profileId: string | null, name: string) =>
     ["training-datasets", profileId, name] as const,
   datasetRemoved: (profileId: string | null, name: string) =>
@@ -910,6 +912,15 @@ export function useTrainingResults(name: string) {
   return useQuery({
     queryKey: qk.trainingResults(profileId, name),
     queryFn: () => api.trainingResults(name),
+    enabled: profileId !== null,
+  });
+}
+
+export function useSettingsPresets() {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.settingsPresets(profileId),
+    queryFn: api.settingsPresets,
     enabled: profileId !== null,
   });
 }

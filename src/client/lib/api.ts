@@ -140,6 +140,8 @@ import type {
   PartsQueued,
   RemovedDatasetImage,
   RevealJobBody,
+  SaveSettingsPresetBody,
+  SettingsPreset,
   TrainerInstallBody,
   TrainerInstallState,
   TrainerStatus,
@@ -660,6 +662,15 @@ export const api = {
   /** The job's training settings (refused while it runs, once it's done, and for a trained LoRA's shape). */
   setJobSettings: (job: string, settings: JobSettings) =>
     request<TrainingJob>("PUT", `/training/jobs/${encodeURIComponent(job)}/settings`, settings),
+  /** Training settings saved by name (the profile's training-presets.json). */
+  settingsPresets: () => request<SettingsPreset[]>("GET", "/training/settings-presets"),
+  saveSettingsPreset: (body: SaveSettingsPresetBody) =>
+    request<SettingsPreset>("POST", "/training/settings-presets", body),
+  deleteSettingsPreset: (id: string) =>
+    request<{ ok: true }>("DELETE", `/training/settings-presets/${encodeURIComponent(id)}`),
+  /** `file`: an exported preset's parsed JSON; the server checks it. */
+  importSettingsPreset: (file: unknown) =>
+    request<SettingsPreset>("POST", "/training/settings-presets/import", { file }),
   /** Adds a library dataset to the job, copied in on its next start. */
   addJobPart: (job: string, body: AddJobPartBody) =>
     request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(job)}/parts`, body),
@@ -758,6 +769,11 @@ function query(params: Record<string, unknown>): string {
 /** The zip download of a whole profile (Settings → About). */
 export function profileExportUrl(id: string): string {
   return `/api/profiles/${encodeURIComponent(id)}/export`;
+}
+
+/** A training settings preset as a .json download. */
+export function settingsPresetExportUrl(id: string): string {
+  return `/api/training/settings-presets/${encodeURIComponent(id)}/export`;
 }
 
 /** The .blombo download of a workflow. */

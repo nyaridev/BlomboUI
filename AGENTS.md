@@ -90,6 +90,8 @@ src/
 │   │   │                 datasets (the _datasets/ library: images and their sizes, captions, stem
 │   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped) ·
 │   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
+│   │   │                 settingspresets (training presets: job settings saved by name in the
+│   │   │                 profile's training-presets.json, exported and imported one at a time) ·
 │   │   │                 duplicates (a dataset's duplicate check, on request: fingerprints and small
 │   │   │                 color copies kept per file, pairs remembered, compared in slices) ·
 │   │   │                 fingerprint (pure: pHash, mirror hash, crop windows: candidates by shape) ·
@@ -129,7 +131,7 @@ src/
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the
 │   │                 Civitai and Hugging Face keys) · downloads ·
-│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs (JobList: fixed groups (running, waiting or failed, Not started, Stopped, Done; empty ones hidden), newest first in each, steps, epochs and date, a right-click menu; jobFacts; Stop asks whether to save first: StopJobDialog), each with Training (a dashboard, JobOverview: StatStrip numbers, its parts as cards with their first pictures (Add dataset, remove), its settings edited in JobSettingsForm (OneTrainer's Training tab as far as ai-toolkit goes; unset ones show the model's, shared/aitk.ts); the picked part's settings for the job: JobPartSettings), Results, Curves and Log; datasets
+│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs (JobList: fixed groups (running, waiting or failed, Not started, Stopped, Done; empty ones hidden), newest first in each, steps, epochs and date, a right-click menu; jobFacts; Stop asks whether to save first: StopJobDialog), each with Training (a dashboard, JobOverview: StatStrip numbers, its parts as cards with their first pictures (Add dataset, remove), its settings edited in JobSettingsForm (OneTrainer's Training tab as far as ai-toolkit goes; unset ones show the model's, shared/aitk.ts), saved, applied, exported and imported as training presets (SettingsPresetsDialog); the picked part's settings for the job: JobPartSettings), Results (how samples are made on the right), Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared trainingCrop gives the crop it trains with), its duplicates

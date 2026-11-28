@@ -1,7 +1,8 @@
 /**
  * One training job: its state and progress, Start / Stop / Save now / Sample now, Clone and
  * Delete, and tabs: Training (a dashboard, JobOverview: its numbers, its datasets as cards and its
- * settings; the picked part's settings for this job on the right: JobPartSettings), Results,
+ * settings; the picked part's settings for this job on the right: JobPartSettings), Results (how
+ * samples are made on the right: JobSettingsForm's samples part),
  * Curves and Log. Progress comes over the live bus (`training.job`).
  */
 import { api } from "@client/lib/api";
@@ -29,6 +30,7 @@ import { useState } from "react";
 import { CurvesTab } from "./CurvesTab";
 import { JobOverview } from "./JobOverview";
 import { JobPartSettings } from "./JobPartSettings";
+import { JobSettingsForm } from "./JobSettingsForm";
 import { LogTab } from "./LogTab";
 import { ResultsTab } from "./ResultsTab";
 import { StopJobDialog, stopNeedsQuestion } from "./StopJobDialog";
@@ -50,6 +52,10 @@ export function StatusBadge({ status }: { status: JobStatus }) {
   const s = STATUS[status];
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
+
+/** The column on the right: the picked part's settings (Training), how samples are made (Results). */
+const ASIDE =
+  "scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0";
 
 const JOB_TABS: TabItem<JobTab>[] = [
   { value: "training", label: "Training", icon: "activity" },
@@ -259,7 +265,7 @@ export function JobPanel({
         )}
       </div>
       {tab === "training" && part ? (
-        <aside className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0">
+        <aside className={ASIDE}>
           <JobPartSettings
             key={`${job.name}:${part.name}`}
             job={job.name}
@@ -271,6 +277,16 @@ export function JobPanel({
                   ? "The job is done and keeps the settings it trained with."
                   : null
             }
+          />
+        </aside>
+      ) : tab === "results" ? (
+        <aside className={ASIDE}>
+          <JobSettingsForm
+            key={job.name}
+            job={job}
+            preset={preset}
+            concept={concept}
+            part="samples"
           />
         </aside>
       ) : null}

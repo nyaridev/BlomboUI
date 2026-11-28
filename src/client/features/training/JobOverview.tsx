@@ -1,7 +1,8 @@
 /**
  * A job's Training tab as a dashboard: its headline numbers (StatStrip), its datasets as cards
  * with their first pictures (JobPart.previews; a click picks the one whose settings show on the
- * right), the model it trains, and its settings (JobSettingsForm). Datasets are added from the
+ * right), the model it trains, and its settings (JobSettingsForm; Presets saves, applies, exports
+ * and imports them: SettingsPresetsDialog). Datasets are added from the
  * library (copied in on the job's next start) and taken out here (the job's copy goes to the
  * profile's trash); while it runs or waits, both wait. A job without images can't start.
  */
@@ -33,6 +34,7 @@ import { useState } from "react";
 import { revealJob } from "./JobPanel";
 import { JobSettingsForm } from "./JobSettingsForm";
 import { epochsLabel, jobDate, jobEpochs } from "./jobFacts";
+import { SettingsPresetsDialog } from "./SettingsPresetsDialog";
 import { useTrainingUi } from "./state";
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
@@ -58,6 +60,8 @@ export function JobOverview({
   const lockHint = held ? "Stop it first" : done ? "The job is done" : undefined;
   const library = useTrainingDatasets().data ?? [];
   const [removing, setRemoving] = useState<JobPart | null>(null);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const images = job.parts.reduce((n, p) => n + p.images, 0);
   const has = (name: string) => job.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -259,7 +263,12 @@ export function JobOverview({
       </Dialog>
 
       <section className="flex flex-col gap-2">
-        <h3 className="label-caps text-fg-3">Settings</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="label-caps text-fg-3">Settings</h3>
+          <Button size="sm" variant="ghost" icon="sliders" onClick={() => setPresetsOpen(true)}>
+            Presets
+          </Button>
+        </div>
         <Panel className="flex flex-col gap-3 p-4">
           <span className="flex items-center gap-1.5 text-xs text-fg-3">
             <Icon name="layers" size={13} />
@@ -305,8 +314,15 @@ export function JobOverview({
             ]}
           />
         </Panel>
-        <JobSettingsForm job={job} preset={preset} concept={concept} />
+        {/* A preset applied: the form starts over from the job's new settings. */}
+        <JobSettingsForm key={formKey} job={job} preset={preset} concept={concept} />
       </section>
+      <SettingsPresetsDialog
+        job={job}
+        open={presetsOpen}
+        onClose={() => setPresetsOpen(false)}
+        onApplied={() => setFormKey((k) => k + 1)}
+      />
     </div>
   );
 }

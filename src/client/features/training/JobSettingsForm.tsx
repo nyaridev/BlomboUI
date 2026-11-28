@@ -6,7 +6,8 @@
  * has a button that hands it back. Changes save a moment later. Locked while the job runs or waits
  * and once it's done; a job that has trained keeps its LoRA's type, rank and alpha (its checkpoints).
  * Epochs is another way to set the steps: from the images an epoch goes through. Save every and
- * Sample every count steps or epochs (`everySteps`: the config gets steps).
+ * Sample every count steps or epochs (`everySteps`: the config gets steps). How samples are made
+ * (`part: "samples"`) shows on the Results tab instead.
  */
 import { api } from "@client/lib/api";
 import { IconButton, NumberField, Select, Switch, TextArea, TextField, toast } from "@client/ui";
@@ -95,10 +96,13 @@ export function JobSettingsForm({
   job,
   preset,
   concept,
+  part = "training",
 }: {
   job: TrainingJob;
   preset: TrainingPreset | undefined;
   concept: TrainingConcept | undefined;
+  /** The training settings (the Training tab), or how samples are made (the Results tab). */
+  part?: "training" | "samples";
 }) {
   const { status } = job.job;
   const [draft, setDraft] = useState(job.job.settings);
@@ -284,6 +288,86 @@ export function JobSettingsForm({
   const dop = draft.dop ?? modelValue("train.diff_output_preservation", false);
   const perStep = imagesPerStep(draft);
   const epochs = seen ? (draft.steps * perStep) / seen : null;
+
+  if (part === "samples")
+    return (
+      <fieldset
+        disabled={!!lock}
+        title={lock ?? undefined}
+        className="flex min-w-0 flex-col gap-3 disabled:opacity-60"
+      >
+        {lock ? <p className="text-xs text-fg-3">{lock}</p> : null}
+        <Section title="Samples" icon="image">
+          {every(
+            "sampleEvery",
+            "sampleEveryUnit",
+            "Every",
+            "Pictures from the sample prompts every this many steps or epochs.",
+          )}
+          {num("sampleSteps", "Sample steps", "Steps each sample picture takes.", {
+            fallback: modelValue("sample.sample_steps", 30),
+            min: 1,
+            max: 150,
+          })}
+          {num("guidanceScale", "Guidance", "How closely the samples follow their prompt (CFG).", {
+            fallback: modelValue("sample.guidance_scale", 4),
+            min: 0,
+            max: 30,
+            step: 0.5,
+          })}
+          {num("sampleSeed", "Seed", "The samples' seed, so they compare from save to save.", {
+            fallback: modelValue("sample.seed", 42),
+            min: 0,
+            max: 2 ** 31 - 1,
+          })}
+          {toggle(
+            "walkSeed",
+            "Next seed per prompt",
+            "Each prompt takes the next seed instead of the same one.",
+            modelValue("sample.walk_seed", true),
+          )}
+          {toggle(
+            "skipFirstSample",
+            "Skip the first samples",
+            "No samples before training starts.",
+            modelValue("train.skip_first_sample", false),
+          )}
+          <Row label="Negative prompt" tip="For every sample picture.">
+            <TextField
+              size="sm"
+              value={draft.negativePrompt ?? modelValue("sample.neg", "")}
+              onChange={(e) => set({ negativePrompt: e.target.value })}
+              placeholder="None"
+              aria-label="Negative prompt"
+              className="w-44"
+            />
+          </Row>
+          <div
+            className="flex flex-col gap-1.5 px-3 py-2"
+            title="One prompt a line; no prompts, no samples."
+          >
+            <span className="text-xs text-fg-2">Prompts</span>
+            <TextArea
+              value={prompts}
+              rows={3}
+              resizable={false}
+              placeholder="One prompt a line; none turns sampling off"
+              aria-label="Sample prompts"
+              onChange={(e) => {
+                setPrompts(e.target.value);
+                set({
+                  samplePrompts: e.target.value
+                    .split("\n")
+                    .map((l) => l.trim())
+                    .filter(Boolean)
+                    .slice(0, 20),
+                });
+              }}
+            />
+          </div>
+        </Section>
+      </fieldset>
+    );
 
   return (
     // A disabled fieldset turns off every control in it.
@@ -571,81 +655,6 @@ export function JobSettingsForm({
               DTYPE_LABELS,
               modelValue("save.dtype", "bf16"),
             )}
-          </Section>
-
-          <Section title="Samples" icon="image">
-            {every(
-              "sampleEvery",
-              "sampleEveryUnit",
-              "Sample every",
-              "Pictures from the sample prompts every this many steps or epochs.",
-            )}
-            {num("sampleSteps", "Sample steps", "Steps each sample picture takes.", {
-              fallback: modelValue("sample.sample_steps", 30),
-              min: 1,
-              max: 150,
-            })}
-            {num(
-              "guidanceScale",
-              "Guidance",
-              "How closely the samples follow their prompt (CFG).",
-              {
-                fallback: modelValue("sample.guidance_scale", 4),
-                min: 0,
-                max: 30,
-                step: 0.5,
-              },
-            )}
-            {num("sampleSeed", "Seed", "The samples' seed, so they compare from save to save.", {
-              fallback: modelValue("sample.seed", 42),
-              min: 0,
-              max: 2 ** 31 - 1,
-            })}
-            {toggle(
-              "walkSeed",
-              "Next seed per prompt",
-              "Each prompt takes the next seed instead of the same one.",
-              modelValue("sample.walk_seed", true),
-            )}
-            {toggle(
-              "skipFirstSample",
-              "Skip the first samples",
-              "No samples before training starts.",
-              modelValue("train.skip_first_sample", false),
-            )}
-            <Row label="Negative prompt" tip="For every sample picture.">
-              <TextField
-                size="sm"
-                value={draft.negativePrompt ?? modelValue("sample.neg", "")}
-                onChange={(e) => set({ negativePrompt: e.target.value })}
-                placeholder="None"
-                aria-label="Negative prompt"
-                className="w-44"
-              />
-            </Row>
-            <div
-              className="flex flex-col gap-1.5 px-3 py-2"
-              title="One prompt a line; no prompts, no samples."
-            >
-              <span className="text-xs text-fg-2">Prompts</span>
-              <TextArea
-                value={prompts}
-                rows={3}
-                resizable={false}
-                placeholder="One prompt a line; none turns sampling off"
-                aria-label="Sample prompts"
-                onChange={(e) => {
-                  setPrompts(e.target.value);
-                  set({
-                    samplePrompts: e.target.value
-                      .split("\n")
-                      .map((l) => l.trim())
-                      .filter(Boolean)
-                      .slice(0, 20),
-                  });
-                }}
-              />
-            </div>
           </Section>
 
           <Section title="Preservation" icon="lock">

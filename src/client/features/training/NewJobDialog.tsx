@@ -5,14 +5,14 @@
  * them), the concept, a trigger word (required by some concepts), steps, and the dataset parts. A part is a library dataset, copied into
  * `dataset/<name>_<repeats>/` when the job first starts, or an empty folder of that name to drop
  * images and captions into. The rest of the settings come from the preset, the sample prompts
- * from the concept.
+ * from the concept, unless a saved training preset is picked (Settings): then all of them.
  *
  * Clone (`cloneFrom`) starts from a job's settings under the next free `_vN` name, keeps its
  * base model unless another is picked, and copies its dataset/ folders instead of making parts.
  */
 import { api } from "@client/lib/api";
 import { useLive } from "@client/lib/live";
-import { queryClient } from "@client/lib/queries";
+import { queryClient, useSettingsPresets } from "@client/lib/queries";
 import {
   Button,
   Dialog,
@@ -116,6 +116,10 @@ export function NewJobDialog({
   const [trigger, setTrigger] = useState(source?.triggerWord ?? "");
   const needsTrigger = !!concept?.triggerRequired && !trigger.trim();
   const [steps, setSteps] = useState<number | null>(source?.settings.steps ?? null);
+  // A training preset the user saved (SettingsPresetsDialog): all of its settings.
+  const savedPresets = useSettingsPresets().data ?? [];
+  const [savedId, setSavedId] = useState("");
+  const saved = savedPresets.find((p) => p.id === savedId);
   // None to start with: datasets can be added on the job too.
   const [parts, setParts] = useState<PartRow[]>([]);
   const editPart = (key: number, patch: Partial<PartRow>) =>
@@ -188,7 +192,7 @@ export function NewJobDialog({
               repeats: p.repeats,
               dataset: p.dataset === EMPTY ? undefined : p.dataset,
             })),
-        settings: { ...kept, ...(steps ? { steps } : {}) },
+        settings: { ...(saved?.settings ?? kept), ...(steps ? { steps } : {}) },
         cloneOf: cloneFrom?.name,
       });
       await queryClient.invalidateQueries({ queryKey: ["training"] });
@@ -267,7 +271,7 @@ export function NewJobDialog({
           </Field>
           <Field label="Steps" hint={`${preset?.defaults.steps ?? ""} by default`}>
             <NumberField
-              value={steps ?? preset?.defaults.steps ?? 1000}
+              value={steps ?? saved?.settings.steps ?? preset?.defaults.steps ?? 1000}
               onChange={setSteps}
               min={10}
               max={200_000}
@@ -276,6 +280,22 @@ export function NewJobDialog({
             />
           </Field>
         </div>
+        {savedPresets.length ? (
+          <Field label="Settings">
+            <Select<string>
+              label="Settings"
+              value={savedId}
+              onChange={setSavedId}
+              options={[
+                {
+                  value: "",
+                  label: cloneFrom ? `Same as ${cloneFrom.name}` : "The model's defaults",
+                },
+                ...savedPresets.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+          </Field>
+        ) : null}
         {preset ? (
           <Field
             label="Base model"

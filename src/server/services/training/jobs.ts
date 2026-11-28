@@ -65,6 +65,7 @@ import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
 import { startSettings } from "./config.ts";
 import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
+import { SettingsPresets } from "./settingspresets.ts";
 
 /** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
 const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
@@ -92,6 +93,8 @@ export class TrainingJobs {
   private readonly thumbs = new Map<string, ThumbCache>();
   /** The dataset library in the training folders' _datasets/. */
   readonly datasets: TrainingDatasets;
+  /** Training settings saved by name (training-presets.json). */
+  readonly settingsPresets: SettingsPresets;
 
   constructor(opts: {
     profiles: ProfileService;
@@ -105,6 +108,7 @@ export class TrainingJobs {
     this.runtimeDir = opts.runtimeDir;
     this.onLorasCopied = opts.onLorasCopied ?? (() => {});
     this.datasets = new TrainingDatasets({ profiles: opts.profiles, runtimeDir: opts.runtimeDir });
+    this.settingsPresets = new SettingsPresets(opts.profiles);
   }
 
   /** The open profile's training folders, the main one first. */

@@ -11,11 +11,13 @@ import {
   DATASET_MAX_IMAGE,
   DATASET_THUMB,
   DatasetSettings,
+  ImportSettingsPresetBody,
   JobSettings,
   type PartsQueued,
   RenameDatasetBody,
   RevealJobBody,
   SAMPLE_THUMB,
+  SaveSettingsPresetBody,
   SetCropBody,
   SetHuggingFaceKeyBody,
   StopJobBody,
@@ -188,6 +190,32 @@ export function trainingRoutes(deps: {
     runner.announce(job);
     return job;
   };
+  /* ── settings presets (the profile's training-presets.json) ────────────── */
+
+  const presets = jobs.settingsPresets;
+  r.get("/settings-presets", async (c) => c.json(await presets.list()));
+  r.post("/settings-presets", async (c) =>
+    c.json(await presets.save(await readJson(c, SaveSettingsPresetBody))),
+  );
+  r.delete("/settings-presets/:id", async (c) => {
+    await presets.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  r.post("/settings-presets/import", async (c) =>
+    c.json(await presets.import((await readJson(c, ImportSettingsPresetBody)).file)),
+  );
+  /** One preset as a .json download. */
+  r.get("/settings-presets/:id/export", async (c) => {
+    const out = await presets.exported(c.req.param("id"));
+    return new Response(JSON.stringify(out.file, null, 2), {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "content-disposition": `attachment; filename="${out.name.replace(/[^ -~]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(out.name)}`,
+        "cache-control": "no-store",
+      },
+    });
+  });
+
   r.put("/jobs/:name/settings", async (c) => {
     const ref = await jobs.find(c.req.param("name"));
     if (runner.holds(ref.name))

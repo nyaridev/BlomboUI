@@ -111,10 +111,9 @@ export function TrainingView() {
           icon="folder"
           title="Pick a training folder"
           text={
-            <>
-              Each training job gets a folder there, named after it. Blombo suggests{" "}
-              <span className="font-mono">{data.suggestedFolder}</span>.
-            </>
+            data.suggestedFolder ? (
+              <span className="font-mono">{data.suggestedFolder}</span>
+            ) : undefined
           }
           action={
             <div className="flex gap-2">

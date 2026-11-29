@@ -4,11 +4,20 @@
  * it while it has focus (Shift for bigger steps; a pointer never gives it focus). The rest of the
  * picture is dimmed; a rule-of-thirds grid shows while dragging, its size in pixels while dragging
  * or pointed at, and both turn red while it's under `min`. A drag
- * shows on screen and is committed on release, so one drag is one change. The picture itself is
- * never changed: the box is in its pixels (cropGeometry.ts). `readOnly` only shows the box.
+ * shows on screen and is committed on release, so one drag is one change; the box stays where it
+ * was released until `value` follows (a parent that saves first answers a moment later). The
+ * picture itself is never changed: the box is in its pixels (cropGeometry.ts). `readOnly` only
+ * shows the box.
  */
 import { cn } from "@client/lib/cn";
-import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type Bounds,
   HANDLES,
@@ -44,6 +53,9 @@ const SPOT: Record<Handle, [number, number]> = {
 };
 
 const pct = (n: number, of: number) => `${(n / of) * 100}%`;
+const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+/** How long a released box waits for `value` to follow before it goes back to it. */
+const HOLD_MS = 1500;
 
 type Drag =
   | { kind: "move"; x: number; y: number; from: Rect }
@@ -85,7 +97,21 @@ export function CropBox({
   const drag = useRef<Drag | null>(null);
   const [draft, setDraft] = useState<Rect | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
-  const shown = draft ?? value;
+  /**
+   * Where the last drag ended, and the value it was released over. Shown while `value` is still
+   * that one: without it the box jumps back to the old crop until the parent's new value arrives.
+   */
+  const [held, setHeld] = useState<{ rect: Rect; over: Rect } | null>(null);
+  const shown = draft ?? (held && sameRect(held.over, value) ? held.rect : value);
+
+  // Let go once the value has moved on, or when the parent didn't take the change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the value's numbers, not its identity
+  useEffect(() => {
+    if (!held) return;
+    if (!sameRect(held.over, value)) return setHeld(null);
+    const timer = setTimeout(() => setHeld(null), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [held, value.x, value.y, value.w, value.h]);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -121,9 +147,10 @@ export function CropBox({
     e.currentTarget.setPointerCapture(e.pointerId);
     const handle = (e.target as HTMLElement).dataset.handle as Handle | undefined;
     const p = at(e);
-    if (handle) drag.current = { kind: "handle", handle, ...p, from: value };
+    // From the box as it shows (one just released may still be ahead of `value`).
+    if (handle) drag.current = { kind: "handle", handle, ...p, from: shown };
     else if ((e.target as HTMLElement).dataset.crop)
-      drag.current = { kind: "move", ...p, from: value };
+      drag.current = { kind: "move", ...p, from: shown };
     else drag.current = { kind: "draw", at: p };
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -135,8 +162,11 @@ export function CropBox({
     else setDraft(resizeRect(d.from, d.handle, p.x - d.x, p.y - d.y, size, ratio));
   };
   const onPointerUp = () => {
-    if (draft) onChange?.(settle(draft, size));
     drag.current = null;
+    if (!draft) return;
+    const rect = settle(draft, size);
+    onChange?.(rect);
+    setHeld({ rect, over: value });
     setDraft(null);
   };
 

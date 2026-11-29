@@ -5,6 +5,7 @@ import {
   decimalsOf,
   formatEta,
   formatExp,
+  formatPlain,
   parseNumberInput,
   snap,
 } from "./number";
@@ -61,9 +62,15 @@ describe("formatEta", () => {
     expect(formatExp(0.0002)).toBe("2e-4");
     expect(formatExp(0.00015)).toBe("1.5e-4");
     expect(formatExp(0.000100000000002)).toBe("1e-4");
-    expect(formatExp(0.01)).toBe("0.01");
-    expect(formatExp(1)).toBe("1");
-    expect(formatExp(0)).toBe("0");
+    expect(formatExp(0.01)).toBe("1e-2");
+    expect(formatExp(1)).toBeNull();
+    expect(formatExp(0)).toBeNull();
+    expect(formatPlain(0.0001)).toBe("0.0001");
+    expect(formatPlain(0.00015)).toBe("0.00015");
+    expect(formatPlain(0.000100000000002)).toBe("0.0001");
+    expect(formatPlain(0.000001)).toBe("0.000001");
+    expect(formatPlain(1)).toBe("1");
+    expect(formatPlain(0)).toBe("0");
     expect(parseNumberInput("2e-4")).toBe(0.0002);
     expect(parseNumberInput("1.5E-4")).toBe(0.00015);
     expect(parseNumberInput("2e")).toBeNull();

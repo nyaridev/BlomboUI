@@ -2,8 +2,9 @@
  * NumberField: a typed number input with steppers. Click to type or select text like any text
  * box (no drag to scrub: that's ScrubField); wheel changes the value while focused; arrows step
  * (Shift ×10). Tabbing in selects the whole number. It takes only a number (`cleanNumberText`);
- * left empty, it goes back to the value it had. `exp` is for rates: it shows and takes e-notation
- * ("2e-4", `formatExp`), steps the leading digit (`bumpExp`) and doesn't snap to `step`.
+ * left empty, it goes back to the value it had. `exp` is for rates: written out in full
+ * (`formatPlain`) with the e-notation on its left ("1e-4", `formatExp`); it takes typed
+ * e-notation too, steps the leading digit (`bumpExp`) and doesn't snap to `step`.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -13,6 +14,7 @@ import {
   cleanNumberText,
   formatExp,
   formatNumber,
+  formatPlain,
   parseNumberInput,
   snap,
 } from "@client/lib/number";
@@ -33,7 +35,7 @@ export function NumberField({
   exp = false,
 }: NumberControlProps & { exp?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const show = (v: number) => (exp ? formatExp(v) : formatNumber(v, step));
+  const show = (v: number) => (exp ? formatPlain(v) : formatNumber(v, step));
   const stepped = (v: number, dir: 1 | -1, big: boolean) =>
     exp ? bumpExp(v, dir, min, max, big) : snap(v + dir * step * (big ? 10 : 1), step, min, max);
   const [text, setText] = useState(show(value));
@@ -43,7 +45,7 @@ export function NumberField({
   const cancelled = useRef(false);
 
   useEffect(() => {
-    if (!focused) setText(exp ? formatExp(value) : formatNumber(value, step));
+    if (!focused) setText(exp ? formatPlain(value) : formatNumber(value, step));
   }, [value, step, focused, exp]);
 
   // Wheel needs a non-passive listener to preventDefault page scroll.
@@ -75,7 +77,7 @@ export function NumberField({
 
   const h = size === "sm" ? "h-7" : size === "lg" ? "h-10" : "h-8";
 
-  return (
+  const box = (
     <div
       className={cn(
         "group flex min-w-0 items-stretch overflow-hidden rounded-md border bg-field transition-colors",
@@ -145,5 +147,16 @@ export function NumberField({
         </button>
       </div>
     </div>
+  );
+  const notation = exp ? formatExp(value) : null;
+  if (!exp) return box;
+  // The notation on the left, as wide as the longest ("1.5e-4"), so the box never moves.
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="w-12 text-right font-mono text-xs text-fg-3 tabular" aria-hidden>
+        {notation}
+      </span>
+      {box}
+    </span>
   );
 }

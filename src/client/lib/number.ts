@@ -30,13 +30,23 @@ export function formatNumber(value: number, step: number): string {
 }
 
 /**
- * A rate as people write it: under 0.001 in e-notation ("2e-4", "1.5e-4"), else plainly ("0.01",
- * "1"); 0 is "0". Up to four significant digits, so floating noise never shows.
+ * A rate written out in full ("0.0001", "0.00015", "1"), up to six significant digits, so
+ * floating noise never shows.
  */
-export function formatExp(value: number): string {
+export function formatPlain(value: number): string {
+  return Number(value.toPrecision(6)).toLocaleString("en-US", {
+    useGrouping: false,
+    maximumFractionDigits: 20,
+  });
+}
+
+/**
+ * The same rate in e-notation, as people write it ("1e-4", "1.5e-4"); null for 0 and from 1 up,
+ * where it says nothing more. Up to four significant digits.
+ */
+export function formatExp(value: number): string | null {
   const v = Number(value.toPrecision(4));
-  if (v === 0) return "0";
-  return Math.abs(v) < 0.001 ? v.toExponential() : String(v);
+  return v === 0 || Math.abs(v) >= 1 ? null : v.toExponential();
 }
 
 /**

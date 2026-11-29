@@ -5,7 +5,7 @@
  * A set setting has a button that hands it back to the model. Changes save a moment later.
  */
 import { api } from "@client/lib/api";
-import { formatExp } from "@client/lib/number";
+import { formatPlain } from "@client/lib/number";
 import { IconButton, NumberField, Select, Switch, TextArea, toast } from "@client/ui";
 import { configValue, modelFacts, processDefaults } from "@shared/aitk";
 import {
@@ -152,7 +152,7 @@ export function useSettingRows(
   ): ReactNode => {
     const scale = o.scale ?? 1;
     const value = draft[k] ?? o.fallback;
-    const fallback = o.exp ? formatExp(o.fallback * scale) : `${o.fallback * scale}`;
+    const fallback = o.exp ? formatPlain(o.fallback * scale) : `${o.fallback * scale}`;
     return (
       <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} note={o.note}>
         <span className="flex items-center gap-1">

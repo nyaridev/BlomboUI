@@ -1,12 +1,15 @@
+import path from "node:path";
 import { Hono } from "hono";
 import type { SystemInfo } from "../../shared/api.ts";
 import { APP_NAME } from "../../shared/constants.ts";
 import { CheckPathBody, PickFolderBody, PickImagesBody } from "../../shared/profile.ts";
 import type { ServerConfig } from "../config.ts";
+import { exists } from "../lib/fsx.ts";
 import { HttpError, readJson } from "../lib/http.ts";
 import type { ProfileService } from "../services/profiles.ts";
 import {
   checkPath,
+  openInFileManager,
   pickFolder,
   pickImages,
   readClock,
@@ -34,6 +37,16 @@ export function systemRoutes(config: ServerConfig, profiles: ProfileService) {
   r.post("/reveal-profile", async (c) => {
     if (!profiles.active) throw new HttpError(409, "Open a profile first.", "no_profile");
     await revealInFileManager(profiles.dir(profiles.active));
+    return c.json({ ok: true });
+  });
+
+  /** Open the open profile's trash in Explorer (the avatar menu). Nothing is made for an empty one. */
+  r.post("/open-trash", async (c) => {
+    if (!profiles.active) throw new HttpError(409, "Open a profile first.", "no_profile");
+    const trash = path.join(profiles.dir(profiles.active), "trash");
+    if (!(await exists(trash)))
+      throw new HttpError(404, "This profile's trash is empty.", "no_trash");
+    await openInFileManager(trash);
     return c.json({ ok: true });
   });
 

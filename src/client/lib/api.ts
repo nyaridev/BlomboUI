@@ -216,6 +216,8 @@ const pictureUrl = (id: string, key: string) =>
 export const api = {
   system: () => request<SystemInfo>("GET", "/system"),
   revealProfileFolder: () => request<{ ok: true }>("POST", "/system/reveal-profile"),
+  /** Opens the profile's trash folder in the file manager; an error when there's none yet. */
+  openProfileTrash: () => request<{ ok: true }>("POST", "/system/open-trash"),
   checkPath: (path: string) => request<CheckPathResult>("POST", "/system/check-path", { path }),
   checkComfyFolder: (path: string) =>
     request<ComfyFolderCheck>("POST", "/comfy/check-folder", { path }),

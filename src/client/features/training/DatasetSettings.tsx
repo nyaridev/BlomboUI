@@ -667,7 +667,8 @@ export function Row({
           {label}
         </span>
         {note ? (
-          <span className="text-2xs leading-3 whitespace-nowrap text-fg-3 tabular">{note}</span>
+          // Cut to its column, never under the reset: wrapping would make the row taller.
+          <span className="truncate text-2xs leading-3 text-fg-3 tabular">{note}</span>
         ) : null}
       </span>
       <span className="flex min-h-7 shrink-0 items-center gap-1">

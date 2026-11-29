@@ -1,6 +1,7 @@
 /**
- * Toasts: a tiny store + a stack in the top right, under the header. `toast("Saved")` from
- * anywhere; an action sits under the message, so a long message keeps its width.
+ * Toasts: a tiny store + a stack in the bottom left corner (above the tab bar on narrow screens),
+ * the newest at the bottom. `toast("Saved")` from anywhere; an action sits under the message, so a
+ * long message keeps its width.
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -50,7 +51,7 @@ export function Toaster() {
   const dismiss = useToasts((s) => s.dismiss);
   return (
     <div
-      className="pointer-events-none fixed top-14 right-4 z-[400] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2"
+      className="pointer-events-none fixed bottom-4 left-4 z-[400] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col items-start gap-2 max-lg:bottom-[72px]"
       aria-live="polite"
     >
       <AnimatePresence initial={false}>
@@ -60,9 +61,9 @@ export function Toaster() {
             <motion.div
               key={t.id}
               layout
-              initial={{ opacity: 0, x: 24, scale: 0.97 }}
+              initial={{ opacity: 0, x: -24, scale: 0.97 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 24, transition: { duration: 0.1 } }}
+              exit={{ opacity: 0, x: -24, transition: { duration: 0.1 } }}
               transition={bouncy}
               className="pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border border-line-strong bg-surface-3 py-2.5 pr-1.5 pl-3 shadow-pop"
             >

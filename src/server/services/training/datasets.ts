@@ -568,9 +568,11 @@ export class TrainingDatasets extends Emitter<Events> {
 
   /**
    * Auto rename: the images become 1.png, 2.png… in the order they show, their captions along.
-   * JPEG and WebP images are written again as PNG (upright); their originals move to the profile's
-   * trash (`trash/training/_converted/<dataset>/<run>/`), with any caption that had no image but a
-   * number's name. Crops follow their images; the duplicate check's answer names files, so it goes.
+   * JPEG and WebP images are written again as PNG (upright) and their originals deleted for good,
+   * which the dialog says (the owner's choice: only the PNGs stay). A caption that had no image but
+   * a number's name isn't the renamed image's: it moves to the profile's trash
+   * (`trash/training/_renamed/<dataset>/<run>/`). Crops follow their images; the duplicate check's
+   * answer names files, so it goes.
    * Images pass through `renaming-…` names (two images may swap names), which are images too: one
    * that stops halfway leaves a dataset that works, and running it again finishes.
    *
@@ -612,7 +614,7 @@ export class TrainingDatasets extends Emitter<Events> {
       this.profiles.dir(ref.profileId),
       "trash",
       "training",
-      "_converted",
+      "_renamed",
       ref.name,
       run,
     );
@@ -644,7 +646,8 @@ export class TrainingDatasets extends Emitter<Events> {
           m.file === m.to && m.caption ? [[m.caption, at(m.caption)] as const] : [],
         ),
       );
-      if (converts.length) await fs.mkdir(trash, { recursive: true });
+      /** The converted originals' sizes: a crop is kept for the file it was made on. */
+      const was = new Map<string, number>();
       for (const m of moves) {
         if (m.caption) {
           const went = captions.get(m.caption);
@@ -655,7 +658,9 @@ export class TrainingDatasets extends Emitter<Events> {
         }
         if (m.convert) {
           await movePath(part(m), at(`${m.temp}.png`));
-          await movePath(at(m.file), path.join(trash, m.file));
+          was.set(m.file, (await fs.stat(at(m.file))).size);
+          // Only once its PNG is in the folder.
+          await fs.rm(at(m.file), { maxRetries: 5, retryDelay: 50 });
         } else await movePath(at(m.file), at(`${m.temp}.png`));
       }
 
@@ -685,7 +690,7 @@ export class TrainingDatasets extends Emitter<Events> {
             if (!targets.has(file)) next[file] = saved;
           } else if (!m.convert) next[m.to] = saved;
           // A crop made on the original holds for its PNG: the same picture, upright.
-          else if (saved.bytes === (await fs.stat(path.join(trash, m.file))).size)
+          else if (saved.bytes === was.get(m.file))
             next[m.to] = { ...saved, bytes: (await fs.stat(at(m.to))).size };
         }
         await writeCrops(ref.dir, next);

@@ -694,8 +694,8 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           <p>The names they have now can't be brought back.</p>
           {toConvert ? (
             <p>
-              {plural(toConvert, "image")} will be converted to PNG. The originals move to the
-              profile's trash.
+              {plural(toConvert, "image")} will be converted to PNG. The originals are deleted for
+              good.
             </p>
           ) : null}
         </div>

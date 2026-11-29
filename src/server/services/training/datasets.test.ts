@@ -527,15 +527,10 @@ describe("the dataset library", () => {
     expect(await fs.readFile(at("1.txt"), "utf8")).toBe("two");
     expect(await fs.readFile(at("3.txt"), "utf8")).toBe("a");
 
-    // The originals and the caption that was nobody's are in the profile's trash.
-    const trash = path.join(tmp, "profile", "trash", "training", "_converted", "numbers");
+    // The originals are gone for good; only the caption that was nobody's is in the trash.
+    const trash = path.join(tmp, "profile", "trash", "training", "_renamed", "numbers");
     const [run] = await fs.readdir(trash);
-    expect((await fs.readdir(path.join(trash, run as string))).sort()).toEqual([
-      "4.txt",
-      "a.jpg",
-      "b.webp",
-    ]);
-    expect(await fs.readFile(path.join(trash, run as string, "a.jpg"))).toEqual(turned);
+    expect(await fs.readdir(path.join(trash, run as string))).toEqual(["4.txt"]);
 
     const detail = await datasets.detail(lib);
     expect(Object.fromEntries(detail.images.map((i) => [i.file, i.crop]))).toEqual({

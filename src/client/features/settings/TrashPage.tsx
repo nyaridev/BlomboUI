@@ -1,22 +1,32 @@
 /**
- * Settings → Trash (shared/trash.ts): what the profile's trash holds, one row per kind of thing
- * Blombo moves there, with its file count and size. A row opens its folder in the file manager or
- * is emptied, which deletes its files for good after asking; Empty trash does every row. Gallery
- * images are put back in Gallery → Trash (Restore…); a dataset's removed images in its Removed
- * view; the rest by hand from the folder.
+ * Settings → Trash (shared/trash.ts): what the profile's trash holds, one card per kind of thing
+ * Blombo moves there, with its file count and size. A card opens its folder in the file manager
+ * or is emptied, which deletes its files for good after asking; Empty trash does every card.
+ * Clicking a card opens it on its items (loaded then, in a list that only draws the rows on
+ * screen), each with its picture when it has one. Gallery images, a dataset's removed images,
+ * datasets, training jobs and workflows have Restore, which puts one back where it was; the rest
+ * go back by hand from the folder.
  */
 import type { IconName } from "@client/icons/Icon";
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { formatBytes } from "@client/lib/number";
-import { qk, useProfileTrash } from "@client/lib/queries";
+import { qk, useProfileTrash, useTrashItems } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
-import { Button, Dialog, EmptyState, IconButton, Panel, Skeleton, toast } from "@client/ui";
-import type { TrashSection } from "@shared/trash";
+import {
+  Button,
+  Collapsible,
+  Dialog,
+  EmptyState,
+  IconButton,
+  Notice,
+  Skeleton,
+  toast,
+} from "@client/ui";
+import type { TrashItem, TrashSection } from "@shared/trash";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { useGalleryUi } from "../gallery/state";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useRef, useState } from "react";
 import { PageHeader } from "./common";
 
 /** The trash's folders Blombo makes; any other shows under its own name. */
@@ -33,13 +43,22 @@ const KINDS: Record<string, { label: string; icon: IconName }> = {
   tags: { label: "Tag lists", icon: "tag" },
 };
 const kindOf = (id: string) => KINDS[id] ?? { label: id, icon: "folder" as const };
+const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? "file" : "files"}`;
 const holds = (s: { files: number; bytes: number }) =>
-  `${s.files.toLocaleString()} ${s.files === 1 ? "file" : "files"} · ${formatBytes(s.bytes)}`;
+  `${count(s.files)} · ${formatBytes(s.bytes)}`;
+
+/** What shows what a section's restored items are, so those views read them again. */
+const SHOWN_BY: Record<string, string[][]> = {
+  gallery: [["gallery"]],
+  training: [["training"], ["training-datasets"], ["dataset-groups"]],
+  workflows: [["workflows"]],
+};
+
+const ROW = 52;
 
 export function TrashPage() {
   const report = useProfileTrash();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const profileId = useSession((s) => s.profileId);
   const sections = report.data?.sections ?? [];
   const total = sections.reduce(
@@ -50,6 +69,12 @@ export function TrashPage() {
   const [asking, setAsking] = useState<TrashSection | "all" | null>(null);
   const [emptying, setEmptying] = useState(false);
 
+  /** The trash changed: the cards, the open ones' items, and the views that show what was in it. */
+  const changed = (keys: string[][]) => {
+    void qc.invalidateQueries({ queryKey: qk.profileTrash(profileId) });
+    for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+  };
+
   const open = (section?: string) =>
     void api.openProfileTrash(section).catch((e: Error) => toast(e.message, "error"));
 
@@ -58,26 +83,15 @@ export function TrashPage() {
     setEmptying(true);
     try {
       const { deleted } = await api.emptyProfileTrash(asking === "all" ? undefined : asking.id);
-      toast(
-        `Deleted ${deleted.toLocaleString()} ${deleted === 1 ? "file" : "files"} for good.`,
-        "success",
-      );
+      toast(`Deleted ${count(deleted)} for good.`, "success");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
       setEmptying(false);
       setAsking(null);
-      await report.refetch();
       // Gallery → Trash and the datasets' Removed counts show what was in there.
-      void qc.invalidateQueries({ queryKey: qk.galleryTrash(profileId) });
-      void qc.invalidateQueries({ queryKey: qk.trainingDatasets(profileId) });
+      changed([["gallery"], ["training-datasets"]]);
     }
-  };
-
-  const showGalleryTrash = () => {
-    if (!profileId) return;
-    useGalleryUi.getState().set({ view: "trash" });
-    void navigate({ to: "/p/$profileId/$view", params: { profileId, view: "gallery" } });
   };
 
   const what = asking === "all" ? total : asking;
@@ -86,8 +100,8 @@ export function TrashPage() {
       <PageHeader title="Trash" />
       {report.isLoading ? (
         <div className="flex flex-col gap-2">
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
+          <Skeleton className="h-11" />
+          <Skeleton className="h-11" />
         </div>
       ) : report.error ? (
         <EmptyState
@@ -111,37 +125,35 @@ export function TrashPage() {
               </Button>
             </div>
           </div>
-          <Panel className="flex flex-col divide-y divide-line">
-            {sections.map((s) => {
-              const kind = kindOf(s.id);
-              return (
-                <div key={s.id} className="flex items-center gap-3 px-4 py-3 max-lg:px-3">
-                  <Icon name={kind.icon} size={16} className="shrink-0 text-fg-3" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm text-fg">{kind.label}</span>
-                    <span className="text-xs text-fg-3 tabular">{holds(s)}</span>
-                  </span>
-                  {s.id === "gallery" ? (
-                    <Button size="sm" variant="ghost" icon="restore" onClick={showGalleryTrash}>
-                      Restore…
-                    </Button>
-                  ) : null}
-                  <IconButton
-                    icon="folder-open"
-                    size="sm"
-                    label={`Open the folder of ${kind.label}`}
-                    onClick={() => open(s.id)}
-                  />
-                  <IconButton
-                    icon="trash"
-                    size="sm"
-                    label={`Empty ${kind.label}`}
-                    onClick={() => setAsking(s)}
-                  />
-                </div>
-              );
-            })}
-          </Panel>
+          {sections.map((s) => {
+            const kind = kindOf(s.id);
+            return (
+              <Collapsible
+                key={s.id}
+                title={kind.label}
+                icon={kind.icon}
+                subtitle={<span className="tabular">{holds(s)}</span>}
+                actions={
+                  <>
+                    <IconButton
+                      icon="folder-open"
+                      size="sm"
+                      label={`Open the folder of ${kind.label}`}
+                      onClick={() => open(s.id)}
+                    />
+                    <IconButton
+                      icon="trash"
+                      size="sm"
+                      label={`Empty ${kind.label}`}
+                      onClick={() => setAsking(s)}
+                    />
+                  </>
+                }
+              >
+                <Items section={s.id} onRestored={() => changed(SHOWN_BY[s.id] ?? [])} />
+              </Collapsible>
+            );
+          })}
         </div>
       )}
       <Dialog
@@ -167,5 +179,94 @@ export function TrashPage() {
         </p>
       </Dialog>
     </>
+  );
+}
+
+/** An open section's items: picture, name, size, and Restore for the kinds that have one. */
+function Items({ section, onRestored }: { section: string; onRestored: () => void }) {
+  const query = useTrashItems(section);
+  const items = query.data?.items ?? [];
+  const scroller = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => ROW,
+    overscan: 8,
+  });
+  const [restoring, setRestoring] = useState<string | null>(null);
+
+  const restore = async (item: TrashItem) => {
+    setRestoring(item.id);
+    try {
+      const { name } = await api.restoreTrashItem(section, item.id);
+      toast(`Put back ${name}.`, "success");
+      onRestored();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setRestoring(null);
+    }
+  };
+
+  if (query.isLoading) return <Skeleton className="h-10" />;
+  if (query.error)
+    return (
+      <Notice tone="danger" title="Couldn't list what's in here">
+        {query.error.message}
+      </Notice>
+    );
+  return (
+    <div ref={scroller} className="scroll-quiet max-h-[26rem] overflow-y-auto">
+      <div className="relative" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map((row) => {
+          const item = items[row.index];
+          if (!item) return null;
+          const meta = [
+            item.detail,
+            item.files > 1 ? count(item.files) : "",
+            formatBytes(item.bytes),
+          ].filter(Boolean);
+          return (
+            <div
+              key={item.id}
+              className="absolute inset-x-0 flex items-center gap-3 pr-1"
+              style={{ height: ROW, transform: `translateY(${row.start}px)` }}
+            >
+              {item.thumb ? (
+                <img
+                  src={item.thumb}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  className="size-10 shrink-0 rounded-md bg-sunken object-cover"
+                />
+              ) : (
+                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-sunken text-fg-4">
+                  <Icon name={item.files > 1 ? "folder" : "file"} size={16} />
+                </span>
+              )}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm text-fg" title={item.name}>
+                  {item.name}
+                </span>
+                <span className="truncate text-xs text-fg-3 tabular">{meta.join(" · ")}</span>
+              </span>
+              {item.restorable ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="restore"
+                  loading={restoring === item.id}
+                  disabled={restoring !== null}
+                  onClick={() => void restore(item)}
+                >
+                  Restore
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

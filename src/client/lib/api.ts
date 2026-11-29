@@ -155,7 +155,7 @@ import type {
   TrainingPartStatus,
   TrainingResults,
 } from "@shared/training";
-import type { EmptiedTrash, TrashReport } from "@shared/trash";
+import type { EmptiedTrash, RestoredTrash, TrashItems, TrashReport } from "@shared/trash";
 import type {
   WildcardEntryType,
   WildcardFile,
@@ -381,6 +381,12 @@ export const api = {
   clearLeftovers: (ids: string[]) => request<ClearedLeftovers>("POST", "/leftovers/clear", { ids }),
   /** Settings → Trash: what the profile's trash holds, by section. */
   profileTrash: () => request<TrashReport>("GET", "/trash"),
+  /** An open section's items, with their pictures. */
+  trashItems: (section: string) =>
+    request<TrashItems>("GET", `/trash/items?section=${encodeURIComponent(section)}`),
+  /** Puts one item back where it was; answers with the name it has now. */
+  restoreTrashItem: (section: string, item: string) =>
+    request<RestoredTrash>("POST", "/trash/restore", { section, item }),
   /** Opens the trash folder (or one section's) in the file manager. */
   openProfileTrash: (section?: string) => request<{ ok: true }>("POST", "/trash/open", { section }),
   /** Deletes a section's files for good, or everything in the trash. */

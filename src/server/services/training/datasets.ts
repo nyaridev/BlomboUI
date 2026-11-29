@@ -739,6 +739,43 @@ export class TrainingDatasets extends Emitter<Events> {
     await this.groups.forget(ref.name);
   }
 
+  /**
+   * Put a dataset back from the profile's trash (Settings → Trash) into the main library, under
+   * the name its folder has there (the trash calls a second one "steve (2)"). The removed images
+   * that went with it go back to its Removed view. Returns its name.
+   */
+  async untrash(dir: string): Promise<string> {
+    const name = path.basename(dir).replace(/ \(\d+\)$/, "");
+    if (!DatasetName.safeParse(name).success)
+      throw new HttpError(
+        409,
+        `"${path.basename(dir)}" isn't a name a dataset can have. Rename its folder in the trash, then put it back.`,
+        "bad_name",
+      );
+    const [main] = await this.libraries();
+    if (!main)
+      throw new HttpError(409, "Add a training folder first (Settings → Folders).", "no_folder");
+    const taken = await this.find(name).then(
+      () => true,
+      () => false,
+    );
+    if (taken)
+      throw new HttpError(
+        409,
+        `There's already a dataset named "${name}". Rename or delete it, then put this one back.`,
+        "exists",
+      );
+    const ref = { name, dir: path.join(main, name), profileId: this.profiles.active ?? "" };
+    const removed = path.join(dir, "_removed");
+    if ((await exists(removed)) && !(await exists(this.removedDir(ref)))) {
+      await fs.mkdir(path.dirname(this.removedDir(ref)), { recursive: true });
+      await movePath(removed, this.removedDir(ref));
+    }
+    await fs.mkdir(main, { recursive: true });
+    await movePath(dir, ref.dir);
+    return name;
+  }
+
   /** An image's file, or its thumbnail (made once, kept in runtime/cache/). */
   async imageFile(ref: DatasetRef, file: string, size: number | null): Promise<string> {
     return this.fileOrThumb(ref, resolveInside(ref.dir, imageName(file)), size);

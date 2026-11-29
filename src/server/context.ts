@@ -294,7 +294,6 @@ export function createServices(config: ServerConfig): Services {
   const history = new HistoryService({ profiles, dbs, gallery });
   const wildcardPictures = new WildcardPictures(profiles);
   const leftovers = new LeftoverService({ profiles, models, history, pictures: wildcardPictures });
-  const trash = new TrashService({ profiles, emptyGallery: () => gallery.emptyTrash() });
   const backup = new ProfileBackup({ profiles, dbs, runtimeDir: config.runtimeDir });
   const snippets = new SnippetService(profiles);
   const scopes = new ScopeService({
@@ -421,6 +420,28 @@ export function createServices(config: ServerConfig): Services {
   training.on("idle", () => jobs.resume());
   training.on("files", (ref) => bus.publish("training", { t: "training.files", name: ref.name }));
   training.on("log", (piece) => bus.publish("training-log", { t: "training.log", ...piece }));
+  // Settings → Trash: each kind is put back by the service that owns it.
+  const trash = new TrashService({
+    profiles,
+    runtimeDir: config.runtimeDir,
+    galleryTrash: () => gallery.trashList(),
+    emptyGallery: () => gallery.emptyTrash(),
+    restore: {
+      gallery: async (unit) => {
+        await gallery.restore([path.basename(unit.abs)]);
+        return unit.name;
+      },
+      "dataset-image": async (unit) =>
+        trainingJobs.datasets.restore(
+          await trainingJobs.datasets.find(path.basename(path.dirname(unit.abs))),
+          path.basename(unit.abs),
+        ),
+      dataset: (unit) => trainingJobs.datasets.untrash(unit.abs),
+      job: (unit) => trainingJobs.untrash(unit.abs),
+      workflow: (unit) => workflows.untrash(unit.abs),
+    },
+  });
+
   void training
     .reattach()
     .catch((error) => console.warn("Couldn't pick up the last training run:", error));

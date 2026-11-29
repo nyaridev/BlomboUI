@@ -33,6 +33,7 @@ import {
   DEFAULT_CONCEPT,
   type JobModelBody,
   JobModelBody as JobModelSchema,
+  JobName,
   type JobPart,
   type JobSettings,
   type LocalFilePick,
@@ -730,6 +731,34 @@ export class TrainingJobs {
       path.join(this.profiles.dir(ref.profileId), "trash", "training", ref.name),
     );
     await movePath(ref.dir, target);
+  }
+
+  /**
+   * Put a job back from the profile's trash (Settings → Trash) into the main training folder,
+   * under the name its folder has there (the trash calls a second one "steve_v1 (2)"). Returns
+   * its name.
+   */
+  async untrash(dir: string): Promise<string> {
+    const name = path.basename(dir).replace(/ \(\d+\)$/, "");
+    if (!JobName.safeParse(name).success)
+      throw new HttpError(
+        409,
+        `"${path.basename(dir)}" isn't a name a job can have. Rename its folder in the trash, then put it back.`,
+        "bad_name",
+      );
+    const [main] = await this.folders();
+    if (!main)
+      throw new HttpError(409, "Add a training folder first (Settings → Folders).", "no_folder");
+    const target = path.join(main.path, name);
+    const taken = (await this.list()).some((j) => j.name.toLowerCase() === name.toLowerCase());
+    if (taken || (await exists(target)))
+      throw new HttpError(
+        409,
+        `There's already a training job named "${name}". Rename or delete it, then put this one back.`,
+        "exists",
+      );
+    await movePath(dir, target);
+    return name;
   }
 
   /* ── results ──────────────────────────────────────────────────────────── */

@@ -355,6 +355,31 @@ export class WorkflowService {
     await movePath(dir, trash);
   }
 
+  /** Put a workflow back from the profile's trash (Settings → Trash) under its id. Returns its name. */
+  async untrash(dir: string): Promise<string> {
+    let manifest: WorkflowManifest;
+    try {
+      manifest = WorkflowManifest.parse(
+        JSON.parse(await fs.readFile(path.join(dir, "workflow.json"), "utf8")),
+      );
+    } catch {
+      throw new HttpError(
+        409,
+        "That workflow's files can't be read, so it can't be put back. Open its folder to look.",
+        "bad_workflow",
+      );
+    }
+    const target = this.dir(manifest.id);
+    if (await exists(target))
+      throw new HttpError(
+        409,
+        `There's already a workflow with the id "${manifest.id}". Delete it, then put this one back.`,
+        "exists",
+      );
+    await movePath(dir, target);
+    return manifest.name;
+  }
+
   /** Write every pending manifest now. */
   async flush(): Promise<void> {
     const all = [...this.pending.values()];

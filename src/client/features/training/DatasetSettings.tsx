@@ -335,48 +335,6 @@ export function DatasetSettingsForm({
       </Section>
 
       <Section title="Image augmentation" icon="image" grouped>
-        <Group label="Flips">
-          <Row
-            label="Mirrored copies"
-            reset={undo("Mirrored copies", "mirrorCopies")}
-            tip="Adds a mirrored copy of every image, so twice the images."
-            active={s.mirrorCopies}
-          >
-            <Switch
-              checked={s.mirrorCopies}
-              onCheckedChange={(mirrorCopies) => set({ mirrorCopies })}
-              label="Mirrored copies"
-              size="sm"
-            />
-          </Row>
-          <Row
-            label="Upside-down copies"
-            reset={undo("Upside-down copies", "flipCopies")}
-            tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
-            active={s.flipCopies}
-          >
-            <Switch
-              checked={s.flipCopies}
-              onCheckedChange={(flipCopies) => set({ flipCopies })}
-              label="Upside-down copies"
-              size="sm"
-            />
-          </Row>
-          <Row
-            label="Random flip"
-            reset={undo("Random flip", "randomFlip")}
-            tip="Each step flips a picture or not, at random."
-            active={s.randomFlip}
-          >
-            <Switch
-              checked={s.randomFlip}
-              onCheckedChange={(randomFlip) => set({ randomFlip })}
-              label="Random flip"
-              size="sm"
-            />
-          </Row>
-        </Group>
-        <Group label="Rotation and color">{IMAGE.map(strength)}</Group>
         <Group label="Cropping">
           <Row
             label="Random crop"
@@ -424,6 +382,48 @@ export function DatasetSettingsForm({
             />
           </Row>
         </Group>
+        <Group label="Flips">
+          <Row
+            label="Mirrored copies"
+            reset={undo("Mirrored copies", "mirrorCopies")}
+            tip="Adds a mirrored copy of every image, so twice the images."
+            active={s.mirrorCopies}
+          >
+            <Switch
+              checked={s.mirrorCopies}
+              onCheckedChange={(mirrorCopies) => set({ mirrorCopies })}
+              label="Mirrored copies"
+              size="sm"
+            />
+          </Row>
+          <Row
+            label="Upside-down copies"
+            reset={undo("Upside-down copies", "flipCopies")}
+            tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
+            active={s.flipCopies}
+          >
+            <Switch
+              checked={s.flipCopies}
+              onCheckedChange={(flipCopies) => set({ flipCopies })}
+              label="Upside-down copies"
+              size="sm"
+            />
+          </Row>
+          <Row
+            label="Random flip"
+            reset={undo("Random flip", "randomFlip")}
+            tip="Each step flips a picture or not, at random."
+            active={s.randomFlip}
+          >
+            <Switch
+              checked={s.randomFlip}
+              onCheckedChange={(randomFlip) => set({ randomFlip })}
+              label="Random flip"
+              size="sm"
+            />
+          </Row>
+        </Group>
+        <Group label="Rotation and color">{IMAGE.map(strength)}</Group>
       </Section>
 
       <Section title="Text augmentation" icon="text">

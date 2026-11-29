@@ -117,11 +117,14 @@ def change_captions(module):
             if random.random() < config.caption_dropout_rate:
                 return ""
         delimiter = options.get("delimiter") or ","
-        # The special tags are read once per dataset.
-        matcher = matchers.get(id(config))
+        # Compiled once per list of special tags: by what they are, since a config's id can be
+        # another dataset's once a copy of it is gone.
+        tags = tuple(special_tags(options))
+        key = (bool(options.get("regex", False)), tags)
+        matcher = matchers.get(key)
         if matcher is None:
-            matcher = special_matcher(special_tags(options), options.get("regex", False))
-            matchers[id(config)] = matcher
+            matcher = special_matcher(list(tags), key[0])
+            matchers[key] = matcher
         caption = change_caption(self.raw_caption or "", options, random, trigger, matcher)
         caption = inject(caption, trigger, to_replace_list, add_if_not_present)
         if config.random_triggers:

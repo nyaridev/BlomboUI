@@ -140,6 +140,7 @@ import type {
   JobSettings,
   PartsQueued,
   RemovedDatasetImage,
+  RenumberedDataset,
   RevealJobBody,
   SaveSettingsPresetBody,
   SettingsPreset,
@@ -715,6 +716,9 @@ export const api = {
       "DELETE",
       `/training/datasets/${encodeURIComponent(name)}/duplicates`,
     ),
+  /** Auto rename: its images become 1.png, 2.png… (JPEG and WebP converted to PNG). */
+  renumberDataset: (name: string) =>
+    request<RenumberedDataset>("POST", `/training/datasets/${encodeURIComponent(name)}/renumber`),
   revealTrainingDataset: (name: string) =>
     request<{ ok: true }>("POST", `/training/datasets/${encodeURIComponent(name)}/reveal`),
   /** Adds an image; answers with the name it got ("a (2).png" when "a.png"'s was taken). */

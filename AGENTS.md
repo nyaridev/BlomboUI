@@ -88,7 +88,7 @@ src/
 │   │   │                 dataset/<part>_<repeats>/; clone, trash, results (every LoRA saved, from the log), Save to LoRAs, library
 │   │   │                 rows copied in on the first start, their settings frozen into partSettings) ·
 │   │   │                 datasets (the _datasets/ library: images and their sizes, captions, stem
-│   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped, never scaled; images under its minimum size left out) ·
+│   │   │                 clashes, trash, copy-in, Auto rename (images to 1.png, 2.png…, JPEG and WebP converted to PNG, the originals to the trash: `renumber`), each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped, never scaled; images under its minimum size left out) ·
 │   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
 │   │   │                 settingspresets (training presets: job settings saved by name in the
 │   │   │                 profile's training-presets.json, exported and imported one at a time) ·
@@ -137,7 +137,7 @@ src/
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared smallForTraining marks the images under its minimum size), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates, RemoveImagesDialog,
-│   │                 duplicateGroups), its removed images (the Removed view: DatasetRemoved) and its training settings
+│   │                 duplicateGroups), its Auto rename (names 1.png, 2.png… after asking), its removed images (the Removed view: DatasetRemoved) and its training settings
 │   │                 (DatasetSettings); Auto caption opens Generate's batch screen
 │   │                 filled in: generate/batch/handoff.ts)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·

@@ -1433,3 +1433,10 @@ export type CaptionBody = z.infer<typeof CaptionBody>;
 /** An uploaded image's name in the dataset: its own, or "name (2).png" when the name was taken. */
 export const AddedDatasetImage = z.object({ file: z.string() });
 export type AddedDatasetImage = z.infer<typeof AddedDatasetImage>;
+
+/** What Auto rename did: images now named 1.png, 2.png…, and how many of those became PNG. */
+export const RenumberedDataset = z.object({
+  renamed: z.number().int(),
+  converted: z.number().int(),
+});
+export type RenumberedDataset = z.infer<typeof RenumberedDataset>;

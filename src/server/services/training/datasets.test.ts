@@ -474,4 +474,107 @@ describe("the dataset library", () => {
         .sort(),
     ).toEqual(["kept.png", "wide.png"]);
   });
+
+  it("renames the images to 1.png, 2.png…, converting to PNG, captions and crops along", async () => {
+    const lib = await datasets.create("numbers");
+    const at = (f: string) => path.join(lib.dir, f);
+    const solid = (w: number, h: number, background: string) =>
+      sharp({ create: { width: w, height: h, channels: 3, background } });
+    const two = await solid(40, 30, "#ff0000").png().toBuffer();
+    const ten = await solid(50, 30, "#00ff00").png().toBuffer();
+    // 400 × 300 stored, upright 300 × 400.
+    const turned = await solid(400, 300, "#0000ff")
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const webp = await solid(20, 20, "#ffffff").webp().toBuffer();
+    // In the order they show: 2.png, 10.png, a.jpg, b.webp. 10.png takes 2.png's name.
+    await fs.writeFile(at("2.png"), two);
+    await fs.writeFile(at("2.txt"), "two");
+    await fs.writeFile(at("10.png"), ten);
+    await fs.writeFile(at("a.jpg"), turned);
+    await fs.writeFile(at("A.TXT"), "a");
+    await fs.writeFile(at("b.webp"), webp);
+    // A caption without an image, under the name b.webp gets.
+    await fs.writeFile(at("4.txt"), "nobody's");
+    await datasets.setCrop(lib, "2.png", { x: 0, y: 0, w: 20, h: 20 });
+    await datasets.setCrop(lib, "a.jpg", { x: 50, y: 100, w: 200, h: 250 });
+    await datasets.checkDuplicates(lib);
+    expect(datasets.duplicateState(lib).result).not.toBeNull();
+    const told: unknown[] = [];
+    const off = datasets.on("duplicates", (name, state) => told.push([name, state.result]));
+
+    expect(await datasets.renumber(lib)).toEqual({ renamed: 4, converted: 2 });
+    off();
+    expect((await fs.readdir(lib.dir)).filter((f) => !f.startsWith("blombo")).sort()).toEqual([
+      "1.png",
+      "1.txt",
+      "2.png",
+      "3.png",
+      "3.txt",
+      "4.png",
+    ]);
+    // PNGs are only renamed; the others are written as PNG, upright.
+    expect(await fs.readFile(at("1.png"))).toEqual(two);
+    expect(await fs.readFile(at("2.png"))).toEqual(ten);
+    const three = await sharp(at("3.png")).metadata();
+    expect([three.format, three.width, three.height, three.orientation ?? 1]).toEqual([
+      "png",
+      300,
+      400,
+      1,
+    ]);
+    expect(await fs.readFile(at("1.txt"), "utf8")).toBe("two");
+    expect(await fs.readFile(at("3.txt"), "utf8")).toBe("a");
+
+    // The originals and the caption that was nobody's are in the profile's trash.
+    const trash = path.join(tmp, "profile", "trash", "training", "_converted", "numbers");
+    const [run] = await fs.readdir(trash);
+    expect((await fs.readdir(path.join(trash, run as string))).sort()).toEqual([
+      "4.txt",
+      "a.jpg",
+      "b.webp",
+    ]);
+    expect(await fs.readFile(path.join(trash, run as string, "a.jpg"))).toEqual(turned);
+
+    const detail = await datasets.detail(lib);
+    expect(Object.fromEntries(detail.images.map((i) => [i.file, i.crop]))).toEqual({
+      "1.png": { x: 0, y: 0, w: 20, h: 20 },
+      "2.png": null,
+      "3.png": { x: 50, y: 100, w: 200, h: 250 },
+      "4.png": null,
+    });
+    // A name's new picture has a new address.
+    expect(detail.images[1]?.url).toMatch(/\/2\.png\?v=\d+-\d+$/);
+    expect(detail.images[1]?.thumb).toMatch(/\/2\.png\?size=320&v=\d+-\d+$/);
+    // The check's answer named the old files.
+    expect(datasets.duplicateState(lib).result).toBeNull();
+    expect(told).toEqual([["numbers", null]]);
+
+    // Already numbered: nothing to do, and nothing touched.
+    const before = await fs.stat(at("3.png"));
+    expect(await datasets.renumber(lib)).toEqual({ renamed: 0, converted: 0 });
+    expect((await fs.stat(at("3.png"))).mtimeMs).toBe(before.mtimeMs);
+    expect(await fs.readdir(trash)).toEqual([run]);
+  });
+
+  it("gives each of two images that shared a caption its own when renaming", async () => {
+    const lib = await datasets.create("shared-caption");
+    const at = (f: string) => path.join(lib.dir, f);
+    await fs.writeFile(at("1.png"), PNG);
+    await fs.writeFile(at("1.txt"), "both");
+    await sharp(PNG).webp().toFile(at("1.webp"));
+    // 1.png keeps its name; 1.webp becomes 2.png.
+    expect(await datasets.renumber(lib)).toEqual({ renamed: 1, converted: 1 });
+    expect((await fs.readdir(lib.dir)).sort()).toEqual(["1.png", "1.txt", "2.png", "2.txt"]);
+    expect(await fs.readFile(at("2.txt"), "utf8")).toBe("both");
+  });
+
+  it("renames nothing when an image can't be read", async () => {
+    const lib = await datasets.create("broken");
+    await fs.writeFile(path.join(lib.dir, "ok.png"), PNG);
+    await fs.writeFile(path.join(lib.dir, "bad.jpg"), "not a picture");
+    await expect(datasets.renumber(lib)).rejects.toMatchObject({ status: 422 });
+    expect((await fs.readdir(lib.dir)).sort()).toEqual(["bad.jpg", "ok.png"]);
+  });
 });

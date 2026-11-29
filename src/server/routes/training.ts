@@ -17,6 +17,7 @@ import {
   JobTriggerBody,
   type PartsQueued,
   RenameDatasetBody,
+  type RenumberedDataset,
   RevealJobBody,
   SAMPLE_THUMB,
   SaveSettingsPresetBody,
@@ -371,19 +372,33 @@ export function trainingRoutes(deps: {
 
   r.get("/datasets/:name", async (c) => c.json(await datasets.detail(await dataset(c))));
 
-  /** Rename a dataset; jobs still to copy it in follow. Not while one of them is about to. */
-  r.post("/datasets/:name/rename", async (c) => {
-    const { name: to } = await readJson(c, RenameDatasetBody);
-    const ref = await dataset(c);
-    const busy = (await jobs.usingDataset(ref.name)).find((j) => runner.holds(j.name));
+  /** A job that's about to copy the dataset in would get it half renamed. */
+  const refuseWhileCopied = async (name: string) => {
+    const busy = (await jobs.usingDataset(name)).find((j) => runner.holds(j.name));
     if (busy)
       throw new HttpError(
         409,
         `"${busy.name}" is about to copy this dataset in. Rename it once that job has started, or stop it first.`,
         "dataset_in_use",
       );
+  };
+
+  /** Rename a dataset; jobs still to copy it in follow. Not while one of them is about to. */
+  r.post("/datasets/:name/rename", async (c) => {
+    const { name: to } = await readJson(c, RenameDatasetBody);
+    const ref = await dataset(c);
+    await refuseWhileCopied(ref.name);
     await jobs.renameDataset(ref.name, to);
     return c.json({ name: to });
+  });
+
+  /** Auto rename: its images become 1.png, 2.png… (JPEG and WebP converted), captions along. */
+  r.post("/datasets/:name/renumber", async (c) => {
+    const ref = await dataset(c);
+    await refuseWhileCopied(ref.name);
+    const done: RenumberedDataset = await datasets.renumber(ref);
+    imagesChanged(ref.name);
+    return c.json(done);
   });
 
   /** Move the dataset to the profile's trash. */

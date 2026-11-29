@@ -4,7 +4,9 @@
  * (Find duplicates, its progress, and what it found as the Duplicates view: DatasetDuplicates),
  * the images removed from it (the Removed view: DatasetRemoved; a removal's toast has Undo), and
  * its training settings on the right (DatasetSettings). The header holds the dataset's actions
- * (Add, Auto caption, Find duplicates, and a menu for the rest); the row under it picks the view.
+ * (Add, Auto caption, Auto rename, Find duplicates, and a menu for the rest); the row under it
+ * picks the view. Auto rename names the images 1.png, 2.png… after asking (JPEG and WebP ones
+ * become PNG); what this view keeps by file name (picks, kept duplicates, crop undo) starts over.
  * Dropping files or folders anywhere on it, or Add, adds the images with their same-named .txt
  * captions, one at a time under a progress bar (`pairCaptions`). Auto caption opens Generate's
  * batch screen on the dataset's folder (ADR-0023 M7): captions go next to its images (ones that
@@ -16,6 +18,7 @@ import { type DroppedFile, filesFromDrop, filesFromInput } from "@client/lib/dro
 import { useSettings, useTrainingDataset, useUpdateSettings } from "@client/lib/queries";
 import {
   Button,
+  Dialog,
   EmptyState,
   IconButton,
   ImageViewer,
@@ -31,7 +34,8 @@ import {
 } from "@client/ui";
 import { type DatasetImage, smallForTraining } from "@shared/training";
 import { type DragEvent, type MouseEvent, useMemo, useRef, useState } from "react";
-import { draftKey, setDraft, useDrafts } from "./captions";
+import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
+import { forgetCropHistory } from "./DatasetCrop";
 import {
   DuplicateStatus,
   DuplicatesView,
@@ -286,6 +290,36 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     );
   };
 
+  /** Auto rename: asking, or under way. */
+  const [renaming, setRenaming] = useState<"ask" | "busy" | null>(null);
+  const toConvert = all.filter((i) => !/\.png$/i.test(i.file)).length;
+  const numbered = all.every((i, n) => i.file === `${n + 1}.png`);
+  const renumber = async () => {
+    setRenaming("busy");
+    try {
+      // Captions being typed are saved under the names they were typed for; one that didn't
+      // save (it said why) would land on another image.
+      await Promise.all(all.map((i) => saveCaption(name, i)));
+      const unsaved = useDrafts.getState().drafts;
+      if (all.some((i) => unsaved[draftKey(name, i.file)] !== undefined)) return;
+      const { renamed, converted } = await api.renumberDataset(name);
+      forgetCropHistory(name);
+      setPicks(NO_PICKS);
+      setPreferred([]);
+      await refreshDatasets();
+      toast(
+        `Renamed ${plural(renamed, "image")}${converted ? ` (${converted} converted to PNG)` : ""}.`,
+        "success",
+      );
+    } catch (e) {
+      toast((e as Error).message, "error");
+      // One that stopped halfway has renamed some.
+      await refreshDatasets();
+    } finally {
+      setRenaming(null);
+    }
+  };
+
   /** Show one image in the one-by-one view (the filter off when it hides it). */
   const showOne = (file: string) => {
     let index = shown.findIndex((i) => i.file === file);
@@ -317,7 +351,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     <div
       className="relative flex h-full min-h-0 gap-6 max-lg:h-auto max-lg:flex-col"
       onDragOver={(e) => {
-        if (!hasFiles(e) || adding) return;
+        if (!hasFiles(e) || adding || renaming) return;
         e.preventDefault();
         setOver(true);
       }}
@@ -328,7 +362,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         if (!hasFiles(e)) return;
         e.preventDefault();
         setOver(false);
-        if (adding) return;
+        if (adding || renaming) return;
         // Before any await: the browser empties the drop's data once this handler returns.
         void filesFromDrop(e.dataTransfer)
           .then(add)
@@ -372,6 +406,15 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
               onClick={() => void batch(name, "caption")}
             >
               Auto caption
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="hash"
+              disabled={!!adding || numbered}
+              onClick={() => setRenaming("ask")}
+            >
+              Auto rename
             </Button>
             <Button
               size="sm"
@@ -621,6 +664,42 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         onClose={() => setRemoving(null)}
         onConfirm={(forever) => removing && void removeCopies(removing.copies, forever)}
       />
+
+      <Dialog
+        open={renaming !== null}
+        onOpenChange={(o) => !o && renaming !== "busy" && setRenaming(null)}
+        title={`Rename ${plural(all.length, "image")} to 1.png, 2.png…?`}
+        width={460}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={renaming === "busy"}
+              onClick={() => setRenaming(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              icon="hash"
+              loading={renaming === "busy"}
+              onClick={() => void renumber()}
+            >
+              Rename
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-2 text-sm text-fg-2">
+          <p>The names they have now can't be brought back.</p>
+          {toConvert ? (
+            <p>
+              {plural(toConvert, "image")} will be converted to PNG. The originals move to the
+              profile's trash.
+            </p>
+          ) : null}
+        </div>
+      </Dialog>
 
       <DeleteDatasetDialog
         open={deleting}

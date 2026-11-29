@@ -38,6 +38,7 @@ import {
   type ImageCrop,
   type RemovedDatasetImage,
   RemovedImageId,
+  type RenumberedDataset,
   SavedCrop,
   smallForTraining,
   type TrainingDataset,
@@ -201,6 +202,8 @@ const NO_CHECK: DuplicateCheckState = {
 };
 /** How often a running check's progress goes out. */
 const PROGRESS_MS = 150;
+/** Images Auto rename writes as PNG at a time (sharp works on a few threads). */
+const CONVERT_AT_ONCE = 4;
 
 interface Check {
   state: DuplicateCheckState;
@@ -222,6 +225,8 @@ export class TrainingDatasets extends Emitter<Events> {
   private readonly duplicateCheck = new DuplicateCheck();
   /** Duplicate checks by dataset folder. */
   private readonly checks = new Map<string, Check>();
+  /** Dataset folders an Auto rename is at work in. */
+  private readonly renumbering = new Set<string>();
 
   constructor(opts: { profiles: ProfileService; runtimeDir: string }) {
     super();
@@ -236,9 +241,11 @@ export class TrainingDatasets extends Emitter<Events> {
     return (await this.profiles.get(id)).folders.training.map((f) => path.join(f.path, LIBRARY));
   }
 
-  urls(name: string, file: string): Pick<DatasetImage, "url" | "thumb"> {
+  /** `version` (the file's size and time) keeps a page from showing a name's last picture. */
+  urls(name: string, file: string, version?: string): Pick<DatasetImage, "url" | "thumb"> {
     const url = `/api/training/datasets/${encodeURIComponent(name)}/images/${encodeURIComponent(file)}`;
-    return { url, thumb: `${url}?size=${DATASET_THUMB}` };
+    const v = version ? `v=${version}` : "";
+    return { url: v ? `${url}?${v}` : url, thumb: `${url}?size=${DATASET_THUMB}${v && `&${v}`}` };
   }
 
   async list(): Promise<TrainingDataset[]> {
@@ -305,13 +312,14 @@ export class TrainingDatasets extends Emitter<Events> {
         images.map(async (file) => {
           const abs = path.join(ref.dir, file);
           const size = await trainingSize(abs);
-          const bytes = (await fs.stat(abs).catch(() => null))?.size ?? 0;
+          const stat = await fs.stat(abs).catch(() => null);
+          const bytes = stat?.size ?? 0;
           return {
             file,
             caption: await fs
               .readFile(path.join(ref.dir, `${stemOf(file)}.txt`), "utf8")
               .catch(() => null),
-            ...this.urls(ref.name, file),
+            ...this.urls(ref.name, file, stat ? `${stat.size}-${Math.round(stat.mtimeMs)}` : ""),
             ...size,
             bytes,
             crop: cropFor(crops[file], { ...size, bytes }),
@@ -553,6 +561,128 @@ export class TrainingDatasets extends Emitter<Events> {
   async removedFile(ref: DatasetRef, id: string, size: number | null): Promise<string> {
     const { dir, file } = await this.removal(ref, id);
     return this.fileOrThumb(ref, path.join(dir, file), size);
+  }
+
+  /**
+   * Auto rename: the images become 1.png, 2.png… in the order they show, their captions along.
+   * JPEG and WebP images are written again as PNG (upright); their originals move to the profile's
+   * trash (`trash/training/_converted/<dataset>/<run>/`), with any caption that had no image but a
+   * number's name. Crops follow their images; the duplicate check's answer names files, so it goes.
+   * Images pass through `renaming-…` names (two images may swap names), which are images too: one
+   * that stops halfway leaves a dataset that works, and running it again finishes.
+   *
+   * shortcut: one request, no progress or stop (measured: 8 s for 200 three-megapixel JPEGs); make
+   * it a background task on the live bus, like the duplicate check, if that gets too long.
+   */
+  async renumber(ref: DatasetRef): Promise<RenumberedDataset> {
+    if (this.renumbering.has(ref.dir))
+      throw new HttpError(409, "This dataset is being renamed. Wait for it to finish.", "busy");
+    const at = (name: string) => path.join(ref.dir, name);
+    const files = await fs.readdir(ref.dir);
+    const byLower = new Map(files.map((f) => [f.toLowerCase(), f]));
+    const run = `renaming-${Date.now()}`;
+    const images = files
+      .filter((f) => DATASET_IMAGE.test(f))
+      .sort(byName)
+      .map((file, i) => ({
+        file,
+        to: `${i + 1}.png`,
+        temp: `${run}-${i + 1}`,
+        convert: path.extname(file).toLowerCase() !== ".png",
+        caption: byLower.get(`${stemOf(file)}.txt`.toLowerCase()),
+      }));
+    const moves = images.filter((m) => m.file !== m.to);
+    if (!moves.length) return { renamed: 0, converted: 0 };
+    const converts = moves.filter((m) => m.convert);
+    const part = (m: { temp: string }) => at(`${m.temp}.png${PART_SUFFIX}`);
+    const trash = path.join(
+      this.profiles.dir(ref.profileId),
+      "trash",
+      "training",
+      "_converted",
+      ref.name,
+      run,
+    );
+
+    this.renumbering.add(ref.dir);
+    try {
+      await this.stopDuplicates(ref);
+      this.checks.delete(ref.dir);
+      this.emit("duplicates", ref.name, NO_CHECK);
+
+      // The slow part that can fail comes first, while every file still has its name.
+      for (let i = 0; i < converts.length; i += CONVERT_AT_ONCE) {
+        const batch = converts.slice(i, i + CONVERT_AT_ONCE);
+        const written = await Promise.allSettled(
+          batch.map((m) => sharp(at(m.file), { failOn: "none" }).rotate().png().toFile(part(m))),
+        );
+        const failed = batch[written.findIndex((w) => w.status === "rejected")];
+        if (failed)
+          throw new HttpError(
+            422,
+            `${failed.file} can't be read as an image. Remove it, then rename again.`,
+            "bad_image",
+          );
+      }
+
+      // Where each caption is now: two images of one stem (a.png, a.webp) share one, so the
+      // second takes a copy, and an image that keeps its name keeps its caption.
+      const captions = new Map(
+        images.flatMap((m) =>
+          m.file === m.to && m.caption ? [[m.caption, at(m.caption)] as const] : [],
+        ),
+      );
+      if (converts.length) await fs.mkdir(trash, { recursive: true });
+      for (const m of moves) {
+        if (m.caption) {
+          const went = captions.get(m.caption);
+          const temp = at(`${m.temp}.txt`);
+          if (went) await fs.copyFile(went, temp, fs.constants.COPYFILE_EXCL);
+          else await movePath(at(m.caption), temp);
+          if (!went) captions.set(m.caption, temp);
+        }
+        if (m.convert) {
+          await movePath(part(m), at(`${m.temp}.png`));
+          await movePath(at(m.file), path.join(trash, m.file));
+        } else await movePath(at(m.file), at(`${m.temp}.png`));
+      }
+
+      // A caption without an image under a name an image now takes isn't that image's.
+      const taken = new Set(moves.map((m) => `${stemOf(m.to)}.txt`));
+      for (const f of await fs.readdir(ref.dir)) {
+        if (!taken.has(f.toLowerCase())) continue;
+        await fs.mkdir(trash, { recursive: true });
+        await movePath(at(f), path.join(trash, f));
+      }
+
+      for (const m of moves) {
+        await movePath(at(`${m.temp}.png`), at(m.to));
+        if (m.caption) await movePath(at(`${m.temp}.txt`), at(`${stemOf(m.to)}.txt`));
+      }
+
+      await inCropQueue(ref.dir, async () => {
+        const { crops } = await readCrops(ref.dir);
+        const from = new Map(moves.map((m) => [m.file, m]));
+        const targets = new Set(moves.map((m) => m.to));
+        if (!Object.keys(crops).some((k) => from.has(k) || targets.has(k))) return;
+        const next: DatasetCrops["crops"] = {};
+        for (const [file, saved] of Object.entries(crops)) {
+          const m = from.get(file);
+          if (!m) {
+            // One left under a name an image now takes was another file's.
+            if (!targets.has(file)) next[file] = saved;
+          } else if (!m.convert) next[m.to] = saved;
+          // A crop made on the original holds for its PNG: the same picture, upright.
+          else if (saved.bytes === (await fs.stat(path.join(trash, m.file))).size)
+            next[m.to] = { ...saved, bytes: (await fs.stat(at(m.to))).size };
+        }
+        await writeCrops(ref.dir, next);
+      });
+      return { renamed: moves.length, converted: converts.length };
+    } finally {
+      await Promise.all(converts.map((m) => removePart(part(m)).catch(() => undefined)));
+      this.renumbering.delete(ref.dir);
+    }
   }
 
   /**

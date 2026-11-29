@@ -71,6 +71,12 @@ const NO_HISTORY: History = { past: [], future: [] };
 const useHistory = create<{ by: Record<string, History> }>(() => ({ by: {} }));
 const keyOf = (dataset: string, file: string) => `${dataset}\u0000${file}`;
 
+/** Forget a dataset's undo and redo: its files got other names (Auto rename). */
+export const forgetCropHistory = (dataset: string) =>
+  useHistory.setState((s) => ({
+    by: Object.fromEntries(Object.entries(s.by).filter(([k]) => !k.startsWith(keyOf(dataset, "")))),
+  }));
+
 /** Saves go out one after another, so the last change is the one that stays. */
 let saving: Promise<unknown> = Promise.resolve();
 

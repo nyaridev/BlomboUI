@@ -5,7 +5,7 @@
  * (`modelFacts`, as ai-toolkit's own form). Rows, locks and saving are `useSettingRows`. A job that
  * has trained keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints). Epochs is another way to
  * set the steps: from the images an epoch goes through. The settings most jobs change (how long,
- * batch, accumulation, resolution, rate, seed, rank and alpha, saving) and what trades memory for
+ * batch, accumulation, resolution, optimizer, rate, seed, rank and alpha, saving) and what trades memory for
  * speed (Performance) are always shown; the rest fold into Advanced settings, closed until opened
  * (`advancedOpen`). How samples are made is JobSampleSettings, on
  * the Results tab.
@@ -279,6 +279,13 @@ export function JobSettingsForm({
               "The size images train at, unless a dataset has its own.",
               { fallback: draft.resolution, min: 256, max: 2048, step: 64, unit: "px" },
             )}
+            {choice(
+              "optimizer",
+              "Optimizer",
+              "How each update follows the loss. Prodigy finds its own rate.",
+              OPTIMIZER_LABELS,
+              modelValue<Optimizer>("train.optimizer", "adamw8bit"),
+            )}
             {num("lr", "Learning rate", "How big each update is.", {
               fallback: draft.lr,
               min: 0.000001,
@@ -373,13 +380,6 @@ export function JobSettingsForm({
               )}
             </Section>
             <Section title="Learning rate" icon="chart">
-              {choice(
-                "optimizer",
-                "Optimizer",
-                "How each update follows the loss. Prodigy finds its own rate.",
-                OPTIMIZER_LABELS,
-                modelValue<Optimizer>("train.optimizer", "adamw8bit"),
-              )}
               {num(
                 "weightDecay",
                 "Weight decay",

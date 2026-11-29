@@ -38,12 +38,19 @@ let scripts: ScriptService;
 let batch: BatchService;
 let profiles: ProfileService;
 let profileId = "";
+/** Every workflow store the tests make: their saves finish before the folder goes. */
+const stores: WorkflowService[] = [];
+const store = () => {
+  const w = new WorkflowService(profiles);
+  stores.push(w);
+  return w;
+};
 
 beforeAll(async () => {
   // The fake writes saved images into the outputs folder, like a managed ComfyUI.
   fake = await startFakeComfy(0, 1, outputs);
   profiles = new ProfileService(config);
-  const workflows = new WorkflowService(profiles);
+  const workflows = store();
   const p = await profiles.create({
     name: "Groups",
     accent: "blue",
@@ -98,6 +105,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await supervisor.shutdown();
   await fake.close();
+  await Promise.all(stores.map((w) => w.flush()));
   await fs.rm(tmp, { recursive: true, force: true });
 });
 
@@ -411,7 +419,7 @@ describe("batch runner", () => {
     const lackingWith = (trusted: string[]) =>
       new BatchService({
         queue,
-        workflows: new WorkflowService(profiles),
+        workflows: store(),
         profiles,
         supervisor: {
           api: null,
@@ -439,7 +447,7 @@ describe("batch runner", () => {
 
     // Switched to Qwen-VL, the tagger isn't needed; QwenVL and its vision wheel are.
     const { AILab_QwenVL_GGUF: _qwen, ...noQwen } = info;
-    const workflows = new WorkflowService(profiles);
+    const workflows = store();
     const qwenless = new BatchService({
       queue,
       workflows,

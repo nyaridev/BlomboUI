@@ -103,9 +103,6 @@ export function PickedBar({
           <span className="text-sm whitespace-nowrap text-fg tabular">
             {plural(count, "image")} picked
           </span>
-          <span className="hidden text-2xs whitespace-nowrap text-fg-3 xl:inline">
-            Ctrl+click adds one, Shift+click a range
-          </span>
           <span className="ml-2 flex items-center gap-1.5">
             {count < shown.length ? (
               <Button

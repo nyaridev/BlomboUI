@@ -59,9 +59,6 @@ export function SelectionBar({ order, active }: { order: number[]; active: boole
       <span className="text-sm whitespace-nowrap text-fg tabular">
         {count.toLocaleString()} {count === 1 ? "image" : "images"} selected
       </span>
-      <span className="hidden text-2xs whitespace-nowrap text-fg-3 xl:inline">
-        Ctrl+click adds one, Shift+click a range
-      </span>
       <span className="ml-2 flex items-center gap-1.5">
         {count < order.length ? (
           <Button size="sm" variant="ghost" onClick={() => useSelection.getState().set(order)}>

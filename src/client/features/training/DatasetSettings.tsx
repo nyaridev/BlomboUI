@@ -138,6 +138,7 @@ export function DatasetSettingsForm({
   settings: s,
   images,
   under = null,
+  copiedIn = false,
   disabled = false,
   captionDropout,
   onChange: set,
@@ -146,6 +147,8 @@ export function DatasetSettingsForm({
   images: number;
   /** How many images are under the minimum size, when that's known. */
   under?: number | null;
+  /** A job's part whose images are copied in already: its minimum size has nothing left to do. */
+  copiedIn?: boolean;
   disabled?: boolean;
   /** The job type's caption dropout (a library dataset has no job yet). */
   captionDropout?: number;
@@ -536,69 +539,71 @@ export function DatasetSettingsForm({
         />
       </Section>
 
-      <Section title="Image size" icon="aspect-ratio">
-        <Row
-          label="Minimum size"
-          reset={undo("Minimum size", "trainingSize")}
-          tip="Mark the images whose shorter edge (their crop's, when cropped) is under this size. It only sorts images out: a job trains at its own resolution."
-          active={sized}
-          note={
-            sized && under !== null
-              ? under
-                ? `${under} image${under === 1 ? "" : "s"} ${s.excludeSmall ? "left out" : "under it"}`
-                : "None under it"
-              : null
-          }
-        >
-          <Switch
-            checked={sized}
-            onCheckedChange={(on) => set({ trainingSize: on ? size : null })}
+      {copiedIn ? null : (
+        <Section title="Image size" icon="aspect-ratio">
+          <Row
             label="Minimum size"
-            size="sm"
-          />
-        </Row>
-        <Row
-          label="Shorter edge"
-          tip={
-            sized
-              ? "An image whose shorter edge is under this is small."
-              : "Turn on Minimum size to use it."
-          }
-          dim={!sized}
-        >
-          <NumberField
-            label="Minimum shorter edge"
-            value={size}
-            min={256}
-            max={4096}
-            step={64}
-            unit="px"
-            size="sm"
-            className="w-28"
-            disabled={!sized}
-            onChange={(trainingSize) => set({ trainingSize })}
-          />
-        </Row>
-        <Row
-          label="Exclude small images"
-          reset={undo("Exclude small images", "excludeSmall")}
-          tip={
-            sized
-              ? "Leave the small images out when a job copies the dataset in. A job that has started keeps the images it copied in."
-              : "Turn on Minimum size to use it."
-          }
-          active={sized && s.excludeSmall}
-          dim={!sized}
-        >
-          <Switch
-            checked={s.excludeSmall}
-            onCheckedChange={(excludeSmall) => set({ excludeSmall })}
+            reset={undo("Minimum size", "trainingSize")}
+            tip="Mark the images whose shorter edge (their crop's, when cropped) is under this size. It only sorts images out: a job trains at its own resolution."
+            active={sized}
+            note={
+              sized && under !== null
+                ? under
+                  ? `${under} image${under === 1 ? "" : "s"} ${s.excludeSmall ? "left out" : "under it"}`
+                  : "None under it"
+                : null
+            }
+          >
+            <Switch
+              checked={sized}
+              onCheckedChange={(on) => set({ trainingSize: on ? size : null })}
+              label="Minimum size"
+              size="sm"
+            />
+          </Row>
+          <Row
+            label="Shorter edge"
+            tip={
+              sized
+                ? "An image whose shorter edge is under this is small."
+                : "Turn on Minimum size to use it."
+            }
+            dim={!sized}
+          >
+            <NumberField
+              label="Minimum shorter edge"
+              value={size}
+              min={256}
+              max={4096}
+              step={64}
+              unit="px"
+              size="sm"
+              className="w-28"
+              disabled={!sized}
+              onChange={(trainingSize) => set({ trainingSize })}
+            />
+          </Row>
+          <Row
             label="Exclude small images"
-            size="sm"
-            disabled={!sized}
-          />
-        </Row>
-      </Section>
+            reset={undo("Exclude small images", "excludeSmall")}
+            tip={
+              sized
+                ? "Leave the small images out when a job copies the dataset in. A job that has started keeps the images it copied in."
+                : "Turn on Minimum size to use it."
+            }
+            active={sized && s.excludeSmall}
+            dim={!sized}
+          >
+            <Switch
+              checked={s.excludeSmall}
+              onCheckedChange={(excludeSmall) => set({ excludeSmall })}
+              label="Exclude small images"
+              size="sm"
+              disabled={!sized}
+            />
+          </Row>
+        </Section>
+      )}
     </fieldset>
   );
 }

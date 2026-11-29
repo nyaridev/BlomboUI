@@ -5,7 +5,8 @@
  * (`modelFacts`, as ai-toolkit's own form). Rows, locks and saving are `useSettingRows`. A job that
  * has trained keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints). Epochs is another way to
  * set the steps: from the images an epoch goes through. The settings most jobs change (how long,
- * batch, accumulation, resolution, optimizer, schedule, rate, seed, rank and alpha, saving) and what trades memory for
+ * batch, accumulation, resolution, optimizer, schedule, rate, seed, rank and alpha, saving and
+ * its precision) and what trades memory for
  * speed (Performance) are always shown; the rest fold into Advanced settings, closed until opened
  * (`advancedOpen`). How samples are made is JobSampleSettings, on
  * the Results tab.
@@ -213,6 +214,13 @@ export function JobSettingsForm({
               max: 1000,
               unit: "files",
             })}
+            {choice(
+              "saveDtype",
+              "Precision",
+              "The LoRA file's number format.",
+              DTYPE_LABELS,
+              modelValue("save.dtype", "bf16"),
+            )}
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-5">
@@ -671,15 +679,6 @@ export function JobSettingsForm({
                 : null}
             </Section>
 
-            <Section title="Saving" icon="save">
-              {choice(
-                "saveDtype",
-                "Precision",
-                "The LoRA file's number format.",
-                DTYPE_LABELS,
-                modelValue("save.dtype", "bf16"),
-              )}
-            </Section>
             <Section title="Preservation" icon="lock">
               {toggle(
                 "dop",

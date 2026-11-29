@@ -119,14 +119,11 @@ export function DatasetSettingsPanel({
   name,
   settings,
   images,
-  under,
 }: {
   name: string;
   settings: DatasetSettings;
   /** How many images the dataset has, for what the repeats come to. */
   images: number;
-  /** How many are under its minimum size. */
-  under: number;
 }) {
   const profileId = useSession((s) => s.profileId);
   const timer = useRef<number | undefined>(undefined);
@@ -150,14 +147,13 @@ export function DatasetSettingsPanel({
         });
     }, 400);
   };
-  return <DatasetSettingsForm settings={settings} images={images} under={under} onChange={set} />;
+  return <DatasetSettingsForm settings={settings} images={images} onChange={set} />;
 }
 
 /** The settings as a form; `onChange` gets each change as a patch. */
 export function DatasetSettingsForm({
   settings: s,
   images,
-  under = null,
   base,
   copiedIn = false,
   disabled = false,
@@ -166,8 +162,6 @@ export function DatasetSettingsForm({
 }: {
   settings: DatasetSettings;
   images: number;
-  /** How many images are under the minimum size, when that's known. */
-  under?: number | null;
   /** A job's part: its dataset's settings, which the resets compare to (else the defaults). */
   base?: DatasetSettings;
   /** A job's part whose images are copied in already: its minimum size has nothing left to do. */
@@ -734,13 +728,6 @@ export function DatasetSettingsForm({
             reset={undo("Minimum size", "trainingSize")}
             tip="Mark the images whose shorter edge (their crop's, when cropped) is under this size. It only sorts images out: a job trains at its own resolution."
             active={sized}
-            note={
-              sized && under !== null
-                ? under
-                  ? `${under} image${under === 1 ? "" : "s"} ${s.excludeSmall ? "left out" : "under it"}`
-                  : "None under it"
-                : null
-            }
           >
             <Switch
               checked={sized}

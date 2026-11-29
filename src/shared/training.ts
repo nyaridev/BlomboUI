@@ -152,6 +152,24 @@ export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
 /** How a dataset part counts per epoch: by repeats, or by a number of images. */
 export const BALANCE_MODES = ["repeats", "samples"] as const;
 
+/** A dataset's minimum size: an image's shorter edge, in px. */
+const side = z.number().int().min(256).max(4096);
+
+/**
+ * Older saved forms, from when it was the size a dataset trained at: an object with one size, or
+ * a width and a height (with mode `exact`, or none and unequal), become the shorter edge it asked
+ * for.
+ */
+function olderTrainingSize(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const { mode, size, width, height } = value as Record<string, unknown>;
+  const both = typeof width === "number" && typeof height === "number";
+  if (both && (mode === "exact" || (mode === undefined && width !== height)))
+    return Math.min(width, height);
+  if (typeof size === "number") return size;
+  return both ? Math.min(width, height) : value;
+}
+
 /**
  * How a library dataset trains (ADR-0023 §6, Update 2026-11-27), OneTrainer's concept settings
  * limited to what ai-toolkit does with a dataset: kept in the dataset's folder
@@ -161,48 +179,6 @@ export const BALANCE_MODES = ["repeats", "samples"] as const;
  * change its own copy of a part's settings (`JobsService.setPartSettings`). Caption dropout comes
  * from the job's concept.
  */
-/**
- * A dataset's training size: one size for both sides (`size`: images keep their shape), or a width
- * and a height (`exact`: every image trains cut to that shape, `trainingCrop`). Each mode's
- * values stay while the other is picked.
- */
-export const TRAINING_SIZE_MODES = ["size", "exact"] as const;
-export type TrainingSizeMode = (typeof TRAINING_SIZE_MODES)[number];
-const side = z.number().int().min(256).max(4096);
-export const TrainingSize = z.object({
-  mode: z.enum(TRAINING_SIZE_MODES).default("size"),
-  size: side.default(512),
-  width: side.default(512),
-  height: side.default(512),
-});
-export type TrainingSize = z.infer<typeof TrainingSize>;
-
-/**
- * Older saved forms: a single number (one size), and a width and height with no mode (one size
- * when they're equal, since older numbers were saved as squares; else width × height).
- */
-function olderTrainingSize(value: unknown): unknown {
-  if (typeof value === "number") return { mode: "size", size: value, width: value, height: value };
-  if (typeof value !== "object" || value === null || "mode" in value) return value;
-  const { width, height } = value as { width?: unknown; height?: unknown };
-  if (typeof width !== "number" || typeof height !== "number") return value;
-  return width === height
-    ? { mode: "size", size: width, width, height }
-    : { mode: "exact", width, height };
-}
-
-/**
- * The one resolution ai-toolkit takes per dataset. Shorter edge is that size. Dimensions is the
- * side of a square of that area, rounded up: ai-toolkit fits each image to the bucket of its shape
- * at most that area (sides to 64 px), so an image cut to W:H trains at W × H when both are
- * multiples of 64. ai-toolkit never scales an image up, so a job scales small ones up itself as it
- * copies them in (`exportSize`).
- */
-export const trainingResolution = (size: TrainingSize): number =>
-  size.mode === "exact"
-    ? Math.min(4096, Math.ceil(Math.sqrt(size.width * size.height)))
-    : size.size;
-
 export const DatasetSettings = z.object({
   version: z.literal(1).default(1),
   /**
@@ -219,11 +195,11 @@ export const DatasetSettings = z.object({
   /** The caption of an image without a .txt. */
   defaultCaption: z.string().max(1000).default(""),
   /**
-   * Train these images at this size instead of the job's resolution (OneTrainer's resolution
-   * override; ai-toolkit's per-dataset `resolution`, `trainingResolution`), and mark the ones under
-   * it (`underTrainingSize`); null: the job's, with no marks. Older forms: `olderTrainingSize`.
+   * The minimum size: images whose shorter edge (their crop's, when cropped) is under it are
+   * marked, and left out of a job with `excludeSmall` (`smallForTraining`); null: none. It's only
+   * a filter: training always uses the job's resolution. Older forms: `olderTrainingSize`.
    */
-  trainingSize: z.preprocess(olderTrainingSize, TrainingSize.nullable()).default(null),
+  trainingSize: z.preprocess(olderTrainingSize, side.nullable()).default(null),
   /** A mirrored copy of every image (flip_x: twice the images). Older files' null reads as off. */
   mirrorCopies: z.boolean().default(false),
   /** Each step flips a picture or not, at random. */
@@ -258,10 +234,7 @@ export const DatasetSettings = z.object({
   captionDropoutRate: z.number().min(0).max(1).nullable().default(null),
   /** An upside-down copy of every image (flip_y: twice the images, four times with mirrored copies). */
   flipCopies: z.boolean().default(false),
-  /**
-   * With its own size: images under it are left out when a job copies the dataset in, instead of
-   * being scaled up to it (`smallForTraining`).
-   */
+  /** Leave the images under the minimum size out when a job copies the dataset in. */
   excludeSmall: z.boolean().default(true),
   /** Regularization images: they keep the model's idea of the class (`is_reg`, every other step). */
   regularization: z.boolean().default(false),
@@ -1309,97 +1282,24 @@ export const DatasetImage = z.object({
 });
 export type DatasetImage = z.infer<typeof DatasetImage>;
 
-/**
- * The crop an image trains with, in its upright pixels (null: the whole picture). With a width ×
- * height training size it always has that shape: the saved crop when it has it (to a pixel), else
- * the largest box of that shape centered where the saved crop is centered (the picture's center
- * without one). Otherwise it's the saved crop. Computed when read, so the saved crop is kept and
- * comes back when the mode changes.
- */
-export function trainingCrop(
-  image: { width: number | null; height: number | null },
-  saved: ImageCrop | null,
-  size: TrainingSize | null,
-): ImageCrop | null {
-  const { width, height } = image;
-  if (size?.mode !== "exact" || !width || !height) return saved;
-  const W = size.width;
-  const H = size.height;
-  if (saved && Math.abs(saved.w * H - saved.h * W) <= Math.max(W, H)) return saved;
-  let w = width;
-  let h = Math.round((w * H) / W);
-  if (h > height) {
-    h = height;
-    w = Math.round((h * W) / H);
-  }
-  if (w >= width && h >= height) return null;
-  const cx = saved ? saved.x + saved.w / 2 : width / 2;
-  const cy = saved ? saved.y + saved.h / 2 : height / 2;
-  const clamp = (n: number, hi: number) => Math.min(hi, Math.max(0, Math.round(n)));
-  return { x: clamp(cx - w / 2, width - w), y: clamp(cy - h / 2, height - h), w, h };
-}
-
-/**
- * Under the training size: in one-size mode shorter than it on a side, in width × height mode
- * narrower or shorter than it. `trained` is the size as it trains (its crop's).
- */
-export function underTrainingSize(
-  trained: { width: number | null; height: number | null },
-  size: TrainingSize | null,
-): boolean {
-  const { width: w, height: h } = trained;
-  if (!size || !w || !h) return false;
-  return size.mode === "exact" ? w < size.width || h < size.height : Math.min(w, h) < size.size;
-}
-
-/**
- * The image is under the size it trains at, as a job copies it in: its saved crop, or the crop a
- * width × height size gives it (`trainingCrop`), else the whole picture.
- */
-export function smallForTraining(
-  image: { width: number | null; height: number | null; crop?: ImageCrop | null },
-  size: TrainingSize | null,
-): boolean {
-  const crop = trainingCrop(image, image.crop ?? null, size);
-  return underTrainingSize(crop ? { width: crop.w, height: crop.h } : image, size);
-}
-
-/**
- * The size a job writes an image at as it copies it in (`trained`: its size or its crop's), or
- * null to keep it: Shorter edge scales an image up until its shorter edge is the size (larger
- * ones stay); Dimensions sizes it to exactly the width × height (it's already that shape).
- */
-export function exportSize(
-  trained: { width: number; height: number },
-  size: TrainingSize | null,
-): { width: number; height: number } | null {
-  const { width: w, height: h } = trained;
-  if (!size) return null;
-  if (size.mode === "exact")
-    return w === size.width && h === size.height
-      ? null
-      : { width: size.width, height: size.height };
-  const short = Math.min(w, h);
-  if (short >= size.size) return null;
-  const k = size.size / short;
-  return {
-    width: Math.max(size.size, Math.round(w * k)),
-    height: Math.max(size.size, Math.round(h * k)),
-  };
-}
-
-/** "512 px" or "512 × 768 px". */
-export const trainingSizeText = (size: TrainingSize): string =>
-  size.mode === "exact" ? `${size.width} × ${size.height} px` : `${size.size} px`;
-
-/** The size an image trains at before scaling: its crop's, else its own. */
-export function trainedSize(image: Pick<DatasetImage, "width" | "height" | "crop">): {
+/** The size an image trains at before ai-toolkit fits it to the job's resolution: its crop's, else its own. */
+export function trainedSize(image: {
   width: number | null;
   height: number | null;
-} {
+  crop?: ImageCrop | null;
+}): { width: number | null; height: number | null } {
   return image.crop
     ? { width: image.crop.w, height: image.crop.h }
     : { width: image.width, height: image.height };
+}
+
+/** Under the minimum size (`DatasetSettings.trainingSize`): its shorter edge as it trains is smaller. */
+export function smallForTraining(
+  image: { width: number | null; height: number | null; crop?: ImageCrop | null },
+  size: number | null,
+): boolean {
+  const { width: w, height: h } = trainedSize(image);
+  return !!size && !!w && !!h && Math.min(w, h) < size;
 }
 
 export const DatasetDetail = z.object({

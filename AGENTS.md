@@ -88,7 +88,7 @@ src/
 │   │   │                 dataset/<part>_<repeats>/; clone, trash, results (every LoRA saved, from the log), Save to LoRAs, library
 │   │   │                 rows copied in on the first start, their settings frozen into partSettings) ·
 │   │   │                 datasets (the _datasets/ library: images and their sizes, captions, stem
-│   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped) ·
+│   │   │                 clashes, trash, copy-in, each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped, never scaled; images under its minimum size left out) ·
 │   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
 │   │   │                 settingspresets (training presets: job settings saved by name in the
 │   │   │                 profile's training-presets.json, exported and imported one at a time) ·
@@ -134,7 +134,7 @@ src/
 │   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs (JobList: fixed groups (running, waiting or failed, Not started, Stopped, Done; empty ones hidden), newest first in each, steps, epochs and date, a right-click menu; jobFacts; Stop asks whether to save first: StopJobDialog), each with Training (a dashboard, JobOverview: StatStrip numbers, its parts as cards with their first pictures (Add dataset, remove), its Model card (JobModelCard: model and GPU tier, type, base model, trigger word; changeable until it trains), its settings edited in JobSettingsForm (every setting ai-toolkit takes that isn't experimental, each for the models that take it: modelFacts; unset ones show the model's, shared/aitk.ts; rows and saving in jobSettingRows), saved, applied, exported and imported as training presets (SettingsPresetsDialog); the picked part's settings for the job: JobPartSettings), Results (three views: Sample settings, how samples are made and the samples, each with its own prompt, size, seed and strength: JobSampleSettings; Samples, the pictures; LoRAs, every LoRA the job saved, the kept ones with Save to LoRAs into loras/trained/<job>/), Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
-│   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared trainingCrop gives the crop it trains with), its duplicates
+│   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared smallForTraining marks the images under its minimum size), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates, RemoveImagesDialog,
 │   │                 duplicateGroups), its removed images (the Removed view: DatasetRemoved) and its training settings
 │   │                 (DatasetSettings); Auto caption opens Generate's batch screen

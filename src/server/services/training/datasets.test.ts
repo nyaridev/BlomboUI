@@ -7,6 +7,7 @@ import {
   DATASET_SETTINGS_FILE,
   type DatasetDuplicates,
   DatasetSettings,
+  smallForTraining,
 } from "../../../shared/training.ts";
 import type { ProfileService } from "../profiles.ts";
 import { freeImageName, LIBRARY, TrainingDatasets } from "./datasets.ts";
@@ -439,42 +440,38 @@ describe("the dataset library", () => {
     expect(await fs.readFile(path.join(again, "t.jpg"))).toEqual(flat);
   });
 
-  it("copies images in cut and sized to the dimensions, or scaled up to the shorter edge", async () => {
-    const lib = await datasets.create("exact");
+  it("copies images in at their own size, leaving out the ones under a minimum size", async () => {
+    const lib = await datasets.create("small");
     const solid = (w: number, h: number) =>
       sharp({ create: { width: w, height: h, channels: 3, background: "#808080" } })
         .png()
         .toBuffer();
     await fs.writeFile(path.join(lib.dir, "wide.png"), await solid(400, 200));
     await fs.writeFile(path.join(lib.dir, "kept.png"), await solid(400, 400));
+    await fs.writeFile(path.join(lib.dir, "kept.txt"), "a cat");
     await fs.writeFile(path.join(lib.dir, "square.png"), await solid(300, 300));
     await datasets.setCrop(lib, "kept.png", { x: 0, y: 0, w: 100, h: 100 });
-    const part = path.join(tmp, "job-exact");
-    await datasets.copyInto(lib, part, { mode: "exact", size: 512, width: 256, height: 256 });
-    const sizeOf = async (f: string) => {
-      const m = await sharp(path.join(part, f)).metadata();
+    const sizeOf = async (dir: string, f: string) => {
+      const m = await sharp(path.join(dir, f)).metadata();
       return `${m.width}x${m.height}`;
     };
-    // Each cut to 1:1 (the saved crop kept), then sized to 256 × 256, up or down.
-    expect(await sizeOf("wide.png")).toBe("256x256");
-    expect(await sizeOf("kept.png")).toBe("256x256");
-    expect(await sizeOf("square.png")).toBe("256x256");
-    // Shorter edge: the saved crop, then scaled up until the shorter edge is 256; larger stay.
-    const one = path.join(tmp, "job-one");
-    await datasets.copyInto(lib, one, { mode: "size", size: 256, width: 512, height: 512 });
-    const oneOf = async (f: string) => {
-      const m = await sharp(path.join(one, f)).metadata();
-      return `${m.width}x${m.height}`;
-    };
-    expect(await oneOf("wide.png")).toBe("512x256");
-    expect(await oneOf("kept.png")).toBe("256x256");
-    expect(await oneOf("square.png")).toBe("300x300");
-    // Exclude small images: the ones under the size (the saved crop's size counts) stay out,
-    // their captions with them.
-    await fs.writeFile(path.join(lib.dir, "kept.txt"), "a cat");
+    // No minimum: every image goes in, never scaled (ai-toolkit fits them to the job's resolution).
+    const all = path.join(tmp, "job-all");
+    await datasets.copyInto(lib, all);
+    expect(await sizeOf(all, "wide.png")).toBe("400x200");
+    expect(await sizeOf(all, "kept.png")).toBe("100x100");
+    expect(await sizeOf(all, "square.png")).toBe("300x300");
+    // A minimum: the ones under it (the saved crop's size counts) stay out, captions with them.
     const skip = path.join(tmp, "job-skip");
-    await datasets.copyInto(lib, skip, { mode: "size", size: 256, width: 512, height: 512 }, true);
-    // wide.png's shorter edge (200) is under 256 too; only square.png (300) goes in.
+    await datasets.copyInto(lib, skip, 256);
     expect(await fs.readdir(skip)).toEqual(["square.png"]);
+    // The count the client shows is the same images.
+    const { images } = await datasets.detail(lib);
+    expect(
+      images
+        .filter((i) => smallForTraining(i, 256))
+        .map((i) => i.file)
+        .sort(),
+    ).toEqual(["kept.png", "wide.png"]);
   });
 });

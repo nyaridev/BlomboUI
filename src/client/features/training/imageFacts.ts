@@ -1,25 +1,10 @@
 /**
  * What matters about one dataset image for training, in words: its size and shape (training
- * buckets images by shape at about the job's resolution), whether it's under the training size
- * (a job scales those up, which can lower the LoRA's quality), its file, its caption's tags, and
- * what the duplicate check found.
+ * buckets images by shape at about the job's resolution), whether it's under the dataset's minimum
+ * size, its file, its caption's tags, and what the duplicate check found.
  */
 import { formatBytes } from "@client/lib/number";
-import {
-  type DatasetImage,
-  type TrainingSize,
-  trainedSize,
-  trainingSizeText,
-  underTrainingSize,
-} from "@shared/training";
-
-/** Under the dataset's training size (when it has one), as it trains (its crop, if it has one). */
-export const underSize = (image: DatasetImage, size: TrainingSize | null): boolean =>
-  underTrainingSize(trainedSize(image), size);
-
-/** "512" or "512×768", for a badge. */
-export const sizeBadge = (size: TrainingSize) =>
-  size.mode === "exact" ? `${size.width}×${size.height}` : `${size.size}`;
+import { type DatasetImage, smallForTraining, trainedSize } from "@shared/training";
 
 const RATIOS: [number, number][] = [
   [1, 1],
@@ -64,12 +49,12 @@ export interface Fact {
 
 /**
  * `duplicate`: its group's note (duplicateGroups.ts), if it's in one; `size`: the dataset's
- * training size, if it has one.
+ * minimum size, if it has one.
  */
 export function imageFacts(
   image: DatasetImage,
   duplicate: string | null,
-  size: TrainingSize | null = null,
+  size: number | null = null,
 ): Fact[] {
   const facts: Fact[] = [];
   const { width: w, height: h } = trainedSize(image);
@@ -80,12 +65,8 @@ export function imageFacts(
       facts.push({ label: "Cropped to", value: `${w} × ${h} px · ${mp.toFixed(1)} MP` });
     } else facts.push({ label: "Size", value: `${w} × ${h} px · ${mp.toFixed(1)} MP` });
     facts.push({ label: "Shape", value: ratioLabel(w, h) });
-    if (size && underSize(image, size))
-      facts.push({
-        label: "Too small",
-        value: `Smaller than the training size (${trainingSizeText(size)}), which can lower the LoRA's quality`,
-        warn: true,
-      });
+    if (size && smallForTraining(image, size))
+      facts.push({ label: "Too small", value: `Under the minimum size (${size} px)`, warn: true });
   } else facts.push({ label: "Size", value: "Couldn't read it", warn: true });
   const ext = image.file.split(".").pop()?.toUpperCase() ?? "";
   facts.push({

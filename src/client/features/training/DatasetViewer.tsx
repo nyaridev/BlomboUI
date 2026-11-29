@@ -2,18 +2,18 @@
  * A dataset one image at a time: a toolbar (where it is, its name, undo, redo and reset of
  * its crop, Full screen, Remove), the picture with its crop for training always on it (CropBox:
  * move or resize the box, or draw a new one; each change saved at once, Ctrl+Z / Ctrl+Y step back
- * and forth, DatasetCrop.tsx; in width × height mode the box keeps that shape), a strip of every
+ * and forth, DatasetCrop.tsx), a strip of every
  * image to jump to, then its caption to edit (captions.ts) and what matters about it for training
  * (imageFacts.ts) as two cards. Full screen opens the gallery's viewer. The file never changes.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { CropBox, fullRect, IconButton, ImageStrip, TextArea } from "@client/ui";
-import { type DatasetImage, type TrainingSize, trainingSizeText } from "@shared/training";
+import { type DatasetImage, smallForTraining } from "@shared/training";
 import { useEffect, useRef } from "react";
 import { draftKey, saveCaption, setDraft, useDrafts } from "./captions";
-import { CroppedThumb, type ShownImage, useCropEdit } from "./DatasetCrop";
-import { captionCounts, imageFacts, underSize } from "./imageFacts";
+import { CroppedThumb, useCropEdit } from "./DatasetCrop";
+import { captionCounts, imageFacts } from "./imageFacts";
 
 /** Keys belong to a field being typed in. */
 const typing = (el: EventTarget | null) =>
@@ -31,25 +31,23 @@ export function DatasetViewer({
   onRemove,
 }: {
   dataset: string;
-  /** With the crops they train with (DatasetCrop.tsx). */
-  images: ShownImage[];
+  images: DatasetImage[];
   index: number;
   onIndex: (index: number) => void;
   /** Each image's duplicate note (duplicateGroups.ts). */
   duplicateOf: Map<string, string>;
-  /** The dataset's training size: images under it are marked, and width × height shapes crops. */
-  trainingSize: TrainingSize | null;
+  /** The dataset's minimum size: images under it are marked. */
+  trainingSize: number | null;
   onFullScreen: () => void;
   onRemove: (image: DatasetImage) => void;
 }) {
   const at = Math.min(index, images.length - 1);
-  const image = images[at] as ShownImage;
+  const image = images[at] as DatasetImage;
   const key = draftKey(dataset, image.file);
   const draft = useDrafts((s) => s.drafts[key]);
   const saved = image.caption ?? "";
   const size = image.width && image.height ? { width: image.width, height: image.height } : null;
-  const exact = trainingSize?.mode === "exact" ? trainingSize : null;
-  const edit = useCropEdit(dataset, image, trainingSize);
+  const edit = useCropEdit(dataset, image);
   const latest = useRef(edit);
   latest.current = edit;
   // Past the last image comes the first, as in the strip.
@@ -83,7 +81,7 @@ export function DatasetViewer({
   const facts = imageFacts(image, duplicate ?? null, trainingSize).filter(
     (f) => f.label !== "Caption",
   );
-  const small = underSize(image, trainingSize);
+  const small = smallForTraining(image, trainingSize);
   const { tags, words } = captionCounts(draft ?? saved);
 
   return (
@@ -102,11 +100,11 @@ export function DatasetViewer({
         </span>
         {small && trainingSize ? (
           <span
-            title={`Too small for the training size (${trainingSizeText(trainingSize)}): this can lower the LoRA's quality`}
+            title={`Under the minimum size (${trainingSize} px)`}
             className="flex shrink-0 items-center gap-1 rounded-md bg-danger/15 px-1.5 py-0.5 text-2xs text-danger"
           >
             <Icon name="info" size={11} />
-            Under {trainingSizeText(trainingSize)}
+            Under {trainingSize} px
           </span>
         ) : null}
         {duplicate ? (
@@ -136,8 +134,8 @@ export function DatasetViewer({
           <IconButton
             icon="restore"
             size="sm"
-            label={exact ? "Reset the crop to fill the picture" : "Reset the crop"}
-            disabled={!image.saved}
+            label="Reset the crop"
+            disabled={!image.crop}
             onClick={() => edit.change(null)}
           />
           <span aria-hidden className="mx-1 h-5 w-px self-center bg-line" />
@@ -167,10 +165,7 @@ export function DatasetViewer({
             size={size}
             value={image.crop ?? fullRect(size)}
             onChange={edit.change}
-            ratio={exact ? exact.width / exact.height : null}
-            min={
-              exact ? { width: exact.width, height: exact.height } : (trainingSize?.size ?? null)
-            }
+            min={trainingSize}
             className="absolute inset-x-12 inset-y-2"
           />
         ) : (
@@ -243,7 +238,7 @@ export function DatasetViewer({
   );
 }
 
-/** Every image as a tile (as it trains), the ones under the training size with a red bar. */
+/** Every image as a tile (as it trains), the ones under the minimum size with a red bar. */
 function Strip({
   images,
   index,
@@ -252,7 +247,7 @@ function Strip({
 }: {
   images: DatasetImage[];
   index: number;
-  trainingSize: TrainingSize | null;
+  trainingSize: number | null;
   onPick: (index: number) => void;
 }) {
   return (
@@ -271,10 +266,10 @@ function Strip({
             <span className="absolute inset-0 bg-sunken">
               <CroppedThumb image={item} />
             </span>
-            {underSize(item, trainingSize) ? (
+            {smallForTraining(item, trainingSize) ? (
               <span
                 role="img"
-                aria-label="Under the training size"
+                aria-label="Under the minimum size"
                 className="absolute inset-x-0 bottom-0 h-1 bg-danger"
               />
             ) : null}

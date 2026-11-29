@@ -29,10 +29,9 @@ import {
   Switch,
   toast,
 } from "@client/ui";
-import type { DatasetImage } from "@shared/training";
+import { type DatasetImage, smallForTraining } from "@shared/training";
 import { type DragEvent, type MouseEvent, useMemo, useRef, useState } from "react";
 import { draftKey, setDraft, useDrafts } from "./captions";
-import { withTrainingCrops } from "./DatasetCrop";
 import {
   DuplicateStatus,
   DuplicatesView,
@@ -57,7 +56,6 @@ import {
   groupDuplicates,
   removableCopies,
 } from "./duplicateGroups";
-import { underSize } from "./imageFacts";
 import { type DatasetView, useTrainingUi } from "./state";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
@@ -83,14 +81,13 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   const drafts = useDrafts((s) => s.drafts);
 
   const trainingSize = detail.data?.settings.trainingSize ?? null;
-  // Each image with the crop it trains with (a width × height size gives every image one).
-  const all = useMemo(
-    () => withTrainingCrops(detail.data?.images ?? [], trainingSize),
-    [detail.data?.images, trainingSize],
-  );
+  const all = useMemo(() => detail.data?.images ?? [], [detail.data?.images]);
   const captioned = all.filter((i) => i.caption?.trim()).length;
-  // Under its own size (marked red): left out of training, or scaled up to it.
-  const small = useMemo(() => all.filter((i) => underSize(i, trainingSize)), [all, trainingSize]);
+  // Under its minimum size (marked red).
+  const small = useMemo(
+    () => all.filter((i) => smallForTraining(i, trainingSize)),
+    [all, trainingSize],
+  );
   // Only small counts only while there's a size to be small against.
   const smallOnly = onlySmall && !!trainingSize;
   const shown = useMemo(() => {
@@ -533,8 +530,13 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           !shown.length ? (
             <EmptyState
               icon="check"
-              title="Every image has a caption"
-              text="Turn the filter off to see them all."
+              title={
+                smallOnly
+                  ? onlyUncaptioned
+                    ? "No small images without a caption"
+                    : "No small images"
+                  : "Every image has a caption"
+              }
             />
           ) : shownView === "grid" ? (
             <DatasetGrid
@@ -563,7 +565,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             <EmptyState
               icon="image"
               title="Drop images here"
-              text="PNG, JPEG or WebP, each with a same-named .txt caption next to it if it has one. A dropped folder brings everything in it."
               action={
                 <Button icon="upload" onClick={() => filesInput.current?.click()}>
                   Add images

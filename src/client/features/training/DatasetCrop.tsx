@@ -1,8 +1,6 @@
 /**
- * Dataset crops on the client. Images come from the server with the crop saved for them; the
- * panel turns them into `ShownImage`s with the crop they train with (`trainingCrop`: in width ×
- * height mode every image has one of that shape), which the grid, the strip, the marks and the
- * one-by-one view show, keeping the saved one beside it (`saved`).
+ * Dataset crops on the client. Images come from the server with the crop saved for them, which
+ * the grid, the strip, the marks and the one-by-one view show.
  *
  * The one-by-one view edits the crop in place: every change is saved at once (the dataset's
  * cache first, then the server, one save after another), with an undo and redo history per image
@@ -14,23 +12,8 @@ import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { toast } from "@client/ui";
-import {
-  type DatasetDetail,
-  type DatasetImage,
-  type ImageCrop,
-  type TrainingSize,
-  trainingCrop,
-} from "@shared/training";
+import type { DatasetDetail, DatasetImage, ImageCrop } from "@shared/training";
 import { create } from "zustand";
-
-/** An image with the crop it trains with (`crop`) and the one saved for it (`saved`). */
-export type ShownImage = DatasetImage & { saved: ImageCrop | null };
-
-export const withTrainingCrops = (
-  images: DatasetImage[],
-  size: TrainingSize | null,
-): ShownImage[] =>
-  images.map((i) => ({ ...i, saved: i.crop, crop: trainingCrop(i, i.crop, size) }));
 
 /**
  * An image's thumbnail as it trains, whole inside its (square) tile: with a crop, a box of the
@@ -106,18 +89,16 @@ function save(profileId: string | null, dataset: string, file: string, crop: Sav
 
 /**
  * Change one image's crop: `change` saves a new one (null: none) as one step to undo; `undo` and
- * `redo` step through what it was. A crop equal to what it would train with anyway (the whole
- * picture, or the width × height default) is saved as none.
+ * `redo` step through what it was. A crop of the whole picture is saved as none.
  */
-export function useCropEdit(dataset: string, image: ShownImage, size: TrainingSize | null) {
+export function useCropEdit(dataset: string, image: DatasetImage) {
   const profileId = useSession((s) => s.profileId);
   const key = keyOf(dataset, image.file);
   const history = useHistory((s) => s.by[key]) ?? NO_HISTORY;
-  const fallback = trainingCrop(image, null, size);
   const plain = (crop: Saved): Saved => {
     if (!crop) return null;
     const whole = crop.x === 0 && crop.y === 0 && crop.w === image.width && crop.h === image.height;
-    return whole || same(crop, fallback) ? null : crop;
+    return whole ? null : crop;
   };
   const put = (crop: Saved, next: History) => {
     useHistory.setState((s) => ({ by: { ...s.by, [key]: next } }));
@@ -128,18 +109,18 @@ export function useCropEdit(dataset: string, image: ShownImage, size: TrainingSi
     canRedo: history.future.length > 0,
     change: (crop: Saved) => {
       const next = plain(crop);
-      if (same(next, image.saved)) return;
-      put(next, { past: [...history.past, image.saved], future: [] });
+      if (same(next, image.crop)) return;
+      put(next, { past: [...history.past, image.crop], future: [] });
     },
     undo: () => {
       const back = history.past.at(-1);
       if (back === undefined) return;
-      put(back, { past: history.past.slice(0, -1), future: [image.saved, ...history.future] });
+      put(back, { past: history.past.slice(0, -1), future: [image.crop, ...history.future] });
     },
     redo: () => {
       const [ahead, ...rest] = history.future;
       if (ahead === undefined) return;
-      put(ahead, { past: [...history.past, image.saved], future: rest });
+      put(ahead, { past: [...history.past, image.crop], future: rest });
     },
   };
 }

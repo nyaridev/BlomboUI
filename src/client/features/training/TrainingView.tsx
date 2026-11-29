@@ -185,11 +185,7 @@ export function TrainingView() {
             />
           ) : (
             <div className="grid h-full place-items-center">
-              <EmptyState
-                icon="image"
-                title="No datasets yet"
-                text="A dataset is a folder of images with a .txt caption each, in your training folder's _datasets/. New jobs copy the ones they use when they first start."
-              />
+              <EmptyState icon="image" title="No datasets yet" />
             </div>
           )
         ) : job ? (

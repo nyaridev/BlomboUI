@@ -218,10 +218,6 @@ export function JobOverview({
         ) : (
           <Panel className="flex flex-col items-center gap-3 border-dashed px-4 py-8 text-center">
             <span className="text-sm text-fg">No datasets yet</span>
-            <span className="max-w-md text-xs text-fg-3">
-              Add one from your library: it's copied into the job when it starts. A job trains only
-              once it has images.
-            </span>
             {done ? null : addButton("primary")}
           </Panel>
         )}

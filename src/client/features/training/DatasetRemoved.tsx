@@ -71,11 +71,7 @@ export function RemovedView({ name }: { name: string }) {
   if (!items.length)
     return (
       <div className="grid min-h-0 flex-1 place-items-center">
-        <EmptyState
-          icon="trash"
-          title="Nothing removed"
-          text="Images you remove from this dataset wait here with their captions, so you can put them back."
-        />
+        <EmptyState icon="trash" title="Nothing removed" />
       </div>
     );
 

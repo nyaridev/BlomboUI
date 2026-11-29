@@ -35,15 +35,12 @@ import {
   DatasetName,
   DatasetSettings,
   type DuplicateCheckState,
-  exportSize,
   type ImageCrop,
   type RemovedDatasetImage,
   RemovedImageId,
   SavedCrop,
   smallForTraining,
   type TrainingDataset,
-  type TrainingSize,
-  trainingCrop,
 } from "../../../shared/training.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import {
@@ -164,21 +161,13 @@ function cropFor(
 /** A removal's crop, beside its image in the trash. */
 const REMOVED_CROP = "crop.json";
 
-/**
- * Write `src` at `target` upright, cropped to `crop` and then sized to `size` (either may be
- * null), in its own format; never over a file.
- */
-async function writeTrained(
-  src: string,
-  target: string,
-  crop: ImageCrop | null,
-  size: { width: number; height: number } | null,
-): Promise<void> {
+/** Write `src` at `target` upright and cropped to `crop`, in its own format; never over a file. */
+async function writeCropped(src: string, target: string, crop: ImageCrop): Promise<void> {
   if (await exists(target)) return;
   const part = target + PART_SUFFIX;
-  let image = sharp(src, { failOn: "none" }).rotate();
-  if (crop) image = image.extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h });
-  if (size) image = image.resize(size.width, size.height, { fit: "fill", kernel: "lanczos3" });
+  const image = sharp(src, { failOn: "none" })
+    .rotate()
+    .extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h });
   const ext = path.extname(src).toLowerCase();
   const encoded =
     ext === ".png"
@@ -624,19 +613,12 @@ export class TrainingDatasets extends Emitter<Events> {
   }
 
   /**
-   * Copy a dataset's images and captions into `target`, keeping what's there already. An image
-   * with a crop to train with (`trainingCrop`: its own, or the Dimensions shape) is written
-   * cropped, and one the training size scales (`exportSize`: up to the shorter edge, or to the
-   * dimensions) written at that size (upright first, in its own format); the library keeps the
-   * original.
+   * Copy a dataset's images and captions into `target`, keeping what's there already, leaving out
+   * the images under `minSize` (and their captions). An image with a crop is written cropped
+   * (upright first, in its own format), never scaled: ai-toolkit fits each one to the job's
+   * resolution. The library keeps the original.
    */
-  async copyInto(
-    ref: DatasetRef,
-    target: string,
-    size: TrainingSize | null = null,
-    /** Leave out the images under `size` (and their captions) instead of scaling them up. */
-    skipSmall = false,
-  ): Promise<void> {
+  async copyInto(ref: DatasetRef, target: string, minSize: number | null = null): Promise<void> {
     await fs.mkdir(target, { recursive: true });
     const files = await fs.readdir(ref.dir);
     const names = new Set(files.map((f) => f.toLowerCase()));
@@ -653,20 +635,10 @@ export class TrainingDatasets extends Emitter<Events> {
       const saved = crops[file]
         ? cropFor(crops[file], { ...shape, bytes: (await fs.stat(src)).size })
         : null;
-      const crop = trainingCrop(shape, saved, size);
-      if (skipSmall && smallForTraining({ ...shape, crop: saved }, size)) continue;
+      if (smallForTraining({ ...shape, crop: saved }, minSize)) continue;
       const caption = `${stemOf(file)}.txt`;
       if (names.has(caption.toLowerCase())) await copy(caption);
-      const scaled =
-        shape.width && shape.height
-          ? exportSize(
-              crop
-                ? { width: crop.w, height: crop.h }
-                : (shape as { width: number; height: number }),
-              size,
-            )
-          : null;
-      if (crop || scaled) await writeTrained(src, path.join(target, file), crop, scaled);
+      if (saved) await writeCropped(src, path.join(target, file), saved);
       else await copy(file);
     }
   }

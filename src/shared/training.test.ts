@@ -5,12 +5,8 @@ import {
   DatasetSettings,
   epochImageCount,
   epochRepeats,
-  exportSize,
   prepDatasetName,
   smallForTraining,
-  trainingCrop,
-  trainingResolution,
-  underTrainingSize,
 } from "./training.ts";
 
 describe("prepDatasetName", () => {
@@ -83,96 +79,27 @@ describe("cachesLatents", () => {
   });
 });
 
-describe("training size", () => {
+describe("minimum size", () => {
   const read = (trainingSize: unknown) => DatasetSettings.parse({ trainingSize }).trainingSize;
 
-  it("reads every saved form", () => {
+  it("reads every saved form as a shorter edge", () => {
     expect(read(null)).toBeNull();
     expect(DatasetSettings.parse({}).trainingSize).toBeNull();
-    expect(read(768)).toEqual({ mode: "size", size: 768, width: 768, height: 768 });
-    // Older numbers were saved as squares: still one size.
-    expect(read({ width: 640, height: 640 })).toMatchObject({ mode: "size", size: 640 });
-    expect(read({ width: 512, height: 768 })).toEqual({
-      mode: "exact",
-      size: 512,
-      width: 512,
-      height: 768,
-    });
-    expect(read({ mode: "exact", size: 1024, width: 832, height: 1216 })).toMatchObject({
-      mode: "exact",
-      size: 1024,
-    });
+    expect(read(768)).toBe(768);
+    // From when it was the size a dataset trained at: one size, or a width and a height.
+    expect(read({ mode: "size", size: 640, width: 512, height: 512 })).toBe(640);
+    expect(read({ width: 640, height: 640 })).toBe(640);
+    expect(read({ width: 512, height: 768 })).toBe(512);
+    expect(read({ mode: "exact", size: 1024, width: 832, height: 1216 })).toBe(832);
   });
 
-  it("trains one size as it is, and width × height at the area that buckets to it", () => {
-    expect(trainingResolution(read(768) as never)).toBe(768);
-    // ai-toolkit's bucket for a 2:3 image at most 628² px is 512 × 768.
-    expect(trainingResolution(read({ width: 512, height: 768 }) as never)).toBe(628);
-  });
-
-  it("cuts every image to the width × height shape, keeping a saved crop of that shape", () => {
-    const exact = read({ width: 512, height: 768 });
-    const one = read(512);
-    const image = { width: 1000, height: 1000 };
-    // No crop: the largest 2:3 box, centered.
-    expect(trainingCrop(image, null, exact)).toEqual({ x: 167, y: 0, w: 667, h: 1000 });
-    // A crop of that shape stays; one of another shape is refit around its center.
-    const tall = { x: 10, y: 100, w: 400, h: 600 };
-    expect(trainingCrop(image, tall, exact)).toEqual(tall);
-    expect(trainingCrop(image, { x: 0, y: 0, w: 300, h: 300 }, exact)).toEqual({
-      x: 0,
-      y: 0,
-      w: 667,
-      h: 1000,
-    });
-    // A picture already that shape needs none; one size keeps the saved crop as it is.
-    expect(trainingCrop({ width: 1024, height: 1536 }, null, exact)).toBeNull();
-    expect(trainingCrop(image, { x: 0, y: 0, w: 300, h: 300 }, one)).toEqual({
-      x: 0,
-      y: 0,
-      w: 300,
-      h: 300,
-    });
-    expect(trainingCrop(image, null, one)).toBeNull();
-  });
-
-  it("scales small images up to the shorter edge, and sizes every one to the dimensions", () => {
-    const short = read(512) as never;
-    expect(exportSize({ width: 300, height: 450 }, short)).toEqual({ width: 512, height: 768 });
-    expect(exportSize({ width: 600, height: 512 }, short)).toBeNull();
-    const dims = read({ width: 512, height: 768 }) as never;
-    expect(exportSize({ width: 200, height: 300 }, dims)).toEqual({ width: 512, height: 768 });
-    expect(exportSize({ width: 1024, height: 1536 }, dims)).toEqual({ width: 512, height: 768 });
-    expect(exportSize({ width: 512, height: 768 }, dims)).toBeNull();
-    expect(exportSize({ width: 300, height: 450 }, null)).toBeNull();
-  });
-
-  it("marks under the size: the short side for one size, each side for width × height", () => {
-    expect(underTrainingSize({ width: 600, height: 500 }, read(512))).toBe(true);
-    expect(underTrainingSize({ width: 600, height: 520 }, read(512))).toBe(false);
-    // As it's copied in: a saved crop's size, or the crop Dimensions gives it.
+  it("marks an image whose shorter edge, or its crop's, is under it", () => {
+    expect(smallForTraining({ width: 600, height: 500 }, 512)).toBe(true);
+    expect(smallForTraining({ width: 600, height: 520 }, 512)).toBe(false);
     expect(
-      smallForTraining(
-        { width: 1000, height: 1000, crop: { x: 0, y: 0, w: 300, h: 300 } },
-        read(512),
-      ),
+      smallForTraining({ width: 1000, height: 1000, crop: { x: 0, y: 0, w: 300, h: 300 } }, 512),
     ).toBe(true);
-    expect(
-      smallForTraining(
-        { width: 1000, height: 600 },
-        { mode: "exact", size: 512, width: 512, height: 768 },
-      ),
-    ).toBe(true);
-    expect(
-      smallForTraining(
-        { width: 1000, height: 1600 },
-        { mode: "exact", size: 512, width: 512, height: 768 },
-      ),
-    ).toBe(false);
     expect(smallForTraining({ width: 100, height: 100 }, null)).toBe(false);
-    expect(underTrainingSize({ width: 600, height: 700 }, read({ width: 512, height: 768 }))).toBe(
-      true,
-    );
-    expect(underTrainingSize({ width: 600, height: 500 }, null)).toBe(false);
+    expect(smallForTraining({ width: null, height: null }, 512)).toBe(false);
   });
 });

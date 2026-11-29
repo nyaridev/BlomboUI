@@ -31,8 +31,6 @@ import {
   cachesLatents,
   type DatasetDetail,
   DatasetSettings,
-  type TrainingSize,
-  type TrainingSizeMode,
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
 
@@ -108,7 +106,7 @@ export function DatasetSettingsPanel({
   settings: DatasetSettings;
   /** How many images the dataset has, for what the repeats come to. */
   images: number;
-  /** How many are under its training size. */
+  /** How many are under its minimum size. */
   under: number;
 }) {
   const profileId = useSession((s) => s.profileId);
@@ -146,7 +144,7 @@ export function DatasetSettingsForm({
 }: {
   settings: DatasetSettings;
   images: number;
-  /** How many images are under the training size, when that's known. */
+  /** How many images are under the minimum size, when that's known. */
   under?: number | null;
   disabled?: boolean;
   /** The job type's caption dropout (a library dataset has no job yet). */
@@ -178,32 +176,10 @@ export function DatasetSettingsForm({
   );
   const keepsTags = s.shuffleTags || s.tagDropout > 0;
   const sized = s.trainingSize !== null;
-  // Shown while off too, at what turning it on would set: the last size it had, else 512 × 512.
-  const lastSize = useRef<TrainingSize>({ mode: "size", size: 512, width: 512, height: 512 });
+  // Shown while off too, at what turning it on would set: the last size it had, else 512.
+  const lastSize = useRef(512);
   if (s.trainingSize) lastSize.current = s.trainingSize;
   const size = s.trainingSize ?? lastSize.current;
-  const exact = size.mode === "exact";
-  const sizeField = (key: "size" | "width" | "height", label: string, tip: string) => (
-    <Row
-      key={key}
-      label={label}
-      tip={sized ? tip : "Turn on Override job resolution to use it."}
-      dim={!sized}
-    >
-      <NumberField
-        label={`Training ${key}`}
-        value={size[key]}
-        min={256}
-        max={4096}
-        step={64}
-        unit="px"
-        size="sm"
-        className="w-28"
-        disabled={!sized}
-        onChange={(v) => set({ trainingSize: { ...size, [key]: v } })}
-      />
-    </Row>
-  );
 
   return (
     // A disabled fieldset turns off every control in it (a running job's copy).
@@ -410,7 +386,7 @@ export function DatasetSettingsForm({
           reset={undo("Random scale", "randomScale")}
           tip={
             s.randomCrop
-              ? "Random crops at a random size too, between the training size and the whole picture."
+              ? "Random crops at a random size too, between the job's resolution and the whole picture."
               : "Turn on Random crop to use it."
           }
           active={s.randomCrop && s.randomScale}
@@ -562,9 +538,9 @@ export function DatasetSettingsForm({
 
       <Section title="Image size" icon="aspect-ratio">
         <Row
-          label="Override job resolution"
-          reset={undo("Override job resolution", "trainingSize")}
-          tip="Train these images at the size below instead of the job's resolution. Smaller ones are marked red: left out with Exclude small images, else scaled up to it, which can lower the LoRA's quality. A job that has started keeps the images it copied in."
+          label="Minimum size"
+          reset={undo("Minimum size", "trainingSize")}
+          tip="Mark the images whose shorter edge (their crop's, when cropped) is under this size. It only sorts images out: a job trains at its own resolution."
           active={sized}
           note={
             sized && under !== null
@@ -577,45 +553,39 @@ export function DatasetSettingsForm({
           <Switch
             checked={sized}
             onCheckedChange={(on) => set({ trainingSize: on ? size : null })}
-            label="Override job resolution"
+            label="Minimum size"
             size="sm"
           />
         </Row>
         <Row
-          label="Size by"
+          label="Shorter edge"
           tip={
-            exact
-              ? "Every image is cut to this shape and sized to it (its box in the one-by-one view keeps the shape, filling the picture until you move it)."
-              : "Images keep their shape, and their shorter edge is at least this size."
+            sized
+              ? "An image whose shorter edge is under this is small."
+              : "Turn on Minimum size to use it."
           }
           dim={!sized}
         >
-          <Select<TrainingSizeMode>
+          <NumberField
+            label="Minimum shorter edge"
+            value={size}
+            min={256}
+            max={4096}
+            step={64}
+            unit="px"
             size="sm"
-            label="Size by"
-            value={size.mode}
+            className="w-28"
             disabled={!sized}
-            options={[
-              { value: "size", label: "Shorter edge" },
-              { value: "exact", label: "Dimensions" },
-            ]}
-            onChange={(mode) => set({ trainingSize: { ...size, mode } })}
-            className="w-36"
+            onChange={(trainingSize) => set({ trainingSize })}
           />
         </Row>
-        {exact
-          ? [
-              sizeField("width", "Width", "Every image is sized to this width."),
-              sizeField("height", "Height", "Every image is sized to this height."),
-            ]
-          : sizeField("size", "Size", "Images whose shorter edge is smaller are scaled up to it.")}
         <Row
           label="Exclude small images"
           reset={undo("Exclude small images", "excludeSmall")}
           tip={
             sized
-              ? "Images smaller than this size are left out when a job copies the dataset in, instead of being scaled up to it. A job that has started keeps the images it copied in."
-              : "Turn on Override job resolution to use it."
+              ? "Leave the small images out when a job copies the dataset in. A job that has started keeps the images it copied in."
+              : "Turn on Minimum size to use it."
           }
           active={sized && s.excludeSmall}
           dim={!sized}

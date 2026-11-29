@@ -2,7 +2,7 @@
  * A dataset's images as a virtualized grid of square tiles `size` wide, each picture whole as it
  * trains (its crop, CroppedThumb) with its pixel size; captions are edited one by one. A corner
  * button moves an image and its caption to Removed; marks show images the duplicate check found,
- * and ones under the dataset's training size get a red well, frame and badge. A click goes to
+ * and ones under the dataset's minimum size get a red well, frame and badge. A click goes to
  * `onClick` with its keys, which opens or picks (Ctrl / Shift), and picked tiles get a ring and a
  * check.
  */
@@ -10,16 +10,10 @@ import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { useElementWidth } from "@client/lib/hooks";
 import { IconButton } from "@client/ui";
-import {
-  type DatasetImage,
-  type TrainingSize,
-  trainedSize,
-  trainingSizeText,
-} from "@shared/training";
+import { type DatasetImage, smallForTraining, trainedSize } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useRef } from "react";
 import { CroppedThumb } from "./DatasetCrop";
-import { sizeBadge, underSize } from "./imageFacts";
 
 const GAP = 12;
 /** Room around the grid for a picked tile's ring, which the scroller would clip. */
@@ -39,8 +33,8 @@ export function DatasetGrid({
   duplicates: Map<string, string>;
   /** The smallest tile width; tiles stretch to fill the row. */
   size: number;
-  /** The dataset's training size: images shorter than it on a side are marked. */
-  trainingSize: TrainingSize | null;
+  /** The dataset's minimum size: images shorter than it on a side are marked. */
+  trainingSize: number | null;
   picked: ReadonlySet<string>;
   onClick: (index: number, e: MouseEvent) => void;
   onRemove: (image: DatasetImage) => void;
@@ -110,12 +104,12 @@ function Cell({
   image: DatasetImage;
   duplicate: string | undefined;
   picked: boolean;
-  trainingSize: TrainingSize | null;
+  trainingSize: number | null;
   onClick: (e: MouseEvent) => void;
   onRemove: () => void;
 }) {
   const { width: w, height: h } = trainedSize(image);
-  const small = underSize(image, trainingSize);
+  const small = smallForTraining(image, trainingSize);
 
   return (
     <div className="group flex flex-col gap-1.5">
@@ -171,7 +165,7 @@ function Cell({
               className={cn(BADGE, "font-mono tabular", small && "bg-danger text-white")}
               title={
                 small && trainingSize
-                  ? `Too small for the training size (${trainingSizeText(trainingSize)}): this can lower the LoRA's quality`
+                  ? `Under the minimum size (${trainingSize} px)`
                   : image.crop
                     ? "Cropped for training: this is the size it trains at"
                     : undefined
@@ -180,7 +174,7 @@ function Cell({
               {small ? <Icon name="info" size={11} /> : null}
               {image.crop && !small ? <Icon name="crop" size={11} /> : null}
               {w}×{h}
-              {small && trainingSize ? ` < ${sizeBadge(trainingSize)}` : ""}
+              {small && trainingSize ? ` < ${trainingSize}` : ""}
             </span>
           ) : null}
         </div>

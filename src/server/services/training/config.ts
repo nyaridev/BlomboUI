@@ -32,7 +32,6 @@ import {
   type TrainingJobFile,
   type TrainingPreset,
   type TrainingTier,
-  trainingResolution,
   trainSteps,
 } from "../../../shared/training.ts";
 
@@ -69,13 +68,13 @@ export function datasetEntry(
   resolution: number,
 ): Json {
   const s = part.settings;
-  const main = s?.trainingSize ? trainingResolution(s.trainingSize) : resolution;
   const entry: Json = {
     ...BASE_DATASET,
     caption_dropout_rate: s?.captionDropoutRate ?? concept.captionDropout,
     flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
-    resolution: [main],
+    // The job's, always: a dataset's minimum size only leaves images out (copyInto).
+    resolution: [resolution],
     num_repeats: part.repeats,
   };
   if (!s) return entry;

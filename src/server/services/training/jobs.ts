@@ -308,11 +308,11 @@ export class TrainingJobs {
       };
       const folder = partFolderName(row.part, row.repeats);
       // Images it leaves out as it's copied in don't count (only read when some can be).
+      const minSize = settings.excludeSmall ? settings.trainingSize : null;
       const images =
-        found && settings.excludeSmall && settings.trainingSize
-          ? (await this.datasets.detail(found)).images.filter(
-              (i) => !smallForTraining(i, settings.trainingSize),
-            ).length
+        found && minSize
+          ? (await this.datasets.detail(found)).images.filter((i) => !smallForTraining(i, minSize))
+              .length
           : (lib?.images.length ?? 0);
       const captioned = lib?.captioned ?? 0;
       const previews = (lib?.images ?? [])
@@ -362,13 +362,13 @@ export class TrainingJobs {
         );
       });
       const folder = partFolderName(row.part, row.repeats);
-      // The job's own settings win; their training sizes decide the crops and scale it's copied in with.
+      // The job's own settings win; their minimum size decides what's left out.
       partSettings[row.part] ??= await readDatasetSettings(lib.dir);
+      const settings = partSettings[row.part] as DatasetSettings;
       await this.datasets.copyInto(
         lib,
         path.join(ref.dir, "dataset", folder),
-        partSettings[row.part]?.trainingSize ?? null,
-        partSettings[row.part]?.excludeSmall ?? false,
+        settings.excludeSmall ? settings.trainingSize : null,
       );
     }
     await this.patch(ref.dir, { datasets: [], partSettings });

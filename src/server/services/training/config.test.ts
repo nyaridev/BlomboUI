@@ -470,15 +470,12 @@ describe("datasetEntry", () => {
     expect(entry).not.toHaveProperty("loss_multiplier");
   });
 
-  it("trains a part at its own size when it has one, else at the job's", () => {
-    const sized = DatasetSettings.parse({ trainingSize: { width: 512, height: 768 } });
-    // The area whose 2:3 bucket is 512 × 768.
-    expect(datasetEntry({ ...part, settings: sized }, concept, 1024).resolution).toEqual([628]);
-    const one = DatasetSettings.parse({ trainingSize: 768 });
-    expect(datasetEntry({ ...part, settings: one }, concept, 1024).resolution).toEqual([768]);
-    expect(
-      datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024).resolution,
-    ).toEqual([1024]);
+  it("trains every part at the job's resolution, whatever its minimum size", () => {
+    for (const trainingSize of [768, 2048, { width: 512, height: 768 }, null])
+      expect(
+        datasetEntry({ ...part, settings: DatasetSettings.parse({ trainingSize }) }, concept, 1024)
+          .resolution,
+      ).toEqual([1024]);
   });
 
   it("turns a library part's settings into ai-toolkit's dataset options", () => {
@@ -556,9 +553,6 @@ describe("datasetEntry", () => {
         datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
           .cache_latents,
       ).toBe(false);
-    // Dimensions cut every image to one shape: one size, its area's.
-    const exact = DatasetSettings.parse({ trainingSize: { width: 512, height: 768 } });
-    expect(datasetEntry({ ...part, settings: exact }, concept, 1024).resolution).toEqual([628]);
     // Random scale only with random crop.
     const scale = DatasetSettings.parse({ randomScale: true });
     expect(datasetEntry({ ...part, settings: scale }, concept, 1024).random_scale).toBe(false);

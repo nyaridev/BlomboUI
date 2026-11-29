@@ -73,7 +73,7 @@ export function CropBox({
   /** Width / height to keep, or free. */
   ratio?: number | null;
   /**
-   * The size the crop should have at least (the training size); under it, it's red. A number is
+   * The size the crop should have at least (a dataset's minimum size); under it, it's red. A number is
    * a short side; a width × height counts each side.
    */
   min?: Bounds | number | null;

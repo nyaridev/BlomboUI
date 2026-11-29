@@ -202,8 +202,11 @@ const NO_CHECK: DuplicateCheckState = {
 };
 /** How often a running check's progress goes out. */
 const PROGRESS_MS = 150;
-/** Images Auto rename writes as PNG at a time (sharp works on a few threads). */
-const CONVERT_AT_ONCE = 4;
+/**
+ * Images Auto rename writes as PNG at a time. One less than Node's four worker threads, which file
+ * reads share: at four, every other file read waited 50–150 ms; at three, under 1 ms.
+ */
+const CONVERT_AT_ONCE = 3;
 
 interface Check {
   state: DuplicateCheckState;
@@ -571,7 +574,7 @@ export class TrainingDatasets extends Emitter<Events> {
    * Images pass through `renaming-…` names (two images may swap names), which are images too: one
    * that stops halfway leaves a dataset that works, and running it again finishes.
    *
-   * shortcut: one request, no progress or stop (measured: 8 s for 200 three-megapixel JPEGs); make
+   * shortcut: one request, no progress or stop (measured: 10 s for 200 three-megapixel JPEGs); make
    * it a background task on the live bus, like the duplicate check, if that gets too long.
    */
   async renumber(ref: DatasetRef): Promise<RenumberedDataset> {

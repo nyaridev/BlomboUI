@@ -28,7 +28,6 @@ import {
   type BaseModelPick,
   type CreateJobBody,
   CreateJobBody as CreateJobSchema,
-  copyInSize,
   DATASET_THUMB,
   DatasetSettings,
   DEFAULT_CONCEPT,
@@ -361,7 +360,7 @@ export class TrainingJobs {
       await this.datasets.copyInto(
         lib,
         path.join(ref.dir, "dataset", folder),
-        copyInSize(partSettings[row.part], job.settings.resolution),
+        partSettings[row.part]?.trainingSize ?? null,
       );
     }
     await this.patch(ref.dir, { datasets: [], partSettings });

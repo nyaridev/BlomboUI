@@ -258,8 +258,6 @@ export const DatasetSettings = z.object({
   captionDropoutRate: z.number().min(0).max(1).nullable().default(null),
   /** An upside-down copy of every image (flip_y: twice the images, four times with mirrored copies). */
   flipCopies: z.boolean().default(false),
-  /** Sizes it also trains at, each image at each (one dataset entry per size). */
-  moreSizes: z.array(side).max(8).default([]),
   /** Regularization images: they keep the model's idea of the class (`is_reg`, every other step). */
   regularization: z.boolean().default(false),
   /** Words added to a caption at random, at most `randomTriggersMax` of them. */
@@ -290,10 +288,6 @@ export const DatasetSettings = z.object({
   squareCrop: z.boolean().default(false),
 });
 export type DatasetSettings = z.infer<typeof DatasetSettings>;
-
-/** The sizes a part also trains at: none while Dimensions cuts every image to one shape. */
-export const moreSizesOf = (s: Pick<DatasetSettings, "trainingSize" | "moreSizes">): number[] =>
-  s.trainingSize?.mode === "exact" ? [] : s.moreSizes;
 
 /** The part's images are encoded once: ai-toolkit can't with random changes, Blombo doesn't with random crops. */
 export const cachesLatents = (s: DatasetSettings): boolean =>
@@ -344,8 +338,7 @@ export function epochImageCount(
           p.images *
             (repeats[i] ?? p.repeats) *
             ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1) *
-            (p.settings?.flipCopies ? 2 : 1) *
-            (1 + (p.settings ? moreSizesOf(p.settings).length : 0)),
+            (p.settings?.flipCopies ? 2 : 1),
     0,
   );
   // With regularization parts every other step is one of theirs, so an epoch takes twice the steps.
@@ -1376,22 +1369,6 @@ export function exportSize(
     width: Math.max(size.size, Math.round(w * k)),
     height: Math.max(size.size, Math.round(h * k)),
   };
-}
-
-/**
- * The size a part's images are copied in at: its own training size, or with more sizes to train
- * at, the largest of them (the job's resolution standing in for a part without its own), since
- * ai-toolkit never scales an image up and a bigger size would otherwise train at the image's own.
- */
-export function copyInSize(
-  s: Pick<DatasetSettings, "trainingSize" | "moreSizes"> | undefined,
-  resolution: number,
-): TrainingSize | null {
-  const own = s?.trainingSize ?? null;
-  const more = s ? moreSizesOf(s) : [];
-  if (!more.length) return own;
-  const top = Math.max(own ? own.size : resolution, ...more);
-  return { mode: "size", size: top, width: top, height: top };
 }
 
 /** "512 px" or "512 × 768 px". */

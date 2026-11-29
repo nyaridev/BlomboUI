@@ -17,6 +17,7 @@ import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
+  Button,
   IconButton,
   NumberField,
   SectionTitle,
@@ -103,6 +104,7 @@ export function DatasetSettingsPanel({
   settings,
   images,
   under,
+  onRemoveSmall,
 }: {
   name: string;
   settings: DatasetSettings;
@@ -110,6 +112,8 @@ export function DatasetSettingsPanel({
   images: number;
   /** How many are under its training size. */
   under: number;
+  /** Ask to remove the images under its training size. */
+  onRemoveSmall: () => void;
 }) {
   const profileId = useSession((s) => s.profileId);
   const timer = useRef<number | undefined>(undefined);
@@ -132,7 +136,15 @@ export function DatasetSettingsPanel({
         });
     }, 400);
   };
-  return <DatasetSettingsForm settings={settings} images={images} under={under} onChange={set} />;
+  return (
+    <DatasetSettingsForm
+      settings={settings}
+      images={images}
+      under={under}
+      onRemoveSmall={onRemoveSmall}
+      onChange={set}
+    />
+  );
 }
 
 /** The settings as a form; `onChange` gets each change as a patch. */
@@ -140,6 +152,7 @@ export function DatasetSettingsForm({
   settings: s,
   images,
   under = null,
+  onRemoveSmall,
   disabled = false,
   captionDropout,
   onChange: set,
@@ -148,6 +161,8 @@ export function DatasetSettingsForm({
   images: number;
   /** How many images are under the training size, when that's known. */
   under?: number | null;
+  /** Remove small images: a library dataset's (a job's copy has none). */
+  onRemoveSmall?: () => void;
   disabled?: boolean;
   /** The job type's caption dropout (a library dataset has no job yet). */
   captionDropout?: number;
@@ -560,7 +575,7 @@ export function DatasetSettingsForm({
         />
       </Section>
 
-      <Section title="Training size" icon="aspect-ratio">
+      <Section title="Image size" icon="aspect-ratio">
         <Row
           label="Train at its own size"
           reset={undo("Train at its own size", "trainingSize")}
@@ -609,15 +624,16 @@ export function DatasetSettingsForm({
               sizeField("height", "Height", "Every image is sized to this height."),
             ]
           : sizeField("size", "Size", "Images whose shorter edge is smaller are scaled up to it.")}
-        {exact ? null : (
+        {onRemoveSmall && sized && under ? (
           <Row
-            label="Also train at"
-            reset={undo("Also train at", "moreSizes")}
-            tip="More sizes each image trains at too, like 768, 1024: the LoRA works at each. An epoch takes each size's turn. Smaller images are scaled up to the largest when a job copies them in; a job that has started keeps the images it copied in."
+            label="Small images"
+            tip="Images smaller than this size, which can lower the LoRA's quality. Removing asks whether to move them to Removed or delete them for good."
           >
-            <SizesField value={s.moreSizes} onChange={(moreSizes) => set({ moreSizes })} />
+            <Button size="sm" variant="secondary" icon="trash" onClick={onRemoveSmall}>
+              Remove {under}
+            </Button>
           </Row>
-        )}
+        ) : null}
       </Section>
     </fieldset>
   );
@@ -754,33 +770,6 @@ function LinesField<T>({
         }}
       />
     </div>
-  );
-}
-
-/** Sizes as "768, 1024": only digits, commas and spaces; each kept between 256 and 4096 px. */
-function SizesField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
-  const [text, typed] = useTyped(value, (v) => v.join(", "));
-  return (
-    <TextField
-      size="sm"
-      value={text}
-      placeholder="None"
-      aria-label="Also train at"
-      className="w-36"
-      onChange={(e) => {
-        const clean = e.target.value.replace(/[^\d, ]/g, "");
-        const sizes = [
-          ...new Set(
-            clean
-              .split(/[, ]+/)
-              .map(Number)
-              .filter((n) => n >= 256 && n <= 4096),
-          ),
-        ].slice(0, 8);
-        typed(clean, sizes);
-        onChange(sizes);
-      }}
-    />
   );
 }
 

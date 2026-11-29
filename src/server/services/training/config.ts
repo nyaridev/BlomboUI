@@ -25,7 +25,6 @@ import {
   epochRepeats,
   everySteps,
   type JobSettings,
-  moreSizesOf,
   type Optimizer,
   type SampleSpec,
   sentSamples,
@@ -76,8 +75,7 @@ export function datasetEntry(
     caption_dropout_rate: s?.captionDropoutRate ?? concept.captionDropout,
     flip_x: s ? s.mirrorCopies : concept.flipX,
     folder_path: part.path,
-    // ai-toolkit makes one dataset per size (preprocess_dataset_raw_config).
-    resolution: [...new Set([main, ...(s ? moreSizesOf(s) : [])])],
+    resolution: [main],
     num_repeats: part.repeats,
   };
   if (!s) return entry;

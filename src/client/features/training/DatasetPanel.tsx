@@ -29,7 +29,7 @@ import {
   Switch,
   toast,
 } from "@client/ui";
-import type { DatasetImage } from "@shared/training";
+import { type DatasetImage, trainingSizeText } from "@shared/training";
 import { type DragEvent, type MouseEvent, useMemo, useRef, useState } from "react";
 import { draftKey, setDraft, useDrafts } from "./captions";
 import { withTrainingCrops } from "./DatasetCrop";
@@ -58,6 +58,7 @@ import {
   removableCopies,
 } from "./duplicateGroups";
 import { underSize } from "./imageFacts";
+import { RemoveImagesDialog } from "./RemoveImagesDialog";
 import { type DatasetView, useTrainingUi } from "./state";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
@@ -139,6 +140,9 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     staying: number;
   } | null>(null);
   const [removingBusy, setRemovingBusy] = useState<"move" | "delete" | null>(null);
+  /** Images under its training size, and the ones Remove small images would take while it asks. */
+  const small = useMemo(() => all.filter((i) => underSize(i, trainingSize)), [all, trainingSize]);
+  const [removingSmall, setRemovingSmall] = useState<string[] | null>(null);
   const askRemove = (from: DuplicateGroup[]) => {
     const copies = removableCopies(from);
     const others = from.reduce((n, g) => n + g.others.length, 0);
@@ -223,23 +227,21 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   };
 
   /**
-   * Move the copies to Removed, or (`forever`) delete them for good; a kept picture without a
-   * caption first takes the caption of a copy that has one.
+   * Move images to Removed, or (`forever`) delete them for good, one at a time; `before` runs
+   * first. Says how many went, and the first that didn't.
    */
-  const removeCopies = async (copies: { file: string; keep: string }[], forever: boolean) => {
-    const byFile = new Map(all.map((i) => [i.file, i]));
+  const removeFiles = async (
+    files: string[],
+    forever: boolean,
+    word: string,
+    before?: () => Promise<void>,
+  ) => {
     let moved = 0;
     let firstFailure = "";
     setRemovingBusy(forever ? "delete" : "move");
     try {
-      for (const keep of new Set(copies.map((c) => c.keep))) {
-        const kept = byFile.get(keep);
-        if (!kept || kept.caption?.trim() || drafts[draftKey(name, keep)] !== undefined) continue;
-        const donor = copies.find((c) => c.keep === keep && byFile.get(c.file)?.caption?.trim());
-        const caption = donor ? byFile.get(donor.file)?.caption : null;
-        if (caption) await api.setDatasetCaption(name, keep, caption);
-      }
-      for (const { file } of copies) {
+      await before?.();
+      for (const file of files) {
         try {
           const { id } = await api.deleteDatasetImage(name, file);
           setDraft(draftKey(name, file), null);
@@ -254,13 +256,36 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     } finally {
       setRemovingBusy(null);
       setRemoving(null);
+      setRemovingSmall(null);
       await refreshDatasets();
     }
     const summary = forever
-      ? `Deleted ${plural(moved, "duplicate")} for good.`
-      : `Moved ${plural(moved, "duplicate")} to Removed.`;
+      ? `Deleted ${plural(moved, word)} for good.`
+      : `Moved ${plural(moved, word)} to Removed.`;
     if (firstFailure) toast(`${summary} Some didn't move: ${firstFailure}`, "error");
     else toast(summary, "success");
+  };
+
+  /**
+   * Remove the copies; a kept picture without a caption first takes the caption of a copy that
+   * has one.
+   */
+  const removeCopies = (copies: { file: string; keep: string }[], forever: boolean) => {
+    const byFile = new Map(all.map((i) => [i.file, i]));
+    return removeFiles(
+      copies.map((c) => c.file),
+      forever,
+      "duplicate",
+      async () => {
+        for (const keep of new Set(copies.map((c) => c.keep))) {
+          const kept = byFile.get(keep);
+          if (!kept || kept.caption?.trim() || drafts[draftKey(name, keep)] !== undefined) continue;
+          const donor = copies.find((c) => c.keep === keep && byFile.get(c.file)?.caption?.trim());
+          const caption = donor ? byFile.get(donor.file)?.caption : null;
+          if (caption) await api.setDatasetCaption(name, keep, caption);
+        }
+      },
+    );
   };
 
   /** Show one image in the one-by-one view (the filter off when it hides it). */
@@ -541,7 +566,8 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           name={name}
           settings={detail.data.settings}
           images={all.length}
-          under={all.filter((i) => underSize(i, trainingSize)).length}
+          under={small.length}
+          onRemoveSmall={() => setRemovingSmall(small.map((i) => i.file))}
         />
       </aside>
 
@@ -579,6 +605,21 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         active={shownView === "grid" && viewing === null && shown.length > 0}
         onPicks={setPicks}
       />
+
+      <RemoveImagesDialog
+        open={removingSmall !== null}
+        title={`Remove ${plural(removingSmall?.length ?? 0, "small image")}?`}
+        busy={removingBusy}
+        onClose={() => setRemovingSmall(null)}
+        onConfirm={(forever) =>
+          removingSmall && void removeFiles(removingSmall, forever, "small image")
+        }
+      >
+        <p>
+          Smaller than {trainingSize ? trainingSizeText(trainingSize) : "its training size"}, with
+          their captions.
+        </p>
+      </RemoveImagesDialog>
 
       <RemoveCopiesDialog
         copies={removing?.copies ?? null}

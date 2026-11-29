@@ -15,7 +15,6 @@ import { qk, queryClient, useDatasetDuplicates } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
   Button,
-  Dialog,
   IconButton,
   ImageCompareDialog,
   Notice,
@@ -31,6 +30,7 @@ import {
 } from "@shared/training";
 import { useState } from "react";
 import { type DuplicateGroup, removableCopies } from "./duplicateGroups";
+import { RemoveImagesDialog } from "./RemoveImagesDialog";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const PHASE_LABEL: Record<DuplicatePhase, string> = {
@@ -349,47 +349,21 @@ export function RemoveCopiesDialog({
   const n = copies?.length ?? 0;
   const keeps = new Set(copies?.map((c) => c.keep)).size;
   return (
-    <Dialog
+    <RemoveImagesDialog
       open={copies !== null}
-      onOpenChange={(o) => !o && busy === null && onClose()}
       title={`Remove ${plural(n, "duplicate")}?`}
-      width={480}
-      footer={
-        <>
-          <Button variant="ghost" disabled={busy !== null} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="secondary"
-            icon="trash"
-            loading={busy === "move"}
-            disabled={busy !== null}
-            onClick={() => onConfirm(false)}
-          >
-            Move to Removed
-          </Button>
-          <Button
-            variant="danger"
-            icon="x"
-            loading={busy === "delete"}
-            disabled={busy !== null}
-            onClick={() => onConfirm(true)}
-          >
-            Delete for good
-          </Button>
-        </>
-      }
+      busy={busy}
+      onClose={onClose}
+      onConfirm={onConfirm}
     >
-      <div className="flex flex-col gap-2 text-sm text-fg-2">
+      <p>
+        The exact, resized and mirrored copies of {plural(keeps, "picture")}, with their captions.
+      </p>
+      {staying ? (
         <p>
-          The exact, resized and mirrored copies of {plural(keeps, "picture")}, with their captions.
+          {plural(staying, "other duplicate")} {staying === 1 ? "stays" : "stay"}.
         </p>
-        {staying ? (
-          <p>
-            {plural(staying, "other duplicate")} {staying === 1 ? "stays" : "stay"}.
-          </p>
-        ) : null}
-      </div>
-    </Dialog>
+      ) : null}
+    </RemoveImagesDialog>
   );
 }

@@ -520,7 +520,6 @@ describe("datasetEntry", () => {
     const settings = DatasetSettings.parse({
       captionDropoutRate: 0.2,
       flipCopies: true,
-      moreSizes: [768, 1024],
       regularization: true,
       randomTriggers: ["smiling", "outdoors"],
       randomTriggersMax: 2,
@@ -530,7 +529,7 @@ describe("datasetEntry", () => {
     expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
       caption_dropout_rate: 0.2,
       flip_y: true,
-      resolution: [1024, 768],
+      resolution: [1024],
       is_reg: true,
       random_triggers: ["smiling", "outdoors"],
       random_triggers_max: 2,
@@ -557,11 +556,8 @@ describe("datasetEntry", () => {
         datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
           .cache_latents,
       ).toBe(false);
-    // Dimensions cut every image to one shape: no more sizes.
-    const exact = DatasetSettings.parse({
-      trainingSize: { width: 512, height: 768 },
-      moreSizes: [1024],
-    });
+    // Dimensions cut every image to one shape: one size, its area's.
+    const exact = DatasetSettings.parse({ trainingSize: { width: 512, height: 768 } });
     expect(datasetEntry({ ...part, settings: exact }, concept, 1024).resolution).toEqual([628]);
     // Random scale only with random crop.
     const scale = DatasetSettings.parse({ randomScale: true });

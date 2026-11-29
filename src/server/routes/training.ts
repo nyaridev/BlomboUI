@@ -336,6 +336,26 @@ export function trainingRoutes(deps: {
   const dataset = (c: { req: { param: (k: "name") => string } }) =>
     datasets.find(c.req.param("name"));
 
+  /** Jobs still to copy a dataset in show its settings and counts: every window hears of them. */
+  const tellUsers = async (name: string) => {
+    for (const job of await jobs.usingDataset(name).catch(() => []))
+      await changed(job).catch(() => undefined);
+  };
+  /**
+   * Its images changed (added, removed, put back, cropped, captioned): told once a burst settles,
+   * since adding a folder is one request per image.
+   */
+  const settling = new Map<string, ReturnType<typeof setTimeout>>();
+  const imagesChanged = (name: string) => {
+    clearTimeout(settling.get(name));
+    const timer = setTimeout(() => {
+      settling.delete(name);
+      void tellUsers(name);
+    }, 300);
+    timer.unref();
+    settling.set(name, timer);
+  };
+
   r.get("/datasets", async (c) => c.json(await datasets.list()));
 
   /** The list's groups and order (not under /datasets/: a dataset may have any name). */
@@ -380,6 +400,7 @@ export function trainingRoutes(deps: {
         readBodyToFile(c, part, DATASET_MAX_IMAGE, "That image is over 200 MB."),
       ),
     };
+    imagesChanged(ref.name);
     return c.json(body, 201);
   });
 
@@ -390,14 +411,16 @@ export function trainingRoutes(deps: {
   r.put("/datasets/:name/settings", async (c) => {
     const ref = await dataset(c);
     const saved = await datasets.saveSettings(ref, await readJson(c, DatasetSettings));
-    for (const job of await jobs.usingDataset(ref.name)) await changed(job).catch(() => undefined);
+    await tellUsers(ref.name);
     return c.json(saved);
   });
 
   /** An image's crop for training (the file stays as it is), or none. */
   r.put("/datasets/:name/crops", async (c) => {
     const { file, crop } = await readJson(c, SetCropBody);
-    await datasets.setCrop(await dataset(c), file, crop);
+    const ref = await dataset(c);
+    await datasets.setCrop(ref, file, crop);
+    imagesChanged(ref.name);
     return c.json({ ok: true });
   });
 
@@ -421,20 +444,28 @@ export function trainingRoutes(deps: {
 
   r.put("/datasets/:name/captions", async (c) => {
     const { file, text } = await readJson(c, CaptionBody);
-    await datasets.setCaption(await dataset(c), file, text);
+    const ref = await dataset(c);
+    await datasets.setCaption(ref, file, text);
+    imagesChanged(ref.name);
     return c.json({ ok: true });
   });
 
   /** Move an image and its caption to the dataset's Removed view; its id puts it back. */
-  r.delete("/datasets/:name/images/:file", async (c) =>
-    c.json({ id: await datasets.trashImage(await dataset(c), c.req.param("file")) }),
-  );
+  r.delete("/datasets/:name/images/:file", async (c) => {
+    const ref = await dataset(c);
+    const id = await datasets.trashImage(ref, c.req.param("file"));
+    imagesChanged(ref.name);
+    return c.json({ id });
+  });
 
   /** The dataset's Removed view, newest first; put one back, or clear them for good. */
   r.get("/datasets/:name/removed", async (c) => c.json(await datasets.removed(await dataset(c))));
-  r.post("/datasets/:name/removed/:id/restore", async (c) =>
-    c.json({ file: await datasets.restore(await dataset(c), c.req.param("id")) }),
-  );
+  r.post("/datasets/:name/removed/:id/restore", async (c) => {
+    const ref = await dataset(c);
+    const file = await datasets.restore(ref, c.req.param("id"));
+    imagesChanged(ref.name);
+    return c.json({ file });
+  });
   r.delete("/datasets/:name/removed/:id", async (c) =>
     c.json({ deleted: await datasets.clearRemoved(await dataset(c), c.req.param("id")) }),
   );

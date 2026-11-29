@@ -5,7 +5,7 @@
  * (`modelFacts`, as ai-toolkit's own form). Rows, locks and saving are `useSettingRows`. A job that
  * has trained keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints). Epochs is another way to
  * set the steps: from the images an epoch goes through. The settings most jobs change (how long,
- * batch, accumulation, resolution, optimizer, rate, seed, rank and alpha, saving) and what trades memory for
+ * batch, accumulation, resolution, optimizer, schedule, rate, seed, rank and alpha, saving) and what trades memory for
  * speed (Performance) are always shown; the rest fold into Advanced settings, closed until opened
  * (`advancedOpen`). How samples are made is JobSampleSettings, on
  * the Results tab.
@@ -286,6 +286,31 @@ export function JobSettingsForm({
               OPTIMIZER_LABELS,
               modelValue<Optimizer>("train.optimizer", "adamw8bit"),
             )}
+            {choice(
+              "lrScheduler",
+              "Schedule",
+              "How the rate changes over the run. Cosine and linear end at the last rate below.",
+              SCHEDULER_LABELS,
+              "constant",
+            )}
+            {scheduler === "constant_with_warmup"
+              ? num("warmupSteps", "Warmup", "Steps the rate takes to climb to its full value.", {
+                  fallback: 100,
+                  min: 0,
+                  max: 100_000,
+                  step: 10,
+                  unit: "steps",
+                })
+              : null}
+            {scheduler === "cosine" || scheduler === "linear"
+              ? num("lrMinFactor", "Last rate", "Where the rate ends, as a share of the first.", {
+                  fallback: 0,
+                  min: 0,
+                  max: 100,
+                  scale: 100,
+                  unit: "%",
+                })
+              : null}
             {num("lr", "Learning rate", "How big each update is.", {
               fallback: draft.lr,
               min: 0.000001,
@@ -296,12 +321,20 @@ export function JobSettingsForm({
                 ? "Prodigy finds its own; under 0.1 counts as 1"
                 : null,
             })}
-            {r.maybe(
-              "trainingSeed",
-              "Same seed",
-              "The same noise and order on every run, so two runs compare fairly. Off: a new seed each time.",
-              { start: 42, min: 0, max: 2 ** 31 - 1 },
-            )}
+            <Row
+              label="Seed"
+              tip="The same seed gives the same noise and order on every run, so two runs compare fairly. -1 is a new seed each run."
+            >
+              <NumberField
+                label="Seed (-1 is random)"
+                value={draft.trainingSeed ?? -1}
+                min={-1}
+                max={2 ** 31 - 1}
+                size="sm"
+                className="w-28"
+                onChange={(v) => set({ trainingSeed: v < 0 ? null : v })}
+              />
+            </Row>
           </Section>
           <Section title="Performance" icon="gauge">
             {toggle(
@@ -422,31 +455,6 @@ export function JobSettingsForm({
                   </span>
                 </Row>
               ) : null}
-              {choice(
-                "lrScheduler",
-                "Schedule",
-                "How the rate changes over the run. Cosine and linear end at the last rate below.",
-                SCHEDULER_LABELS,
-                "constant",
-              )}
-              {scheduler === "constant_with_warmup"
-                ? num("warmupSteps", "Warmup", "Steps the rate takes to climb to its full value.", {
-                    fallback: 100,
-                    min: 0,
-                    max: 100_000,
-                    step: 10,
-                    unit: "steps",
-                  })
-                : null}
-              {scheduler === "cosine" || scheduler === "linear"
-                ? num("lrMinFactor", "Last rate", "Where the rate ends, as a share of the first.", {
-                    fallback: 0,
-                    min: 0,
-                    max: 100,
-                    scale: 100,
-                    unit: "%",
-                  })
-                : null}
               {num(
                 "maxGradNorm",
                 "Clip gradients",

@@ -214,6 +214,8 @@ describe("training jobs", () => {
     const job = await jobs.read(style.dir);
     // No samples until some are added: the run never stops to sample.
     expect(job.settings.samples).toEqual([]);
+    // The same seed every run until it's set to -1 (null: none sent, a new one each run).
+    expect(job.settings.trainingSeed).toBe(42);
     // Changed later on the job, still only required where it's needed.
     await jobs.setTrigger(style, "");
     const person = await jobs.create({

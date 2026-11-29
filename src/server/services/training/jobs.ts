@@ -655,6 +655,10 @@ export class TrainingJobs {
       : pickTier(preset.tiers, null);
     if (tierId && !tier)
       throw new HttpError(400, `${preset.label} has no "${tierId}" memory setting.`, "tier");
+    // The parse fills a seed that wasn't sent with null (a new one each run): a new job's comes
+    // from startSettings unless the form sent one.
+    const { trainingSeed, ...rest } = body.settings;
+    const given = input.settings?.trainingSeed === undefined ? rest : { ...rest, trainingSeed };
     const dir = path.join(main.path, body.name);
     if (await exists(dir))
       throw new HttpError(409, `${main.name} already has a "${body.name}" folder.`, "exists");
@@ -669,7 +673,7 @@ export class TrainingJobs {
       baseModel,
       triggerWord,
       tier: tier?.id ?? null,
-      settings: startSettings(preset, concept, body.settings, tier),
+      settings: startSettings(preset, concept, given, tier),
       // A clone keeps its source's dataset settings, and its library rows if it never started.
       partSettings: from?.partSettings ?? {},
       datasets: from

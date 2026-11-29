@@ -123,18 +123,25 @@ export function datasetEntry(
 
 /**
  * A new job's settings: the preset's defaults, its VRAM tier's (a smaller GPU trains at a lower
- * resolution), then the form's. No samples unless the form brings some.
+ * resolution), then the form's. No samples unless the form brings some, and seed 42 unless the
+ * preset or the form has another (null, the form's -1, is a new seed each run).
  */
+/** A new job's training seed. */
+export const START_SEED = 42;
+
 export function startSettings(
   preset: TrainingPreset,
   concept: TrainingConcept,
   overrides: Partial<JobSettings>,
   tier: TrainingTier | null = null,
 ): JobSettings {
+  const tuned = preset.concepts[concept.id]?.settings;
   return {
     ...preset.defaults,
-    ...preset.concepts[concept.id]?.settings,
+    ...tuned,
     ...tier?.settings,
+    // Parsed partial settings carry null for a seed they don't set.
+    trainingSeed: tuned?.trainingSeed ?? preset.defaults.trainingSeed ?? START_SEED,
     ...overrides,
   };
 }

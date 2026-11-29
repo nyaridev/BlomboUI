@@ -252,7 +252,7 @@ export function useSettingRows(
 
   /** A number that's off until switched on (a seed, a cap): null is off. */
   const maybe = (
-    k: "trainingSeed" | "maxLoss",
+    k: "maxLoss",
     label: string,
     tip: string,
     o: { start: number; min: number; max: number; step?: number },

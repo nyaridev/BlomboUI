@@ -28,6 +28,9 @@ export function JobPartSettings({
   lock: string | null;
 }) {
   const [draft, setDraft] = useState(part.settings);
+  // The draft as last set, for a change that comes before the render of the one before it.
+  const latest = useRef(draft);
+  latest.current = draft;
   const folder = useRef(part.folder);
   const timer = useRef<number | undefined>(undefined);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -55,7 +58,8 @@ export function JobPartSettings({
   };
 
   const set = (patch: Partial<DatasetSettings>) => {
-    const next = { ...draft, ...patch };
+    const next = { ...latest.current, ...patch };
+    latest.current = next;
     setDraft(next);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {

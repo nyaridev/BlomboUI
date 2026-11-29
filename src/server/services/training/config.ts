@@ -56,6 +56,13 @@ const BASE_DATASET: Json = {
 };
 
 /**
+ * The dataset changes its captions' tags, so its entry carries `blombo_text` for BlomboUI's
+ * caption patch (src/trainer/blombo_captions.py); without it ai-toolkit's captions are untouched.
+ */
+const textChanges = (s: DatasetSettings) =>
+  s.shuffleTags || s.tagDropout > 0 || s.forceLowercase || s.capsChance > 0;
+
+/**
  * One dataset part's entry: ai-toolkit's defaults, the job's concept (caption dropout, and mirrored
  * copies for a part without settings), then the part's settings (`partSettings`: its dataset's, or
  * the job's own). The
@@ -97,9 +104,27 @@ export function datasetEntry(
     ...entry,
     default_caption: s.defaultCaption,
     loss_multiplier: s.lossWeight,
+    // ai-toolkit's own, for a run without BlomboUI's caption patch (blombo_text below).
     shuffle_tokens: s.shuffleTags,
     keep_tokens: s.keepTags,
     token_dropout_rate: s.tagDropout,
+    ...(textChanges(s)
+      ? {
+          blombo_text: {
+            delimiter: s.tagDelimiter,
+            keep: s.keepTags,
+            shuffle: s.shuffleTags,
+            dropout: s.tagDropout,
+            dropout_mode: s.tagDropoutMode,
+            special_mode: s.specialTagsMode,
+            special: s.specialTags,
+            regex: s.specialTagsRegex,
+            lowercase: s.forceLowercase,
+            caps: s.capsChance,
+            caps_modes: s.capsModes,
+          },
+        }
+      : {}),
     flip_y: s.flipCopies,
     // In memory, and on disk (`_latent_cache/` in the job's own copy) only when asked.
     cache_latents: cachesLatents(s),

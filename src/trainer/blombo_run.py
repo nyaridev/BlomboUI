@@ -2,25 +2,34 @@
 
     python blombo_run.py <ai-toolkit folder> <config.json>
 
-Runs ai-toolkit's own run.py unchanged, with two patches for BlomboUI's job folder layout:
+Runs ai-toolkit's own run.py unchanged, with these patches:
 
 - ai-toolkit keeps its curve data (loss_log.db) next to the trained LoRAs, and BlomboUI keeps
   it in the job's logs/ folder, so UILogger is pointed at BLOMBO_LOSS_LOG.
 - BlomboUI names the process "output", so the LoRAs land in <job>/output/. ai-toolkit names
   checkpoints after the job but looks them up by the process name when it resumes, so resume
   is pointed at the job's name.
+- A dataset's text augmentation is OneTrainer's (blombo_captions.py): DatasetConfig keeps the
+  entry's `blombo_text`, and a caption from a dataset that has it is made by change_caption.
 
-Each patch is applied when run.py first imports its module, never earlier: run.py sets things
-up before torch loads. If a newer ai-toolkit changed what a patch hooks into, the run goes on
-without it and the log says so: the curve log stays in the output folder (BlomboUI looks there
-too), or Continue training starts over.
+Each patch is applied when its module is first imported, never earlier: run.py sets things up
+before torch loads. They're installed in every process this file starts, the dataloader's
+workers too: Windows spawns them, and a spawned worker runs the parent's main script again
+before it loads the dataset, so run.py's main() is called from here and this file stays that
+script. If a newer ai-toolkit changed what a patch hooks into, the run goes on without it and
+the log says so: the curve log stays in the output folder (BlomboUI looks there too), Continue
+training starts over, or captions are changed as ai-toolkit does it (comma tags, every tag
+shuffled, one dropout rate).
 """
 
 import importlib.abc
 import importlib.util
 import os
+import random
 import runpy
 import sys
+
+from blombo_captions import change_caption, special_matcher, special_tags
 
 
 class PatchOnImport(importlib.abc.MetaPathFinder):
@@ -74,10 +83,61 @@ def resume_by_job_name(module):
     cls.get_latest_save_path = get_latest_save_path
 
 
-def main():
-    source, config = sys.argv[1], sys.argv[2]
-    os.chdir(source)
-    sys.path.insert(0, source)
+def keep_text_options(module):
+    cls = module.DatasetConfig
+    original = cls.__init__
+
+    def init(self, **kwargs):
+        original(self, **kwargs)
+        self.blombo_text = kwargs.get("blombo_text")
+
+    cls.__init__ = init
+
+
+def change_captions(module):
+    """get_caption as ai-toolkit has it (caption dropout, the trigger word, random words), with
+    the tags changed by change_caption for a dataset that has `blombo_text`."""
+    cls = module.CaptionProcessingDTOMixin
+    original = cls.get_caption
+    inject = module.inject_trigger_into_prompt
+    matchers = {}
+
+    def get_caption(
+        self, trigger=None, to_replace_list=None, add_if_not_present=False, short_caption=False
+    ):
+        config = self.dataset_config
+        options = getattr(config, "blombo_text", None)
+        if not options or short_caption:
+            return original(self, trigger, to_replace_list, add_if_not_present, short_caption)
+        if trigger is None and self.trigger_word is not None:
+            trigger = self.trigger_word
+        if trigger is not None and not self.is_reg:
+            add_if_not_present = True
+        if config.caption_dropout_rate > 0 and not config.cache_text_embeddings:
+            if random.random() < config.caption_dropout_rate:
+                return ""
+        delimiter = options.get("delimiter") or ","
+        # The special tags are read once per dataset.
+        matcher = matchers.get(id(config))
+        if matcher is None:
+            matcher = special_matcher(special_tags(options), options.get("regex", False))
+            matchers[id(config)] = matcher
+        caption = change_caption(self.raw_caption or "", options, random, trigger, matcher)
+        caption = inject(caption, trigger, to_replace_list, add_if_not_present)
+        if config.random_triggers:
+            count = config.random_triggers_max
+            if count > 1:
+                count = random.randint(0, count)
+            if count > 0:
+                joiner = delimiter if delimiter.endswith(" ") else delimiter + " "
+                words = joiner.join(random.sample(config.random_triggers, count))
+                caption = caption + joiner + words if caption else words
+        return caption
+
+    cls.get_caption = get_caption
+
+
+def install():
     if os.environ.get("BLOMBO_LOSS_LOG"):
         sys.meta_path.insert(
             0,
@@ -95,8 +155,37 @@ def main():
             "Continue training will start over",
         ),
     )
+    sys.meta_path.insert(
+        0,
+        PatchOnImport(
+            "toolkit.config_modules",
+            keep_text_options,
+            "captions are changed as ai-toolkit does it",
+        ),
+    )
+    sys.meta_path.insert(
+        0,
+        PatchOnImport(
+            "toolkit.dataloader_mixins",
+            change_captions,
+            "captions are changed as ai-toolkit does it",
+        ),
+    )
+
+
+# Here, not in main(): a spawned dataloader worker runs this file again (as __mp_main__).
+install()
+
+
+def main():
+    source, config = sys.argv[1], sys.argv[2]
+    os.chdir(source)
+    sys.path.insert(0, source)
     sys.argv = ["run.py", config]
-    runpy.run_path(os.path.join(source, "run.py"), run_name="__main__")
+    # Not as __main__: run_path would make run.py the process's main script for the whole run,
+    # and spawned workers would run it instead of this file (and miss the patches).
+    run = runpy.run_path(os.path.join(source, "run.py"), run_name="blombo_aitk_run")
+    run["main"]()
 
 
 if __name__ == "__main__":

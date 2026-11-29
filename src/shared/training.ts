@@ -152,6 +152,16 @@ export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
 /** How a dataset part counts per epoch: by repeats, or by a number of images. */
 export const BALANCE_MODES = ["repeats", "samples"] as const;
 
+/**
+ * Tag dropout as OneTrainer does it (src/trainer/blombo_captions.py): every tag past the kept ones
+ * at once, each on its own, or each with a chance growing toward the end of the caption.
+ */
+export const TAG_DROPOUT_MODES = ["full", "random", "weighted"] as const;
+/** Special tags in tag dropout: none, never dropped (whitelist), or the only ones dropped (blacklist). */
+export const SPECIAL_TAG_MODES = ["none", "whitelist", "blacklist"] as const;
+/** Random capitalization's kinds: ALL CAPS, Title Case, First word, rAnDoM letters. */
+export const CAPS_MODES = ["capslock", "title", "first", "random"] as const;
+
 /** A dataset's minimum size: an image's shorter edge, in px. */
 const side = z.number().int().min(256).max(4096);
 
@@ -211,11 +221,30 @@ export const DatasetSettings = z.object({
   contrast: z.number().min(0).max(1).default(0),
   saturation: z.number().min(0).max(1).default(0),
   hue: z.number().min(0).max(0.5).default(0),
-  /** Shuffle the caption's comma-separated tags each step, after the first `keepTags`. */
+  /**
+   * The text augmentation is OneTrainer's, made by BlomboUI's patch of ai-toolkit
+   * (src/trainer/blombo_captions.py, `blombo_text` in the dataset entry): tags split on
+   * `tagDelimiter`, the first `keepTags` always kept in place.
+   */
+  /** Shuffle the caption's tags each step, after the first `keepTags`. */
   shuffleTags: z.boolean().default(false),
+  tagDelimiter: z.string().min(1).max(8).default(","),
   keepTags: z.number().int().min(0).max(50).default(1),
-  /** How often each tag after the first `keepTags` is left out. */
+  /** How often a tag after the first `keepTags` is left out (0: never), and how they're picked. */
   tagDropout: z.number().min(0).max(1).default(0),
+  tagDropoutMode: z.enum(TAG_DROPOUT_MODES).default("random"),
+  specialTagsMode: z.enum(SPECIAL_TAG_MODES).default("none"),
+  /** The special tags; regexes matching a whole tag with `specialTagsRegex`. */
+  specialTags: z.array(z.string().trim().min(1).max(200)).max(500).default([]),
+  specialTagsRegex: z.boolean().default(false),
+  /** Lowercase every tag but the trigger word, before any random capitalization. */
+  forceLowercase: z.boolean().default(false),
+  /** How often a tag gets one of `capsModes` (0: never). */
+  capsChance: z.number().min(0).max(1).default(0),
+  capsModes: z
+    .array(z.enum(CAPS_MODES))
+    .max(4)
+    .default(() => [...CAPS_MODES]),
   /**
    * Encode the images once and keep them in memory (`cache_latents`; nothing is written). Random
    * changes and random crops make it encode each step instead (`cachesLatents`).

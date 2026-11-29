@@ -507,10 +507,49 @@ describe("datasetEntry", () => {
         },
       ],
     });
-    // Defaults: no mirrored copies, the concept's caption dropout, no augmentations.
+    // Defaults: no mirrored copies, the concept's caption dropout, no augmentations, and no
+    // caption patch (ai-toolkit's captions as written).
     const plain = datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024);
     expect(plain).toMatchObject({ caption_dropout_rate: 0.05, flip_x: false, loss_multiplier: 1 });
     expect(plain).not.toHaveProperty("augmentations");
+    expect(plain).not.toHaveProperty("blombo_text");
+  });
+
+  it("hands tag changes to BlomboUI's caption patch, keeping ai-toolkit's own fields", () => {
+    const settings = DatasetSettings.parse({
+      tagDelimiter: "|",
+      keepTags: 2,
+      tagDropout: 0.3,
+      tagDropoutMode: "weighted",
+      specialTagsMode: "whitelist",
+      specialTags: ["red hair", "photo.*"],
+      specialTagsRegex: true,
+      capsChance: 0.1,
+      capsModes: ["capslock", "title"],
+    });
+    expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
+      keep_tokens: 2,
+      token_dropout_rate: 0.3,
+      blombo_text: {
+        delimiter: "|",
+        keep: 2,
+        shuffle: false,
+        dropout: 0.3,
+        dropout_mode: "weighted",
+        special_mode: "whitelist",
+        special: ["red hair", "photo.*"],
+        regex: true,
+        lowercase: false,
+        caps: 0.1,
+        caps_modes: ["capslock", "title"],
+      },
+    });
+    // Lowercase alone is a change too.
+    const lower = DatasetSettings.parse({ forceLowercase: true });
+    expect(datasetEntry({ ...part, settings: lower }, concept, 1024)).toHaveProperty(
+      "blombo_text.lowercase",
+      true,
+    );
   });
 
   it("turns the new dataset options into ai-toolkit's, and keeps images in memory unless something changes them each step", () => {

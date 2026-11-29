@@ -17,6 +17,7 @@ import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
+  Chip,
   IconButton,
   NumberField,
   SectionTitle,
@@ -28,9 +29,12 @@ import {
 } from "@client/ui";
 import {
   type BALANCE_MODES,
+  CAPS_MODES,
   cachesLatents,
   type DatasetDetail,
   DatasetSettings,
+  type SPECIAL_TAG_MODES,
+  type TAG_DROPOUT_MODES,
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
 
@@ -43,7 +47,7 @@ const EACH_STEP = "Each step changes a picture by up to this much, either way.";
 
 /** An augmentation saved as a number, off at 0: how it shows and what switching it on sets. */
 interface Strength {
-  key: "rotate" | "brightness" | "contrast" | "saturation" | "hue" | "tagDropout";
+  key: "rotate" | "brightness" | "contrast" | "saturation" | "hue" | "tagDropout" | "capsChance";
   label: string;
   tip: string;
   unit: string;
@@ -88,11 +92,26 @@ const IMAGE: Strength[] = [
 const TAG_DROPOUT: Strength = {
   key: "tagDropout",
   label: "Tag dropout",
-  tip: "How often each tag is left out of a step's caption (after the first ones kept).",
+  tip: "How often tags after the first ones kept are left out of a step's caption.",
   unit: "%",
   max: 100,
   scale: 100,
   start: 5,
+};
+const CAPS: Strength = {
+  key: "capsChance",
+  label: "Randomize",
+  tip: "How often each tag gets one of the kinds below, each step. Models whose only text encoders are CLIP (SD 1.5, SDXL) read every caption lowercase, so it changes nothing there.",
+  unit: "%",
+  max: 100,
+  scale: 100,
+  start: 10,
+};
+const CAPS_LABELS: Record<(typeof CAPS_MODES)[number], string> = {
+  capslock: "CAPS",
+  title: "Title",
+  first: "First word",
+  random: "rAnDoM",
 };
 
 /** A library dataset's settings, saved into its folder. */
@@ -112,10 +131,11 @@ export function DatasetSettingsPanel({
   const profileId = useSession((s) => s.profileId);
   const timer = useRef<number | undefined>(undefined);
   const set = (patch: Partial<DatasetSettings>) => {
-    const next = { ...settings, ...patch };
-    queryClient.setQueryData<DatasetDetail>(qk.trainingDataset(profileId, name), (d) =>
-      d ? { ...d, settings: next } : d,
-    );
+    const key = qk.trainingDataset(profileId, name);
+    // From the cache, not this render's props: a change the render hasn't caught up with yet stays.
+    const now = queryClient.getQueryData<DatasetDetail>(key)?.settings ?? settings;
+    const next = { ...now, ...patch };
+    queryClient.setQueryData<DatasetDetail>(key, (d) => (d ? { ...d, settings: next } : d));
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       api
@@ -182,6 +202,10 @@ export function DatasetSettingsForm({
     />
   );
   const keepsTags = s.shuffleTags || s.tagDropout > 0;
+  const drops = s.tagDropout > 0;
+  const special = drops && s.specialTagsMode !== "none";
+  const capitalizes = s.capsChance > 0;
+  const [delimiterText, typedDelimiter] = useTyped(s.tagDelimiter, (v: string) => v);
   const sized = s.trainingSize !== null;
   // Shown while off too, at what turning it on would set: the last size it had, else 512.
   const lastSize = useRef(512);
@@ -426,125 +450,280 @@ export function DatasetSettingsForm({
         <Group label="Rotation and color">{IMAGE.map(strength)}</Group>
       </Section>
 
-      <Section title="Text augmentation" icon="text">
-        <Row
-          label="Caption dropout"
-          tip="How often a caption is left out (the trigger word stays), so the LoRA learns the look and not only the words."
-          active={ownDropout}
-          note={ownDropout ? null : `Off: ${typeDropout}`}
-        >
-          <div className="flex items-center gap-2">
-            {ownDropout ? (
-              <NumberField
-                label="Caption dropout"
-                value={Math.round((s.captionDropoutRate ?? 0) * 100)}
-                min={0}
-                max={100}
-                unit="%"
-                size="sm"
-                className="w-20"
-                onChange={(v) => set({ captionDropoutRate: v / 100 })}
-              />
-            ) : null}
+      <Section title="Text augmentation" icon="text" grouped>
+        <Group label="Tags">
+          <Row
+            label="Shuffle tags"
+            reset={undo("Shuffle tags", "shuffleTags")}
+            tip="Each step puts the caption's tags in a new order, after the first ones kept."
+            active={s.shuffleTags}
+          >
             <Switch
-              checked={ownDropout}
-              onCheckedChange={(on) =>
-                set({ captionDropoutRate: on ? (captionDropout ?? 0.05) : null })
-              }
-              label="Own caption dropout"
+              checked={s.shuffleTags}
+              onCheckedChange={(shuffleTags) => set({ shuffleTags })}
+              label="Shuffle tags"
               size="sm"
             />
-          </div>
-        </Row>
-        <Row
-          label="Shuffle tags"
-          reset={undo("Shuffle tags", "shuffleTags")}
-          tip="Each step puts the caption's comma-separated tags in a new order (after the first ones kept)."
-          active={s.shuffleTags}
-        >
-          <Switch
-            checked={s.shuffleTags}
-            onCheckedChange={(shuffleTags) => set({ shuffleTags })}
-            label="Shuffle tags"
-            size="sm"
-          />
-        </Row>
-        {strength(TAG_DROPOUT)}
-        <Row
-          label="Keep first tags"
-          reset={undo("Keep first tags", "keepTags")}
-          tip={
-            keepsTags
-              ? "Shuffling and tag dropout leave this many tags (a trigger word) in place."
-              : "Only matters with Shuffle tags or Tag dropout on."
-          }
-          dim={!keepsTags}
-        >
-          <NumberField
+          </Row>
+          <Row
+            label="Tag delimiter"
+            reset={undo("Tag delimiter", "tagDelimiter")}
+            tip="What separates a caption's tags. Spaces around them don't count."
+          >
+            <TextField
+              value={delimiterText}
+              size="sm"
+              mono
+              className="w-16"
+              aria-label="Tag delimiter"
+              maxLength={8}
+              onChange={(e) => {
+                const v = e.target.value;
+                typedDelimiter(v, v || s.tagDelimiter);
+                if (v) set({ tagDelimiter: v });
+              }}
+            />
+          </Row>
+          <Row
             label="Keep first tags"
-            value={s.keepTags}
-            min={0}
-            max={50}
-            size="sm"
-            className="w-24"
-            disabled={!keepsTags}
-            onChange={(keepTags) => set({ keepTags })}
+            reset={undo("Keep first tags", "keepTags")}
+            tip={
+              keepsTags
+                ? "Shuffling and tag dropout leave this many tags (a trigger word) in place."
+                : "Only matters with Shuffle tags or Tag dropout on."
+            }
+            dim={!keepsTags}
+          >
+            <NumberField
+              label="Keep first tags"
+              value={s.keepTags}
+              min={0}
+              max={50}
+              size="sm"
+              className="w-24"
+              disabled={!keepsTags}
+              onChange={(keepTags) => set({ keepTags })}
+            />
+          </Row>
+        </Group>
+        <Group label="Tag dropout">
+          {strength(TAG_DROPOUT)}
+          <Row
+            label="Mode"
+            reset={undo("Dropout mode", "tagDropoutMode")}
+            tip={
+              drops
+                ? "Full: at that chance, every tag after the kept ones goes at once. Random: each tag goes at that chance. Random weighted: the chance grows toward the end of the caption, so the first tags stay more often."
+                : "Turn on Tag dropout to use it."
+            }
+            dim={!drops}
+          >
+            <Select<(typeof TAG_DROPOUT_MODES)[number]>
+              size="sm"
+              label="Dropout mode"
+              value={s.tagDropoutMode}
+              disabled={!drops}
+              options={[
+                { value: "full", label: "Full" },
+                { value: "random", label: "Random" },
+                { value: "weighted", label: "Random weighted" },
+              ]}
+              onChange={(tagDropoutMode) => set({ tagDropoutMode })}
+              className="w-36"
+            />
+          </Row>
+          <Row
+            label="Special tags"
+            reset={undo("Special tags", "specialTagsMode")}
+            tip={
+              drops
+                ? "Whitelist: the tags below are never dropped. Blacklist: only the tags below are dropped."
+                : "Turn on Tag dropout to use it."
+            }
+            active={drops && special}
+            dim={!drops}
+          >
+            <Select<(typeof SPECIAL_TAG_MODES)[number]>
+              size="sm"
+              label="Special tags"
+              value={s.specialTagsMode}
+              disabled={!drops}
+              options={[
+                { value: "none", label: "Off" },
+                { value: "whitelist", label: "Whitelist" },
+                { value: "blacklist", label: "Blacklist" },
+              ]}
+              onChange={(specialTagsMode) => set({ specialTagsMode })}
+              className="w-28"
+            />
+          </Row>
+          <LinesField
+            label="Tags"
+            reset={undo("Special tags list", "specialTags")}
+            tip={
+              special ? "The special tags, one a line." : "Pick Whitelist or Blacklist to use it."
+            }
+            placeholder="One a line"
+            disabled={!special}
+            value={s.specialTags}
+            format={(list) => list.join("\n")}
+            parse={(text) =>
+              text
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .slice(0, 500)
+            }
+            onChange={(specialTags) => set({ specialTags })}
           />
-        </Row>
-        <LinesField
-          label="Random words"
-          reset={undo("Random words", "randomTriggers")}
-          tip="Words added to the end of a caption at random, up to the number below each step."
-          placeholder="One a line"
-          value={s.randomTriggers}
-          format={(list) => list.join("\n")}
-          parse={(text) =>
-            text
-              .split("\n")
-              .map((l) => l.trim())
-              .filter(Boolean)
-              .slice(0, 200)
-          }
-          onChange={(randomTriggers) => set({ randomTriggers })}
-        />
-        <Row
-          label="Words at most"
-          reset={undo("Words at most", "randomTriggersMax")}
-          tip={
-            s.randomTriggers.length
-              ? "How many random words a caption gets at most (from none)."
-              : "Only matters with random words."
-          }
-          dim={!s.randomTriggers.length}
-        >
-          <NumberField
-            label="Random words at most"
-            value={s.randomTriggersMax}
-            min={1}
-            max={20}
-            size="sm"
-            className="w-24"
-            disabled={!s.randomTriggers.length}
-            onChange={(randomTriggersMax) => set({ randomTriggersMax })}
+          <Row
+            label="Regex"
+            reset={undo("Regex", "specialTagsRegex")}
+            tip={
+              special
+                ? "Read the special tags as regexes that match a whole tag (or the tag without its weighting parentheses): photo.* takes photo and photograph, not telephoto."
+                : "Pick Whitelist or Blacklist to use it."
+            }
+            active={special && s.specialTagsRegex}
+            dim={!special}
+          >
+            <Switch
+              checked={s.specialTagsRegex}
+              onCheckedChange={(specialTagsRegex) => set({ specialTagsRegex })}
+              label="Special tags as regex"
+              size="sm"
+              disabled={!special}
+            />
+          </Row>
+        </Group>
+        <Group label="Capitalization">
+          <Row
+            label="Force lowercase"
+            reset={undo("Force lowercase", "forceLowercase")}
+            tip="Lowercase every tag but the trigger word, before any random capitalization."
+            active={s.forceLowercase}
+          >
+            <Switch
+              checked={s.forceLowercase}
+              onCheckedChange={(forceLowercase) => set({ forceLowercase })}
+              label="Force lowercase"
+              size="sm"
+            />
+          </Row>
+          {strength(CAPS)}
+          <div
+            className="flex flex-col gap-1.5 px-3 py-2"
+            title={capitalizes ? "Each change picks one of these." : "Turn on Randomize to use it."}
+          >
+            <LineLabel label="Kinds" reset={undo("Kinds", "capsModes")} dim={!capitalizes} />
+            <fieldset
+              disabled={!capitalizes}
+              className="flex flex-wrap gap-1.5 disabled:opacity-50"
+            >
+              {CAPS_MODES.map((mode) => (
+                <Chip
+                  key={mode}
+                  size="sm"
+                  selected={s.capsModes.includes(mode)}
+                  onClick={() =>
+                    set({
+                      capsModes: CAPS_MODES.filter((m) =>
+                        m === mode ? !s.capsModes.includes(m) : s.capsModes.includes(m),
+                      ),
+                    })
+                  }
+                >
+                  {CAPS_LABELS[mode]}
+                </Chip>
+              ))}
+            </fieldset>
+          </div>
+        </Group>
+        <Group label="Caption">
+          <Row
+            label="Caption dropout"
+            tip="How often a caption is left out (the trigger word stays), so the LoRA learns the look and not only the words."
+            active={ownDropout}
+            note={ownDropout ? null : `Off: ${typeDropout}`}
+          >
+            <div className="flex items-center gap-2">
+              {ownDropout ? (
+                <NumberField
+                  label="Caption dropout"
+                  value={Math.round((s.captionDropoutRate ?? 0) * 100)}
+                  min={0}
+                  max={100}
+                  unit="%"
+                  size="sm"
+                  className="w-20"
+                  onChange={(v) => set({ captionDropoutRate: v / 100 })}
+                />
+              ) : null}
+              <Switch
+                checked={ownDropout}
+                onCheckedChange={(on) =>
+                  set({ captionDropoutRate: on ? (captionDropout ?? 0.05) : null })
+                }
+                label="Own caption dropout"
+                size="sm"
+              />
+            </div>
+          </Row>
+          <LinesField
+            label="Random words"
+            reset={undo("Random words", "randomTriggers")}
+            tip="Words added to the end of a caption at random, up to the number below each step."
+            placeholder="One a line"
+            value={s.randomTriggers}
+            format={(list) => list.join("\n")}
+            parse={(text) =>
+              text
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .slice(0, 200)
+            }
+            onChange={(randomTriggers) => set({ randomTriggers })}
           />
-        </Row>
-        <LinesField
-          label="Replace"
-          reset={undo("Replace", "replacements")}
-          tip="Text swapped in every caption: old|new, one a line."
-          placeholder="old|new"
-          value={s.replacements}
-          format={(list) => list.map((r) => `${r.from}|${r.to}`).join("\n")}
-          parse={(text) =>
-            text
-              .split("\n")
-              .map((l) => l.split("|"))
-              .filter((p) => p.length === 2 && p[0])
-              .map(([from = "", to = ""]) => ({ from, to }))
-              .slice(0, 50)
-          }
-          onChange={(replacements) => set({ replacements })}
-        />
+          <Row
+            label="Words at most"
+            reset={undo("Words at most", "randomTriggersMax")}
+            tip={
+              s.randomTriggers.length
+                ? "How many random words a caption gets at most (from none)."
+                : "Only matters with random words."
+            }
+            dim={!s.randomTriggers.length}
+          >
+            <NumberField
+              label="Random words at most"
+              value={s.randomTriggersMax}
+              min={1}
+              max={20}
+              size="sm"
+              className="w-24"
+              disabled={!s.randomTriggers.length}
+              onChange={(randomTriggersMax) => set({ randomTriggersMax })}
+            />
+          </Row>
+          <LinesField
+            label="Replace"
+            reset={undo("Replace", "replacements")}
+            tip="Text swapped in every caption: old|new, one a line."
+            placeholder="old|new"
+            value={s.replacements}
+            format={(list) => list.map((r) => `${r.from}|${r.to}`).join("\n")}
+            parse={(text) =>
+              text
+                .split("\n")
+                .map((l) => l.split("|"))
+                .filter((p) => p.length === 2 && p[0])
+                .map(([from = "", to = ""]) => ({ from, to }))
+                .slice(0, 50)
+            }
+            onChange={(replacements) => set({ replacements })}
+          />
+        </Group>
       </Section>
 
       {copiedIn ? null : (
@@ -699,29 +878,48 @@ export function Row({
 }
 
 /** A label over a field, with its reset on the right; as tall with or without it. */
-function LineLabel({ label, reset }: { label: string; reset: ReactNode }) {
+function LineLabel({
+  label,
+  reset,
+  dim = false,
+}: {
+  label: string;
+  reset: ReactNode;
+  dim?: boolean;
+}) {
   return (
     <span className="flex h-5 items-center justify-between gap-2">
-      <span className="text-xs text-fg-2">{label}</span>
+      <span className={cn("text-xs", dim ? "text-fg-4" : "text-fg-2")}>{label}</span>
       {reset}
     </span>
   );
 }
 
 /**
- * Text kept as typed while what it parses to goes out. A value that differs from the last one it
- * sent came from outside (another dataset, the dataset's settings again), so it shows that.
+ * Text kept as typed while what it parses to goes out. A new value that isn't one it sent came
+ * from outside (another dataset, a reset), so it shows that. What it sent comes back a render
+ * later (the query tells its users on the next tick), so until then the old value is no news.
  */
 function useTyped<T>(value: T, format: (v: T) => string) {
-  const [text, setText] = useState(format(value));
-  const sent = useRef(JSON.stringify(value));
-  if (JSON.stringify(value) !== sent.current) {
-    sent.current = JSON.stringify(value);
-    setText(format(value));
+  const [text, setText] = useState(() => format(value));
+  const json = JSON.stringify(value);
+  const seen = useRef(json);
+  // Sent and not back yet, oldest first: a render may skip some of them.
+  const pending = useRef<string[]>([]);
+  if (json !== seen.current) {
+    seen.current = json;
+    const echo = pending.current.indexOf(json);
+    if (echo >= 0) pending.current.splice(0, echo + 1);
+    else {
+      pending.current = [];
+      setText(format(value));
+    }
   }
   const typed = (next: string, parsed: T) => {
     setText(next);
-    sent.current = JSON.stringify(parsed);
+    const sent = JSON.stringify(parsed);
+    // An edit that parses the same (a space, a blank line) never comes back.
+    if (sent !== (pending.current.at(-1) ?? seen.current)) pending.current.push(sent);
   };
   return [text, typed] as const;
 }
@@ -732,6 +930,7 @@ function LinesField<T>({
   reset,
   tip,
   placeholder,
+  disabled = false,
   value,
   format,
   parse,
@@ -741,6 +940,7 @@ function LinesField<T>({
   reset: ReactNode;
   tip: string;
   placeholder: string;
+  disabled?: boolean;
   value: T[];
   format: (list: T[]) => string;
   parse: (text: string) => T[];
@@ -749,11 +949,12 @@ function LinesField<T>({
   const [text, typed] = useTyped(value, format);
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2" title={tip}>
-      <LineLabel label={label} reset={reset} />
+      <LineLabel label={label} reset={reset} dim={disabled} />
       <TextArea
         value={text}
         rows={2}
         resizable={false}
+        disabled={disabled}
         placeholder={placeholder}
         aria-label={label}
         onChange={(e) => {

@@ -285,6 +285,8 @@ export class TrainingJobs {
       if (!e.isDirectory() || e.name.startsWith("_") || e.name.startsWith(".")) continue;
       const { images, captioned } = await countImages(path.join(root, e.name));
       const { name, repeats } = parsePartFolder(e.name);
+      // Copied in before bases were kept: its own copy, so nothing shows as changed.
+      const base = job?.partBases[name] ?? { ...(own[name] ?? defaults), repeats };
       out.push({
         folder: e.name,
         name,
@@ -295,6 +297,7 @@ export class TrainingJobs {
         // Repeats are the folder's, whatever the copy says.
         settings: { ...(own[name] ?? defaults), repeats },
         own: name in own,
+        base,
         previews: ownPreviews(e.name, images),
       });
     }
@@ -302,10 +305,8 @@ export class TrainingJobs {
       const found = await this.datasets.find(row.dataset).catch(() => null);
       const lib = found ? await countImages(found.dir) : null;
       // Until it's copied in, a part trains as its dataset says, unless the job has its own.
-      const settings = {
-        ...(own[row.part] ?? (found ? await readDatasetSettings(found.dir) : defaults)),
-        repeats: row.repeats,
-      };
+      const base = found ? await readDatasetSettings(found.dir) : defaults;
+      const settings = { ...(own[row.part] ?? base), repeats: row.repeats };
       const folder = partFolderName(row.part, row.repeats);
       // Images it leaves out as it's copied in don't count (only read when some can be).
       const minSize = settings.excludeSmall ? settings.trainingSize : null;
@@ -326,6 +327,7 @@ export class TrainingJobs {
           captioned: had.captioned + captioned,
           dataset: row.dataset,
           settings,
+          base,
           // The folder's own images first, the dataset's after them.
           previews: [...had.previews, ...previews].slice(0, PART_PREVIEWS),
         });
@@ -339,6 +341,7 @@ export class TrainingJobs {
           dataset: row.dataset,
           settings,
           own: row.part in own,
+          base,
           previews,
         });
     }
@@ -353,6 +356,7 @@ export class TrainingJobs {
     const job = await this.read(ref.dir);
     if (!job.datasets.length) return;
     const partSettings = { ...job.partSettings };
+    const partBases = { ...job.partBases };
     for (const row of job.datasets) {
       const lib = await this.datasets.find(row.dataset).catch(() => {
         throw new HttpError(
@@ -362,8 +366,11 @@ export class TrainingJobs {
         );
       });
       const folder = partFolderName(row.part, row.repeats);
-      // The job's own settings win; their minimum size decides what's left out.
-      partSettings[row.part] ??= await readDatasetSettings(lib.dir);
+      // The job's own settings win; their minimum size decides what's left out. The dataset's
+      // are kept beside them, for the job's resets.
+      const base = await readDatasetSettings(lib.dir);
+      partBases[row.part] = base;
+      partSettings[row.part] ??= base;
       const settings = partSettings[row.part] as DatasetSettings;
       await this.datasets.copyInto(
         lib,
@@ -371,7 +378,7 @@ export class TrainingJobs {
         settings.excludeSmall ? settings.trainingSize : null,
       );
     }
-    await this.patch(ref.dir, { datasets: [], partSettings });
+    await this.patch(ref.dir, { datasets: [], partSettings, partBases });
   }
 
   /** Jobs that still wait to copy the dataset `name` in (their first start). */
@@ -440,6 +447,10 @@ export class TrainingJobs {
           : row,
       ),
       partSettings: { ...job.partSettings, [part.name]: settings },
+      // A part copied in before bases were kept: what it had before the job first changes it.
+      ...(part.dataset === null && !(part.name in job.partBases)
+        ? { partBases: { ...job.partBases, [part.name]: part.base } }
+        : {}),
     });
   }
 
@@ -581,9 +592,11 @@ export class TrainingJobs {
         ),
       );
     const { [part.name]: _gone, ...partSettings } = job.partSettings;
+    const { [part.name]: _base, ...partBases } = job.partBases;
     await this.patch(ref.dir, {
       datasets: job.datasets.filter((row) => partFolderName(row.part, row.repeats) !== part.folder),
       partSettings,
+      partBases,
     });
   }
 
@@ -683,6 +696,7 @@ export class TrainingJobs {
       settings: startSettings(preset, concept, given, tier),
       // A clone keeps its source's dataset settings, and its library rows if it never started.
       partSettings: from?.partSettings ?? {},
+      partBases: from?.partBases ?? {},
       datasets: from
         ? from.datasets
         : parts.flatMap((p) =>

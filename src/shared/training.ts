@@ -735,6 +735,11 @@ export const TrainingJobFile = z.object({
    * folder, so renaming `steve_20` to `steve_5` for other repeats keeps them).
    */
   partSettings: z.record(z.string(), DatasetSettings).default({}),
+  /**
+   * Each copied-in part's settings as its dataset had them then, by part name: what the job's
+   * resets go back to (`JobPart.base`).
+   */
+  partBases: z.record(z.string(), DatasetSettings).default({}),
   status: z.enum(JOB_STATUSES).default("draft"),
   /** What went wrong on the last run, or null. */
   error: z.string().nullable().default(null),
@@ -762,6 +767,11 @@ export const JobPart = z.object({
   settings: DatasetSettings,
   /** The job has its own copy of the settings (`partSettings`). */
   own: z.boolean(),
+  /**
+   * What its dataset says, which the job's resets compare to and go back to: the library
+   * dataset's settings while it's still to copy in, else theirs when it was copied in.
+   */
+  base: DatasetSettings,
   /** Thumbnails of its first few images (PART_PREVIEWS): its own folder's, else its dataset's. */
   previews: z.array(z.string()).default([]),
 });

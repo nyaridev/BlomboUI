@@ -62,6 +62,7 @@ export function JobPartSettings({
       <DatasetSettingsForm
         settings={draft}
         images={part.images}
+        base={part.base}
         copiedIn={part.dataset === null}
         disabled={!!lock}
         captionDropout={captionDropout}

@@ -532,6 +532,7 @@ describe("training jobs", () => {
         dataset: "steve",
         settings: DatasetSettings.parse({ repeats: 20 }),
         own: false,
+        base: DatasetSettings.parse({}),
         // The dataset's images until it's copied in.
         previews: [
           "/api/training/datasets/steve/images/a.png?size=320",
@@ -684,10 +685,12 @@ describe("training jobs", () => {
       parts: [{ name: "alex", repeats: 10, dataset: "alex" }],
       settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
     });
-    // Before any change it shows the dataset's settings, with the job's repeats.
+    // Before any change it shows the dataset's settings, with the job's repeats; its base (what
+    // the job's resets compare to) is the dataset's.
     expect((await jobs.parts(ref.dir))[0]).toMatchObject({
       own: false,
       settings: { lossWeight: 0.5, repeats: 10 },
+      base: { lossWeight: 0.5 },
     });
     // A change before the start: the row's repeats follow, and the copy-in keeps the job's own.
     const mine = DatasetSettings.parse({ repeats: 3, lossWeight: 2, mirrorCopies: true });
@@ -702,6 +705,12 @@ describe("training jobs", () => {
     expect(config.config.process[0].datasets).toMatchObject([
       { num_repeats: 3, loss_multiplier: 2, flip_x: true },
     ]);
+    // The copy-in keeps the dataset's settings as the base, apart from the job's own.
+    await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ lossWeight: 3 }));
+    expect((await jobs.parts(ref.dir))[0]).toMatchObject({
+      settings: { lossWeight: 2 },
+      base: { lossWeight: 0.5 },
+    });
     // After it: new repeats rename the folder; another part's name is refused.
     await jobs.setPartSettings(ref, "alex_3", { ...mine, repeats: 7 });
     expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual(["alex_7"]);

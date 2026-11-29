@@ -138,6 +138,7 @@ export function DatasetSettingsForm({
   settings: s,
   images,
   under = null,
+  base,
   copiedIn = false,
   disabled = false,
   captionDropout,
@@ -147,6 +148,8 @@ export function DatasetSettingsForm({
   images: number;
   /** How many images are under the minimum size, when that's known. */
   under?: number | null;
+  /** A job's part: its dataset's settings, which the resets compare to (else the defaults). */
+  base?: DatasetSettings;
   /** A job's part whose images are copied in already: its minimum size has nothing left to do. */
   copiedIn?: boolean;
   disabled?: boolean;
@@ -158,14 +161,15 @@ export function DatasetSettingsForm({
   const ownDropout = s.captionDropoutRate !== null;
   const typeDropout =
     captionDropout === undefined ? "the job type's" : `${Math.round(captionDropout * 100)} %`;
-  /** A reset for a row whose settings aren't the defaults, back to them. */
+  /** A reset for a row whose settings aren't the base's (the dataset's, else the defaults), back to them. */
+  const from = base ?? DEFAULTS;
   const undo = (label: string, ...keys: (keyof DatasetSettings)[]) =>
-    keys.some((k) => JSON.stringify(s[k]) !== JSON.stringify(DEFAULTS[k])) ? (
+    keys.some((k) => JSON.stringify(s[k]) !== JSON.stringify(from[k])) ? (
       <IconButton
         icon="undo"
         size="xs"
-        label={`Reset ${label.toLowerCase()} to the default`}
-        onClick={() => set(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])))}
+        label={`Reset ${label.toLowerCase()} to ${base ? "the dataset's" : "the default"}`}
+        onClick={() => set(Object.fromEntries(keys.map((k) => [k, from[k]])))}
       />
     ) : null;
   const strength = (a: Strength) => (

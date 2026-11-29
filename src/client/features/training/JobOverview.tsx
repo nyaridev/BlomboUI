@@ -95,8 +95,10 @@ export function JobOverview({
         onSelect: () => void change(() => api.addJobPart(job.name, { dataset: d.name })),
       }))
     : [{ id: "none", label: "No datasets in the library yet", disabled: true, onSelect: () => {} }];
+  // The empty card's button sits centered, so its menu opens centered under it.
   const addButton = (variant: "ghost" | "primary") => (
     <Menu
+      placement={variant === "primary" ? "bottom" : "bottom-end"}
       trigger={
         <Button size="sm" variant={variant} icon="plus" disabled={held} loading={busy}>
           Add dataset

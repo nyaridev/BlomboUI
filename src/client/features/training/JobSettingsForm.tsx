@@ -4,10 +4,12 @@
  * server), in cards of rows like a dataset's settings, each only for the models that take it
  * (`modelFacts`, as ai-toolkit's own form). Rows, locks and saving are `useSettingRows`. A job that
  * has trained keeps its LoRA's shape (`SHAPE_SETTINGS`: its checkpoints). Epochs is another way to
- * set the steps: from the images an epoch goes through. How samples are made is
- * JobSampleSettings, on the Results tab.
+ * set the steps: from the images an epoch goes through. The settings most jobs change (how long,
+ * batch, resolution, rate, rank and alpha, saving) are always shown; the rest fold into Advanced
+ * settings, closed until opened (`advancedOpen`). How samples are made is JobSampleSettings, on
+ * the Results tab.
  */
-import { NumberField, Select, TextField } from "@client/ui";
+import { Collapsible, NumberField, Select, TextField } from "@client/ui";
 import {
   BETAS_OPTIMIZERS,
   type EveryUnit,
@@ -32,6 +34,7 @@ import { Row, Section } from "./DatasetSettings";
 import { epochsLabel } from "./jobFacts";
 import { EVERY_OPTIONS, SettingsFieldset, useSettingRows } from "./jobSettingRows";
 import { ModelField } from "./ModelPicker";
+import { useTrainingUi } from "./state";
 
 const OPTIMIZER_LABELS: Record<Optimizer, string> = {
   adamw8bit: "AdamW 8-bit",
@@ -115,6 +118,8 @@ export function JobSettingsForm({
   model?: ReactNode;
 }) {
   const r = useSettingRows(job, preset, concept);
+  const advanced = useTrainingUi((s) => s.advancedOpen);
+  const setAdvanced = useTrainingUi((s) => s.setAdvancedOpen);
   const { draft, set, num, choice, toggle, lines, every, modelValue, facts, seen, shapeLock } = r;
   const optimizer = draft.optimizer ?? modelValue<Optimizer>("train.optimizer", "adamw8bit");
   const scheduler = draft.lrScheduler ?? "constant";
@@ -136,588 +141,598 @@ export function JobSettingsForm({
 
   return (
     <SettingsFieldset lock={r.lock}>
+      {/* Two by two: Model beside Training, LoRA beside Saving, so each row's cards line up. */}
       <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5 max-xl:grid-cols-1">
-        <div className="flex min-w-0 flex-col gap-5">
-          {model}
-          <Section title="Steps" icon="steps">
-            <Row
-              label="Train for"
-              tip="Steps: how many times the LoRA is updated. Epochs: how many times every image, with its repeats, is seen; they become steps from the datasets on each start."
-              note={
-                byEpochs
-                  ? seen
-                    ? `${trainSteps(draft, seen).toLocaleString()} steps`
-                    : "No images yet"
-                  : epochs
-                    ? epochsLabel(epochs)
-                    : null
-              }
-            >
-              <span className="flex items-center gap-1">
-                <NumberField
-                  label="Train for"
-                  value={byEpochs ? (draft.epochs ?? 1) : draft.steps}
-                  min={1}
-                  max={byEpochs ? 10_000 : 200_000}
-                  step={byEpochs ? 1 : 50}
-                  size="sm"
-                  className="w-24"
-                  onChange={(v) => set(byEpochs ? { epochs: v } : { steps: v })}
-                />
-                <Select<EveryUnit>
-                  size="sm"
-                  label="Train for: steps or epochs"
-                  value={byEpochs ? "epochs" : "steps"}
-                  options={EVERY_OPTIONS}
-                  onChange={(u) =>
-                    // Switching keeps about the same length.
-                    u === "epochs"
-                      ? !byEpochs &&
-                        set({
-                          epochs: seen
-                            ? Math.max(1, Math.round((draft.steps * perStep) / seen))
-                            : 10,
-                        })
-                      : byEpochs && set({ steps: trainSteps(draft, seen), epochs: null })
-                  }
-                  className="w-24"
-                />
-              </span>
-            </Row>
-            {num(
-              "batchSize",
-              "Batch size",
-              "Images each step trains on at once. More needs more GPU memory.",
-              { fallback: draft.batchSize, min: 1, max: 64 },
-            )}
-            {num(
-              "gradientAccumulation",
-              "Accumulation",
-              "Batches added up before each update: a bigger batch without the memory. A step takes batch size × this many images.",
-              { fallback: modelValue("train.gradient_accumulation", 1), min: 1, max: 64 },
-            )}
-            {num(
-              "resolution",
-              "Resolution",
-              "The size images train at, unless a dataset has its own.",
-              { fallback: draft.resolution, min: 256, max: 2048, step: 64, unit: "px" },
-            )}
-            {toggle(
-              "poolDatasets",
-              "Mix datasets",
-              "One set of buckets for every dataset, so a batch mixes their images.",
-              modelValue("train.pool_datasets", false),
-            )}
-            {r.maybe(
-              "trainingSeed",
-              "Same seed",
-              "The same noise and order on every run, so two runs compare fairly. Off: a new seed each time.",
-              { start: 42, min: 0, max: 2 ** 31 - 1 },
-            )}
-          </Section>
-
-          <Section title="Learning rate" icon="chart">
-            {choice(
-              "optimizer",
-              "Optimizer",
-              "How each update follows the loss. Prodigy finds its own rate.",
-              OPTIMIZER_LABELS,
-              modelValue<Optimizer>("train.optimizer", "adamw8bit"),
-            )}
-            {num("lr", "Learning rate", "How big each update is.", {
-              fallback: draft.lr,
-              min: 0.000001,
-              max: 1,
-              step: 0.000001,
-              exp: true,
-              note: optimizer.startsWith("prodigy")
-                ? "Prodigy finds its own; under 0.1 counts as 1"
-                : null,
-            })}
-            {num("weightDecay", "Weight decay", "Pulls weights toward zero a little each update.", {
-              fallback: modelValue("train.optimizer_params.weight_decay", 0.0001),
-              min: 0,
-              max: 1,
-              step: 0.0001,
-              exp: true,
-            })}
-            {BETAS_OPTIMIZERS.includes(optimizer) ? (
+        {model}
+        <Section title="Training" icon="steps">
+          <Row
+            label="Train for"
+            tip="Steps: how many times the LoRA is updated. Epochs: how many times every image, with its repeats, is seen; they become steps from the datasets on each start."
+            note={
+              byEpochs
+                ? seen
+                  ? `${trainSteps(draft, seen).toLocaleString()} steps`
+                  : "No images yet"
+                : epochs
+                  ? epochsLabel(epochs)
+                  : null
+            }
+          >
+            <span className="flex items-center gap-1">
+              <NumberField
+                label="Train for"
+                value={byEpochs ? (draft.epochs ?? 1) : draft.steps}
+                min={1}
+                max={byEpochs ? 10_000 : 200_000}
+                step={byEpochs ? 1 : 50}
+                size="sm"
+                className="w-24"
+                onChange={(v) => set(byEpochs ? { epochs: v } : { steps: v })}
+              />
+              <Select<EveryUnit>
+                size="sm"
+                label="Train for: steps or epochs"
+                value={byEpochs ? "epochs" : "steps"}
+                options={EVERY_OPTIONS}
+                onChange={(u) =>
+                  // Switching keeps about the same length.
+                  u === "epochs"
+                    ? !byEpochs &&
+                      set({
+                        epochs: seen ? Math.max(1, Math.round((draft.steps * perStep) / seen)) : 10,
+                      })
+                    : byEpochs && set({ steps: trainSteps(draft, seen), epochs: null })
+                }
+                className="w-24"
+              />
+            </span>
+          </Row>
+          {num(
+            "batchSize",
+            "Batch size",
+            "Images each step trains on at once. More needs more GPU memory.",
+            { fallback: draft.batchSize, min: 1, max: 64 },
+          )}
+          {num(
+            "resolution",
+            "Resolution",
+            "The size images train at, unless a dataset has its own.",
+            { fallback: draft.resolution, min: 256, max: 2048, step: 64, unit: "px" },
+          )}
+          {num("lr", "Learning rate", "How big each update is.", {
+            fallback: draft.lr,
+            min: 0.000001,
+            max: 1,
+            step: 0.000001,
+            exp: true,
+            note: optimizer.startsWith("prodigy")
+              ? "Prodigy finds its own; under 0.1 counts as 1"
+              : null,
+          })}
+        </Section>
+        <Section title="LoRA" icon="layers">
+          {networkType === "lokr" ? (
+            <>
               <Row
-                label="Betas"
-                tip="How much each update keeps of the earlier ones: the first for the direction, the second for the size. 0.9 and 0.999 are usual."
+                label="LoKr factor"
+                tip={shapeLock ?? "How the LoKr splits its weights. Auto is ai-toolkit's pick."}
               >
-                <span className="flex items-center gap-1">
-                  {r.reset("betas", "0.9, 0.999")}
-                  {[0, 1].map((i) => (
-                    <NumberField
-                      key={i}
-                      label={`Beta ${i + 1}`}
-                      value={draft.betas?.[i] ?? (i ? 0.999 : 0.9)}
-                      min={0}
-                      max={0.99999}
-                      step={0.001}
-                      size="sm"
-                      className="w-20"
-                      onChange={(v) => {
-                        const betas: [number, number] = [...(draft.betas ?? [0.9, 0.999])] as [
-                          number,
-                          number,
-                        ];
-                        betas[i] = v;
-                        set({ betas });
-                      }}
-                    />
-                  ))}
-                </span>
+                <Select<string>
+                  size="sm"
+                  label="LoKr factor"
+                  value={String(draft.lokrFactor ?? modelValue("network.lokr_factor", -1))}
+                  options={LOKR_FACTORS.map((f) => ({
+                    value: String(f),
+                    label: f === -1 ? "Auto" : String(f),
+                  }))}
+                  onChange={(v) => set({ lokrFactor: Number(v) })}
+                  className="w-36"
+                  disabled={shaped}
+                />
               </Row>
-            ) : null}
-            {choice(
-              "lrScheduler",
-              "Schedule",
-              "How the rate changes over the run. Cosine and linear end at the last rate below.",
-              SCHEDULER_LABELS,
-              "constant",
-            )}
-            {scheduler === "constant_with_warmup"
-              ? num("warmupSteps", "Warmup", "Steps the rate takes to climb to its full value.", {
-                  fallback: 100,
+              {toggle(
+                "lokrFullRank",
+                "Full rank",
+                "The LoKr's small half at full size, not cut to the rank.",
+                modelValue("network.lokr_full_rank", true),
+                { disabled: shaped },
+              )}
+            </>
+          ) : (
+            <>
+              {num(
+                "rank",
+                "Rank",
+                "How much the LoRA can hold. More: a bigger file, more detail.",
+                {
+                  fallback: draft.rank,
+                  min: 1,
+                  max: 256,
+                  disabled: shaped,
+                },
+              )}
+              {num("alpha", "Alpha", "Scales the LoRA's updates; the same as the rank is usual.", {
+                fallback: draft.alpha,
+                min: 1,
+                max: 256,
+                disabled: shaped,
+              })}
+            </>
+          )}
+        </Section>
+        <Section title="Saving" icon="save">
+          {every(
+            "saveEvery",
+            "saveEveryUnit",
+            "Save every",
+            "A LoRA file every this many steps or epochs.",
+          )}
+          {num("maxSaves", "Keep", "How many of the newest step files to keep.", {
+            fallback: modelValue("save.max_step_saves_to_keep", 4),
+            min: 1,
+            max: 1000,
+            unit: "files",
+          })}
+        </Section>
+      </div>
+      <Collapsible
+        title="Advanced settings"
+        icon="sliders"
+        open={advanced}
+        onOpenChange={setAdvanced}
+        tone="inset"
+      >
+        <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5 max-xl:grid-cols-1">
+          <div className="flex min-w-0 flex-col gap-5">
+            <Section title="Batches" icon="steps">
+              {num(
+                "gradientAccumulation",
+                "Accumulation",
+                "Batches added up before each update: a bigger batch without the memory. A step takes batch size × this many images.",
+                { fallback: modelValue("train.gradient_accumulation", 1), min: 1, max: 64 },
+              )}
+              {toggle(
+                "poolDatasets",
+                "Mix datasets",
+                "One set of buckets for every dataset, so a batch mixes their images.",
+                modelValue("train.pool_datasets", false),
+              )}
+              {r.maybe(
+                "trainingSeed",
+                "Same seed",
+                "The same noise and order on every run, so two runs compare fairly. Off: a new seed each time.",
+                { start: 42, min: 0, max: 2 ** 31 - 1 },
+              )}
+            </Section>
+            <Section title="Learning rate" icon="chart">
+              {choice(
+                "optimizer",
+                "Optimizer",
+                "How each update follows the loss. Prodigy finds its own rate.",
+                OPTIMIZER_LABELS,
+                modelValue<Optimizer>("train.optimizer", "adamw8bit"),
+              )}
+              {num(
+                "weightDecay",
+                "Weight decay",
+                "Pulls weights toward zero a little each update.",
+                {
+                  fallback: modelValue("train.optimizer_params.weight_decay", 0.0001),
                   min: 0,
-                  max: 100_000,
-                  step: 10,
-                  unit: "steps",
-                })
-              : null}
-            {scheduler === "cosine" || scheduler === "linear"
-              ? num("lrMinFactor", "Last rate", "Where the rate ends, as a share of the first.", {
-                  fallback: 0,
+                  max: 1,
+                  step: 0.0001,
+                  exp: true,
+                },
+              )}
+              {BETAS_OPTIMIZERS.includes(optimizer) ? (
+                <Row
+                  label="Betas"
+                  tip="How much each update keeps of the earlier ones: the first for the direction, the second for the size. 0.9 and 0.999 are usual."
+                >
+                  <span className="flex items-center gap-1">
+                    {r.reset("betas", "0.9, 0.999")}
+                    {[0, 1].map((i) => (
+                      <NumberField
+                        key={i}
+                        label={`Beta ${i + 1}`}
+                        value={draft.betas?.[i] ?? (i ? 0.999 : 0.9)}
+                        min={0}
+                        max={0.99999}
+                        step={0.001}
+                        size="sm"
+                        className="w-20"
+                        onChange={(v) => {
+                          const betas: [number, number] = [...(draft.betas ?? [0.9, 0.999])] as [
+                            number,
+                            number,
+                          ];
+                          betas[i] = v;
+                          set({ betas });
+                        }}
+                      />
+                    ))}
+                  </span>
+                </Row>
+              ) : null}
+              {choice(
+                "lrScheduler",
+                "Schedule",
+                "How the rate changes over the run. Cosine and linear end at the last rate below.",
+                SCHEDULER_LABELS,
+                "constant",
+              )}
+              {scheduler === "constant_with_warmup"
+                ? num("warmupSteps", "Warmup", "Steps the rate takes to climb to its full value.", {
+                    fallback: 100,
+                    min: 0,
+                    max: 100_000,
+                    step: 10,
+                    unit: "steps",
+                  })
+                : null}
+              {scheduler === "cosine" || scheduler === "linear"
+                ? num("lrMinFactor", "Last rate", "Where the rate ends, as a share of the first.", {
+                    fallback: 0,
+                    min: 0,
+                    max: 100,
+                    scale: 100,
+                    unit: "%",
+                  })
+                : null}
+              {num(
+                "maxGradNorm",
+                "Clip gradients",
+                "The largest an update may be (its gradient norm). Keeps a bad batch from throwing the LoRA off.",
+                { fallback: modelValue("train.max_grad_norm", 1), min: 0.01, max: 100, step: 0.01 },
+              )}
+            </Section>
+            <Section title="LoRA" icon="layers">
+              {choice(
+                "networkType",
+                "Type",
+                "LoRA, or LoKr (a smaller file for the same detail).",
+                NETWORK_LABELS,
+                modelValue("network.type", "lora"),
+                { disabled: shaped },
+              )}
+              {facts.ddpm
+                ? num(
+                    "conv",
+                    "Conv rank",
+                    "LoRA layers on the convolutions too, for textures and fine detail (LoCon). 0 is none.",
+                    { fallback: conv, min: 0, max: 256, disabled: shaped },
+                  )
+                : null}
+              {facts.ddpm && conv > 0
+                ? num("convAlpha", "Conv alpha", "Scales the convolution layers' updates.", {
+                    fallback: modelValue("network.conv_alpha", conv),
+                    min: 1,
+                    max: 256,
+                    disabled: shaped,
+                  })
+                : null}
+              {num(
+                "networkDropout",
+                "Dropout",
+                "Leaves out a share of the LoRA each step, against overtraining.",
+                {
+                  fallback: modelValue("network.dropout", 0) ?? 0,
                   min: 0,
-                  max: 100,
+                  max: 50,
                   scale: 100,
                   unit: "%",
-                })
-              : null}
-            {num(
-              "maxGradNorm",
-              "Clip gradients",
-              "The largest an update may be (its gradient norm). Keeps a bad batch from throwing the LoRA off.",
-              { fallback: modelValue("train.max_grad_norm", 1), min: 0.01, max: 100, step: 0.01 },
-            )}
-          </Section>
-
-          <Section title="LoRA" icon="layers">
-            {choice(
-              "networkType",
-              "Type",
-              "LoRA, or LoKr (a smaller file for the same detail).",
-              NETWORK_LABELS,
-              modelValue("network.type", "lora"),
-              { disabled: shaped },
-            )}
-            {networkType === "lokr" ? (
-              <>
-                <Row
-                  label="LoKr factor"
-                  tip={shapeLock ?? "How the LoKr splits its weights. Auto is ai-toolkit's pick."}
-                >
-                  <Select<string>
-                    size="sm"
-                    label="LoKr factor"
-                    value={String(draft.lokrFactor ?? modelValue("network.lokr_factor", -1))}
-                    options={LOKR_FACTORS.map((f) => ({
-                      value: String(f),
-                      label: f === -1 ? "Auto" : String(f),
-                    }))}
-                    onChange={(v) => set({ lokrFactor: Number(v) })}
-                    className="w-36"
-                    disabled={shaped}
-                  />
-                </Row>
-                {toggle(
-                  "lokrFullRank",
-                  "Full rank",
-                  "The LoKr's small half at full size, not cut to the rank.",
-                  modelValue("network.lokr_full_rank", true),
-                  { disabled: shaped },
-                )}
-              </>
-            ) : (
-              <>
-                {num(
-                  "rank",
-                  "Rank",
-                  "How much the LoRA can hold. More: a bigger file, more detail.",
-                  {
-                    fallback: draft.rank,
-                    min: 1,
-                    max: 256,
-                    disabled: shaped,
-                  },
-                )}
-                {num(
-                  "alpha",
-                  "Alpha",
-                  "Scales the LoRA's updates; the same as the rank is usual.",
-                  {
-                    fallback: draft.alpha,
-                    min: 1,
-                    max: 256,
-                    disabled: shaped,
-                  },
-                )}
-                {facts.ddpm
-                  ? num(
-                      "conv",
-                      "Conv rank",
-                      "LoRA layers on the convolutions too, for textures and fine detail (LoCon). 0 is none.",
-                      { fallback: conv, min: 0, max: 256, disabled: shaped },
-                    )
-                  : null}
-                {facts.ddpm && conv > 0
-                  ? num("convAlpha", "Conv alpha", "Scales the convolution layers' updates.", {
-                      fallback: modelValue("network.conv_alpha", conv),
-                      min: 1,
-                      max: 256,
-                      disabled: shaped,
-                    })
-                  : null}
-              </>
-            )}
-            {num(
-              "networkDropout",
-              "Dropout",
-              "Leaves out a share of the LoRA each step, against overtraining.",
-              {
-                fallback: modelValue("network.dropout", 0) ?? 0,
-                min: 0,
-                max: 50,
-                scale: 100,
-                unit: "%",
-              },
-            )}
-            {lines(
-              "onlyLayers",
-              "Only layers named",
-              "Trains only the layers whose names contain one of these (attn, for attention only). Empty: every layer.",
-              modelValue<string[]>("network.network_kwargs.only_if_contains", []),
-              { disabled: shaped },
-            )}
-            {lines(
-              "ignoreLayers",
-              "Skip layers named",
-              "Leaves out the layers whose names contain one of these.",
-              modelValue<string[]>("network.network_kwargs.ignore_if_contains", []),
-              { disabled: shaped },
-            )}
-            {/* A disabled fieldset turns off the picker and its clear button. */}
-            <fieldset
-              disabled={shaped}
-              className="flex min-w-0 flex-col gap-1.5 px-3 py-2 disabled:opacity-50"
-              title={
-                shapeLock ??
-                "Starts from this LoRA instead of from nothing. It must have this job's type, rank and alpha."
-              }
-            >
-              <ModelField
-                label="Start from a LoRA"
-                spec={{ kind: "loras" }}
-                value={draft.startLora}
-                onChange={(startLora) => set({ startLora })}
-                placeholder="From nothing"
-                optional
-              />
-            </fieldset>
-          </Section>
-
-          <Section title="Memory" icon="gauge">
-            {toggle(
-              "gradientCheckpointing",
-              "Gradient checkpointing",
-              "Less GPU memory for a little speed.",
-              modelValue("train.gradient_checkpointing", true),
-            )}
-            {facts.lowVram
-              ? toggle(
-                  "lowVram",
-                  "Low VRAM",
-                  "Keeps parts of the model off the GPU while they aren't needed: slower, for smaller cards.",
-                  modelValue("model.low_vram", false),
-                )
-              : null}
-            {!facts.ddpm
-              ? toggle(
-                  "quantize",
-                  "Quantize the model",
-                  "Stores the model's weights in fewer bits: much less GPU memory, a little quality.",
-                  modelValue("model.quantize", false),
-                )
-              : null}
-            {!facts.ddpm && quantize
-              ? choice(
-                  "qtype",
-                  "Model bits",
-                  "How the model's weights are stored. qfloat8 is ai-toolkit's usual; fewer bits, less memory.",
-                  qtypeLabels(modelQtype),
-                  modelQtype,
-                )
-              : null}
-            {!facts.ddpm
-              ? toggle(
-                  "quantizeTe",
-                  "Quantize the text encoder",
-                  "The same for the text encoder.",
-                  modelValue("model.quantize_te", false),
-                )
-              : null}
-            {!facts.ddpm && quantizeTe
-              ? choice(
-                  "qtypeTe",
-                  "Text encoder bits",
-                  "How the text encoder's weights are stored.",
-                  qtypeLabels(modelQtypeTe),
-                  modelQtypeTe,
-                )
-              : null}
-            {choice(
-              "textEncoderMode",
-              "Text encoder",
-              "Unload frees the text encoder's GPU memory and trains on the trigger word alone: every caption is ignored.",
-              TE_LABELS,
-              teMode,
-            )}
-            {choice(
-              "trainDtype",
-              "Precision",
-              "The number format the model trains in.",
-              DTYPE_LABELS,
-              modelValue("train.dtype", "bf16"),
-            )}
-            {toggle(
-              "ema",
-              "EMA",
-              "Keeps a moving average of the weights: smoother, less varied. For big datasets.",
-              modelValue("train.ema_config.use_ema", false),
-            )}
-            {ema
-              ? num(
-                  "emaDecay",
-                  "EMA decay",
-                  "How slowly the average follows: 0.999 for small datasets, 0.9999 for big ones.",
-                  {
-                    fallback: modelValue("train.ema_config.ema_decay", 0.99),
-                    min: 0.9,
-                    max: 0.99999,
-                    step: 0.0001,
-                  },
-                )
-              : null}
-          </Section>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <Section title="Loss and noise" icon="wave">
-            {!facts.ddpm
-              ? choice(
-                  "timestepType",
-                  "Timesteps",
-                  "How the noise levels each step trains on are picked.",
-                  TIMESTEP_LABELS,
-                  modelValue("train.timestep_type", "sigmoid"),
-                )
-              : null}
-            {choice(
-              "timestepBias",
-              "Timestep bias",
-              "High noise leans on shapes and layout, low noise on fine detail and style. The concept picks one.",
-              BIAS_LABELS,
-              concept?.contentOrStyle ?? "balanced",
-            )}
-            {choice(
-              "lossType",
-              "Loss",
-              "How far a prediction is from the picture.",
-              LOSS_LABELS,
-              modelValue("train.loss_type", "mse"),
-            )}
-            {facts.ddpm
-              ? num(
-                  "minSnrGamma",
-                  "Min-SNR gamma",
-                  "Evens out how much each noise level counts. 5 is usual for SD 1.5 and SDXL; 0 is off.",
-                  {
-                    fallback: modelValue("train.min_snr_gamma", 0) ?? 0,
-                    min: 0,
-                    max: 20,
-                    step: 0.5,
-                  },
-                )
-              : null}
-            {!facts.stages
-              ? num(
-                  "noiseOffset",
-                  "Noise offset",
-                  "Helps the LoRA reach very dark and very bright pictures. Small values, like 0.05.",
-                  {
-                    fallback: modelValue("train.noise_offset", 0) ?? 0,
-                    min: 0,
-                    max: 1,
-                    step: 0.01,
-                  },
-                )
-              : null}
-            {num(
-              "promptDropout",
-              "Prompt dropout",
-              "How often the text encoder gets an empty prompt, so the LoRA also works without one.",
-              {
-                fallback: modelValue("train.prompt_dropout_prob", 0),
-                min: 0,
-                max: 100,
-                scale: 100,
-                unit: "%",
-              },
-            )}
-            {r.maybe(
-              "maxLoss",
-              "Loss cap",
-              "The highest a step's loss counts, so one odd image can't throw the LoRA off.",
-              { start: 1, min: 0.001, max: 1000, step: 0.01 },
-            )}
-          </Section>
-
-          {facts.ddpm || facts.stages ? (
-            <Section title="Model options" icon="models">
-              {facts.ddpm
+                },
+              )}
+              {lines(
+                "onlyLayers",
+                "Only layers named",
+                "Trains only the layers whose names contain one of these (attn, for attention only). Empty: every layer.",
+                modelValue<string[]>("network.network_kwargs.only_if_contains", []),
+                { disabled: shaped },
+              )}
+              {lines(
+                "ignoreLayers",
+                "Skip layers named",
+                "Leaves out the layers whose names contain one of these.",
+                modelValue<string[]>("network.network_kwargs.ignore_if_contains", []),
+                { disabled: shaped },
+              )}
+              {/* A disabled fieldset turns off the picker and its clear button. */}
+              <fieldset
+                disabled={shaped}
+                className="flex min-w-0 flex-col gap-1.5 px-3 py-2 disabled:opacity-50"
+                title={
+                  shapeLock ??
+                  "Starts from this LoRA instead of from nothing. It must have this job's type, rank and alpha."
+                }
+              >
+                <ModelField
+                  label="Start from a LoRA"
+                  spec={{ kind: "loras" }}
+                  value={draft.startLora}
+                  onChange={(startLora) => set({ startLora })}
+                  placeholder="From nothing"
+                  optional
+                />
+              </fieldset>
+            </Section>
+            <Section title="Memory" icon="gauge">
+              {toggle(
+                "gradientCheckpointing",
+                "Gradient checkpointing",
+                "Less GPU memory for a little speed.",
+                modelValue("train.gradient_checkpointing", true),
+              )}
+              {facts.lowVram
                 ? toggle(
-                    "trainTextEncoder",
-                    "Train the text encoder",
-                    "LoRA layers on the text encoder too, at the same rate: the trigger word sticks better, overtrains sooner.",
-                    modelValue("train.train_text_encoder", false),
+                    "lowVram",
+                    "Low VRAM",
+                    "Keeps parts of the model off the GPU while they aren't needed: slower, for smaller cards.",
+                    modelValue("model.low_vram", false),
                   )
                 : null}
-              {facts.ddpm
+              {!facts.ddpm
                 ? toggle(
-                    "vPred",
-                    "V-prediction",
-                    "For v-prediction checkpoints, like NoobAI's v-pred ones. On any other checkpoint, samples come out grey.",
-                    modelValue("model.is_v_pred", false),
+                    "quantize",
+                    "Quantize the model",
+                    "Stores the model's weights in fewer bits: much less GPU memory, a little quality.",
+                    modelValue("model.quantize", false),
                   )
                 : null}
-              {facts.stages
+              {!facts.ddpm && quantize
                 ? choice(
-                    "wanStages",
-                    "Train",
-                    "Which of Wan 2.2's two models get a LoRA: high noise shapes the motion and layout, low noise the detail. Both makes two LoRAs.",
-                    STAGE_LABELS,
-                    "both",
+                    "qtype",
+                    "Model bits",
+                    "How the model's weights are stored. qfloat8 is ai-toolkit's usual; fewer bits, less memory.",
+                    qtypeLabels(modelQtype),
+                    modelQtype,
                   )
                 : null}
-              {facts.stages
+              {!facts.ddpm
+                ? toggle(
+                    "quantizeTe",
+                    "Quantize the text encoder",
+                    "The same for the text encoder.",
+                    modelValue("model.quantize_te", false),
+                  )
+                : null}
+              {!facts.ddpm && quantizeTe
+                ? choice(
+                    "qtypeTe",
+                    "Text encoder bits",
+                    "How the text encoder's weights are stored.",
+                    qtypeLabels(modelQtypeTe),
+                    modelQtypeTe,
+                  )
+                : null}
+              {choice(
+                "textEncoderMode",
+                "Text encoder",
+                "Unload frees the text encoder's GPU memory and trains on the trigger word alone: every caption is ignored.",
+                TE_LABELS,
+                teMode,
+              )}
+              {choice(
+                "trainDtype",
+                "Precision",
+                "The number format the model trains in.",
+                DTYPE_LABELS,
+                modelValue("train.dtype", "bf16"),
+              )}
+              {toggle(
+                "ema",
+                "EMA",
+                "Keeps a moving average of the weights: smoother, less varied. For big datasets.",
+                modelValue("train.ema_config.use_ema", false),
+              )}
+              {ema
                 ? num(
-                    "switchEvery",
-                    "Switch every",
-                    "Steps before the run switches to the other model. With low VRAM, 10 to 20: each switch moves a model.",
+                    "emaDecay",
+                    "EMA decay",
+                    "How slowly the average follows: 0.999 for small datasets, 0.9999 for big ones.",
                     {
-                      fallback: modelValue("train.switch_boundary_every", 1),
-                      min: 1,
-                      max: 1000,
-                      unit: "steps",
+                      fallback: modelValue("train.ema_config.ema_decay", 0.99),
+                      min: 0.9,
+                      max: 0.99999,
+                      step: 0.0001,
                     },
                   )
                 : null}
             </Section>
-          ) : null}
-
-          <Section title="Saving" icon="save">
-            {every(
-              "saveEvery",
-              "saveEveryUnit",
-              "Save every",
-              "A LoRA file every this many steps or epochs.",
-            )}
-            {num("maxSaves", "Keep", "How many of the newest step files to keep.", {
-              fallback: modelValue("save.max_step_saves_to_keep", 4),
-              min: 1,
-              max: 1000,
-              unit: "files",
-            })}
-            {choice(
-              "saveDtype",
-              "Precision",
-              "The LoRA file's number format.",
-              DTYPE_LABELS,
-              modelValue("save.dtype", "bf16"),
-            )}
-          </Section>
-
-          <Section title="Preservation" icon="lock">
-            {toggle(
-              "dop",
-              "Keep the class",
-              "Differential output preservation: also trains the prompt without the trigger word to stay as the model made it, so the LoRA changes only the trigger word.",
-              dop,
-              { patch: (on) => (on ? { bpp: false } : {}) },
-            )}
-            {dop ? (
-              <>
-                {num(
-                  "dopMultiplier",
-                  "Strength",
-                  "How much keeping the class counts against learning.",
-                  {
-                    fallback: modelValue("train.diff_output_preservation_multiplier", 1),
-                    min: 0,
-                    max: 10,
-                    step: 0.1,
-                  },
-                )}
-                <Row
-                  label="Class"
-                  tip="What the trigger word is a kind of: woman, dog, style. It stands in for the trigger word."
-                  note={job.job.triggerWord ? null : "Needs a trigger word"}
-                >
-                  <TextField
-                    size="sm"
-                    value={draft.dopClass ?? modelValue("train.diff_output_preservation_class", "")}
-                    onChange={(e) => set({ dopClass: e.target.value })}
-                    placeholder="person"
-                    aria-label="Class"
-                    className="w-36"
-                  />
-                </Row>
-              </>
+          </div>
+          <div className="flex min-w-0 flex-col gap-5">
+            <Section title="Loss and noise" icon="wave">
+              {!facts.ddpm
+                ? choice(
+                    "timestepType",
+                    "Timesteps",
+                    "How the noise levels each step trains on are picked.",
+                    TIMESTEP_LABELS,
+                    modelValue("train.timestep_type", "sigmoid"),
+                  )
+                : null}
+              {choice(
+                "timestepBias",
+                "Timestep bias",
+                "High noise leans on shapes and layout, low noise on fine detail and style. The concept picks one.",
+                BIAS_LABELS,
+                concept?.contentOrStyle ?? "balanced",
+              )}
+              {choice(
+                "lossType",
+                "Loss",
+                "How far a prediction is from the picture.",
+                LOSS_LABELS,
+                modelValue("train.loss_type", "mse"),
+              )}
+              {facts.ddpm
+                ? num(
+                    "minSnrGamma",
+                    "Min-SNR gamma",
+                    "Evens out how much each noise level counts. 5 is usual for SD 1.5 and SDXL; 0 is off.",
+                    {
+                      fallback: modelValue("train.min_snr_gamma", 0) ?? 0,
+                      min: 0,
+                      max: 20,
+                      step: 0.5,
+                    },
+                  )
+                : null}
+              {!facts.stages
+                ? num(
+                    "noiseOffset",
+                    "Noise offset",
+                    "Helps the LoRA reach very dark and very bright pictures. Small values, like 0.05.",
+                    {
+                      fallback: modelValue("train.noise_offset", 0) ?? 0,
+                      min: 0,
+                      max: 1,
+                      step: 0.01,
+                    },
+                  )
+                : null}
+              {num(
+                "promptDropout",
+                "Prompt dropout",
+                "How often the text encoder gets an empty prompt, so the LoRA also works without one.",
+                {
+                  fallback: modelValue("train.prompt_dropout_prob", 0),
+                  min: 0,
+                  max: 100,
+                  scale: 100,
+                  unit: "%",
+                },
+              )}
+              {r.maybe(
+                "maxLoss",
+                "Loss cap",
+                "The highest a step's loss counts, so one odd image can't throw the LoRA off.",
+                { start: 1, min: 0.001, max: 1000, step: 0.01 },
+              )}
+            </Section>
+            {facts.ddpm || facts.stages ? (
+              <Section title="Model options" icon="models">
+                {facts.ddpm
+                  ? toggle(
+                      "trainTextEncoder",
+                      "Train the text encoder",
+                      "LoRA layers on the text encoder too, at the same rate: the trigger word sticks better, overtrains sooner.",
+                      modelValue("train.train_text_encoder", false),
+                    )
+                  : null}
+                {facts.ddpm
+                  ? toggle(
+                      "vPred",
+                      "V-prediction",
+                      "For v-prediction checkpoints, like NoobAI's v-pred ones. On any other checkpoint, samples come out grey.",
+                      modelValue("model.is_v_pred", false),
+                    )
+                  : null}
+                {facts.stages
+                  ? choice(
+                      "wanStages",
+                      "Train",
+                      "Which of Wan 2.2's two models get a LoRA: high noise shapes the motion and layout, low noise the detail. Both makes two LoRAs.",
+                      STAGE_LABELS,
+                      "both",
+                    )
+                  : null}
+                {facts.stages
+                  ? num(
+                      "switchEvery",
+                      "Switch every",
+                      "Steps before the run switches to the other model. With low VRAM, 10 to 20: each switch moves a model.",
+                      {
+                        fallback: modelValue("train.switch_boundary_every", 1),
+                        min: 1,
+                        max: 1000,
+                        unit: "steps",
+                      },
+                    )
+                  : null}
+              </Section>
             ) : null}
-            {toggle(
-              "bpp",
-              "Keep the blank prompt",
-              "Blank prompt preservation: also trains an empty prompt to stay as the model made it, so the LoRA stays out of pictures that don't ask for it. Not with Keep the class.",
-              bpp,
-              { patch: (on) => (on ? { dop: false } : {}) },
-            )}
-            {bpp
-              ? num(
-                  "bppMultiplier",
-                  "Strength",
-                  "How much keeping the blank prompt counts against learning.",
-                  {
-                    fallback: modelValue("train.blank_prompt_preservation_multiplier", 1),
-                    min: 0,
-                    max: 10,
-                    step: 0.1,
-                  },
-                )
-              : null}
-            {hasReg
-              ? num(
-                  "regWeight",
-                  "Regularization weight",
-                  "How much the regularization datasets' images count.",
-                  { fallback: modelValue("train.reg_weight", 1), min: 0, max: 10, step: 0.05 },
-                )
-              : null}
-          </Section>
+
+            <Section title="Saving" icon="save">
+              {choice(
+                "saveDtype",
+                "Precision",
+                "The LoRA file's number format.",
+                DTYPE_LABELS,
+                modelValue("save.dtype", "bf16"),
+              )}
+            </Section>
+            <Section title="Preservation" icon="lock">
+              {toggle(
+                "dop",
+                "Keep the class",
+                "Differential output preservation: also trains the prompt without the trigger word to stay as the model made it, so the LoRA changes only the trigger word.",
+                dop,
+                { patch: (on) => (on ? { bpp: false } : {}) },
+              )}
+              {dop ? (
+                <>
+                  {num(
+                    "dopMultiplier",
+                    "Strength",
+                    "How much keeping the class counts against learning.",
+                    {
+                      fallback: modelValue("train.diff_output_preservation_multiplier", 1),
+                      min: 0,
+                      max: 10,
+                      step: 0.1,
+                    },
+                  )}
+                  <Row
+                    label="Class"
+                    tip="What the trigger word is a kind of: woman, dog, style. It stands in for the trigger word."
+                    note={job.job.triggerWord ? null : "Needs a trigger word"}
+                  >
+                    <TextField
+                      size="sm"
+                      value={
+                        draft.dopClass ?? modelValue("train.diff_output_preservation_class", "")
+                      }
+                      onChange={(e) => set({ dopClass: e.target.value })}
+                      placeholder="person"
+                      aria-label="Class"
+                      className="w-36"
+                    />
+                  </Row>
+                </>
+              ) : null}
+              {toggle(
+                "bpp",
+                "Keep the blank prompt",
+                "Blank prompt preservation: also trains an empty prompt to stay as the model made it, so the LoRA stays out of pictures that don't ask for it. Not with Keep the class.",
+                bpp,
+                { patch: (on) => (on ? { dop: false } : {}) },
+              )}
+              {bpp
+                ? num(
+                    "bppMultiplier",
+                    "Strength",
+                    "How much keeping the blank prompt counts against learning.",
+                    {
+                      fallback: modelValue("train.blank_prompt_preservation_multiplier", 1),
+                      min: 0,
+                      max: 10,
+                      step: 0.1,
+                    },
+                  )
+                : null}
+              {hasReg
+                ? num(
+                    "regWeight",
+                    "Regularization weight",
+                    "How much the regularization datasets' images count.",
+                    { fallback: modelValue("train.reg_weight", 1), min: 0, max: 10, step: 0.05 },
+                  )
+                : null}
+            </Section>
+          </div>
         </div>
-      </div>
-      {shapeLock && !r.lock ? <p className="text-2xs text-fg-4">{shapeLock}</p> : null}
+      </Collapsible>
     </SettingsFieldset>
   );
 }

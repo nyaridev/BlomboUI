@@ -27,6 +27,9 @@ interface TrainingUi {
   /** The Results tab's view, for every job. */
   resultsView: ResultsView;
   setResultsView: (view: ResultsView) => void;
+  /** The job settings' Advanced settings are open (kept across jobs and profiles). */
+  advancedOpen: boolean;
+  setAdvancedOpen: (open: boolean) => void;
   /** Stop's "Save the training state first" (kept across profiles). */
   saveOnStop: boolean;
   setSaveOnStop: (save: boolean) => void;
@@ -51,9 +54,11 @@ const START = {
 export const useTrainingUi = create<TrainingUi>((set) => ({
   ...START,
   saveOnStop: true,
+  advancedOpen: false,
   resultsView: "samples",
   setResultsView: (resultsView) => set({ resultsView }),
   setSaveOnStop: (saveOnStop) => set({ saveOnStop }),
+  setAdvancedOpen: (advancedOpen) => set({ advancedOpen }),
   toggleGroup: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
   setMode: (mode) => set({ mode }),
   setJob: (job) => set({ job }),

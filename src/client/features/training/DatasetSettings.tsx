@@ -180,7 +180,9 @@ export function DatasetSettingsForm({
   const cached = cachesLatents(s);
   const ownDropout = s.captionDropoutRate !== null;
   const typeDropout =
-    captionDropout === undefined ? "the job type's" : `${Math.round(captionDropout * 100)} %`;
+    captionDropout === undefined
+      ? "the job type's"
+      : `the job type's (${Math.round(captionDropout * 100)} %)`;
   /** A reset for a row whose settings aren't the base's (the dataset's, else the defaults), back to them. */
   const from = base ?? DEFAULTS;
   const undo = (label: string, ...keys: (keyof DatasetSettings)[]) =>
@@ -642,9 +644,8 @@ export function DatasetSettingsForm({
         <Group label="Caption">
           <Row
             label="Caption dropout"
-            tip="How often a caption is left out (the trigger word stays), so the LoRA learns the look and not only the words."
+            tip={`How often a caption is left out (the trigger word stays), so the LoRA learns the look and not only the words. Off, it's ${typeDropout}.`}
             active={ownDropout}
-            note={ownDropout ? null : `Off: ${typeDropout}`}
           >
             <div className="flex items-center gap-2">
               {ownDropout ? (

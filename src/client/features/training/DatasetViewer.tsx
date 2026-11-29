@@ -85,11 +85,12 @@ export function DatasetViewer({
   const { tags, words } = captionCounts(draft ?? saved);
 
   return (
-    // In a short window the picture keeps 16 rem and the view scrolls.
+    // In a short window the picture keeps 16 rem and the view scrolls. The padding (taken back by
+    // the margin) is room for the focus ring of what sits at its edges: a scroller clips it.
     <div
       ref={root}
       tabIndex={-1}
-      className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto outline-none"
+      className="scroll-quiet -m-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1 outline-none"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="shrink-0 text-xs text-fg-3 tabular">

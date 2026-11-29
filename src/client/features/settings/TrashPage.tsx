@@ -2,8 +2,8 @@
  * Settings → Trash (shared/trash.ts): what the profile's trash holds, one card per kind of thing
  * Blombo moves there, with its file count and size. A card opens its folder in the file manager
  * or is emptied, which deletes its files for good after asking; Empty trash does every card.
- * Clicking a card opens it on its items (loaded then, in a list that only draws the rows on
- * screen), each with its picture when it has one. Gallery images, a dataset's removed images,
+ * Clicking a card loads its items and then opens it on them (so it unfolds to its full height in
+ * one move), in a list that only draws the rows on screen, each with its picture when it has one. Gallery images, a dataset's removed images,
  * datasets, training jobs and workflows have Restore, which puts one back where it was; the rest
  * go back by hand from the folder.
  */
@@ -125,35 +125,15 @@ export function TrashPage() {
               </Button>
             </div>
           </div>
-          {sections.map((s) => {
-            const kind = kindOf(s.id);
-            return (
-              <Collapsible
-                key={s.id}
-                title={kind.label}
-                icon={kind.icon}
-                subtitle={<span className="tabular">{holds(s)}</span>}
-                actions={
-                  <>
-                    <IconButton
-                      icon="folder-open"
-                      size="sm"
-                      label={`Open the folder of ${kind.label}`}
-                      onClick={() => open(s.id)}
-                    />
-                    <IconButton
-                      icon="trash"
-                      size="sm"
-                      label={`Empty ${kind.label}`}
-                      onClick={() => setAsking(s)}
-                    />
-                  </>
-                }
-              >
-                <Items section={s.id} onRestored={() => changed(SHOWN_BY[s.id] ?? [])} />
-              </Collapsible>
-            );
-          })}
+          {sections.map((s) => (
+            <Section
+              key={s.id}
+              section={s}
+              onOpenFolder={() => open(s.id)}
+              onEmpty={() => setAsking(s)}
+              onRestored={() => changed(SHOWN_BY[s.id] ?? [])}
+            />
+          ))}
         </div>
       )}
       <Dialog
@@ -182,9 +162,56 @@ export function TrashPage() {
   );
 }
 
+/** One kind's card. A click asks for its items; it opens when they're here. */
+function Section({
+  section,
+  onOpenFolder,
+  onEmpty,
+  onRestored,
+}: {
+  section: TrashSection;
+  onOpenFolder: () => void;
+  onEmpty: () => void;
+  onRestored: () => void;
+}) {
+  const kind = kindOf(section.id);
+  const [wanted, setWanted] = useState(false);
+  const query = useTrashItems(section.id, wanted);
+  return (
+    <Collapsible
+      title={kind.label}
+      icon={kind.icon}
+      subtitle={<span className="tabular">{holds(section)}</span>}
+      // Opened on a loading row it would unfold to that, then jump to the list's height.
+      open={wanted && !query.isLoading}
+      onOpenChange={setWanted}
+      actions={
+        <>
+          <IconButton
+            icon="folder-open"
+            size="sm"
+            label={`Open the folder of ${kind.label}`}
+            onClick={onOpenFolder}
+          />
+          <IconButton icon="trash" size="sm" label={`Empty ${kind.label}`} onClick={onEmpty} />
+        </>
+      }
+    >
+      <Items section={section.id} query={query} onRestored={onRestored} />
+    </Collapsible>
+  );
+}
+
 /** An open section's items: picture, name, size, and Restore for the kinds that have one. */
-function Items({ section, onRestored }: { section: string; onRestored: () => void }) {
-  const query = useTrashItems(section);
+function Items({
+  section,
+  query,
+  onRestored,
+}: {
+  section: string;
+  query: ReturnType<typeof useTrashItems>;
+  onRestored: () => void;
+}) {
   const items = query.data?.items ?? [];
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
@@ -208,7 +235,6 @@ function Items({ section, onRestored }: { section: string; onRestored: () => voi
     }
   };
 
-  if (query.isLoading) return <Skeleton className="h-10" />;
   if (query.error)
     return (
       <Notice tone="danger" title="Couldn't list what's in here">

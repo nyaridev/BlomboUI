@@ -1427,13 +1427,16 @@ export function useProfileTrash() {
   });
 }
 
-/** An open section's items (Settings → Trash): under the trash's key, so one change reads both again. */
-export function useTrashItems(section: string) {
+/**
+ * A section's items (Settings → Trash), read once `wanted`: under the trash's key, so one change
+ * reads both again.
+ */
+export function useTrashItems(section: string, wanted: boolean) {
   const profileId = useSession((s) => s.profileId);
   return useQuery({
     queryKey: [...qk.profileTrash(profileId), section],
     queryFn: () => api.trashItems(section),
-    enabled: profileId !== null,
+    enabled: profileId !== null && wanted,
     staleTime: 0,
     gcTime: 0,
   });

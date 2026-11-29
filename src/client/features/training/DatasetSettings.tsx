@@ -334,92 +334,96 @@ export function DatasetSettingsForm({
         </div>
       </Section>
 
-      <Section title="Image augmentation" icon="image">
-        <Row
-          label="Mirrored copies"
-          reset={undo("Mirrored copies", "mirrorCopies")}
-          tip="Adds a mirrored copy of every image, so twice the images."
-          active={s.mirrorCopies}
-        >
-          <Switch
-            checked={s.mirrorCopies}
-            onCheckedChange={(mirrorCopies) => set({ mirrorCopies })}
+      <Section title="Image augmentation" icon="image" grouped>
+        <Group label="Flips">
+          <Row
             label="Mirrored copies"
-            size="sm"
-          />
-        </Row>
-        <Row
-          label="Random flip"
-          reset={undo("Random flip", "randomFlip")}
-          tip="Each step flips a picture or not, at random."
-          active={s.randomFlip}
-        >
-          <Switch
-            checked={s.randomFlip}
-            onCheckedChange={(randomFlip) => set({ randomFlip })}
-            label="Random flip"
-            size="sm"
-          />
-        </Row>
-        <Row
-          label="Upside-down copies"
-          reset={undo("Upside-down copies", "flipCopies")}
-          tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
-          active={s.flipCopies}
-        >
-          <Switch
-            checked={s.flipCopies}
-            onCheckedChange={(flipCopies) => set({ flipCopies })}
+            reset={undo("Mirrored copies", "mirrorCopies")}
+            tip="Adds a mirrored copy of every image, so twice the images."
+            active={s.mirrorCopies}
+          >
+            <Switch
+              checked={s.mirrorCopies}
+              onCheckedChange={(mirrorCopies) => set({ mirrorCopies })}
+              label="Mirrored copies"
+              size="sm"
+            />
+          </Row>
+          <Row
             label="Upside-down copies"
-            size="sm"
-          />
-        </Row>
-        {IMAGE.map(strength)}
-        <Row
-          label="Random crop"
-          reset={undo("Random crop", "randomCrop")}
-          tip="Each step crops the picture somewhere else, instead of always the middle."
-          active={s.randomCrop}
-        >
-          <Switch
-            checked={s.randomCrop}
-            onCheckedChange={(randomCrop) => set({ randomCrop })}
+            reset={undo("Upside-down copies", "flipCopies")}
+            tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
+            active={s.flipCopies}
+          >
+            <Switch
+              checked={s.flipCopies}
+              onCheckedChange={(flipCopies) => set({ flipCopies })}
+              label="Upside-down copies"
+              size="sm"
+            />
+          </Row>
+          <Row
+            label="Random flip"
+            reset={undo("Random flip", "randomFlip")}
+            tip="Each step flips a picture or not, at random."
+            active={s.randomFlip}
+          >
+            <Switch
+              checked={s.randomFlip}
+              onCheckedChange={(randomFlip) => set({ randomFlip })}
+              label="Random flip"
+              size="sm"
+            />
+          </Row>
+        </Group>
+        <Group label="Rotation and color">{IMAGE.map(strength)}</Group>
+        <Group label="Cropping">
+          <Row
             label="Random crop"
-            size="sm"
-          />
-        </Row>
-        <Row
-          label="Random scale"
-          reset={undo("Random scale", "randomScale")}
-          tip={
-            s.randomCrop
-              ? "Random crops at a random size too, between the job's resolution and the whole picture."
-              : "Turn on Random crop to use it."
-          }
-          active={s.randomCrop && s.randomScale}
-          dim={!s.randomCrop}
-        >
-          <Switch
-            checked={s.randomScale}
-            onCheckedChange={(randomScale) => set({ randomScale })}
+            reset={undo("Random crop", "randomCrop")}
+            tip="Each step crops the picture somewhere else, instead of always the middle."
+            active={s.randomCrop}
+          >
+            <Switch
+              checked={s.randomCrop}
+              onCheckedChange={(randomCrop) => set({ randomCrop })}
+              label="Random crop"
+              size="sm"
+            />
+          </Row>
+          <Row
             label="Random scale"
-            size="sm"
-            disabled={!s.randomCrop}
-          />
-        </Row>
-        <Row
-          label="Square crop"
-          reset={undo("Square crop", "squareCrop")}
-          tip="Every image trains as a square, cut from its middle."
-          active={s.squareCrop}
-        >
-          <Switch
-            checked={s.squareCrop}
-            onCheckedChange={(squareCrop) => set({ squareCrop })}
+            reset={undo("Random scale", "randomScale")}
+            tip={
+              s.randomCrop
+                ? "Random crops at a random size too, between the job's resolution and the whole picture."
+                : "Turn on Random crop to use it."
+            }
+            active={s.randomCrop && s.randomScale}
+            dim={!s.randomCrop}
+          >
+            <Switch
+              checked={s.randomScale}
+              onCheckedChange={(randomScale) => set({ randomScale })}
+              label="Random scale"
+              size="sm"
+              disabled={!s.randomCrop}
+            />
+          </Row>
+          <Row
             label="Square crop"
-            size="sm"
-          />
-        </Row>
+            reset={undo("Square crop", "squareCrop")}
+            tip="Every image trains as a square, cut from its middle."
+            active={s.squareCrop}
+          >
+            <Switch
+              checked={s.squareCrop}
+              onCheckedChange={(squareCrop) => set({ squareCrop })}
+              label="Square crop"
+              size="sm"
+            />
+          </Row>
+        </Group>
       </Section>
 
       <Section title="Text augmentation" icon="text">
@@ -612,23 +616,38 @@ export function DatasetSettingsForm({
   );
 }
 
-/** A titled card of rows (the job settings form uses them too). */
+const CARD = "flex flex-col divide-y divide-line rounded-lg border border-line bg-surface";
+
+/**
+ * A titled card of rows (the job settings form uses them too); `grouped`: its children are
+ * `Group`s, each its own labeled card.
+ */
 export function Section({
   title,
   icon,
+  grouped = false,
   children,
 }: {
   title: string;
   icon: IconName;
+  grouped?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-2">
       <SectionTitle icon={icon}>{title}</SectionTitle>
-      <div className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
-        {children}
-      </div>
+      <div className={grouped ? "flex flex-col gap-3" : CARD}>{children}</div>
     </section>
+  );
+}
+
+/** One labeled card of rows inside a `grouped` Section. */
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="px-0.5 text-2xs font-medium text-fg-3">{label}</span>
+      <div className={CARD}>{children}</div>
+    </div>
   );
 }
 

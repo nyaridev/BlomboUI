@@ -148,13 +148,21 @@ export function useSettingRows(
       width?: string;
       /** A rate: shown and typed as "2e-4". */
       exp?: boolean;
+      /** Why it's disabled, on hover (else the shape lock's reason). */
+      why?: string;
     },
   ): ReactNode => {
     const scale = o.scale ?? 1;
     const value = draft[k] ?? o.fallback;
     const fallback = o.exp ? formatPlain(o.fallback * scale) : `${o.fallback * scale}`;
     return (
-      <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} note={o.note}>
+      <Row
+        key={k}
+        label={label}
+        tip={o.disabled ? (o.why ?? shapeLock ?? tip) : tip}
+        note={o.note}
+        dim={o.disabled}
+      >
         <span className="flex items-center gap-1">
           {reset(k, `${fallback}${o.unit ? ` ${o.unit}` : ""}`)}
           <NumberField

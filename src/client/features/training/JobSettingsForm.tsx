@@ -289,28 +289,29 @@ export function JobSettingsForm({
             {choice(
               "lrScheduler",
               "Schedule",
-              "How the rate changes over the run. Cosine and linear end at the last rate below.",
+              "How the rate changes over the run. Constant, warmup climbs over the warmup first; cosine and linear end at the min rate. ai-toolkit has no warmup for the others and no cycles.",
               SCHEDULER_LABELS,
               "constant",
             )}
-            {scheduler === "constant_with_warmup"
-              ? num("warmupSteps", "Warmup", "Steps the rate takes to climb to its full value.", {
-                  fallback: 100,
-                  min: 0,
-                  max: 100_000,
-                  step: 10,
-                  unit: "steps",
-                })
-              : null}
-            {scheduler === "cosine" || scheduler === "linear"
-              ? num("lrMinFactor", "Last rate", "Where the rate ends, as a share of the first.", {
-                  fallback: 0,
-                  min: 0,
-                  max: 100,
-                  scale: 100,
-                  unit: "%",
-                })
-              : null}
+            {/* Always shown, so they're found: greyed out under a schedule that doesn't use them. */}
+            {num("warmupSteps", "Warmup", "Steps the rate takes to climb to its full value.", {
+              fallback: 100,
+              min: 0,
+              max: 100_000,
+              step: 10,
+              unit: "steps",
+              disabled: scheduler !== "constant_with_warmup",
+              why: "Only with the Constant, warmup schedule",
+            })}
+            {num("lrMinFactor", "Min rate", "Where the rate ends, as a share of the first.", {
+              fallback: 0,
+              min: 0,
+              max: 100,
+              scale: 100,
+              unit: "%",
+              disabled: scheduler !== "cosine" && scheduler !== "linear",
+              why: "Only with the Cosine and Linear schedules",
+            })}
             {num("lr", "Learning rate", "How big each update is.", {
               fallback: draft.lr,
               min: 0.000001,

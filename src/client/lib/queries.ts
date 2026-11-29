@@ -90,6 +90,7 @@ export const qk = {
   scopes: (profileId: string | null) => ["scopes", profileId] as const,
   compare: (profileId: string | null) => ["compare", profileId] as const,
   leftovers: (profileId: string | null) => ["leftovers", profileId] as const,
+  profileTrash: (profileId: string | null) => ["profile-trash", profileId] as const,
   /** Files in the models folder (not ComfyUI's lists, which are `models`). */
   localModels: (profileId: string | null) => ["local-models", profileId] as const,
   modelDetails: (profileId: string | null, id: string | null) =>
@@ -1412,6 +1413,18 @@ export function putCompare(task: CompareTask): void {
   queryClient.setQueryData<CompareTask[]>(qk.compare(profileId), (old) =>
     old ? [task, ...old.filter((t) => t.id !== task.id)] : old,
   );
+}
+
+/** Settings → Trash: measured when the page opens and after an Empty. */
+export function useProfileTrash() {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.profileTrash(profileId),
+    queryFn: api.profileTrash,
+    enabled: profileId !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
 }
 
 /** Settings → Leftovers: scanned when the page opens and on Scan again (never in the background). */

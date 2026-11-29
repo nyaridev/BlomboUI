@@ -39,6 +39,7 @@ import { OverviewPage } from "./OverviewPage";
 import { SavingPage } from "./SavingPage";
 import { ShortcutsPage } from "./ShortcutsPage";
 import { TrainingPage } from "./TrainingPage";
+import { TrashPage } from "./TrashPage";
 
 export function SettingsView() {
   const page = useSettingsNav((s) => s.page);
@@ -167,6 +168,8 @@ function Page({ page, profile }: { page: PageId; profile: ReturnType<typeof useC
       return <AboutPage />;
     case "leftovers":
       return <LeftoversPage />;
+    case "trash":
+      return <TrashPage />;
     case "interface":
       return <InterfacePage />;
     case "saving":

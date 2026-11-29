@@ -155,6 +155,7 @@ import type {
   TrainingPartStatus,
   TrainingResults,
 } from "@shared/training";
+import type { EmptiedTrash, TrashReport } from "@shared/trash";
 import type {
   WildcardEntryType,
   WildcardFile,
@@ -216,8 +217,6 @@ const pictureUrl = (id: string, key: string) =>
 export const api = {
   system: () => request<SystemInfo>("GET", "/system"),
   revealProfileFolder: () => request<{ ok: true }>("POST", "/system/reveal-profile"),
-  /** Opens the profile's trash folder in the file manager; an error when there's none yet. */
-  openProfileTrash: () => request<{ ok: true }>("POST", "/system/open-trash"),
   checkPath: (path: string) => request<CheckPathResult>("POST", "/system/check-path", { path }),
   checkComfyFolder: (path: string) =>
     request<ComfyFolderCheck>("POST", "/comfy/check-folder", { path }),
@@ -380,6 +379,13 @@ export const api = {
     request<{ ok: true }>("DELETE", `/wildcards/picture?name=${encodeURIComponent(name)}`),
   leftovers: () => request<LeftoverReport>("GET", "/leftovers"),
   clearLeftovers: (ids: string[]) => request<ClearedLeftovers>("POST", "/leftovers/clear", { ids }),
+  /** Settings → Trash: what the profile's trash holds, by section. */
+  profileTrash: () => request<TrashReport>("GET", "/trash"),
+  /** Opens the trash folder (or one section's) in the file manager. */
+  openProfileTrash: (section?: string) => request<{ ok: true }>("POST", "/trash/open", { section }),
+  /** Deletes a section's files for good, or everything in the trash. */
+  emptyProfileTrash: (section?: string) =>
+    request<EmptiedTrash>("POST", "/trash/empty", { section }),
   createWildcard: (path: string, type: WildcardEntryType) =>
     request<{ ok: true }>("POST", "/wildcards/create", { path, type }),
   moveWildcard: (from: string, to: string) =>

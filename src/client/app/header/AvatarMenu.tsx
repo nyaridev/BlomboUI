@@ -1,11 +1,11 @@
 /**
- * Avatar button + menu: profile card, the secondary views, the profile's trash (its folder, in
- * the file manager), and switching profiles.
+ * Avatar button + menu: profile card, the secondary views, the profile's trash (Settings → Trash),
+ * and switching profiles.
  */
-import { api, avatarUrl } from "@client/lib/api";
+import { avatarUrl } from "@client/lib/api";
 import { useLive } from "@client/lib/live";
 import { useScopes } from "@client/lib/queries";
-import { Avatar, Badge, Menu, toast } from "@client/ui";
+import { Avatar, Badge, Menu } from "@client/ui";
 import type { ViewId } from "@shared/constants";
 import type { Profile } from "@shared/profile";
 import { useNavigate } from "@tanstack/react-router";
@@ -74,8 +74,10 @@ export function AvatarMenu({
           id: "trash",
           label: "Profile trash",
           icon: "trash",
-          onSelect: () =>
-            void api.openProfileTrash().catch((e: Error) => toast(e.message, "error")),
+          onSelect: () => {
+            useSettingsNav.getState().go("trash");
+            onNavigate("settings");
+          },
         },
         { type: "separator", id: "s1" },
         {

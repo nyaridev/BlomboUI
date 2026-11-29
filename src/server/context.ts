@@ -59,6 +59,7 @@ import { TrainerInstaller } from "./services/training/installer.ts";
 import { TrainingJobs } from "./services/training/jobs.ts";
 import { TrainingParts } from "./services/training/parts.ts";
 import { TrainingRunner } from "./services/training/runner.ts";
+import { TrashService } from "./services/trash.ts";
 import { WildcardPictures } from "./services/wildcardpics.ts";
 import { WildcardWatcher } from "./services/wildcardwatch.ts";
 import { WorkflowCheck } from "./services/workflowcheck.ts";
@@ -108,6 +109,7 @@ export interface Services {
   /** Wildcard names changed: their pictures and favorites follow. */
   wildcardsRenamed: (changes: RenameChange[]) => Promise<void>;
   leftovers: LeftoverService;
+  trash: TrashService;
   batch: BatchService;
   history: HistoryService;
   snippets: SnippetService;
@@ -292,6 +294,7 @@ export function createServices(config: ServerConfig): Services {
   const history = new HistoryService({ profiles, dbs, gallery });
   const wildcardPictures = new WildcardPictures(profiles);
   const leftovers = new LeftoverService({ profiles, models, history, pictures: wildcardPictures });
+  const trash = new TrashService({ profiles, emptyGallery: () => gallery.emptyTrash() });
   const backup = new ProfileBackup({ profiles, dbs, runtimeDir: config.runtimeDir });
   const snippets = new SnippetService(profiles);
   const scopes = new ScopeService({
@@ -638,6 +641,7 @@ export function createServices(config: ServerConfig): Services {
       history.renameMarks("wildcards", changes);
     },
     leftovers,
+    trash,
     batch,
     history,
     snippets,

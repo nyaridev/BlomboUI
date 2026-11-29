@@ -32,6 +32,7 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { stageRoutes } from "./routes/stages.ts";
 import { systemRoutes } from "./routes/system.ts";
 import { trainingRoutes } from "./routes/training.ts";
+import { trashRoutes } from "./routes/trash.ts";
 import { wildcardRoutes } from "./routes/wildcards.ts";
 import { workflowRoutes } from "./routes/workflows.ts";
 
@@ -84,6 +85,7 @@ export function createApp(services: Services) {
     wildcardRoutes(profiles, services.wildcardPictures, services.wildcardsRenamed),
   );
   api.route("/leftovers", leftoverRoutes(services.leftovers));
+  api.route("/trash", trashRoutes(services.trash));
   api.route("/settings", settingsRoutes(profiles, settings));
   api.route(
     "/training",

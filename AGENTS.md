@@ -73,7 +73,7 @@ src/
 │   │                 compare (comparisons in the profile's compare/, their runs and results)
 │   │                 outputs (after ComfyUI saves: format, JPEG copies, where grids and stopped
 │   │                 runs' images go) · modelthumbs (a model's pictures in <model>_data/thumbs/) · scopes (scopes.json) · wildcardpics (pictures you
-│   │                 set for wildcards) · leftovers (Settings → Leftovers) · history (job log, error log,
+│   │                 set for wildcards) · leftovers (Settings → Leftovers) · trash (Settings → Trash) · history (job log, error log,
 │   │                 stats, model marks) · timing (RunClock: time and it/s per stage) · snippets
 │   │                 backup (profile export / import zip) · workflowcheck (what a workflow needs
 │                 that ComfyUI doesn't have, and the fixes) · nodemap (ComfyUI-Manager's
@@ -264,7 +264,7 @@ Detection is by input names first (`seed`, `steps`, `positive`, `ckpt_name`…).
 One Zod field with a default in `shared/settings.ts` (inside its section). Read it with `useSettings()`, change it with `useUpdateSettings()` (a partial patch, merged and validated on the server). A setting that changes the shape of `settings.json` needs a migration step in `migrateSettings` and a test.
 
 ### Touch user files (outputs, models, wildcards)
-Reads only through the service that owns the folder. Moves and renames go through `movePath` in `lib/fsx.ts` (refuses to overwrite, retries Windows locks); removing means moving into `data/profiles/<id>/trash/` (the avatar menu's Profile trash opens that folder in the file manager: `POST /api/system/open-trash`). The one exception, by the owner's choice: a dataset's Auto rename deletes the JPEG and WebP originals it converted to PNG, after its dialog says so. Resolve every request path with `resolveInside()` and validate names in the service too, not only in the route.
+Reads only through the service that owns the folder. Moves and renames go through `movePath` in `lib/fsx.ts` (refuses to overwrite, retries Windows locks); removing means moving into `data/profiles/<id>/trash/` (Settings → Trash, also the avatar menu's Profile trash, lists that folder's sections with their size and opens or empties them: `services/trash.ts`, `/api/trash`; emptying is the only delete for good, and the gallery's section goes through `gallery.emptyTrash()` because its images have rows in the profile database). The one exception, by the owner's choice: a dataset's Auto rename deletes the JPEG and WebP originals it converted to PNG, after its dialog says so. Resolve every request path with `resolveInside()` and validate names in the service too, not only in the route.
 
 ### Touch Civitai or downloads
 Everything goes through the server: `services/civitai/` (API client with cache, image proxy, normalize) and `services/downloads.ts` (queue). Never call Civitai from the client and never put a remote image URL in the page; use `proxiedImage()`. Fetch with `fetchFollow` from `lib/remote.ts` (pass `auth` so the key goes only to Civitai's origin, `allow` for the image hosts). Writes into the models folder go through `openPartFile` / `commitPart` / `writeFileIfAbsent`. Tests and dev checks use the fake Civitai (`setupOnline()` in `services/civitai/fixtures/setup.ts` runs the real wiring against it), never the real site or a real key.

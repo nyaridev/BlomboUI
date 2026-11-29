@@ -10,6 +10,7 @@ export type SettingsPage =
   | "saving"
   | "files"
   | "leftovers"
+  | "trash"
   | "gallery"
   | "models"
   | "civitai"
@@ -64,6 +65,13 @@ export const SETTINGS_PAGES: Array<{
     icon: "eraser",
     group: "Profile",
     keywords: "cleanup clean unused orphan thumbnails pictures info favorites trash",
+  },
+  {
+    id: "trash",
+    label: "Trash",
+    icon: "trash",
+    group: "Profile",
+    keywords: "deleted removed empty restore recycle bin free space disk",
   },
   {
     id: "generate",

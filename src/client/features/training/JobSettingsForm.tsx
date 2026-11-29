@@ -58,7 +58,7 @@ const OPTIMIZER_LABELS: Record<Optimizer, string> = {
 };
 const SCHEDULER_LABELS: Record<(typeof LR_SCHEDULERS)[number], string> = {
   constant: "Constant",
-  constant_with_warmup: "Constant, warmup",
+  constant_with_warmup: "Constant (Warmup)",
   cosine: "Cosine",
   linear: "Linear",
 };
@@ -289,7 +289,7 @@ export function JobSettingsForm({
             {choice(
               "lrScheduler",
               "Schedule",
-              "How the rate changes over the run. Constant, warmup climbs over the warmup first; cosine and linear end at the min rate. ai-toolkit has no warmup for the others and no cycles.",
+              "How the rate changes over the run. Constant (Warmup) climbs over the warmup first; cosine and linear end at the min rate. ai-toolkit has no warmup for the others and no cycles.",
               SCHEDULER_LABELS,
               "constant",
             )}
@@ -301,7 +301,7 @@ export function JobSettingsForm({
               step: 10,
               unit: "steps",
               disabled: scheduler !== "constant_with_warmup",
-              why: "Only with the Constant, warmup schedule",
+              why: "Only with the Constant (Warmup) schedule",
             })}
             {num("lrMinFactor", "Min rate", "Where the rate ends, as a share of the first.", {
               fallback: 0,

@@ -383,10 +383,16 @@ export function trainingRoutes(deps: {
     return c.json(body, 201);
   });
 
-  /** Its training settings (repeats, flips, color changes…), saved in its folder. */
-  r.put("/datasets/:name/settings", async (c) =>
-    c.json(await datasets.saveSettings(await dataset(c), await readJson(c, DatasetSettings))),
-  );
+  /**
+   * Its training settings (repeats, flips, color changes…), saved in its folder. Jobs still to
+   * copy it in show them (and compare their own to them), so every window hears of those jobs.
+   */
+  r.put("/datasets/:name/settings", async (c) => {
+    const ref = await dataset(c);
+    const saved = await datasets.saveSettings(ref, await readJson(c, DatasetSettings));
+    for (const job of await jobs.usingDataset(ref.name)) await changed(job).catch(() => undefined);
+    return c.json(saved);
+  });
 
   /** An image's crop for training (the file stays as it is), or none. */
   r.put("/datasets/:name/crops", async (c) => {

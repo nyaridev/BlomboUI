@@ -577,6 +577,16 @@ export class TrainingDatasets extends Emitter<Events> {
   async renumber(ref: DatasetRef): Promise<RenumberedDataset> {
     if (this.renumbering.has(ref.dir))
       throw new HttpError(409, "This dataset is being renamed. Wait for it to finish.", "busy");
+    // Before the first await: two requests at once never both get past the check.
+    this.renumbering.add(ref.dir);
+    try {
+      return await this.renumberNow(ref);
+    } finally {
+      this.renumbering.delete(ref.dir);
+    }
+  }
+
+  private async renumberNow(ref: DatasetRef): Promise<RenumberedDataset> {
     const at = (name: string) => path.join(ref.dir, name);
     const files = await fs.readdir(ref.dir);
     const byLower = new Map(files.map((f) => [f.toLowerCase(), f]));
@@ -604,7 +614,6 @@ export class TrainingDatasets extends Emitter<Events> {
       run,
     );
 
-    this.renumbering.add(ref.dir);
     try {
       await this.stopDuplicates(ref);
       this.checks.delete(ref.dir);
@@ -681,7 +690,6 @@ export class TrainingDatasets extends Emitter<Events> {
       return { renamed: moves.length, converted: converts.length };
     } finally {
       await Promise.all(converts.map((m) => removePart(part(m)).catch(() => undefined)));
-      this.renumbering.delete(ref.dir);
     }
   }
 

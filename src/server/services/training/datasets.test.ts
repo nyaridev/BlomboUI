@@ -564,8 +564,10 @@ describe("the dataset library", () => {
     await fs.writeFile(at("1.png"), PNG);
     await fs.writeFile(at("1.txt"), "both");
     await sharp(PNG).webp().toFile(at("1.webp"));
-    // 1.png keeps its name; 1.webp becomes 2.png.
-    expect(await datasets.renumber(lib)).toEqual({ renamed: 1, converted: 1 });
+    // 1.png keeps its name; 1.webp becomes 2.png. A second request meanwhile is refused.
+    const first = datasets.renumber(lib);
+    await expect(datasets.renumber(lib)).rejects.toMatchObject({ status: 409 });
+    expect(await first).toEqual({ renamed: 1, converted: 1 });
     expect((await fs.readdir(lib.dir)).sort()).toEqual(["1.png", "1.txt", "2.png", "2.txt"]);
     expect(await fs.readFile(at("2.txt"), "utf8")).toBe("both");
   });

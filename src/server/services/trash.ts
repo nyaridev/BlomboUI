@@ -2,13 +2,12 @@
  * Settings → Trash (shared/trash.ts): the open profile's trash folder, one section per folder in
  * it. Reading it and opening it never make the folder. Empty deletes for good, and only ever
  * inside the trash: a section is one direct child folder of it, named by a request, so the name
- * is checked before anything is removed. The gallery's trashed images also have rows in the
+ * must be one the trash lists before anything is removed. The gallery's trashed images also have rows in the
  * profile database, so the gallery empties its own first.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { EmptiedTrash, TrashReport } from "../../shared/trash.ts";
-import { resolveInside } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
 import type { ProfileService } from "./profiles.ts";
 
@@ -61,15 +60,15 @@ export class TrashService {
       .sort();
   }
 
-  /** A section's folder: one real folder directly in the trash, never the trash itself or beyond. */
+  /**
+   * A section's folder. The name must be exactly one the trash lists, so the path is never made
+   * from a request's text: "..", "a/b" and names Windows would read as another folder ("gallery.",
+   * ".. ") name nothing.
+   */
   private async section(root: string, name: string): Promise<string> {
-    if (!name.trim() || name === "." || name === ".." || /[\\/]/.test(name))
-      throw new HttpError(400, "That isn't a part of the trash.", "bad_section");
-    const dir = resolveInside(root, name);
-    const stat = await fs.lstat(dir).catch(() => null);
-    if (path.dirname(dir) !== root || !stat?.isDirectory())
+    if (!(await this.folders(root)).includes(name))
       throw new HttpError(404, "That part of the trash isn't there any more.", "no_section");
-    return dir;
+    return path.join(root, name);
   }
 
   async report(): Promise<TrashReport> {

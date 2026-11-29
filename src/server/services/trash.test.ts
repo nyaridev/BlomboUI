@@ -53,11 +53,14 @@ describe("the profile's trash", () => {
   it("refuses a section that isn't one folder in the trash, deleting nothing", async () => {
     await fs.writeFile(path.join(profile, "settings.json"), "{}");
     await put("loose.txt", "x");
-    for (const name of ["", " ", ".", "..", "../", "training/_removed", "training\\_removed"])
-      await expect(trash.empty(name)).rejects.toMatchObject({ status: 400 });
-    for (const name of ["nothing", "loose.txt"])
+    const not = ["", " ", ".", "..", "../", ".. ", " .", "training/_removed", "training\\_removed"];
+    // Windows reads these as the gallery's folder, which would skip the gallery's own emptying.
+    not.push("gallery.", "gallery ", "GALLERY", "nothing", "loose.txt");
+    for (const name of not) {
       await expect(trash.empty(name)).rejects.toMatchObject({ status: 404 });
-    await expect(trash.folder("..")).rejects.toMatchObject({ status: 400 });
+      await expect(trash.folder(name)).rejects.toMatchObject({ status: 404 });
+    }
+    expect(galleryEmptied).toBe(0);
     expect((await trash.report()).sections.map((s) => s.id)).toEqual([
       "gallery",
       "training",

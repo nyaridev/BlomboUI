@@ -17,7 +17,6 @@ import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
-  Button,
   IconButton,
   NumberField,
   SectionTitle,
@@ -104,7 +103,6 @@ export function DatasetSettingsPanel({
   settings,
   images,
   under,
-  onRemoveSmall,
 }: {
   name: string;
   settings: DatasetSettings;
@@ -112,8 +110,6 @@ export function DatasetSettingsPanel({
   images: number;
   /** How many are under its training size. */
   under: number;
-  /** Ask to remove the images under its training size. */
-  onRemoveSmall: () => void;
 }) {
   const profileId = useSession((s) => s.profileId);
   const timer = useRef<number | undefined>(undefined);
@@ -136,15 +132,7 @@ export function DatasetSettingsPanel({
         });
     }, 400);
   };
-  return (
-    <DatasetSettingsForm
-      settings={settings}
-      images={images}
-      under={under}
-      onRemoveSmall={onRemoveSmall}
-      onChange={set}
-    />
-  );
+  return <DatasetSettingsForm settings={settings} images={images} under={under} onChange={set} />;
 }
 
 /** The settings as a form; `onChange` gets each change as a patch. */
@@ -152,7 +140,6 @@ export function DatasetSettingsForm({
   settings: s,
   images,
   under = null,
-  onRemoveSmall,
   disabled = false,
   captionDropout,
   onChange: set,
@@ -161,8 +148,6 @@ export function DatasetSettingsForm({
   images: number;
   /** How many images are under the training size, when that's known. */
   under?: number | null;
-  /** Remove small images: a library dataset's (a job's copy has none). */
-  onRemoveSmall?: () => void;
   disabled?: boolean;
   /** The job type's caption dropout (a library dataset has no job yet). */
   captionDropout?: number;
@@ -202,7 +187,7 @@ export function DatasetSettingsForm({
     <Row
       key={key}
       label={label}
-      tip={sized ? tip : "Turn on Train at its own size to use it."}
+      tip={sized ? tip : "Turn on Override job resolution to use it."}
       dim={!sized}
     >
       <NumberField
@@ -577,14 +562,14 @@ export function DatasetSettingsForm({
 
       <Section title="Image size" icon="aspect-ratio">
         <Row
-          label="Train at its own size"
-          reset={undo("Train at its own size", "trainingSize")}
-          tip="Train these images at this size instead of the job's resolution. Smaller images are scaled up to it and marked red: a picture that small can lower the LoRA's quality. A job that has started keeps the images it copied in."
+          label="Override job resolution"
+          reset={undo("Override job resolution", "trainingSize")}
+          tip="Train these images at the size below instead of the job's resolution. Smaller ones are marked red: left out with Exclude small images, else scaled up to it, which can lower the LoRA's quality. A job that has started keeps the images it copied in."
           active={sized}
           note={
             sized && under !== null
               ? under
-                ? `${under} image${under === 1 ? "" : "s"} under it`
+                ? `${under} image${under === 1 ? "" : "s"} ${s.excludeSmall ? "left out" : "under it"}`
                 : "None under it"
               : null
           }
@@ -592,7 +577,7 @@ export function DatasetSettingsForm({
           <Switch
             checked={sized}
             onCheckedChange={(on) => set({ trainingSize: on ? size : null })}
-            label="Train at its own size"
+            label="Override job resolution"
             size="sm"
           />
         </Row>
@@ -624,16 +609,25 @@ export function DatasetSettingsForm({
               sizeField("height", "Height", "Every image is sized to this height."),
             ]
           : sizeField("size", "Size", "Images whose shorter edge is smaller are scaled up to it.")}
-        {onRemoveSmall && sized && under ? (
-          <Row
-            label="Small images"
-            tip="Images smaller than this size, which can lower the LoRA's quality. Removing asks whether to move them to Removed or delete them for good."
-          >
-            <Button size="sm" variant="secondary" icon="trash" onClick={onRemoveSmall}>
-              Remove {under}
-            </Button>
-          </Row>
-        ) : null}
+        <Row
+          label="Exclude small images"
+          reset={undo("Exclude small images", "excludeSmall")}
+          tip={
+            sized
+              ? "Images smaller than this size are left out when a job copies the dataset in, instead of being scaled up to it. A job that has started keeps the images it copied in."
+              : "Turn on Override job resolution to use it."
+          }
+          active={sized && s.excludeSmall}
+          dim={!sized}
+        >
+          <Switch
+            checked={s.excludeSmall}
+            onCheckedChange={(excludeSmall) => set({ excludeSmall })}
+            label="Exclude small images"
+            size="sm"
+            disabled={!sized}
+          />
+        </Row>
       </Section>
     </fieldset>
   );

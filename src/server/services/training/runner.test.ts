@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrainingJob } from "../../../shared/training.ts";
 import {
@@ -267,6 +268,37 @@ describe("training jobs", () => {
     await expect(
       jobs.setModel(ref, { preset: "sd15", tier: null, concept: "style" }),
     ).rejects.toThrow(/done/);
+  });
+
+  it("leaves a dataset's small images out of the count and the copy, unless asked to keep them", async () => {
+    const lib = await jobs.datasets.create("sizes");
+    await fs.writeFile(path.join(lib.dir, "tiny.png"), PNG);
+    await fs.writeFile(path.join(lib.dir, "tiny.txt"), "small");
+    const big = sharp({ create: { width: 600, height: 600, channels: 3, background: "#808080" } });
+    await fs.writeFile(path.join(lib.dir, "big.png"), await big.png().toBuffer());
+    await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ trainingSize: 512 }));
+    const ref = await jobs.create({
+      name: "sizes_v1",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "mc",
+      parts: [{ name: "sizes", repeats: 1, dataset: "sizes" }],
+    });
+    // Exclude small images is on by default: 1x1 is under 512, so only big.png counts and goes in.
+    expect((await jobs.parts(ref.dir))[0]?.images).toBe(1);
+    await jobs.setPartSettings(
+      ref,
+      "sizes_1",
+      DatasetSettings.parse({ repeats: 1, trainingSize: 512, excludeSmall: false }),
+    );
+    expect((await jobs.parts(ref.dir))[0]?.images).toBe(2);
+    await jobs.setPartSettings(
+      ref,
+      "sizes_1",
+      DatasetSettings.parse({ repeats: 1, trainingSize: 512 }),
+    );
+    await jobs.copyIn(ref);
+    expect(await fs.readdir(path.join(ref.dir, "dataset", "sizes_1"))).toEqual(["big.png"]);
   });
 
   it("lists results like ai-toolkit leaves them, and saves a LoRA into the LoRAs once", async () => {

@@ -44,6 +44,7 @@ import {
   SAMPLE_THUMB,
   SHAPE_SETTINGS,
   sameSetting,
+  smallForTraining,
   TRAINED_LORAS,
   type TrainingCheckpoint,
   TrainingConcept,
@@ -306,7 +307,13 @@ export class TrainingJobs {
         repeats: row.repeats,
       };
       const folder = partFolderName(row.part, row.repeats);
-      const images = lib?.images.length ?? 0;
+      // Images it leaves out as it's copied in don't count (only read when some can be).
+      const images =
+        found && settings.excludeSmall && settings.trainingSize
+          ? (await this.datasets.detail(found)).images.filter(
+              (i) => !smallForTraining(i, settings.trainingSize),
+            ).length
+          : (lib?.images.length ?? 0);
       const captioned = lib?.captioned ?? 0;
       const previews = (lib?.images ?? [])
         .slice(0, PART_PREVIEWS)
@@ -361,6 +368,7 @@ export class TrainingJobs {
         lib,
         path.join(ref.dir, "dataset", folder),
         partSettings[row.part]?.trainingSize ?? null,
+        partSettings[row.part]?.excludeSmall ?? false,
       );
     }
     await this.patch(ref.dir, { datasets: [], partSettings });

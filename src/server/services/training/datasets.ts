@@ -40,6 +40,7 @@ import {
   type RemovedDatasetImage,
   RemovedImageId,
   SavedCrop,
+  smallForTraining,
   type TrainingDataset,
   type TrainingSize,
   trainingCrop,
@@ -629,7 +630,13 @@ export class TrainingDatasets extends Emitter<Events> {
    * dimensions) written at that size (upright first, in its own format); the library keeps the
    * original.
    */
-  async copyInto(ref: DatasetRef, target: string, size: TrainingSize | null = null): Promise<void> {
+  async copyInto(
+    ref: DatasetRef,
+    target: string,
+    size: TrainingSize | null = null,
+    /** Leave out the images under `size` (and their captions) instead of scaling them up. */
+    skipSmall = false,
+  ): Promise<void> {
     await fs.mkdir(target, { recursive: true });
     const files = await fs.readdir(ref.dir);
     const names = new Set(files.map((f) => f.toLowerCase()));
@@ -641,14 +648,15 @@ export class TrainingDatasets extends Emitter<Events> {
           if (e.code !== "EEXIST") throw e;
         });
     for (const file of files.filter((f) => DATASET_IMAGE.test(f))) {
-      const caption = `${stemOf(file)}.txt`;
-      if (names.has(caption.toLowerCase())) await copy(caption);
       const src = path.join(ref.dir, file);
       const shape = await trainingSize(src);
       const saved = crops[file]
         ? cropFor(crops[file], { ...shape, bytes: (await fs.stat(src)).size })
         : null;
       const crop = trainingCrop(shape, saved, size);
+      if (skipSmall && smallForTraining({ ...shape, crop: saved }, size)) continue;
+      const caption = `${stemOf(file)}.txt`;
+      if (names.has(caption.toLowerCase())) await copy(caption);
       const scaled =
         shape.width && shape.height
           ? exportSize(

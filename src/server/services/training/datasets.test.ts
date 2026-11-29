@@ -469,5 +469,12 @@ describe("the dataset library", () => {
     expect(await oneOf("wide.png")).toBe("512x256");
     expect(await oneOf("kept.png")).toBe("256x256");
     expect(await oneOf("square.png")).toBe("300x300");
+    // Exclude small images: the ones under the size (the saved crop's size counts) stay out,
+    // their captions with them.
+    await fs.writeFile(path.join(lib.dir, "kept.txt"), "a cat");
+    const skip = path.join(tmp, "job-skip");
+    await datasets.copyInto(lib, skip, { mode: "size", size: 256, width: 512, height: 512 }, true);
+    // wide.png's shorter edge (200) is under 256 too; only square.png (300) goes in.
+    expect(await fs.readdir(skip)).toEqual(["square.png"]);
   });
 });

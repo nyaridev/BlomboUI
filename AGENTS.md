@@ -135,7 +135,7 @@ src/
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared trainingCrop gives the crop it trains with), its duplicates
-│   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates, RemoveImagesDialog (also Remove small images),
+│   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates, RemoveImagesDialog,
 │   │                 duplicateGroups), its removed images (the Removed view: DatasetRemoved) and its training settings
 │   │                 (DatasetSettings); Auto caption opens Generate's batch screen
 │   │                 filled in: generate/batch/handoff.ts)

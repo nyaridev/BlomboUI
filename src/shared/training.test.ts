@@ -7,6 +7,7 @@ import {
   epochRepeats,
   exportSize,
   prepDatasetName,
+  smallForTraining,
   trainingCrop,
   trainingResolution,
   underTrainingSize,
@@ -149,6 +150,26 @@ describe("training size", () => {
   it("marks under the size: the short side for one size, each side for width × height", () => {
     expect(underTrainingSize({ width: 600, height: 500 }, read(512))).toBe(true);
     expect(underTrainingSize({ width: 600, height: 520 }, read(512))).toBe(false);
+    // As it's copied in: a saved crop's size, or the crop Dimensions gives it.
+    expect(
+      smallForTraining(
+        { width: 1000, height: 1000, crop: { x: 0, y: 0, w: 300, h: 300 } },
+        read(512),
+      ),
+    ).toBe(true);
+    expect(
+      smallForTraining(
+        { width: 1000, height: 600 },
+        { mode: "exact", size: 512, width: 512, height: 768 },
+      ),
+    ).toBe(true);
+    expect(
+      smallForTraining(
+        { width: 1000, height: 1600 },
+        { mode: "exact", size: 512, width: 512, height: 768 },
+      ),
+    ).toBe(false);
+    expect(smallForTraining({ width: 100, height: 100 }, null)).toBe(false);
     expect(underTrainingSize({ width: 600, height: 700 }, read({ width: 512, height: 768 }))).toBe(
       true,
     );

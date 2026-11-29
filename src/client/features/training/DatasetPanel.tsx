@@ -29,7 +29,7 @@ import {
   Switch,
   toast,
 } from "@client/ui";
-import { type DatasetImage, trainingSizeText } from "@shared/training";
+import type { DatasetImage } from "@shared/training";
 import { type DragEvent, type MouseEvent, useMemo, useRef, useState } from "react";
 import { draftKey, setDraft, useDrafts } from "./captions";
 import { withTrainingCrops } from "./DatasetCrop";
@@ -58,7 +58,6 @@ import {
   removableCopies,
 } from "./duplicateGroups";
 import { underSize } from "./imageFacts";
-import { RemoveImagesDialog } from "./RemoveImagesDialog";
 import { type DatasetView, useTrainingUi } from "./state";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
@@ -74,6 +73,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   const at = kept?.at ?? 0;
   const setAt = (i: number) => setDatasetView(name, { at: i });
   const [onlyUncaptioned, setOnlyUncaptioned] = useState(false);
+  const [onlySmall, setOnlySmall] = useState(false);
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
   const [over, setOver] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -89,13 +89,18 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     [detail.data?.images, trainingSize],
   );
   const captioned = all.filter((i) => i.caption?.trim()).length;
-  const shown = useMemo(
-    () =>
-      onlyUncaptioned
-        ? all.filter((i) => !i.caption?.trim() || drafts[draftKey(name, i.file)] !== undefined)
-        : all,
-    [all, onlyUncaptioned, drafts, name],
-  );
+  // Under its own size (marked red): left out of training, or scaled up to it.
+  const small = useMemo(() => all.filter((i) => underSize(i, trainingSize)), [all, trainingSize]);
+  // Only small counts only while there's a size to be small against.
+  const smallOnly = onlySmall && !!trainingSize;
+  const shown = useMemo(() => {
+    const smallFiles = new Set(small.map((i) => i.file));
+    return all.filter(
+      (i) =>
+        (!onlyUncaptioned || !i.caption?.trim() || drafts[draftKey(name, i.file)] !== undefined) &&
+        (!smallOnly || smallFiles.has(i.file)),
+    );
+  }, [all, small, onlyUncaptioned, smallOnly, drafts, name]);
 
   // Tile size is a setting; the slider updates at once and saves when it rests.
   const savedSize = useSettings().data?.ui.datasetTileSize ?? 200;
@@ -140,9 +145,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     staying: number;
   } | null>(null);
   const [removingBusy, setRemovingBusy] = useState<"move" | "delete" | null>(null);
-  /** Images under its training size, and the ones Remove small images would take while it asks. */
-  const small = useMemo(() => all.filter((i) => underSize(i, trainingSize)), [all, trainingSize]);
-  const [removingSmall, setRemovingSmall] = useState<string[] | null>(null);
   const askRemove = (from: DuplicateGroup[]) => {
     const copies = removableCopies(from);
     const others = from.reduce((n, g) => n + g.others.length, 0);
@@ -256,7 +258,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     } finally {
       setRemovingBusy(null);
       setRemoving(null);
-      setRemovingSmall(null);
       await refreshDatasets();
     }
     const summary = forever
@@ -293,6 +294,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     let index = shown.findIndex((i) => i.file === file);
     if (index < 0) {
       setOnlyUncaptioned(false);
+      setOnlySmall(false);
       index = all.findIndex((i) => i.file === file);
     }
     setAt(Math.max(0, index));
@@ -443,6 +445,17 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
                 Only without a caption ({all.length - captioned})
               </label>
             ) : null}
+            {all.length && trainingSize && (shownView === "grid" || shownView === "one") ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+                <Switch
+                  checked={onlySmall}
+                  onCheckedChange={setOnlySmall}
+                  label="Only small images"
+                  size="sm"
+                />
+                Only small ({small.length})
+              </label>
+            ) : null}
             {all.length && shownView === "grid" ? (
               <div className="ml-auto flex w-40 items-center gap-2 max-lg:hidden" title="Tile size">
                 <Icon name="layout-grid" size={13} className="shrink-0 text-fg-3" />
@@ -567,7 +580,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
           settings={detail.data.settings}
           images={all.length}
           under={small.length}
-          onRemoveSmall={() => setRemovingSmall(small.map((i) => i.file))}
         />
       </aside>
 
@@ -605,21 +617,6 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         active={shownView === "grid" && viewing === null && shown.length > 0}
         onPicks={setPicks}
       />
-
-      <RemoveImagesDialog
-        open={removingSmall !== null}
-        title={`Remove ${plural(removingSmall?.length ?? 0, "small image")}?`}
-        busy={removingBusy}
-        onClose={() => setRemovingSmall(null)}
-        onConfirm={(forever) =>
-          removingSmall && void removeFiles(removingSmall, forever, "small image")
-        }
-      >
-        <p>
-          Smaller than {trainingSize ? trainingSizeText(trainingSize) : "its training size"}, with
-          their captions.
-        </p>
-      </RemoveImagesDialog>
 
       <RemoveCopiesDialog
         copies={removing?.copies ?? null}

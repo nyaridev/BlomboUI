@@ -258,6 +258,11 @@ export const DatasetSettings = z.object({
   captionDropoutRate: z.number().min(0).max(1).nullable().default(null),
   /** An upside-down copy of every image (flip_y: twice the images, four times with mirrored copies). */
   flipCopies: z.boolean().default(false),
+  /**
+   * With its own size: images under it are left out when a job copies the dataset in, instead of
+   * being scaled up to it (`smallForTraining`).
+   */
+  excludeSmall: z.boolean().default(true),
   /** Regularization images: they keep the model's idea of the class (`is_reg`, every other step). */
   regularization: z.boolean().default(false),
   /** Words added to a caption at random, at most `randomTriggersMax` of them. */
@@ -1345,6 +1350,18 @@ export function underTrainingSize(
   const { width: w, height: h } = trained;
   if (!size || !w || !h) return false;
   return size.mode === "exact" ? w < size.width || h < size.height : Math.min(w, h) < size.size;
+}
+
+/**
+ * The image is under the size it trains at, as a job copies it in: its saved crop, or the crop a
+ * width × height size gives it (`trainingCrop`), else the whole picture.
+ */
+export function smallForTraining(
+  image: { width: number | null; height: number | null; crop?: ImageCrop | null },
+  size: TrainingSize | null,
+): boolean {
+  const crop = trainingCrop(image, image.crop ?? null, size);
+  return underTrainingSize(crop ? { width: crop.w, height: crop.h } : image, size);
 }
 
 /**

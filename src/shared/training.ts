@@ -866,7 +866,13 @@ export const TrainingJobFile = z.object({
    * The LoRAs saved under a name of the job's own (`settings.loraName`), by their file in
    * output/: the name each got in loras/trained/<job>/. One saved under its own name isn't here.
    */
-  savedLoras: z.record(z.string(), z.string()).default({}),
+  savedLoras: z
+    .record(
+      z.string(),
+      // A file name, never a path: job.json sits in a folder the user edits.
+      z.string().refine((name) => checkLoraName(name) === null),
+    )
+    .default({}),
 });
 export type TrainingJobFile = z.infer<typeof TrainingJobFile>;
 

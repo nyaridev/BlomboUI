@@ -538,6 +538,22 @@ describe("training jobs", () => {
     await expect(name("../up")).rejects.toThrow();
   });
 
+  it("doesn't take the final LoRA for saved when a step's file was saved under its name", async () => {
+    const ref = await newJob("plain_v1", 300);
+    const out = path.join(ref.dir, "output");
+    const [final, at100] = ["plain_v1.safetensors", "plain_v1_000000100.safetensors"];
+    for (const f of [final, at100]) await fs.writeFile(path.join(out, f), f);
+    await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, loraName: "[name]" });
+    expect(await jobs.copyToLoras(ref, at100)).toBe(final);
+    expect((await jobs.results(ref)).checkpoints.map((c) => [c.file, c.saved, c.savedAs])).toEqual([
+      [final, false, final],
+      [at100, true, final],
+    ]);
+    await expect(jobs.copyToLoras(ref, final)).rejects.toMatchObject({ code: "name_taken" });
+    const trained = path.join(modelsDir, "loras", "trained", "plain_v1");
+    expect(await fs.readFile(path.join(trained, final), "utf8")).toBe(at100);
+  });
+
   it("keeps its queue through a restart, and stops a job it lost", async () => {
     const long = await newJob("queue_long", 100_000);
     const waiting = await newJob("queue_waiting", 30);

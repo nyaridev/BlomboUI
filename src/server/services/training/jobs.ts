@@ -92,6 +92,15 @@ function checkpointPattern(name: string): RegExp {
 }
 
 /**
+ * The name a job's LoRA has in the LoRAs if it was saved: the one job.json kept for it, else its
+ * own, unless another of the job's files was saved under that name (a file name of `[name]` gives
+ * a step's file the final one's); then it isn't saved (null).
+ */
+function keptName(job: TrainingJobFile, file: string): string | null {
+  return job.savedLoras[file] ?? (Object.values(job.savedLoras).includes(file) ? null : file);
+}
+
+/**
  * The job's LoRAs its log says were saved: ai-toolkit prints "Saved checkpoint to <path>" on each
  * save (jobs/process/BaseSDTrainProcess.py), and log.txt keeps every start of the job.
  */
@@ -853,9 +862,8 @@ export class TrainingJobs {
       const step = pattern.exec(file)?.[1];
       const stat = await fs.stat(path.join(out, file)).catch(() => null);
       const there = !!stat?.isFile();
-      // What it was saved as, if it was: under the job's own name for it, else its own.
-      const kept = job?.savedLoras[file] ?? file;
-      const saved = loras ? await exists(path.join(loras, kept)) : false;
+      const kept = job ? keptName(job, file) : file;
+      const saved = loras && kept ? await exists(path.join(loras, kept)) : false;
       checkpoints.push({
         file,
         step: step ? Number(step) : null,
@@ -863,7 +871,7 @@ export class TrainingJobs {
         size: there && stat ? stat.size : null,
         modifiedAt: there && stat ? stat.mtime.toISOString() : null,
         saved,
-        savedAs: saved ? kept : nameOf(file),
+        savedAs: saved && kept ? kept : nameOf(file),
       });
     }
     checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
@@ -971,7 +979,8 @@ export class TrainingJobs {
     if (!dir)
       throw new HttpError(409, "Add a models folder first (Settings → Folders).", "no_models");
     const job = await this.read(ref.dir);
-    if (await exists(path.join(dir, job.savedLoras[file] ?? file))) return null;
+    const kept = keptName(job, file);
+    if (kept && (await exists(path.join(dir, kept)))) return null;
     const name = (await this.loraNamer(ref, job))(file);
     // The pattern is checked when it's saved; a name still never leaves the job's folder.
     if (path.basename(name) !== name)

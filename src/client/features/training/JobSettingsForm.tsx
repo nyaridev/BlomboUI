@@ -140,6 +140,8 @@ function LoraNameRow({
             if (!next.trim()) onChange(null);
             else if (checkLoraName(next) === null) onChange(next.trim());
           }}
+          // Left unusable, it goes back to the saved one: the job never took it.
+          onBlur={() => error && setText(value ?? "")}
           placeholder="[name]_[steps]"
           aria-label="File name"
           className="w-56 max-lg:w-40"

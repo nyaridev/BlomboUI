@@ -1094,8 +1094,9 @@ export const TrainingPreset = z.object({
   /** Where its base model can come from: files from the models folders, or the repo. */
   sources: z.array(z.enum(["local", "hf"])).min(1),
   /**
-   * The card pickers for a `local` base model: the models folder kind of the main file, and
-   * ai-toolkit's model config keys for a text encoder and VAE file where its loader takes one.
+   * The card pickers: the models folder kind of a `local` base model's file, and ai-toolkit's
+   * model config keys for a text encoder and VAE file where its loader takes one (with either
+   * base model).
    */
   pick: z
     .object({

@@ -1,8 +1,8 @@
 /**
  * A job's ai-toolkit config (ADR-0023 §4), pure: ai-toolkit's base process config (its UI's
  * defaults, ui/src/app/jobs/new/jobConfig.ts at the pinned commit), then the model preset's
- * `config`, then its VRAM tier's, then, for a local base model, the preset's `pick.config` and
- * the picked text encoder and VAE files, then the concept (timestep bias, caption dropout,
+ * `config`, then its VRAM tier's, then, for a local base model, the preset's `pick.config`, then
+ * the job's own text encoder and VAE files (with either base model), then the concept (timestep bias, caption dropout,
  * flips), then the job: name, paths, settings, dataset parts and samples.
  *
  * Paths: `training_folder` is the job folder and the process `name` is "output", so ai-toolkit

@@ -37,6 +37,8 @@ import {
   type JobPart,
   type JobSettings,
   type LocalFilePick,
+  MODEL_ROLES,
+  type ModelRole,
   PART_PREVIEWS,
   parsePartFolder,
   partFolderName,
@@ -650,6 +652,18 @@ export class TrainingJobs {
     if (!(await exists(abs)))
       throw new HttpError(400, `The ${what} isn't there any more: ${file.id}`, "base");
     return abs;
+  }
+
+  /** A local base model's files that aren't on disk any more (deleted, moved or renamed). */
+  async missingBase({ baseModel }: Pick<TrainingJobFile, "baseModel">): Promise<ModelRole[]> {
+    if (baseModel.kind !== "local") return [];
+    const files = { model: baseModel.path, textEncoder: baseModel.textEncoder, vae: baseModel.vae };
+    const gone: ModelRole[] = [];
+    for (const role of MODEL_ROLES) {
+      const file = files[role];
+      if (file && !(await exists(file))) gone.push(role);
+    }
+    return gone;
   }
 
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */

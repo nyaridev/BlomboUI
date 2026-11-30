@@ -32,6 +32,13 @@ const pressedLooks = {
   generate: `border border-generate/50 bg-generate/15 text-generate-ink hover:bg-generate/22 ${solidOff}`,
 };
 
+/**
+ * What it shows is wrong (a picked file that's gone): the fields' red outline on a red tint, kept
+ * while disabled, where the fix is elsewhere. Its own look, not classes on top: `cn` doesn't merge.
+ */
+const invalidLook =
+  "border border-red/70 bg-red/12 text-fg hover:bg-red/22 disabled:text-on-disabled";
+
 const sizes: Record<ButtonSize, string> = {
   sm: "h-7 rounded-sm px-2.5 text-xs",
   md: "h-8 rounded-md px-3 text-sm",
@@ -47,6 +54,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Makes it a toggle (aria-pressed); when on it shows `tone`'s tinted fill. */
   pressed?: boolean;
   tone?: keyof typeof pressedLooks;
+  /** What it shows is wrong: red, also while disabled. Pair it with an icon or a word. */
+  invalid?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }
 
@@ -58,6 +67,7 @@ export function Button({
   loading,
   pressed,
   tone = "accent",
+  invalid,
   className,
   children,
   disabled,
@@ -70,7 +80,13 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-pressed={pressed}
-      className={cn(base, pressed ? pressedLooks[tone] : variants[variant], sizes[size], className)}
+      aria-invalid={invalid || undefined}
+      className={cn(
+        base,
+        invalid ? invalidLook : pressed ? pressedLooks[tone] : variants[variant],
+        sizes[size],
+        className,
+      )}
       {...rest}
     >
       {loading ? <Spinner size={iconSize} /> : icon ? <Icon name={icon} size={iconSize} /> : null}

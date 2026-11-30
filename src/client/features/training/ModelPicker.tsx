@@ -21,7 +21,7 @@ import {
 import { listedBaseModel } from "@shared/basemodels";
 import type { ModelKind } from "@shared/constants";
 import type { LocalModel } from "@shared/models";
-import type { LocalFilePick, TrainingPreset } from "@shared/training";
+import type { LocalFilePick, ModelRole, TrainingPreset } from "@shared/training";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useModelPicture } from "../scopes/pick";
@@ -39,7 +39,7 @@ export interface PickSpec {
   fits?: string[];
 }
 
-export type Role = "model" | "textEncoder" | "vae";
+export type Role = ModelRole;
 
 /** A card picker's kind and the preset's recommended file for a role. */
 export function specOf(preset: TrainingPreset, role: Role): PickSpec {

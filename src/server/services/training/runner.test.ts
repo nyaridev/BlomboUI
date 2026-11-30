@@ -251,6 +251,15 @@ describe("training jobs", () => {
       textEncoder: path.join(modelsDir, files.textEncoder),
       vae: path.join(modelsDir, files.vae),
     });
+    // Files deleted after they were picked are named, each on its own; a repo has none.
+    const hf = { baseModel: { kind: "hf" as const, repo: "OpenMOSS-Team/MOSS-Image-SFT" } };
+    expect(await jobs.missingBase(hf)).toEqual([]);
+    expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual([]);
+    await fs.rename(path.join(modelsDir, files.vae), path.join(modelsDir, "vae/moved.safetensors"));
+    expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual(["vae"]);
+    await fs.rename(path.join(modelsDir, files.model), path.join(modelsDir, "moved.safetensors"));
+    expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual(["model", "vae"]);
+    await fs.rename(path.join(modelsDir, "vae/moved.safetensors"), path.join(modelsDir, files.vae));
     // Back to ai-toolkit's own; the other stays.
     await jobs.setModel(ref, { ...same, textEncoder: null });
     expect((await jobs.read(ref.dir)).baseModel).toMatchObject({

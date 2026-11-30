@@ -7,7 +7,8 @@
  * (GetBaseModelDialog) downloads the model's files and uses the ones that are here. A file takes
  * a text encoder and a VAE from the models folders where the model has them, else ai-toolkit's
  * own. A job that has trained keeps all of it (its checkpoints belong to the model); its trigger
- * word can still change.
+ * word can still change. A file that isn't on disk any more (the overview's `missing`), or a base
+ * model of a kind the model can't train from, shows red until the job is done.
  */
 import { api } from "@client/lib/api";
 import { queryClient, useTrainingOverview } from "@client/lib/queries";
@@ -84,6 +85,14 @@ export function JobModelCard({
   );
   const hfRepo = preset?.sources.includes("hf") ? preset.hfRepo : null;
   const local = baseModel.kind === "local" ? baseModel : null;
+  // A done job doesn't need its files any more, and nothing here could change them.
+  const gone = status === "done" ? [] : (overview?.missing[job.name] ?? []);
+  const wrongKind = status !== "done" && !!preset && !preset.sources.includes(baseModel.kind);
+  const baseError = gone.includes("model")
+    ? `File not found: ${local?.path}`
+    : wrongKind
+      ? `${preset?.label} can't train from this kind of base model`
+      : null;
 
   return (
     <Section title="Model" icon="layers">
@@ -116,7 +125,7 @@ export function JobModelCard({
           className="w-52"
         />
       </Row>
-      <Row label="Base model" tip={lock ?? (local?.path || hfRepo || "")}>
+      <Row label="Base model" tip={baseError ?? lock ?? (local?.path || hfRepo || "")}>
         <span className="flex min-w-0 items-center gap-1">
           {preset?.parts.length ? (
             <IconButton
@@ -139,6 +148,8 @@ export function JobModelCard({
             size="sm"
             variant="secondary"
             disabled={!!lock || busy || !preset?.sources.includes("local")}
+            invalid={!!baseError}
+            icon={baseError ? "errors" : undefined}
             onClick={() => setPicking("model")}
             className="w-52 justify-start font-mono text-xs"
           >
@@ -151,7 +162,15 @@ export function JobModelCard({
       {local
         ? (["textEncoder", "vae"] as const).map((role) =>
             preset?.pick[role] ? (
-              <Row key={role} label={PICKS[role]} tip={lock ?? local[role] ?? ""}>
+              <Row
+                key={role}
+                label={PICKS[role]}
+                tip={
+                  gone.includes(role)
+                    ? `File not found: ${local[role]}`
+                    : (lock ?? local[role] ?? "")
+                }
+              >
                 <span className="flex min-w-0 items-center gap-1">
                   {local[role] ? (
                     <IconButton
@@ -166,6 +185,8 @@ export function JobModelCard({
                     size="sm"
                     variant="secondary"
                     disabled={!!lock || busy}
+                    invalid={gone.includes(role)}
+                    icon={gone.includes(role) ? "errors" : undefined}
                     onClick={() => setPicking(role)}
                     className="w-52 justify-start font-mono text-xs"
                   >

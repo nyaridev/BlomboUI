@@ -671,6 +671,14 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
             <IconButton icon="dice" label="Secondary icon" variant="secondary" disabled />
             <IconButton icon="x" label="Ghost icon" disabled />
           </Row>
+          <Row label="Invalid (a picked file that's gone; stays red while disabled)">
+            <Button icon="errors" invalid>
+              model.safetensors
+            </Button>
+            <Button icon="errors" invalid disabled>
+              model.safetensors
+            </Button>
+          </Row>
           <Row label="Toggles (pressed)">
             <Button icon="eye" pressed>
               On

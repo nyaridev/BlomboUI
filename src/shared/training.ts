@@ -436,6 +436,10 @@ export const TRAINER_ROOT = "@trainer";
 export const LocalFilePick = z.object({ root: z.string().min(1), id: z.string().min(1) });
 export type LocalFilePick = z.infer<typeof LocalFilePick>;
 
+/** A local base model's files: the model, and the text encoder and VAE picked beside it. */
+export const MODEL_ROLES = ["model", "textEncoder", "vae"] as const;
+export type ModelRole = (typeof MODEL_ROLES)[number];
+
 /* ── what ai-toolkit (at the pin) takes for a job's training settings ─────────── */
 
 /** toolkit/optimizer.py: the ones its own job form offers. Prodigy picks its own rate. */
@@ -1015,7 +1019,7 @@ export const TrainingPart = z.discriminatedUnion("to", [
   z.object({
     to: z.literal("models"),
     /** The card picker it's recommended in. */
-    role: z.enum(["model", "textEncoder", "vae"]),
+    role: z.enum(MODEL_ROLES),
     label: z.string(),
     repo: HfRepo,
     /** Its path in the repo. */
@@ -1039,7 +1043,7 @@ export type TrainingPart = z.infer<typeof TrainingPart>;
 export const TrainingPartStatus = z.object({
   label: z.string(),
   to: z.enum(["models", "hub", "aitk"]),
-  role: z.enum(["model", "textEncoder", "vae"]).nullable(),
+  role: z.enum(MODEL_ROLES).nullable(),
   repo: z.string(),
   /**
    * Where its files go, inside the trainer's cache
@@ -1178,6 +1182,12 @@ export const TrainingOverview = z.object({
   queue: z.array(z.string()),
   /** Each job's newest sample (a thumbnail URL), by job name; jobs without one are left out. */
   covers: z.record(z.string(), z.string()),
+  /**
+   * Each job's local base model files that aren't on disk any more, by job name; jobs with none
+   * are left out. Beside the jobs, not in them: a job also arrives over the bus and as a save's
+   * answer, and this is only looked up when the list is read.
+   */
+  missing: z.record(z.string(), z.array(z.enum(MODEL_ROLES))),
 });
 export type TrainingOverview = z.infer<typeof TrainingOverview>;
 

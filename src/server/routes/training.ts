@@ -127,10 +127,15 @@ export function trainingRoutes(deps: {
     const refs = await jobs.list();
     const listed: TrainingJob[] = [];
     const covers: Record<string, string> = {};
+    const missing: TrainingOverview["missing"] = {};
     for (const ref of refs) {
       // A job.json that can't be read is left out here; opening that job says what's wrong.
       const job = await describe(ref).catch(() => null);
-      if (job) listed.push(job);
+      if (job) {
+        listed.push(job);
+        const gone = await jobs.missingBase(job.job);
+        if (gone.length) missing[ref.name] = gone;
+      }
       const cover = await jobs.cover(ref);
       if (cover) covers[ref.name] = cover;
     }
@@ -143,6 +148,7 @@ export function trainingRoutes(deps: {
       jobs: listed,
       queue: runner.queued,
       covers,
+      missing,
     };
     return c.json(body);
   });

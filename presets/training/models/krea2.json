@@ -5,6 +5,7 @@
   "arch": "krea2",
   "sources": ["local", "hf"],
   "hfRepo": "krea/Krea-2-Raw",
+  "fixed": { "textEncoder": "Qwen/Qwen3-VL-4B-Instruct", "vae": "Qwen/Qwen-Image" },
   "pick": { "kind": "diffusion_models" },
   "parts": [
     {

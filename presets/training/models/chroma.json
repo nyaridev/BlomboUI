@@ -5,6 +5,7 @@
   "arch": "chroma",
   "sources": ["local", "hf"],
   "hfRepo": "lodestones/Chroma1-Base",
+  "fixed": { "textEncoder": "ostris/Flex.1-alpha", "vae": "ostris/Flex.1-alpha" },
   "pick": { "kind": "diffusion_models" },
   "parts": [
     {

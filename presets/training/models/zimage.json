@@ -5,6 +5,7 @@
   "arch": "zimage",
   "sources": ["local", "hf"],
   "hfRepo": "Tongyi-MAI/Z-Image",
+  "fixed": { "textEncoder": "Tongyi-MAI/Z-Image", "vae": "Tongyi-MAI/Z-Image" },
   "pick": {
     "kind": "diffusion_models",
     "config": { "model": { "extras_name_or_path": "Tongyi-MAI/Z-Image" } }

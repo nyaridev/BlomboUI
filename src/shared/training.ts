@@ -1107,6 +1107,11 @@ export const TrainingPreset = z.object({
       config: z.record(z.string(), z.unknown()).default({}),
     })
     .prefault({}),
+  /**
+   * What the Model card shows for a text encoder or VAE the loader takes no file for (no `pick`
+   * key): the repo ai-toolkit loads it from, or that it's part of the base model.
+   */
+  fixed: z.object({ textEncoder: z.string().optional(), vae: z.string().optional() }).default({}),
   /** What Get base model lists. */
   parts: z.array(TrainingPart).default([]),
   /** The repo `hf` sources default to. */

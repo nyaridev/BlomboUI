@@ -6,6 +6,7 @@
   "baseModels": ["SDXL 1.0", "SDXL Lightning", "SDXL Hyper", "Illustrious", "NoobAI", "Pony"],
   "sources": ["local", "hf"],
   "hfRepo": "stabilityai/stable-diffusion-xl-base-1.0",
+  "fixed": { "textEncoder": "Part of the base model", "vae": "Part of the base model" },
   "pick": { "kind": "checkpoints" },
   "parts": [
     {

@@ -101,6 +101,15 @@ describe("buildAitkConfig", () => {
     expect(config).toMatchSnapshot();
   });
 
+  it("every model says what its text encoder and VAE are: a file pick, or a fixed source", () => {
+    for (const preset of presets)
+      for (const role of ["textEncoder", "vae"] as const)
+        expect(
+          !!preset.pick[role] !== !!preset.fixed[role],
+          `${preset.id}: ${role} needs a pick key or a fixed text, not both`,
+        ).toBe(true);
+  });
+
   it("sends a text encoder and VAE file with the model's repo too", () => {
     const preset = presets.find((p) => p.id === "moss_image");
     const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);

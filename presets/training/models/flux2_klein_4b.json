@@ -5,6 +5,7 @@
   "arch": "flux2_klein_4b",
   "sources": ["local", "hf"],
   "hfRepo": "black-forest-labs/FLUX.2-klein-base-4B",
+  "fixed": { "textEncoder": "Qwen/Qwen3-4B" },
   "pick": { "kind": "diffusion_models", "vae": "vae_path" },
   "parts": [
     {

@@ -5,6 +5,7 @@
   "arch": "wan22_14b",
   "sources": ["hf"],
   "hfRepo": "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16",
+  "fixed": { "textEncoder": "ai-toolkit/umt5_xxl_encoder", "vae": "ai-toolkit/wan2.1-vae" },
   "parts": [
     {
       "to": "aitk",

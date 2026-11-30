@@ -854,6 +854,12 @@ export const JobModelBody = z.object({
    * without a text encoder or VAE keeps the job's.
    */
   baseModel: BaseModelPick.optional(),
+  /**
+   * A local base model's text encoder and VAE on their own: null is ai-toolkit's own, left out
+   * keeps the job's.
+   */
+  textEncoder: LocalFilePick.nullable().optional(),
+  vae: LocalFilePick.nullable().optional(),
   settings: JobSettings.optional(),
 });
 export type JobModelBody = z.input<typeof JobModelBody>;
@@ -866,7 +872,7 @@ export const CreateJobBody = z.object({
   preset: z.string().min(1),
   /** These three: a clone keeps its source's unless others are given. */
   concept: z.string().min(1).optional(),
-  /** Required for a new job. */
+  /** Left out: a clone's source's for the same model, else the model's Hugging Face repo. */
   baseModel: BaseModelPick.optional(),
   triggerWord: z.string().trim().max(80).optional(),
   /** The preset's VRAM tier; a clone keeps its source's when the model stays the same. */

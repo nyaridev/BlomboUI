@@ -191,15 +191,72 @@ describe("training jobs", () => {
       "a.txt",
       "b.png",
     ]);
-    await expect(
-      jobs.create({ name: "clone_me_v3", preset: "sdxl", cloneOf: source.name }),
-    ).rejects.toThrow(/Pick a base model/);
+    // Onto another model: that model's repo, not the source's file.
+    const other = await jobs.create({ name: "clone_me_v3", preset: "sdxl", cloneOf: source.name });
+    expect((await jobs.read(other.dir)).baseModel).toEqual({
+      kind: "hf",
+      repo: (await jobs.preset("sdxl")).hfRepo,
+    });
 
     await jobs.trash(clone);
+    await jobs.trash(other);
     expect(await fs.readdir(path.join(tmp, "profile", "trash", "training"))).toEqual([
       "clone_me_v2",
+      "clone_me_v3",
     ]);
     expect((await jobs.list()).some((j) => j.name === "clone_me_v2")).toBe(false);
+  });
+
+  it("makes a job from a name, preset, type and trigger word alone", async () => {
+    const ref = await jobs.create({
+      name: "plain_v1",
+      preset: "sdxl",
+      concept: "style",
+      triggerWord: "mc",
+    });
+    const job = await jobs.read(ref.dir);
+    const sdxl = await jobs.preset("sdxl");
+    // The model's repo, as long as its preset trains that type, no datasets yet.
+    expect(job).toMatchObject({ baseModel: { kind: "hf", repo: sdxl.hfRepo }, datasets: [] });
+    expect(job.settings.steps).toBe(startSettings(sdxl, await jobs.concept("style"), {}).steps);
+    expect(job.settings.epochs).toBeNull();
+    expect(await jobs.parts(ref.dir)).toEqual([]);
+    await jobs.trash(ref);
+  });
+
+  it("takes a text encoder and a VAE for a base model file, each on its own", async () => {
+    const files = {
+      model: "diffusion_models/moss.safetensors",
+      textEncoder: "text_encoders/te.safetensors",
+      vae: "vae/vae.safetensors",
+    };
+    for (const id of Object.values(files)) {
+      await fs.mkdir(path.dirname(path.join(modelsDir, id)), { recursive: true });
+      await fs.writeFile(path.join(modelsDir, id), "fake");
+    }
+    const file = (id: string) => ({ root: "models", id });
+    const ref = await jobs.create({ name: "files_v1", preset: "moss_image", concept: "style" });
+    const same = { preset: "moss_image", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
+    // On the repo there's nothing to add one to.
+    await expect(
+      jobs.setModel(ref, { ...same, textEncoder: file(files.textEncoder) }),
+    ).rejects.toThrow(/Pick a base model file first/);
+    await jobs.setModel(ref, { ...same, baseModel: { kind: "local", ...file(files.model) } });
+    await jobs.setModel(ref, { ...same, textEncoder: file(files.textEncoder) });
+    await jobs.setModel(ref, { ...same, vae: file(files.vae) });
+    expect((await jobs.read(ref.dir)).baseModel).toEqual({
+      kind: "local",
+      path: path.join(modelsDir, files.model),
+      textEncoder: path.join(modelsDir, files.textEncoder),
+      vae: path.join(modelsDir, files.vae),
+    });
+    // Back to ai-toolkit's own; the other stays.
+    await jobs.setModel(ref, { ...same, textEncoder: null });
+    expect((await jobs.read(ref.dir)).baseModel).toMatchObject({
+      textEncoder: null,
+      vae: path.join(modelsDir, files.vae),
+    });
+    await jobs.trash(ref);
   });
 
   it("starts with no samples, and asks for a trigger word only where it's needed", async () => {

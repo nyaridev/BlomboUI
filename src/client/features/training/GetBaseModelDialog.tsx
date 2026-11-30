@@ -1,9 +1,9 @@
 /**
  * Get base model (ADR-0023 §5): every part a model preset needs, how much of each is here, and
  * a Download per part through the Downloads list. Model files go into the main models folder
- * (Generate can use them too) and a found one can be used in the form's card picker; the parts
- * ai-toolkit only reads from Hugging Face go into the trainer's cache. Finished downloads
- * refresh the list.
+ * (Generate can use them too) and a found one can become the job's (Use it, from the job's Model
+ * card); the parts ai-toolkit only reads from Hugging Face go into the trainer's cache. Finished
+ * downloads refresh the list.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -37,8 +37,8 @@ export function GetBaseModelDialog({
   open: boolean;
   onClose: () => void;
   preset: TrainingPreset;
-  /** Put a found model file in the form's picker for its role. */
-  onUse: (role: Role, file: LocalFilePick) => void;
+  /** Use found model files, each for its role. Left out: nothing here can be used now. */
+  onUse?: (files: Partial<Record<Role, LocalFilePick>>) => void;
 }) {
   const profileId = useSession((s) => s.profileId);
   const parts = useTrainingParts(preset.id, open);
@@ -56,7 +56,9 @@ export function GetBaseModelDialog({
   // would download its own copy.
   const use = (part: TrainingPartStatus) => {
     const also = part.role === "model" ? (parts.data ?? []).filter((p) => p.role !== "model") : [];
-    for (const p of [part, ...also]) if (p.role && p.found) onUse(p.role, p.found);
+    const files: Partial<Record<Role, LocalFilePick>> = {};
+    for (const p of [part, ...also]) if (p.role && p.found) files[p.role] = p.found;
+    onUse?.(files);
   };
 
   return (
@@ -84,7 +86,7 @@ export function GetBaseModelDialog({
               part={part}
               queue={downloads.filter((d) => ofPart(d, part))}
               onDownload={() => api.downloadTrainingPart(preset.id, index)}
-              onUse={part.role && part.found ? () => use(part) : undefined}
+              onUse={onUse && part.role && part.found ? () => use(part) : undefined}
             />
           ))}
         </ul>

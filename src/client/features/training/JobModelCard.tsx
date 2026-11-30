@@ -3,8 +3,11 @@
  * the other cards. Model lists each model on each of its GPU memory tiers, as New job does; another
  * model, tier or type replaces the settings with that preset's (the samples stay), after any
  * settings save still waiting (`flushSaves`). Base model is a file from the models folders, or the
- * model's Hugging Face repo, which a new model starts from. A job that has trained keeps all of
- * it (its checkpoints belong to the model); its trigger word can still change.
+ * model's Hugging Face repo, which a new job and a new model start from; Get base model
+ * (GetBaseModelDialog) downloads the model's files and uses the ones that are here. A file takes
+ * a text encoder and a VAE from the models folders where the model has them, else ai-toolkit's
+ * own. A job that has trained keeps all of it (its checkpoints belong to the model); its trigger
+ * word can still change.
  */
 import { api } from "@client/lib/api";
 import { queryClient, useTrainingOverview } from "@client/lib/queries";
@@ -18,8 +21,12 @@ import {
 } from "@shared/training";
 import { type KeyboardEvent, useState } from "react";
 import { Row, Section } from "./DatasetSettings";
+import { GetBaseModelDialog } from "./GetBaseModelDialog";
 import { flushSaves } from "./jobSettingRows";
-import { ModelPicker, specOf } from "./ModelPicker";
+import { ModelPicker, type Role, specOf } from "./ModelPicker";
+
+/** What a file picker is called, by the role it picks for. */
+const PICKS: Record<Exclude<Role, "model">, string> = { textEncoder: "Text encoder", vae: "VAE" };
 
 const TRAINED = "Fixed once the job has trained: clone it to train another model";
 
@@ -48,7 +55,8 @@ export function JobModelCard({
           ? TRAINED
           : null;
   const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<Role | null>(null);
+  const [getting, setGetting] = useState(false);
 
   const swap = async (patch: Partial<JobModelBody>) => {
     setBusy(true);
@@ -110,6 +118,14 @@ export function JobModelCard({
       </Row>
       <Row label="Base model" tip={lock ?? (local?.path || hfRepo || "")}>
         <span className="flex min-w-0 items-center gap-1">
+          {preset?.parts.length ? (
+            <IconButton
+              icon="download"
+              size="xs"
+              label="Get base model"
+              onClick={() => setGetting(true)}
+            />
+          ) : null}
           {local && hfRepo ? (
             <IconButton
               icon="globe"
@@ -123,7 +139,7 @@ export function JobModelCard({
             size="sm"
             variant="secondary"
             disabled={!!lock || busy || !preset?.sources.includes("local")}
-            onClick={() => setPicking(true)}
+            onClick={() => setPicking("model")}
             className="w-52 justify-start font-mono text-xs"
           >
             <span className="truncate">
@@ -132,8 +148,36 @@ export function JobModelCard({
           </Button>
         </span>
       </Row>
-      {local?.textEncoder ? <FileRow label="Text encoder" path={local.textEncoder} /> : null}
-      {local?.vae ? <FileRow label="VAE" path={local.vae} /> : null}
+      {local
+        ? (["textEncoder", "vae"] as const).map((role) =>
+            preset?.pick[role] ? (
+              <Row key={role} label={PICKS[role]} tip={lock ?? local[role] ?? ""}>
+                <span className="flex min-w-0 items-center gap-1">
+                  {local[role] ? (
+                    <IconButton
+                      icon="x"
+                      size="xs"
+                      label={`Use ai-toolkit's own ${PICKS[role].toLowerCase()}`}
+                      disabled={!!lock || busy}
+                      onClick={() => void swap({ [role]: null })}
+                    />
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!!lock || busy}
+                    onClick={() => setPicking(role)}
+                    className="w-52 justify-start font-mono text-xs"
+                  >
+                    <span className="truncate">
+                      {local[role] ? fileName(local[role]) : "ai-toolkit's own"}
+                    </span>
+                  </Button>
+                </span>
+              </Row>
+            ) : null,
+          )
+        : null}
       <Row label="Trigger word" tip={concept?.triggerRequired ? "Required for this type" : ""}>
         <TriggerField
           job={job}
@@ -148,27 +192,49 @@ export function JobModelCard({
       ) : null}
       {preset ? (
         <ModelPicker
-          open={picking}
-          onClose={() => setPicking(false)}
-          title={preset.pick.kind === "checkpoints" ? "Checkpoint" : "Diffusion model"}
-          spec={specOf(preset, "model")}
+          open={picking !== null}
+          onClose={() => setPicking(null)}
+          title={
+            picking && picking !== "model"
+              ? PICKS[picking]
+              : preset.pick.kind === "checkpoints"
+                ? "Checkpoint"
+                : "Diffusion model"
+          }
+          spec={specOf(preset, picking ?? "model")}
           value={null}
           onPick={(m) => {
-            setPicking(false);
-            void swap({ baseModel: { kind: "local", root: m.root, id: m.id } });
+            const file = { root: m.root, id: m.id };
+            setPicking(null);
+            void swap(
+              picking && picking !== "model"
+                ? { [picking]: file }
+                : { baseModel: { kind: "local", ...file } },
+            );
           }}
         />
       ) : null}
+      {preset ? (
+        <GetBaseModelDialog
+          open={getting}
+          onClose={() => setGetting(false)}
+          preset={preset}
+          onUse={
+            lock || busy
+              ? undefined
+              : ({ model, textEncoder, vae }) => {
+                  setGetting(false);
+                  // One change: the model with the text encoder and VAE found beside it.
+                  void swap(
+                    model
+                      ? { baseModel: { kind: "local", ...model, textEncoder, vae } }
+                      : { textEncoder, vae },
+                  );
+                }
+          }
+        />
+      ) : null}
     </Section>
-  );
-}
-
-/** A file the base model uses, by name (its path on hover). */
-function FileRow({ label, path }: { label: string; path: string }) {
-  return (
-    <Row label={label} tip={path}>
-      <span className="w-52 truncate font-mono text-xs text-fg-2">{fileName(path)}</span>
-    </Row>
   );
 }
 

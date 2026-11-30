@@ -218,7 +218,6 @@ export function TrainingView() {
         onClose={() => setCreating(false)}
         presets={data.presets}
         concepts={data.concepts}
-        datasets={datasets}
         onCreated={(j) => setPicked(j.name)}
       />
       <DeleteJobDialog
@@ -233,7 +232,6 @@ export function TrainingView() {
           onClose={() => setCloning(null)}
           presets={data.presets}
           concepts={data.concepts}
-          datasets={datasets}
           onCreated={(j) => setPicked(j.name)}
           cloneFrom={cloning}
           taken={jobs.map((j) => j.name)}

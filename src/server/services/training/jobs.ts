@@ -513,7 +513,7 @@ export class TrainingJobs {
       throw new HttpError(400, `${preset.label} has no "${body.tier}" memory setting.`, "tier");
     const same = preset.id === job.preset;
     const picked = body.baseModel ? await this.resolveBase(body.baseModel, preset) : null;
-    const baseModel =
+    const chosen =
       picked?.kind === "local" && same && job.baseModel.kind === "local"
         ? {
             ...picked,
@@ -526,13 +526,39 @@ export class TrainingJobs {
             : preset.hfRepo && preset.sources.includes("hf")
               ? { kind: "hf" as const, repo: preset.hfRepo }
               : null));
-    if (!baseModel) throw new HttpError(400, `Pick a base model for ${preset.label}.`, "base");
-    if (!preset.sources.includes(baseModel.kind))
+    if (!chosen) throw new HttpError(400, `Pick a base model for ${preset.label}.`, "base");
+    if (!preset.sources.includes(chosen.kind))
       throw new HttpError(
         400,
         `${preset.label} can't train from that kind of base model.`,
         "source",
       );
+    if (chosen.kind !== "local" && (body.textEncoder || body.vae))
+      throw new HttpError(
+        400,
+        "Pick a base model file first: a Hugging Face base model brings its own text encoder and VAE.",
+        "base",
+      );
+    // Its text encoder and VAE on their own: null is ai-toolkit's, left out keeps the one it has.
+    const own = async (
+      pick: LocalFilePick | null | undefined,
+      takes: boolean,
+      kept: string | null,
+      what: string,
+    ) => (pick === undefined || !takes ? kept : pick ? await this.modelFilePath(pick, what) : null);
+    const baseModel =
+      chosen.kind === "local"
+        ? {
+            ...chosen,
+            textEncoder: await own(
+              body.textEncoder,
+              !!preset.pick.textEncoder,
+              chosen.textEncoder,
+              "text encoder",
+            ),
+            vae: await own(body.vae, !!preset.pick.vae, chosen.vae, "VAE"),
+          }
+        : chosen;
     const swapped =
       !same || (tier?.id ?? null) !== job.tier || concept.id !== job.concept || !!body.settings;
     const settings = swapped
@@ -656,13 +682,16 @@ export class TrainingJobs {
     const triggerWord = body.triggerWord ?? from?.triggerWord ?? "";
     // Only here and on a change, not at Start: jobs made before concepts may have no trigger word.
     triggerProblem(concept, triggerWord);
-    // A clone keeps its source's base model only for the same model preset.
+    // A clone keeps its source's base model only for the same model preset; without one the job
+    // starts from the model's Hugging Face repo (New job doesn't ask: the job's Model card does).
     const baseModel = body.baseModel
       ? await this.resolveBase(body.baseModel, preset)
       : from?.preset === preset.id
         ? from.baseModel
-        : null;
-    if (!baseModel) throw new HttpError(400, "Pick a base model.", "base");
+        : preset.hfRepo && preset.sources.includes("hf")
+          ? { kind: "hf" as const, repo: preset.hfRepo }
+          : null;
+    if (!baseModel) throw new HttpError(400, `Pick a base model for ${preset.label}.`, "base");
     if (!preset.sources.includes(baseModel.kind))
       throw new HttpError(
         400,

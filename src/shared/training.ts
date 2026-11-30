@@ -544,6 +544,46 @@ const Seed = z
   .min(0)
   .max(2 ** 31 - 1);
 
+/** A saved LoRA's file name pattern takes these: the job's name, and where it was in training. */
+export const LORA_NAME_TOKENS = ["name", "steps", "epochs"] as const;
+const LORA_NAME_TOKEN = /\[([a-z]+)\]/g;
+
+/** What's wrong with a LoRA file name pattern (`loraName`), or null when it can be used. */
+export function checkLoraName(pattern: string): string | null {
+  const p = pattern.trim().replace(/\.safetensors$/i, "");
+  if (!p) return "Write a file name.";
+  if (p.length > 120) return "Keep it under 120 characters.";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters can't be in a file name
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(p)) return 'Leave out < > : " / \\ | ? *.';
+  if (/^\.|\.$/.test(p)) return "Don't start or end it with a dot.";
+  // Windows keeps these names for devices, with any extension.
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p))
+    return "Windows can't have a file of that name.";
+  for (const [, token] of p.matchAll(LORA_NAME_TOKEN))
+    if (!(LORA_NAME_TOKENS as readonly string[]).includes(token ?? ""))
+      return `[${token}] doesn't work here. Use [name], [steps] or [epochs].`;
+  if (/[[\]]/.test(p.replace(LORA_NAME_TOKEN, "")))
+    return "Only [name], [steps] and [epochs] go in brackets.";
+  return null;
+}
+
+/**
+ * The file name a job's LoRA gets in the LoRAs folder: the pattern with the job's name and the
+ * checkpoint's steps and whole epochs filled in, or its own name in output/ without a pattern.
+ */
+export function savedLoraFile(
+  pattern: string | null,
+  file: string,
+  vars: Record<(typeof LORA_NAME_TOKENS)[number], string | number>,
+): string {
+  if (!pattern) return file;
+  const stem = pattern
+    .trim()
+    .replace(/\.safetensors$/i, "")
+    .replace(LORA_NAME_TOKEN, (_, token: keyof typeof vars) => String(vars[token] ?? ""));
+  return `${stem}.safetensors`;
+}
+
 /**
  * One sample picture made at every Sample every, with its own settings (ai-toolkit's
  * `sample.samples[]` items). Null is the model's (the job's resolution for the size); samples
@@ -665,6 +705,17 @@ export const JobSettings = z.object({
   /** The samples before training on Continue too (`force_first_sample`). */
   sampleOnStart: unset(z.boolean()),
   sampleFormat: unset(z.enum(SAMPLE_FORMATS)),
+  /**
+   * The file name a LoRA gets when it's saved to the LoRAs (`savedLoraFile`): text with [name],
+   * [steps] and [epochs]. Null: its name in output/. Never ai-toolkit's: it finds its own files
+   * by the job's name (Keep, Continue), so output/ stays as it names them.
+   */
+  loraName: unset(
+    z
+      .string()
+      .trim()
+      .refine((p) => checkLoraName(p) === null, { message: "Not a usable file name" }),
+  ),
 });
 export type JobSettings = z.infer<typeof JobSettings>;
 
@@ -742,6 +793,16 @@ export function trainSteps(
     : s.steps;
 }
 
+/**
+ * A step in whole epochs, for a LoRA's file name: rounded, as Save every's epochs become steps
+ * (`everySteps`), so a file saved at an epoch's end carries that epoch. 0 without images.
+ */
+export const stepEpochs = (
+  step: number,
+  s: Pick<JobSettings, "batchSize" | "gradientAccumulation">,
+  epochImages: number,
+): number => (epochImages > 0 ? Math.round((step * imagesPerStep(s)) / epochImages) : 0);
+
 /** What fixes the LoRA's shape: a job that has trained can't change them (its checkpoints). */
 export const SHAPE_SETTINGS = [
   "networkType",
@@ -801,6 +862,11 @@ export const TrainingJobFile = z.object({
   finishedAt: z.string().nullable().default(null),
   /** The ai-toolkit the last run used. */
   trainer: z.object({ version: z.string(), commit: z.string() }).nullable().default(null),
+  /**
+   * The LoRAs saved under a name of the job's own (`settings.loraName`), by their file in
+   * output/: the name each got in loras/trained/<job>/. One saved under its own name isn't here.
+   */
+  savedLoras: z.record(z.string(), z.string()).default({}),
 });
 export type TrainingJobFile = z.infer<typeof TrainingJobFile>;
 
@@ -829,6 +895,19 @@ export const JobPart = z.object({
   previews: z.array(z.string()).default([]),
 });
 export type JobPart = z.infer<typeof JobPart>;
+
+/**
+ * Images one epoch of a job goes through (`epochImageCount`). `flipX`: the concept's mirroring,
+ * for a part without settings of its own (a folder made by hand).
+ */
+export const jobEpochImages = (
+  parts: Array<Pick<JobPart, "images" | "repeats" | "settings" | "own" | "dataset">>,
+  flipX: boolean | undefined,
+): number =>
+  epochImageCount(
+    parts.map((p) => ({ ...p, settings: p.own || p.dataset ? p.settings : null })),
+    flipX,
+  );
 
 /** A running job's progress, from ai-toolkit's control row. */
 export const JobProgress = z.object({
@@ -1239,8 +1318,10 @@ export const TrainingCheckpoint = z.object({
   exists: z.boolean(),
   size: z.number().nullable(),
   modifiedAt: z.string().nullable(),
-  /** Saved to the LoRAs: a file of that name is in loras/trained/<job>/. */
+  /** Saved to the LoRAs: its file is in loras/trained/<job>/. */
   saved: z.boolean(),
+  /** Its file name there: the one it was saved as, else the one Save to LoRAs gives it. */
+  savedAs: z.string(),
 });
 export type TrainingCheckpoint = z.infer<typeof TrainingCheckpoint>;
 
@@ -1282,6 +1363,10 @@ export type TrainingLog = z.infer<typeof TrainingLog>;
 
 export const CopyLoraBody = z.object({ file: z.string().min(1).max(200) });
 export type CopyLoraBody = z.infer<typeof CopyLoraBody>;
+
+/** A LoRA saved to the LoRAs: the file name it got in loras/trained/<job>/. */
+export const CopiedLora = z.object({ file: z.string() });
+export type CopiedLora = z.infer<typeof CopiedLora>;
 
 /* ── the dataset library (<main training folder>/_datasets/<name>/) ───────── */
 

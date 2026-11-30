@@ -14,6 +14,7 @@
 import { Collapsible, NumberField, Select, TextField } from "@client/ui";
 import {
   BETAS_OPTIMIZERS,
+  checkLoraName,
   type EveryUnit,
   imagesPerStep,
   type LOSS_TYPES,
@@ -31,7 +32,7 @@ import {
   trainSteps,
   type WAN_STAGES,
 } from "@shared/training";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Row, Section } from "./DatasetSettings";
 import { epochsLabel } from "./jobFacts";
 import { EVERY_OPTIONS, SettingsFieldset, useSettingRows } from "./jobSettingRows";
@@ -105,6 +106,48 @@ function qtypeLabels(own: string): Record<string, string> {
   const labels: Record<string, string> = Object.fromEntries(QTYPES.map((q) => [q, q]));
   if (!(own in labels)) labels[own] = own.includes("|") ? `${own.split("|")[0]} + adapter` : own;
   return labels;
+}
+
+/**
+ * The name a LoRA gets when it's saved to the LoRAs: typed freely, saved once it's a usable
+ * pattern (`checkLoraName`); empty is the name it has in the job's folder.
+ */
+function LoraNameRow({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (value: string | null) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  // Another value from outside (a preset, another window), not what was just typed here.
+  useEffect(() => setText((t) => (t.trim() === (value ?? "") ? t : (value ?? ""))), [value]);
+  const error = text.trim() ? checkLoraName(text) : null;
+  return (
+    <>
+      <Row
+        label="File name"
+        tip="The LoRA's file name when it's saved to your LoRAs. [name] is the job's name, [steps] and [epochs] where training was. Empty: its name in the job's folder."
+      >
+        <TextField
+          size="sm"
+          mono
+          value={text}
+          invalid={!!error}
+          onChange={(e) => {
+            const next = e.target.value;
+            setText(next);
+            if (!next.trim()) onChange(null);
+            else if (checkLoraName(next) === null) onChange(next.trim());
+          }}
+          placeholder="[name]_[steps]"
+          aria-label="File name"
+          className="w-56 max-lg:w-40"
+        />
+      </Row>
+      {error ? <p className="px-3 pb-1.5 text-right text-2xs text-danger">{error}</p> : null}
+    </>
+  );
 }
 
 export function JobSettingsForm({
@@ -221,6 +264,7 @@ export function JobSettingsForm({
               DTYPE_LABELS,
               modelValue("save.dtype", "bf16"),
             )}
+            <LoraNameRow value={draft.loraName} onChange={(loraName) => set({ loraName })} />
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-5">

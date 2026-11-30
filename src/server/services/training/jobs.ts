@@ -36,6 +36,7 @@ import {
   JobName,
   type JobPart,
   type JobSettings,
+  jobEpochImages,
   type LocalFilePick,
   MODEL_ROLES,
   type ModelRole,
@@ -47,7 +48,9 @@ import {
   SAMPLE_THUMB,
   SHAPE_SETTINGS,
   sameSetting,
+  savedLoraFile,
   smallForTraining,
+  stepEpochs,
   TRAINED_LORAS,
   TRAINER_ROOT,
   type TrainingCheckpoint,
@@ -56,6 +59,7 @@ import {
   TrainingPreset,
   type TrainingResults,
   type TrainingSample,
+  trainSteps,
 } from "../../../shared/training.ts";
 import {
   commitPart,
@@ -837,6 +841,8 @@ export class TrainingJobs {
     const loras = await this.lorasFolder(ref);
     const out = path.join(ref.dir, "output");
     const pattern = checkpointPattern(ref.name);
+    const job = await this.read(ref.dir).catch(() => null);
+    const nameOf = job ? await this.loraNamer(ref, job) : (file: string) => file;
     const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8").catch(() => "");
     const files = new Set([
       ...savedInLog(log, ref.name),
@@ -847,13 +853,17 @@ export class TrainingJobs {
       const step = pattern.exec(file)?.[1];
       const stat = await fs.stat(path.join(out, file)).catch(() => null);
       const there = !!stat?.isFile();
+      // What it was saved as, if it was: under the job's own name for it, else its own.
+      const kept = job?.savedLoras[file] ?? file;
+      const saved = loras ? await exists(path.join(loras, kept)) : false;
       checkpoints.push({
         file,
         step: step ? Number(step) : null,
         exists: there,
         size: there && stat ? stat.size : null,
         modifiedAt: there && stat ? stat.mtime.toISOString() : null,
-        saved: loras ? await exists(path.join(loras, file)) : false,
+        saved,
+        savedAs: saved ? kept : nameOf(file),
       });
     }
     checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
@@ -914,11 +924,40 @@ export class TrainingJobs {
   }
 
   /**
-   * Save one of the job's LoRAs into the main models folder's loras/trained/<job>/, with an A1111
-   * .json (trigger word, base model) so Generate's LoRA picker knows it. Never replaces a
-   * file: returns false when one of that name is already there.
+   * What names the job's LoRAs in the LoRAs folder (`savedLoraFile`): a checkpoint's steps are in
+   * its file name, the final one's are the steps its run trained (the last start's config, else
+   * the settings'), and epochs come from the job's datasets as they are now.
    */
-  async copyToLoras(ref: JobRef, file: string): Promise<boolean> {
+  private async loraNamer(ref: JobRef, job: TrainingJobFile): Promise<(file: string) => string> {
+    const pattern = job.settings.loraName;
+    if (!pattern) return (file) => file;
+    const concept = await this.concept(job.concept).catch(() => null);
+    const seen = jobEpochImages(await this.parts(ref.dir), concept?.flipX);
+    const config = await fs
+      .readFile(path.join(ref.dir, "logs", "config.json"), "utf8")
+      .then((text) => JSON.parse(text))
+      .catch(() => null);
+    const total =
+      Number(config?.config?.process?.[0]?.train?.steps) || trainSteps(job.settings, seen);
+    const stepOf = checkpointPattern(ref.name);
+    return (file) => {
+      const step = stepOf.exec(file)?.[1];
+      const steps = step === undefined ? total : Number(step);
+      return savedLoraFile(pattern, file, {
+        name: ref.name,
+        steps,
+        epochs: stepEpochs(steps, job.settings, seen),
+      });
+    };
+  }
+
+  /**
+   * Save one of the job's LoRAs into the main models folder's loras/trained/<job>/, with an A1111
+   * .json (trigger word, base model) so Generate's LoRA picker knows it, under the job's file
+   * name for it (`settings.loraName`), which job.json then keeps (`savedLoras`). Never replaces a
+   * file: answers null when it's already saved, and refuses a name another file there has.
+   */
+  async copyToLoras(ref: JobRef, file: string): Promise<string | null> {
     if (!checkpointPattern(ref.name).test(file))
       throw new HttpError(400, `${file} isn't one of this job's LoRAs.`, "file");
     const source = resolveInside(path.join(ref.dir, "output"), file);
@@ -931,9 +970,23 @@ export class TrainingJobs {
     const dir = await this.lorasFolder(ref);
     if (!dir)
       throw new HttpError(409, "Add a models folder first (Settings → Folders).", "no_models");
-    const target = path.join(dir, file);
-    if (await exists(target)) return false;
     const job = await this.read(ref.dir);
+    if (await exists(path.join(dir, job.savedLoras[file] ?? file))) return null;
+    const name = (await this.loraNamer(ref, job))(file);
+    // The pattern is checked when it's saved; a name still never leaves the job's folder.
+    if (path.basename(name) !== name)
+      throw new HttpError(
+        400,
+        "Change the job's file name (Settings → Saving): it can't hold a folder.",
+        "name",
+      );
+    const target = resolveInside(dir, name);
+    if (await exists(target))
+      throw new HttpError(
+        409,
+        `There's already a ${name} in your LoRAs, saved from another of this job's files. Rename that one, or change the job's file name (Settings → Saving) so the two differ.`,
+        "name_taken",
+      );
     const preset = await this.preset(job.preset).catch(() => null);
     const part = await openPartFile(target, false);
     try {
@@ -952,10 +1005,15 @@ export class TrainingJobs {
     };
     if (job.triggerWord) info["activation text"] = job.triggerWord;
     await writeFileIfAbsent(
-      path.join(dir, `${file.replace(/\.safetensors$/i, "")}.json`),
+      path.join(dir, `${name.replace(/\.safetensors$/i, "")}.json`),
       `${JSON.stringify(info, null, 2)}\n`,
     );
+    // Read again: the runner writes job.json while the job trains.
+    if (name !== file)
+      await this.patch(ref.dir, {
+        savedLoras: { ...(await this.read(ref.dir)).savedLoras, [file]: name },
+      });
     this.onLorasCopied();
-    return true;
+    return name;
   }
 }

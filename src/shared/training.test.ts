@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   cachesLatents,
+  checkLoraName,
   DatasetName,
   DatasetSettings,
   epochCounts,
   epochImageCount,
+  everySteps,
+  JobSettings,
   prepDatasetName,
+  savedLoraFile,
   smallForTraining,
+  stepEpochs,
 } from "./training.ts";
 
 describe("prepDatasetName", () => {
@@ -64,6 +69,51 @@ describe("epochCounts", () => {
     expect(epochCounts([{ images: 0, repeats: 3, settings: by("samples", 5) }])).toEqual([
       whole(3),
     ]);
+  });
+});
+
+describe("a saved LoRA's file name", () => {
+  it("takes file names with [name], [steps] and [epochs], and nothing that leaves the folder", () => {
+    for (const ok of ["mychar", "[name]-e[epochs]-s[steps]", "my char v1.2", "a.safetensors"])
+      expect(checkLoraName(ok)).toBeNull();
+    for (const bad of [
+      "",
+      "  ",
+      "../up",
+      "a/b",
+      "a\\b",
+      "c:evil",
+      "what?",
+      ".hidden",
+      "ends.",
+      "nul",
+      "COM1.v2",
+      "[step]",
+      "[Name]",
+      "open[",
+      "x".repeat(121),
+    ])
+      expect(checkLoraName(bad), bad).not.toBeNull();
+    expect(JobSettings.shape.loraName.safeParse("a/b").success).toBe(false);
+    expect(JobSettings.shape.loraName.parse(" [name]_[steps] ")).toBe("[name]_[steps]");
+  });
+
+  it("fills the pattern in, or keeps the file's own name without one", () => {
+    const vars = { name: "steve_v1", steps: 250, epochs: 2 };
+    const file = "steve_v1_000000250.safetensors";
+    expect(savedLoraFile(null, file, vars)).toBe(file);
+    expect(savedLoraFile("[name]-e[epochs]-s[steps]", file, vars)).toBe(
+      "steve_v1-e2-s250.safetensors",
+    );
+    expect(savedLoraFile("mine.safetensors", file, vars)).toBe("mine.safetensors");
+  });
+
+  it("counts a step's epochs whole, as Save every's epochs become steps", () => {
+    // 149 images at batch 4: an epoch is 37.25 steps, so epochs are saved at 37, 75, 112.
+    const s = { batchSize: 4, gradientAccumulation: null };
+    for (const epochs of [1, 2, 3, 10])
+      expect(stepEpochs(everySteps(epochs, "epochs", 149, s), s, 149)).toBe(epochs);
+    expect(stepEpochs(250, s, 0)).toBe(0);
   });
 });
 

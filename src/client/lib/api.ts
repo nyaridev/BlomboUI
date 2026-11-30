@@ -130,6 +130,7 @@ import type { SpeedInfo } from "@shared/speed";
 import type {
   AddedDatasetImage,
   AddJobPartBody,
+  CopiedLora,
   CreateJobBody,
   DatasetDetail,
   DatasetSettings,
@@ -649,7 +650,7 @@ export const api = {
     request<TrainingLog>("GET", `/training/jobs/${encodeURIComponent(name)}/log`),
   /** Saves one of the job's LoRAs into the models folder's loras/trained/<job>/. */
   copyTrainingLora: (name: string, file: string) =>
-    request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),
+    request<CopiedLora>("POST", `/training/jobs/${encodeURIComponent(name)}/loras`, { file }),
   /** The dataset library in the training folders' _datasets/. */
   trainingDatasets: () => request<TrainingDataset[]>("GET", "/training/datasets"),
   /** The dataset list's groups and order (the profile's dataset-groups.json). */

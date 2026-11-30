@@ -468,19 +468,74 @@ describe("training jobs", () => {
     expect((await fs.stat(thumb)).size).toBeGreaterThan(0);
     await expect(jobs.sampleFile(ref, "../job.json", null)).rejects.toMatchObject({ status: 400 });
 
-    expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe(true);
+    expect(results.checkpoints.every((c) => c.savedAs === c.file)).toBe(true);
+    expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe("results_v1.safetensors");
     expect(lorasCopied).toBe(1);
     const trained = path.join(modelsDir, "loras", "trained", "results_v1");
     expect(await fs.readFile(path.join(trained, "results_v1.safetensors"), "utf8")).toBe("lora");
     expect(
       JSON.parse(await fs.readFile(path.join(trained, "results_v1.json"), "utf8")),
     ).toMatchObject({ "activation text": "mcstyle", "sd version": "SD 1.5" });
-    expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe(false);
+    expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBeNull();
     expect((await jobs.results(ref)).checkpoints[0]?.saved).toBe(true);
+    // Saved under its own name: nothing to remember.
+    expect((await jobs.read(ref.dir)).savedLoras).toEqual({});
     await expect(jobs.copyToLoras(ref, "results_v1_000000050.safetensors")).rejects.toMatchObject({
       status: 404,
     });
     await expect(jobs.copyToLoras(ref, "optimizer.pt")).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("saves a LoRA under the job's file name, and knows it by that name afterwards", async () => {
+    // 2 × 100 + 1 × 50 images an epoch at batch 1: step 100 is epoch 0, the 300 steps' end epoch 1.
+    const ref = await newJob("named_v1", 300);
+    const out = path.join(ref.dir, "output");
+    const [final, at100, at200] = [
+      "named_v1.safetensors",
+      "named_v1_000000100.safetensors",
+      "named_v1_000000200.safetensors",
+    ];
+    for (const f of [final, at100, at200]) await fs.writeFile(path.join(out, f), f);
+    const name = async (loraName: string) =>
+      jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, loraName });
+    const listed = async () =>
+      (await jobs.results(ref)).checkpoints.map((c) => [c.file, c.saved, c.savedAs]);
+
+    await name("mc-[name]-e[epochs]-s[steps]");
+    expect(await listed()).toEqual([
+      [final, false, "mc-named_v1-e1-s300.safetensors"],
+      [at200, false, "mc-named_v1-e1-s200.safetensors"],
+      [at100, false, "mc-named_v1-e0-s100.safetensors"],
+    ]);
+    expect(await jobs.copyToLoras(ref, final)).toBe("mc-named_v1-e1-s300.safetensors");
+    const trained = path.join(modelsDir, "loras", "trained", "named_v1");
+    expect((await fs.readdir(trained)).sort()).toEqual([
+      "mc-named_v1-e1-s300.json",
+      "mc-named_v1-e1-s300.safetensors",
+    ]);
+    expect(await fs.readFile(path.join(trained, "mc-named_v1-e1-s300.safetensors"), "utf8")).toBe(
+      final,
+    );
+    expect(await jobs.copyToLoras(ref, final)).toBeNull();
+
+    // Another name later: the saved one keeps the name it got, the others take the new one.
+    await name("same");
+    expect(await listed()).toEqual([
+      [final, true, "mc-named_v1-e1-s300.safetensors"],
+      [at200, false, "same.safetensors"],
+      [at100, false, "same.safetensors"],
+    ]);
+    expect(await jobs.copyToLoras(ref, at100)).toBe("same.safetensors");
+    // A name without [steps] is one file: another checkpoint isn't taken for saved, or put over it.
+    await expect(jobs.copyToLoras(ref, at200)).rejects.toMatchObject({ code: "name_taken" });
+    expect(await listed()).toEqual([
+      [final, true, "mc-named_v1-e1-s300.safetensors"],
+      [at200, false, "same.safetensors"],
+      [at100, true, "same.safetensors"],
+    ]);
+    expect(await fs.readFile(path.join(trained, "same.safetensors"), "utf8")).toBe(at100);
+    // A name that isn't a file name never reaches job.json.
+    await expect(name("../up")).rejects.toThrow();
   });
 
   it("keeps its queue through a restart, and stops a job it lost", async () => {

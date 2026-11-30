@@ -117,8 +117,8 @@ function Outputs({ job, part }: { job: TrainingJob; part: "samples" | "loras" })
   const copy = async (file: string) => {
     setCopying(file);
     try {
-      await api.copyTrainingLora(job.name, file);
-      toast(`Saved ${file} to your LoRAs.`, "success");
+      const saved = await api.copyTrainingLora(job.name, file);
+      toast(`Saved ${saved.file} to your LoRAs.`, "success");
       await queryClient.invalidateQueries({ queryKey: ["training"] });
     } catch (e) {
       toast((e as Error).message, "error");
@@ -128,13 +128,14 @@ function Outputs({ job, part }: { job: TrainingJob; part: "samples" | "loras" })
   };
 
   // Saves it to the LoRAs first when it isn't there, then shows Generate with it on.
-  const tryIt = async (file: string, saved: boolean) => {
-    setCopying(file);
+  const tryIt = async (c: TrainingCheckpoint) => {
+    setCopying(c.file);
     try {
-      if (!saved) await api.copyTrainingLora(job.name, file);
+      // Under the name it has in the LoRAs (the job's own for it, when it has one).
+      const name = c.saved ? c.savedAs : (await api.copyTrainingLora(job.name, c.file)).file;
       const base = job.job.baseModel;
       const ok = await tryTrainedLora(
-        trainedLoraName(job.name, file),
+        trainedLoraName(job.name, name),
         base.kind === "local" ? (base.path.split(/[\\/]/).at(-1) ?? null) : null,
       );
       if (ok && profileId)
@@ -182,7 +183,7 @@ function Outputs({ job, part }: { job: TrainingJob; part: "samples" | "loras" })
                 busy={copying}
                 canSave={!!data.lorasFolder}
                 onSave={() => void copy(c.file)}
-                onTry={() => void tryIt(c.file, c.saved)}
+                onTry={() => void tryIt(c)}
               />
             ))}
           </Panel>
@@ -286,6 +287,12 @@ function LoraRow({
       <Icon name="layers" size={14} className={c.exists ? "text-fg-3" : "text-fg-4"} />
       <span className={cn("min-w-0 flex-1 truncate font-mono", c.exists ? "text-fg" : "text-fg-4")}>
         {c.file}
+        {c.exists && c.savedAs !== c.file ? (
+          <span className="text-fg-3" title="Its name in your LoRAs">
+            <Icon name="arrow-right" size={12} className="mx-1.5 inline align-[-1px]" />
+            {c.savedAs}
+          </span>
+        ) : null}
       </span>
       <span className={cn("text-xs tabular", c.exists ? "text-fg-3" : "text-fg-4")}>
         {c.step === null ? "Final" : `Step ${c.step}`}

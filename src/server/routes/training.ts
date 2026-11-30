@@ -5,6 +5,7 @@ import {
   type AddedDatasetImage,
   AddJobPartBody,
   CaptionBody,
+  type CopiedLora,
   CopyLoraBody,
   CreateDatasetBody,
   CreateJobBody,
@@ -325,9 +326,10 @@ export function trainingRoutes(deps: {
   /** Save one of the job's LoRAs into the models folder's loras/trained/<job>/. */
   r.post("/jobs/:name/loras", async (c) => {
     const { file } = await readJson(c, CopyLoraBody);
-    const copied = await jobs.copyToLoras(await jobs.find(c.req.param("name")), file);
-    if (!copied) throw new HttpError(409, `${file} is already in your LoRAs.`, "exists");
-    return c.json({ ok: true });
+    const saved = await jobs.copyToLoras(await jobs.find(c.req.param("name")), file);
+    if (!saved) throw new HttpError(409, `${file} is already in your LoRAs.`, "exists");
+    const body: CopiedLora = { file: saved };
+    return c.json(body);
   });
 
   r.post("/jobs/:name/reveal", async (c) => {

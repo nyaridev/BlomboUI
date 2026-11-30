@@ -5,21 +5,16 @@
  */
 import {
   type EveryUnit,
-  epochImageCount,
   imagesPerStep,
   type JobStatus,
+  jobEpochImages,
   type TrainingJob,
   trainSteps,
 } from "@shared/training";
 
 /** Images one epoch goes through. `flipX`: the concept's mirroring, for parts without settings. */
-export function epochImages(job: TrainingJob, flipX: boolean | undefined): number {
-  return epochImageCount(
-    // A part without settings of its own (a folder made by hand) mirrors as the concept says.
-    job.parts.map((p) => ({ ...p, settings: p.own || p.dataset ? p.settings : null })),
-    flipX,
-  );
-}
+export const epochImages = (job: TrainingJob, flipX: boolean | undefined): number =>
+  jobEpochImages(job.parts, flipX);
 
 /** The steps the job trains: its epochs in steps when it trains epochs (trainSteps). */
 export const jobSteps = (job: TrainingJob, flipX: boolean | undefined): number =>

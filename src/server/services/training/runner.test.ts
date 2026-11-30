@@ -648,6 +648,48 @@ describe("training jobs", () => {
     );
   });
 
+  it("restarts a stopped job from step 0, its earlier run in the trash", async () => {
+    const ref = await newJob("start_over", 100_000);
+    const r = makeRunner();
+    await r.runner.start(ref);
+    await r.until(ref.name, (j) => (j.progress?.step ?? 0) > 12);
+    await r.runner.stop(ref);
+    await r.until(ref.name, (j) => j.job.status === "stopped");
+    const made = (await fs.readdir(path.join(ref.dir, "output"))).sort();
+    const saved = made.find((f) => /_\d{9}\.safetensors$/.test(f)) ?? "";
+    expect(saved).not.toBe("");
+    await jobs.patch(ref.dir, { savedLoras: { [saved]: "kept" } });
+
+    // A start that's refused leaves the run where it is.
+    const first = await jobs.read(ref.dir);
+    await jobs.patch(ref.dir, {
+      baseModel: { kind: "hf", repo: "org/gated", textEncoder: null, vae: null },
+    });
+    await expect(r.runner.start(ref, { restart: true })).rejects.toThrow(/gated/);
+    expect((await fs.readdir(path.join(ref.dir, "output"))).sort()).toEqual(made);
+    await jobs.patch(ref.dir, {
+      baseModel: first.baseModel,
+      settings: { ...first.settings, steps: 40 },
+    });
+
+    await r.runner.start(ref, { restart: true });
+    await r.until(ref.name, (j) => j.job.status === "done");
+    const again = await jobs.read(ref.dir);
+    expect(again.savedLoras).toEqual({});
+    expect(again.startedAt).not.toBe(first.startedAt);
+    const trash = path.join(tmp, "profile", "trash", "training", ref.name);
+    const [run, ...more] = await fs.readdir(trash);
+    expect(run).toMatch(/^run \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/);
+    expect(more).toEqual([]);
+    expect((await fs.readdir(path.join(trash, run ?? "", "output"))).sort()).toEqual(made);
+    expect(await fs.readdir(path.join(trash, run ?? "", "logs"))).toContain("log.txt");
+    // The job's own log has the new run only, and it began at step 0.
+    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8");
+    expect(log.match(/BlomboUI starts/g)).toHaveLength(1);
+    expect(log).toContain("fake trainer: start_over, steps 0/40");
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual(["alex_50", "steve_100"]);
+  }, 30_000);
+
   it("stops a run, and a restarted BlomboUI picks a running job up again", async () => {
     const stopping = await newJob("stop_me", 100_000);
     const first = makeRunner();

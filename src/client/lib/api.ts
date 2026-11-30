@@ -632,6 +632,9 @@ export const api = {
   createTrainingJob: (body: CreateJobBody) => request<TrainingJob>("POST", "/training/jobs", body),
   startTrainingJob: (name: string) =>
     request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(name)}/start`),
+  /** Moves the job's earlier runs (LoRAs, samples, curves, log) to the trash, then starts it. */
+  restartTrainingJob: (name: string) =>
+    request<TrainingJob>("POST", `/training/jobs/${encodeURIComponent(name)}/restart`),
   /** `save`: a checkpoint first, then it stops (Continue picks up there). */
   stopTrainingJob: (name: string, save: boolean) =>
     request<{ ok: true }>("POST", `/training/jobs/${encodeURIComponent(name)}/stop`, { save }),

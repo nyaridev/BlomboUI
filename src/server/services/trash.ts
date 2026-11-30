@@ -234,7 +234,8 @@ export class TrashService {
         } else if (
           e.isDirectory() &&
           !e.name.startsWith("_") &&
-          // Without one it only holds parts removed from a job.
+          // Without one it only holds parts removed from a job, or its earlier runs (Restart
+          // training: `run <time>/`).
           (await exists(path.join(dir, e.name, "job.json")))
         ) {
           out.push(unit(e.name, { kind: "job", detail: "Training job" }));

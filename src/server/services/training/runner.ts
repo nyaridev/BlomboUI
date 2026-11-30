@@ -344,7 +344,8 @@ export class TrainingRunner extends Emitter<Events> {
   }
 
   /** Start a job now, or queue it behind the running one. */
-  async start(ref: JobRef): Promise<void> {
+  /** `restart`: the job's earlier runs go to the trash first, so it trains from step 0. */
+  async start(ref: JobRef, { restart = false } = {}): Promise<void> {
     if (this.holds(ref.name))
       throw new HttpError(409, `"${ref.name}" is already running or waiting.`, "busy");
     const { baseModel } = await this.opts.jobs.notDone(ref);
@@ -359,6 +360,8 @@ export class TrainingRunner extends Emitter<Events> {
       throw new HttpError(409, "Install the trainer first (Settings → Training).", "no_trainer");
     // Here, not at launch: a gated repo says so at once and never holds Generate.
     if (baseModel.kind === "hf") await this.opts.hub.checkAccess(baseModel.repo, ref.profileId);
+    // After the checks: a start that's refused leaves the last run where it is.
+    if (restart) await this.opts.jobs.clearRun(ref);
     const job = await this.opts.jobs.patch(ref.dir, { status: "queued", error: null });
     this.emitJob(ref, job, parts, null);
     this.queue.push(ref);

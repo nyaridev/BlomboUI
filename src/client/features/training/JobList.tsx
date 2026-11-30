@@ -3,7 +3,7 @@
  * running, waiting or failed, then Not started, Stopped and Done, each newest first; the named
  * ones fold away like the dataset list's groups): each row its cover, name, status, the steps it
  * trains (and what they come to in epochs, or how far a run got) and when it was made. Right-click a
- * row for Start / Continue or Stop, Open folder, Clone and Delete. Delete's question is
+ * row for Start / Continue, Restart or Stop, Open folder, Clone and Delete. Delete's question is
  * DeleteJobDialog, which the job panel's menu opens too.
  */
 import { Icon } from "@client/icons/Icon";
@@ -16,6 +16,7 @@ import { Fragment, useState } from "react";
 import { GroupHeader } from "./GroupHeader";
 import { queuePlace, revealJob, StatusBadge } from "./JobPanel";
 import { type JobGroup, jobDate, lengthText } from "./jobFacts";
+import { canRestart, RestartJobDialog } from "./RestartJobDialog";
 import { StopJobDialog, stopJob, stopNeedsQuestion } from "./StopJobDialog";
 import { useTrainingUi } from "./state";
 
@@ -46,6 +47,7 @@ export function JobList({
   const collapsed = useTrainingUi((s) => s.collapsed);
   const toggleGroup = useTrainingUi((s) => s.toggleGroup);
   const [stopping, setStopping] = useState<TrainingJob | null>(null);
+  const [restarting, setRestarting] = useState<TrainingJob | null>(null);
   const menu = (j: TrainingJob): MenuEntry[] => {
     const { status } = j.job;
     const held = status === "running" || status === "queued";
@@ -70,6 +72,18 @@ export function JobList({
               hint: images === 0 ? "It has no images" : undefined,
               onSelect: () => void act(() => api.startTrainingJob(j.name)),
             },
+            ...(canRestart(j)
+              ? [
+                  {
+                    id: "restart",
+                    label: "Restart training…",
+                    icon: "refresh",
+                    disabled: images === 0,
+                    hint: images === 0 ? "It has no images" : undefined,
+                    onSelect: () => setRestarting(j),
+                  } satisfies MenuEntry,
+                ]
+              : []),
           ];
     return [
       ...run,
@@ -164,6 +178,7 @@ export function JobList({
         ))}
       </ul>
       <StopJobDialog job={stopping} onClose={() => setStopping(null)} />
+      <RestartJobDialog job={restarting} onClose={() => setRestarting(null)} />
     </>
   );
 }

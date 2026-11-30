@@ -784,6 +784,39 @@ export class TrainingJobs {
   }
 
   /**
+   * Forget the job's runs, so it starts over (Restart training): output/ (LoRAs, optimizer
+   * state, samples) and logs/ (log, curves, config) move to the profile's trash as
+   * `trash/training/<job>/run <time>/`, and the job is as it was before its first start. Its
+   * dataset (with ai-toolkit's caches) and settings stay. The caller makes sure it isn't running
+   * or queued.
+   */
+  async clearRun(ref: JobRef): Promise<void> {
+    // The PC's own time, as the folder's name in the trash.
+    const now = new Date();
+    const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 19)
+      .replace("T", " ")
+      .replaceAll(":", "-");
+    const gone = await freePath(
+      path.join(this.profiles.dir(ref.profileId), "trash", "training", ref.name, `run ${stamp}`),
+    );
+    for (const sub of ["output", "logs"]) {
+      const dir = path.join(ref.dir, sub);
+      if (await exists(dir)) await movePath(dir, path.join(gone, sub));
+      await fs.mkdir(dir, { recursive: true });
+    }
+    await this.patch(ref.dir, {
+      status: "draft",
+      error: null,
+      startedAt: null,
+      finishedAt: null,
+      trainer: null,
+      savedLoras: {},
+    });
+  }
+
+  /**
    * Put a job back from the profile's trash (Settings → Trash) into the main training folder,
    * under the name its folder has there (the trash calls a second one "steve_v1 (2)"). Returns
    * its name.

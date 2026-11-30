@@ -172,6 +172,13 @@ export function trainingRoutes(deps: {
     return c.json(await describe(ref), 202);
   });
 
+  /** Start over: the job's earlier runs move to the profile's trash, then it starts. */
+  r.post("/jobs/:name/restart", async (c) => {
+    const ref = await jobs.find(c.req.param("name"));
+    await runner.start(ref, { restart: true });
+    return c.json(await describe(ref), 202);
+  });
+
   r.post("/jobs/:name/stop", async (c) => {
     const ref = await jobs.find(c.req.param("name"));
     await runner.stop(ref, await readJson(c, StopJobBody));

@@ -1,5 +1,5 @@
 /**
- * One training job: its state and progress, Start / Stop / Save now / Sample now, Clone and
+ * One training job: its state and progress, Start / Stop / Restart / Save now / Sample now, Clone and
  * Delete, and tabs: Training (a dashboard, JobOverview: its numbers, its datasets as cards and its
  * settings; the picked part's settings for this job on the right: JobPartSettings), Results (how
  * samples are made, then the samples: ResultsTab),
@@ -32,6 +32,7 @@ import { CurvesTab } from "./CurvesTab";
 import { JobOverview } from "./JobOverview";
 import { JobPartSettings } from "./JobPartSettings";
 import { LogTab } from "./LogTab";
+import { canRestart, RestartJobDialog } from "./RestartJobDialog";
 import { ResultsTab } from "./ResultsTab";
 import { StopJobDialog, stopNeedsQuestion } from "./StopJobDialog";
 import { type JobTab, useTrainingUi } from "./state";
@@ -93,6 +94,7 @@ export function JobPanel({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [stopping, setStopping] = useState<TrainingJob | null>(null);
+  const [restarting, setRestarting] = useState<TrainingJob | null>(null);
   const tab = useTrainingUi((s) => s.jobTabs[job.name] ?? "training");
   const setJobTab = useTrainingUi((s) => s.setJobTab);
   const setTab = (t: JobTab) => setJobTab(job.name, t);
@@ -178,17 +180,30 @@ export function JobPanel({
                 {p?.stopping === "save" ? "Stop now" : "Stop"}
               </Button>
             ) : status !== "done" ? (
-              // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume).
-              <Button
-                size="sm"
-                variant="primary"
-                icon="play"
-                loading={busy === "start"}
-                disabled={images === 0}
-                onClick={() => void act("start", () => api.startTrainingJob(job.name))}
-              >
-                {job.job.startedAt ? "Continue training" : "Start training"}
-              </Button>
+              // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume),
+              // or starts over (RestartJobDialog).
+              <>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon="play"
+                  loading={busy === "start"}
+                  disabled={images === 0}
+                  onClick={() => void act("start", () => api.startTrainingJob(job.name))}
+                >
+                  {job.job.startedAt ? "Continue training" : "Start training"}
+                </Button>
+                {canRestart(job) ? (
+                  <Button
+                    size="sm"
+                    icon="refresh"
+                    disabled={images === 0}
+                    onClick={() => setRestarting(job)}
+                  >
+                    Restart training
+                  </Button>
+                ) : null}
+              </>
             ) : null}
             <Button
               size="sm"
@@ -292,6 +307,7 @@ export function JobPanel({
         </aside>
       ) : null}
       <StopJobDialog job={stopping} onClose={() => setStopping(null)} />
+      <RestartJobDialog job={restarting} onClose={() => setRestarting(null)} />
     </div>
   );
 }

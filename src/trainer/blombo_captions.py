@@ -98,12 +98,14 @@ def recase(tag, modes, rand):
     return "".join(c.upper() if rand.random() < 0.5 else c.lower() for c in tag)
 
 
-def change_caption(text, options, rand, trigger=None, matcher=None):
+def change_caption(text, options, rand, trigger=None, matcher=None, once=False):
     """The caption for one step. `options` is the dataset entry's `blombo_text` (config.ts);
     `rand` a random.Random-like source; `matcher` a cached special_matcher. With nothing to do it
-    comes back untouched: splitting and joining again would change a written caption's spacing."""
+    comes back untouched: splitting and joining again would change a written caption's spacing.
+    `once`: the caption is encoded one time for the whole run (cached captions), so no tag is
+    dropped: it would stay dropped (ai-toolkit skips its own token dropout the same way)."""
     shuffle = options.get("shuffle", False)
-    dropout = float(options.get("dropout", 0) or 0)
+    dropout = 0 if once else float(options.get("dropout", 0) or 0)
     lowercase = options.get("lowercase", False)
     caps = float(options.get("caps", 0) or 0)
     modes = [m for m in options.get("caps_modes", CAPS_MODES) if m in CAPS_MODES]
@@ -168,6 +170,11 @@ def _self_check():
     every = {"dropout": 1, "dropout_mode": "random", "keep": 1}
     assert change_caption(caption, every, Fixed(0.5)) == "mychar"
     assert change_caption(caption, {**every, "dropout": 0.4}, Fixed(0.5)) == caption
+    # Encoded once (cached captions): nothing dropped, still shuffled.
+    assert change_caption(caption, every, Fixed(0.5), once=True) == caption
+    assert change_caption(caption, {**every, "shuffle": True}, Fixed(0.5), once=True) == (
+        "mychar, outdoors, red hair, smiling"
+    )
     # Weighted: chances 0.2, 0.4, 0.6 for the three after the kept one; a draw of 0.5 drops the last.
     weighted = {"dropout": 0.6, "dropout_mode": "weighted", "keep": 1}
     assert change_caption(caption, weighted, Fixed(0.5)) == "mychar, smiling, red hair"

@@ -21,8 +21,8 @@ import {
   BETAS_OPTIMIZERS,
   cachesLatents,
   type DatasetSettings,
+  epochCounts,
   epochImageCount,
-  epochRepeats,
   everySteps,
   type JobSettings,
   type Optimizer,
@@ -68,9 +68,11 @@ const textChanges = (s: DatasetSettings) =>
  * the job's own). The
  * random image changes are albumentations transforms (ai-toolkit's `augmentations`), applied as
  * each image loads; they turn off latent caching for that dataset, which Blombo doesn't use.
+ * `extra`: images listed once more past the whole repeats (`epochCounts`), added by BlomboUI's
+ * patch (`blombo_extra`, src/trainer/blombo_extra.py).
  */
 export function datasetEntry(
-  part: { path: string; repeats: number; settings?: DatasetSettings },
+  part: { path: string; repeats: number; extra?: number; settings?: DatasetSettings },
   concept: Pick<TrainingConcept, "captionDropout" | "flipX">,
   resolution: number,
 ): Json {
@@ -83,6 +85,7 @@ export function datasetEntry(
     // The job's, always: a dataset's minimum size only leaves images out (copyInto).
     resolution: [resolution],
     num_repeats: part.repeats,
+    ...(part.extra ? { blombo_extra: part.extra } : {}),
   };
   if (!s) return entry;
   const augmentations: Json[] = [];
@@ -175,7 +178,7 @@ export interface ConfigInput {
   concept: TrainingConcept;
   /**
    * Absolute dataset part folders, their repeats, image counts (for parts balanced by samples:
-   * `epochRepeats`) and, for library parts, their settings.
+   * `epochCounts`) and, for library parts, their settings.
    */
   parts: Array<{ path: string; repeats: number; images?: number; settings?: DatasetSettings }>;
   jobDir: string;
@@ -359,9 +362,9 @@ export function buildAitkConfig({
   startLora = null,
 }: ConfigInput) {
   const s = job.settings;
-  const repeats = parts.some((p) => p.images === undefined)
-    ? parts.map((p) => p.repeats)
-    : epochRepeats(parts.map((p) => ({ ...p, images: p.images ?? 0 })));
+  const counts = parts.some((p) => p.images === undefined)
+    ? parts.map((p) => ({ repeats: p.repeats, extra: 0 }))
+    : epochCounts(parts.map((p) => ({ ...p, images: p.images ?? 0 })));
   // Save every / Sample every in epochs: the steps an epoch takes with these parts.
   const seen = parts.some((p) => p.images === undefined)
     ? 0
@@ -396,9 +399,7 @@ export function buildAitkConfig({
       ...(startLora ? { pretrained_lora_path: startLora } : {}),
     },
     save: { save_every: everySteps(s.saveEvery, s.saveEveryUnit, seen, s) },
-    datasets: parts.map((p, i) =>
-      datasetEntry({ ...p, repeats: repeats[i] ?? p.repeats }, concept, s.resolution),
-    ),
+    datasets: parts.map((p, i) => datasetEntry({ ...p, ...counts[i] }, concept, s.resolution)),
     train: {
       content_or_style: concept.contentOrStyle,
       batch_size: s.batchSize,

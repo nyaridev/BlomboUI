@@ -193,7 +193,7 @@ export const DatasetSettings = z.object({
   version: z.literal(1).default(1),
   /**
    * How a part counts per epoch (OneTrainer's balancing): every image `repeats` times, or
-   * `samples` images. ai-toolkit only repeats, so samples become repeats (`epochRepeats`).
+   * exactly `samples` of its images: whole repeats and the rest picked at random (`epochCounts`).
    */
   balance: z.enum(BALANCE_MODES).default("repeats"),
   /** A job part's repeats by default; the part's folder name keeps the job's own. */
@@ -308,14 +308,16 @@ export const cachesLatents = (s: DatasetSettings): boolean =>
   !s.hue;
 
 /**
- * Each part's whole repeats for ai-toolkit, which can only list a dataset's images a whole number
- * of times. A part balanced by samples takes samples ÷ images; when one takes fewer than all its
- * images, every part's repeats grow by the same factor, so the shares stay as asked (an epoch
- * gets longer, which a run counted in steps doesn't mind). Rounded, so shares are close, not exact.
+ * What each part's entry lists per epoch: all its images `repeats` times, then `extra` more of
+ * them, picked at random when the run starts (ai-toolkit lists a dataset's images a whole number
+ * of times; the rest is BlomboUI's patch, `blombo_extra`). A part balanced by samples lists
+ * exactly its samples: 150 of 35 images is 4 repeats and 10 more. When one takes fewer than all
+ * its images, every part's count grows by the same factor, so the shares stay as asked (an epoch
+ * gets longer, which a run counted in steps doesn't mind).
  */
-export function epochRepeats(
+export function epochCounts(
   parts: Array<{ images: number; repeats: number; settings?: DatasetSettings | null }>,
-): number[] {
+): Array<{ repeats: number; extra: number }> {
   const wanted = parts.map((p) =>
     p.settings?.balance === "samples" && p.images > 0 ? p.settings.samples : p.images * p.repeats,
   );
@@ -323,31 +325,34 @@ export function epochRepeats(
     1,
     ...parts.map((p, i) => (p.images > 0 ? p.images / (wanted[i] ?? 1) : 1)),
   );
-  return parts.map((p, i) =>
-    p.images > 0 ? Math.max(1, Math.round(((wanted[i] ?? 0) * scale) / p.images)) : p.repeats,
-  );
+  return parts.map((p, i) => {
+    if (p.images <= 0) return { repeats: p.repeats, extra: 0 };
+    // Never under one whole pass: the scale's rounding can land a hair below it.
+    const total = Math.max(p.images, Math.round((wanted[i] ?? 0) * scale));
+    const repeats = Math.floor(total / p.images);
+    return { repeats, extra: total - repeats * p.images };
+  });
 }
 
 /**
- * Images one epoch goes through: each part's images times its repeats (`epochRepeats`), twice
- * when mirrored. A part without settings (a folder made by hand) mirrors as the concept says.
+ * Images one epoch goes through: what each part lists (`epochCounts`), twice when mirrored. A
+ * part without settings (a folder made by hand) mirrors as the concept says.
  */
 export function epochImageCount(
   parts: Array<{ images: number; repeats: number; settings?: DatasetSettings | null }>,
   flipX: boolean | undefined,
 ): number {
-  const repeats = epochRepeats(parts);
-  const training = parts.reduce(
-    (n, p, i) =>
-      p.settings?.regularization
-        ? n
-        : n +
-          p.images *
-            (repeats[i] ?? p.repeats) *
-            ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1) *
-            (p.settings?.flipCopies ? 2 : 1),
-    0,
-  );
+  const counts = epochCounts(parts);
+  const training = parts.reduce((n, p, i) => {
+    if (p.settings?.regularization) return n;
+    const { repeats, extra } = counts[i] ?? { repeats: p.repeats, extra: 0 };
+    return (
+      n +
+      (p.images * repeats + extra) *
+        ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1) *
+        (p.settings?.flipCopies ? 2 : 1)
+    );
+  }, 0);
   // With regularization parts every other step is one of theirs, so an epoch takes twice the steps.
   return parts.some((p) => p.settings?.regularization && p.images > 0) ? training * 2 : training;
 }

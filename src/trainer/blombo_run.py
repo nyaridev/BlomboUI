@@ -11,6 +11,8 @@ Runs ai-toolkit's own run.py unchanged, with these patches:
   is pointed at the job's name.
 - A dataset's text augmentation is OneTrainer's (blombo_captions.py): DatasetConfig keeps the
   entry's `blombo_text`, and a caption from a dataset that has it is made by change_caption.
+- A dataset lists some of its images once more past its whole repeats (blombo_extra.py):
+  DatasetConfig keeps the entry's `blombo_extra`, and the dataset's file list gets that many.
 
 Each patch is applied when its module is first imported, never earlier: run.py sets things up
 before torch loads. They're installed in every process this file starts, the dataloader's
@@ -18,8 +20,8 @@ workers too: Windows spawns them, and a spawned worker runs the parent's main sc
 before it loads the dataset, so run.py's main() is called from here and this file stays that
 script. If a newer ai-toolkit changed what a patch hooks into, the run goes on without it and
 the log says so: the curve log stays in the output folder (BlomboUI looks there too), Continue
-training starts over, or captions are changed as ai-toolkit does it (comma tags, every tag
-shuffled, one dropout rate).
+training starts over, captions are changed as ai-toolkit does it (comma tags, every tag
+shuffled, one dropout rate), or a dataset lists its whole repeats only.
 """
 
 import importlib.abc
@@ -30,6 +32,7 @@ import runpy
 import sys
 
 from blombo_captions import change_caption, special_matcher, special_tags
+from blombo_extra import extra_items
 
 
 class PatchOnImport(importlib.abc.MetaPathFinder):
@@ -83,13 +86,14 @@ def resume_by_job_name(module):
     cls.get_latest_save_path = get_latest_save_path
 
 
-def keep_text_options(module):
+def keep_blombo_options(module):
     cls = module.DatasetConfig
     original = cls.__init__
 
     def init(self, **kwargs):
         original(self, **kwargs)
         self.blombo_text = kwargs.get("blombo_text")
+        self.blombo_extra = kwargs.get("blombo_extra", 0)
 
     cls.__init__ = init
 
@@ -140,6 +144,27 @@ def change_captions(module):
     cls.get_caption = get_caption
 
 
+def add_extra_images(module):
+    """A dataset with `blombo_extra` lists that many of its images once more (extra_items)."""
+    cls = module.AiToolkitDataset
+    original = cls._scan_source
+
+    def _scan_source(self, dataset_config, *args, **kwargs):
+        before = len(self.file_list)
+        result = original(self, dataset_config, *args, **kwargs)
+        count = getattr(dataset_config, "blombo_extra", 0)
+        if count:
+            try:  # the run goes on with the whole repeats
+                extra = extra_items(self.file_list[before:], count, random)
+                self.file_list.extend(extra)
+                print(f"  -  BlomboUI: {len(extra)} of them once more", flush=True)
+            except Exception as error:  # noqa: BLE001
+                print(f"BlomboUI: this dataset lists its whole repeats only ({error}).", flush=True)
+        return result
+
+    cls._scan_source = _scan_source
+
+
 def install():
     if os.environ.get("BLOMBO_LOSS_LOG"):
         sys.meta_path.insert(
@@ -162,8 +187,16 @@ def install():
         0,
         PatchOnImport(
             "toolkit.config_modules",
-            keep_text_options,
-            "captions are changed as ai-toolkit does it",
+            keep_blombo_options,
+            "captions are changed as ai-toolkit does it, and datasets list their whole repeats only",
+        ),
+    )
+    sys.meta_path.insert(
+        0,
+        PatchOnImport(
+            "toolkit.data_loader",
+            add_extra_images,
+            "datasets list their whole repeats only",
         ),
     )
     sys.meta_path.insert(

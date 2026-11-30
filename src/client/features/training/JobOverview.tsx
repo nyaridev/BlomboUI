@@ -339,7 +339,12 @@ function PartCard({
       <span className="flex flex-col gap-1 p-3">
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{part.name}</span>
-          <Badge tone={picked ? "accent" : "neutral"}>{part.repeats}× repeats</Badge>
+          <Badge tone={picked ? "accent" : "neutral"}>
+            {/* A folder made by hand has no settings of its own: its name's repeats count. */}
+            {(part.own || part.dataset) && part.settings.balance === "samples"
+              ? `${part.settings.samples.toLocaleString()} samples`
+              : `${part.repeats}× repeats`}
+          </Badge>
         </span>
         <span className="text-xs text-fg-3 tabular">
           {plural(part.images, "image")} · {part.captioned.toLocaleString()} captioned

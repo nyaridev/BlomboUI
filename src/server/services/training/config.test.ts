@@ -211,6 +211,50 @@ describe("buildAitkConfig", () => {
     expect(process.sample.sample_every).toBe(3);
   });
 
+  it("lists exactly a part's samples: whole repeats and the rest as blombo_extra", () => {
+    const preset = presets.find((p) => p.sources.includes("hf"));
+    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    if (!preset || !concept) throw new Error("no preset");
+    const job = TrainingJobFile.parse({
+      preset: preset.id,
+      baseModel: { kind: "hf", repo: preset.hfRepo },
+      settings: {
+        ...startSettings(preset, concept, {}, preset.tiers[0] ?? null),
+        batchSize: 1,
+        gradientAccumulation: null,
+        saveEvery: 1,
+        saveEveryUnit: "epochs",
+      },
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const config = buildAitkConfig({
+      name: "samples_v1",
+      job,
+      preset,
+      concept,
+      parts: [
+        {
+          path: `${jobDir}/dataset/steve_1`,
+          repeats: 1,
+          images: 35,
+          settings: DatasetSettings.parse({ balance: "samples", samples: 150 }),
+        },
+        { path: `${jobDir}/dataset/alex_4`, repeats: 4, images: 5 },
+      ],
+      jobDir,
+      controlDb: `${jobDir}/logs/control.db`,
+    });
+    const process = config.config.process[0] as {
+      save: { save_every: number };
+      datasets: Array<Record<string, unknown>>;
+    };
+    expect(process.datasets[0]).toMatchObject({ num_repeats: 4, blombo_extra: 10 });
+    expect(process.datasets[1]).toMatchObject({ num_repeats: 4 });
+    expect(process.datasets[1]).not.toHaveProperty("blombo_extra");
+    // 150 + 5 × 4 images an epoch.
+    expect(process.save.save_every).toBe(170);
+  });
+
   it("has the default concept, with ai-toolkit's own defaults", () => {
     expect(concepts.find((c) => c.id === DEFAULT_CONCEPT)).toMatchObject({
       contentOrStyle: "balanced",

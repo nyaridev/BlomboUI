@@ -3,8 +3,8 @@ import {
   cachesLatents,
   DatasetName,
   DatasetSettings,
+  epochCounts,
   epochImageCount,
-  epochRepeats,
   prepDatasetName,
   smallForTraining,
 } from "./training.ts";
@@ -19,32 +19,51 @@ describe("prepDatasetName", () => {
   });
 });
 
-describe("epochRepeats", () => {
+describe("epochCounts", () => {
   const by = (balance: "repeats" | "samples", samples = 100) =>
     DatasetSettings.parse({ balance, samples });
+  const whole = (repeats: number) => ({ repeats, extra: 0 });
 
   it("keeps repeats as they are, and turns samples into repeats", () => {
-    expect(epochRepeats([{ images: 10, repeats: 5 }])).toEqual([5]);
+    expect(epochCounts([{ images: 10, repeats: 5 }])).toEqual([whole(5)]);
     expect(
-      epochRepeats([
+      epochCounts([
         { images: 10, repeats: 5, settings: by("repeats") },
         { images: 20, repeats: 1, settings: by("samples", 60) },
       ]),
-    ).toEqual([5, 3]);
+    ).toEqual([whole(5), whole(3)]);
+  });
+
+  it("lists exactly the samples: whole repeats, then the rest", () => {
+    const part = { images: 35, repeats: 1, settings: by("samples", 150) };
+    expect(epochCounts([part])).toEqual([{ repeats: 4, extra: 10 }]);
+    expect(epochImageCount([part], false)).toBe(150);
+    // Mirrored copies of the extra ones too.
+    const mirrored = { ...part, settings: { ...part.settings, mirrorCopies: true } };
+    expect(epochImageCount([mirrored], false)).toBe(300);
   });
 
   it("scales every part up when one takes fewer than all its images, keeping the shares", () => {
     // 20 of 100 against 10 images × 10: 20 to 100, so 1 to 5.
-    const [a, b] = epochRepeats([
-      { images: 100, repeats: 1, settings: by("samples", 20) },
-      { images: 10, repeats: 10 },
-    ]);
-    expect(a).toBe(1);
-    expect(((b ?? 0) * 10) / ((a ?? 0) * 100)).toBe(5);
+    expect(
+      epochCounts([
+        { images: 100, repeats: 1, settings: by("samples", 20) },
+        { images: 10, repeats: 10 },
+      ]),
+    ).toEqual([whole(1), whole(50)]);
+    // 30 of 100 is 10 to 3: a part balanced by repeats gets the rest of its share too (333).
+    expect(
+      epochCounts([
+        { images: 100, repeats: 1, settings: by("samples", 30) },
+        { images: 10, repeats: 10 },
+      ]),
+    ).toEqual([whole(1), { repeats: 33, extra: 3 }]);
   });
 
   it("leaves an empty part alone", () => {
-    expect(epochRepeats([{ images: 0, repeats: 3, settings: by("samples", 5) }])).toEqual([3]);
+    expect(epochCounts([{ images: 0, repeats: 3, settings: by("samples", 5) }])).toEqual([
+      whole(3),
+    ]);
   });
 });
 

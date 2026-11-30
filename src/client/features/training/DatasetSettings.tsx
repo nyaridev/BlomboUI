@@ -240,7 +240,7 @@ export function DatasetSettingsForm({
           <Row
             label="Samples"
             reset={undo("Samples", "samples")}
-            tip="How many of its images an epoch takes. ai-toolkit only repeats, so a job turns this into repeats, and when it's fewer than all the images, repeats every part more to keep the shares."
+            tip="How many of its images an epoch takes: every image the same number of times, and the rest picked at random when the job starts. When it's fewer than all the images, every part is repeated more to keep the shares."
             note={
               images
                 ? s.samples < images

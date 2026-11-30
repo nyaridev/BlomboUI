@@ -123,7 +123,8 @@ src/
 │                     grid (labeled script grids, sharp)
 ├── trainer/      blombo_run.py: starts ai-toolkit's run.py with the curve log in the job's logs/,
 │                 resume finding the job's checkpoints in output/ and captions made by
-│                 blombo_captions.py (OneTrainer's tag dropout, shuffle and capitalization) (ADR-0023)
+│                 blombo_captions.py (OneTrainer's tag dropout, shuffle and capitalization); blombo_extra.py: a
+│                 dataset's images past its whole repeats (a part's exact samples) (ADR-0023)
 ├── client/       React 19 · Vite 8 · Tailwind 4 · TanStack Router/Query · Zustand · Motion ·
 │   │             Floating UI · CodeMirror 6
 │   ├── app/          router · Shell (keep-alive views) · header/ · theme · commands (actions the

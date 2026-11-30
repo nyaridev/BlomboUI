@@ -50,8 +50,10 @@ export function GetBaseModelDialog({
     ? downloads.filter((d) => d.state === "done" && parts.data.some((p) => ofPart(d, p))).length
     : 0;
   useEffect(() => {
-    if (finished)
-      void queryClient.invalidateQueries({ queryKey: qk.trainingParts(profileId, preset.id) });
+    if (!finished) return;
+    void queryClient.invalidateQueries({ queryKey: qk.trainingParts(profileId, preset.id) });
+    // A job's file that was gone may be back: the Model card's red comes from the overview.
+    void queryClient.invalidateQueries({ queryKey: qk.training(profileId), exact: true });
   }, [finished, profileId, preset.id]);
 
   // A model's Use it also takes its text encoder and VAE when they're here: unpicked, ai-toolkit

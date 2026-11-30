@@ -63,9 +63,18 @@ const TYPE_KINDS: Partial<Record<string, ModelKind>> = {
   Detection: "ultralytics",
 };
 
-/** The models folder a Civitai type downloads into, or null when Blombo can't place it. */
-export function civitaiKind(type: string): ModelKind | null {
-  return TYPE_KINDS[type] ?? null;
+/** A file's own Civitai type, where it names a folder: a "Checkpoint" of a diffusion model. */
+const FILE_KINDS: Partial<Record<string, ModelKind>> = {
+  "Diffusion Model": "diffusion_models",
+  VAE: "vae",
+};
+
+/**
+ * The models folder a Civitai type downloads into, or null when Blombo can't place it. The
+ * file's own type wins when it names a folder (Civitai lists diffusion models as checkpoints).
+ */
+export function civitaiKind(type: string, fileType?: string): ModelKind | null {
+  return FILE_KINDS[fileType ?? ""] ?? TYPE_KINDS[type] ?? null;
 }
 
 /** Civitai's own model sorts, as its site lists them. */

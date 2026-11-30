@@ -46,6 +46,10 @@ describe("civitai helpers", () => {
     expect(civitaiKind("LoCon")).toBe("loras");
     expect(civitaiKind("TextualInversion")).toBe("embeddings");
     expect(civitaiKind("Workflows")).toBeNull();
+    // Civitai lists a diffusion model as a checkpoint; its file says what it is.
+    expect(civitaiKind("Checkpoint", "Model")).toBe("checkpoints");
+    expect(civitaiKind("Checkpoint", "Diffusion Model")).toBe("diffusion_models");
+    expect(civitaiKind("Checkpoint", "VAE")).toBe("vae");
     expect(compactCount(12_400)).toBe("12.4k");
     expect(compactCount(1_234_567)).toBe("1.2M");
     expect(compactCount(999)).toBe("999");

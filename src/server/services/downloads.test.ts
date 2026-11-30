@@ -57,6 +57,15 @@ describe("Civitai downloads", () => {
     });
   });
 
+  it("plans a file into the folder its own type names", async () => {
+    // Model 1004 is a Checkpoint; its newest version also has a VAE file.
+    const body = { source: "civitai", modelId: 1004, versionId: 10041 } as const;
+    expect((await q().plan(body)).kindFolder).toBe("checkpoints");
+    expect((await q().plan({ ...body, fileId: 100412 })).kindFolder).toBe("vae");
+    // The download pop-up's pick still wins.
+    expect((await q().plan({ ...body, fileId: 100412, kind: "loras" })).kindFolder).toBe("loras");
+  });
+
   it("downloads, checks the hash, saves sidecars and marks the model installed", async () => {
     const d = await q().enqueue({ source: "civitai", modelId: 1001, versionId: 10011 });
     // The author's new prefix is kept for their next downloads.

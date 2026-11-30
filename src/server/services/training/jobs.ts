@@ -109,6 +109,9 @@ export interface JobRef {
   profileId: string;
 }
 
+/** A model's Hugging Face repo as a base model, with ai-toolkit's own text encoder and VAE. */
+const hfBase = (repo: string): BaseModel => ({ kind: "hf", repo, textEncoder: null, vae: null });
+
 /** Character and concept LoRAs need a trigger word. */
 function triggerProblem(concept: TrainingConcept, triggerWord: string): void {
   if (concept.triggerRequired && !triggerWord)
@@ -518,18 +521,12 @@ export class TrainingJobs {
     const same = preset.id === job.preset;
     const picked = body.baseModel ? await this.resolveBase(body.baseModel, preset) : null;
     const chosen =
-      picked?.kind === "local" && same && job.baseModel.kind === "local"
-        ? {
-            ...picked,
-            textEncoder: picked.textEncoder ?? job.baseModel.textEncoder,
-            vae: picked.vae ?? job.baseModel.vae,
-          }
-        : (picked ??
-          (same
-            ? job.baseModel
-            : preset.hfRepo && preset.sources.includes("hf")
-              ? { kind: "hf" as const, repo: preset.hfRepo }
-              : null));
+      picked ??
+      (same
+        ? job.baseModel
+        : preset.hfRepo && preset.sources.includes("hf")
+          ? hfBase(preset.hfRepo)
+          : null);
     if (!chosen) throw new HttpError(400, `Pick a base model for ${preset.label}.`, "base");
     if (!preset.sources.includes(chosen.kind))
       throw new HttpError(
@@ -537,32 +534,20 @@ export class TrainingJobs {
         `${preset.label} can't train from that kind of base model.`,
         "source",
       );
-    if (chosen.kind !== "local" && (body.textEncoder || body.vae))
-      throw new HttpError(
-        400,
-        "Pick a base model file first: a Hugging Face base model brings its own text encoder and VAE.",
-        "base",
-      );
-    // Its text encoder and VAE on their own: null is ai-toolkit's, left out keeps the one it has.
-    const own = async (
-      pick: LocalFilePick | null | undefined,
-      takes: boolean,
-      kept: string | null,
-      what: string,
-    ) => (pick === undefined || !takes ? kept : pick ? await this.modelFilePath(pick, what) : null);
-    const baseModel =
-      chosen.kind === "local"
-        ? {
-            ...chosen,
-            textEncoder: await own(
-              body.textEncoder,
-              !!preset.pick.textEncoder,
-              chosen.textEncoder,
-              "text encoder",
-            ),
-            vae: await own(body.vae, !!preset.pick.vae, chosen.vae, "VAE"),
-          }
-        : chosen;
+    // Its text encoder and VAE are the job's own, whatever the base model is, where the loader
+    // takes one: a pick on its own (null is ai-toolkit's), else the one picked with the base
+    // model, else the job's (another model starts without).
+    const own = async (role: "textEncoder" | "vae", what: string) => {
+      const pick = body[role];
+      if (!preset.pick[role] || pick === null) return null;
+      if (pick) return this.modelFilePath(pick, what);
+      return picked?.[role] ?? (same ? job.baseModel[role] : null);
+    };
+    const baseModel = {
+      ...chosen,
+      textEncoder: await own("textEncoder", "text encoder"),
+      vae: await own("vae", "VAE"),
+    };
     const swapped =
       !same || (tier?.id ?? null) !== job.tier || concept.id !== job.concept || !!body.settings;
     const settings = swapped
@@ -654,10 +639,13 @@ export class TrainingJobs {
     return abs;
   }
 
-  /** A local base model's files that aren't on disk any more (deleted, moved or renamed). */
+  /** A job's model files that aren't on disk any more (deleted, moved or renamed). */
   async missingBase({ baseModel }: Pick<TrainingJobFile, "baseModel">): Promise<ModelRole[]> {
-    if (baseModel.kind !== "local") return [];
-    const files = { model: baseModel.path, textEncoder: baseModel.textEncoder, vae: baseModel.vae };
+    const files = {
+      model: baseModel.kind === "local" ? baseModel.path : null,
+      textEncoder: baseModel.textEncoder,
+      vae: baseModel.vae,
+    };
     const gone: ModelRole[] = [];
     for (const role of MODEL_ROLES) {
       const file = files[role];
@@ -668,7 +656,7 @@ export class TrainingJobs {
 
   /** A picked local model's file in the profile's models folders, as a path job.json keeps. */
   private async resolveBase(pick: BaseModelPick, preset: TrainingPreset): Promise<BaseModel> {
-    if (pick.kind === "hf") return pick;
+    if (pick.kind === "hf") return hfBase(pick.repo);
     const id = this.profiles.active;
     const folders = id ? (await this.profiles.get(id)).folders.models : [];
     const resolve = (file: LocalFilePick, what: string) => this.modelFile(folders, file, what);
@@ -709,7 +697,7 @@ export class TrainingJobs {
       : from?.preset === preset.id
         ? from.baseModel
         : preset.hfRepo && preset.sources.includes("hf")
-          ? { kind: "hf" as const, repo: preset.hfRepo }
+          ? hfBase(preset.hfRepo)
           : null;
     if (!baseModel) throw new HttpError(400, `Pick a base model for ${preset.label}.`, "base");
     if (!preset.sources.includes(baseModel.kind))

@@ -4,9 +4,10 @@
  * model, tier or type replaces the settings with that preset's (the samples stay), after any
  * settings save still waiting (`flushSaves`). Base model is a file from the models folders, or the
  * model's Hugging Face repo, which a new job and a new model start from; Get base model
- * (GetBaseModelDialog) downloads the model's files and uses the ones that are here. A file takes
- * a text encoder and a VAE from the models folders where the model has them, else ai-toolkit's
- * own. A job that has trained keeps all of it (its checkpoints belong to the model); its trigger
+ * (GetBaseModelDialog) downloads the model's files and uses the ones that are here. Text encoder
+ * and VAE are rows of their own where the model's loader takes a file (`pick`), with either base
+ * model: a file from the models folders, else the default (the checkpoint's, or the one ai-toolkit
+ * downloads). A job that has trained keeps all of it (its checkpoints belong to the model); its trigger
  * word can still change. A file that isn't on disk any more (the overview's `missing`), or a base
  * model of a kind the model can't train from, shows red until the job is done.
  */
@@ -159,46 +160,44 @@ export function JobModelCard({
           </Button>
         </span>
       </Row>
-      {local
-        ? (["textEncoder", "vae"] as const).map((role) =>
-            preset?.pick[role] ? (
-              <Row
-                key={role}
-                label={PICKS[role]}
-                tip={
-                  gone.includes(role)
-                    ? `File not found: ${local[role]}`
-                    : (lock ?? local[role] ?? "")
-                }
+      {(["textEncoder", "vae"] as const).map((role) =>
+        preset?.pick[role] ? (
+          <Row
+            key={role}
+            label={PICKS[role]}
+            tip={
+              gone.includes(role)
+                ? `File not found: ${baseModel[role]}`
+                : (lock ?? baseModel[role] ?? "")
+            }
+          >
+            <span className="flex min-w-0 items-center gap-1">
+              {baseModel[role] ? (
+                <IconButton
+                  icon="x"
+                  size="xs"
+                  label={`Use the default ${PICKS[role].toLowerCase()}`}
+                  disabled={!!lock || busy}
+                  onClick={() => void swap({ [role]: null })}
+                />
+              ) : null}
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!!lock || busy}
+                invalid={gone.includes(role)}
+                icon={gone.includes(role) ? "errors" : undefined}
+                onClick={() => setPicking(role)}
+                className="w-52 justify-start font-mono text-xs"
               >
-                <span className="flex min-w-0 items-center gap-1">
-                  {local[role] ? (
-                    <IconButton
-                      icon="x"
-                      size="xs"
-                      label={`Use ai-toolkit's own ${PICKS[role].toLowerCase()}`}
-                      disabled={!!lock || busy}
-                      onClick={() => void swap({ [role]: null })}
-                    />
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!!lock || busy}
-                    invalid={gone.includes(role)}
-                    icon={gone.includes(role) ? "errors" : undefined}
-                    onClick={() => setPicking(role)}
-                    className="w-52 justify-start font-mono text-xs"
-                  >
-                    <span className="truncate">
-                      {local[role] ? fileName(local[role]) : "ai-toolkit's own"}
-                    </span>
-                  </Button>
+                <span className="truncate">
+                  {baseModel[role] ? fileName(baseModel[role]) : "Default"}
                 </span>
-              </Row>
-            ) : null,
-          )
-        : null}
+              </Button>
+            </span>
+          </Row>
+        ) : null,
+      )}
       <Row label="Trigger word" tip={concept?.triggerRequired ? "Required for this type" : ""}>
         <TriggerField
           job={job}

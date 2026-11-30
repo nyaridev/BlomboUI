@@ -194,7 +194,7 @@ describe("training jobs", () => {
     ]);
     // Onto another model: that model's repo, not the source's file.
     const other = await jobs.create({ name: "clone_me_v3", preset: "sdxl", cloneOf: source.name });
-    expect((await jobs.read(other.dir)).baseModel).toEqual({
+    expect((await jobs.read(other.dir)).baseModel).toMatchObject({
       kind: "hf",
       repo: (await jobs.preset("sdxl")).hfRepo,
     });
@@ -225,7 +225,7 @@ describe("training jobs", () => {
     await jobs.trash(ref);
   });
 
-  it("takes a text encoder and a VAE for a base model file, each on its own", async () => {
+  it("takes a text encoder and a VAE of its own, with either base model", async () => {
     const files = {
       model: "diffusion_models/moss.safetensors",
       textEncoder: "text_encoders/te.safetensors",
@@ -238,12 +238,17 @@ describe("training jobs", () => {
     const file = (id: string) => ({ root: "models", id });
     const ref = await jobs.create({ name: "files_v1", preset: "moss_image", concept: "style" });
     const same = { preset: "moss_image", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
-    // On the repo there's nothing to add one to.
-    await expect(
-      jobs.setModel(ref, { ...same, textEncoder: file(files.textEncoder) }),
-    ).rejects.toThrow(/Pick a base model file first/);
-    await jobs.setModel(ref, { ...same, baseModel: { kind: "local", ...file(files.model) } });
+    // On the repo too: the file is the job's, not the base model's.
     await jobs.setModel(ref, { ...same, textEncoder: file(files.textEncoder) });
+    const repo = (await jobs.preset("moss_image")).hfRepo;
+    expect((await jobs.read(ref.dir)).baseModel).toEqual({
+      kind: "hf",
+      repo,
+      textEncoder: path.join(modelsDir, files.textEncoder),
+      vae: null,
+    });
+    // A base model file picked after keeps it.
+    await jobs.setModel(ref, { ...same, baseModel: { kind: "local", ...file(files.model) } });
     await jobs.setModel(ref, { ...same, vae: file(files.vae) });
     expect((await jobs.read(ref.dir)).baseModel).toEqual({
       kind: "local",
@@ -251,9 +256,19 @@ describe("training jobs", () => {
       textEncoder: path.join(modelsDir, files.textEncoder),
       vae: path.join(modelsDir, files.vae),
     });
-    // Files deleted after they were picked are named, each on its own; a repo has none.
-    const hf = { baseModel: { kind: "hf" as const, repo: "OpenMOSS-Team/MOSS-Image-SFT" } };
-    expect(await jobs.missingBase(hf)).toEqual([]);
+    // Files deleted after they were picked are named, each on its own; a repo is never one.
+    const hf = (vae: string | null) => ({
+      baseModel: {
+        kind: "hf" as const,
+        repo: "OpenMOSS-Team/MOSS-Image-SFT",
+        textEncoder: null,
+        vae,
+      },
+    });
+    expect(await jobs.missingBase(hf(null))).toEqual([]);
+    expect(await jobs.missingBase(hf(path.join(modelsDir, "vae/never.safetensors")))).toEqual([
+      "vae",
+    ]);
     expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual([]);
     await fs.rename(path.join(modelsDir, files.vae), path.join(modelsDir, "vae/moved.safetensors"));
     expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual(["vae"]);
@@ -265,6 +280,19 @@ describe("training jobs", () => {
     expect((await jobs.read(ref.dir)).baseModel).toMatchObject({
       textEncoder: null,
       vae: path.join(modelsDir, files.vae),
+    });
+    // Back on the repo it stays; another model starts without, and takes none it has no use for.
+    await jobs.setModel(ref, { ...same, baseModel: { kind: "hf", repo: repo ?? "" } });
+    expect((await jobs.read(ref.dir)).baseModel).toMatchObject({
+      kind: "hf",
+      vae: path.join(modelsDir, files.vae),
+    });
+    await jobs.setModel(ref, { preset: "zimage", concept: "style", vae: file(files.vae) });
+    expect((await jobs.read(ref.dir)).baseModel).toEqual({
+      kind: "hf",
+      repo: (await jobs.preset("zimage")).hfRepo,
+      textEncoder: null,
+      vae: null,
     });
     await jobs.trash(ref);
   });

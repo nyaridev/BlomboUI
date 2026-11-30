@@ -2725,6 +2725,7 @@ exports[`buildAitkConfig > sd15 1`] = `
           "qtype_te": "qfloat8",
           "quantize": false,
           "quantize_te": false,
+          "vae_path": "C:/path/to/models/vae/vae.safetensors",
         },
         "name": "output",
         "network": {
@@ -2891,6 +2892,7 @@ exports[`buildAitkConfig > sd15 · concept 1`] = `
           "qtype_te": "qfloat8",
           "quantize": false,
           "quantize_te": false,
+          "vae_path": "C:/path/to/models/vae/vae.safetensors",
         },
         "name": "output",
         "network": {
@@ -3057,6 +3059,7 @@ exports[`buildAitkConfig > sd15 · style 1`] = `
           "qtype_te": "qfloat8",
           "quantize": false,
           "quantize_te": false,
+          "vae_path": "C:/path/to/models/vae/vae.safetensors",
         },
         "name": "output",
         "network": {

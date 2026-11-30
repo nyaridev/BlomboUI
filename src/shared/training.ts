@@ -383,18 +383,23 @@ export function prepDatasetName(name: string, taken: string[]): string {
 /** A Hugging Face repo id ("stable-diffusion-v1-5/stable-diffusion-v1-5"). */
 const HfRepo = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
 
+/**
+ * A text encoder and a VAE file of the job's own, where the preset's loader takes one (`pick`),
+ * whatever the base model is; null is ai-toolkit's own.
+ */
+const ownFiles = {
+  textEncoder: z.string().min(1).nullable().default(null),
+  vae: z.string().min(1).nullable().default(null),
+};
+
 export const BaseModel = z.discriminatedUnion("kind", [
   /**
    * A file from the models folders, passed to ai-toolkit as is: a checkpoint (SD 1.5, SDXL) or a
-   * diffusion model, with a text encoder and VAE file where the preset takes them (`pick`).
+   * diffusion model.
    */
-  z.object({
-    kind: z.literal("local"),
-    path: z.string().min(1),
-    textEncoder: z.string().min(1).nullable().default(null),
-    vae: z.string().min(1).nullable().default(null),
-  }),
-  z.object({ kind: z.literal("hf"), repo: HfRepo }),
+  z.object({ kind: z.literal("local"), path: z.string().min(1), ...ownFiles }),
+  /** The model's Hugging Face repo, which ai-toolkit downloads. */
+  z.object({ kind: z.literal("hf"), repo: HfRepo, ...ownFiles }),
 ]);
 export type BaseModel = z.infer<typeof BaseModel>;
 
@@ -436,7 +441,7 @@ export const TRAINER_ROOT = "@trainer";
 export const LocalFilePick = z.object({ root: z.string().min(1), id: z.string().min(1) });
 export type LocalFilePick = z.infer<typeof LocalFilePick>;
 
-/** A local base model's files: the model, and the text encoder and VAE picked beside it. */
+/** A job's model files: a local base model, and the text encoder and VAE picked for it. */
 export const MODEL_ROLES = ["model", "textEncoder", "vae"] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
@@ -869,8 +874,8 @@ export const JobModelBody = z.object({
    */
   baseModel: BaseModelPick.optional(),
   /**
-   * A local base model's text encoder and VAE on their own: null is ai-toolkit's own, left out
-   * keeps the job's.
+   * The job's text encoder and VAE on their own, with any base model: null is ai-toolkit's own,
+   * left out keeps the job's (another model starts without).
    */
   textEncoder: LocalFilePick.nullable().optional(),
   vae: LocalFilePick.nullable().optional(),
@@ -1183,7 +1188,7 @@ export const TrainingOverview = z.object({
   /** Each job's newest sample (a thumbnail URL), by job name; jobs without one are left out. */
   covers: z.record(z.string(), z.string()),
   /**
-   * Each job's local base model files that aren't on disk any more, by job name; jobs with none
+   * Each job's base model, text encoder and VAE files that aren't on disk any more, by job name; jobs with none
    * are left out. Beside the jobs, not in them: a job also arrives over the bus and as a save's
    * answer, and this is only looked up when the list is read.
    */

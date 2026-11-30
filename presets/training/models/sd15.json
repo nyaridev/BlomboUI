@@ -6,7 +6,7 @@
   "baseModels": ["SD 1.4", "SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"],
   "sources": ["local", "hf"],
   "hfRepo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
-  "pick": { "kind": "checkpoints" },
+  "pick": { "kind": "checkpoints", "vae": "vae_path" },
   "parts": [
     {
       "to": "models",

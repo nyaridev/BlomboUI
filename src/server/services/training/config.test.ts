@@ -101,6 +101,38 @@ describe("buildAitkConfig", () => {
     expect(config).toMatchSnapshot();
   });
 
+  it("sends a text encoder and VAE file with the model's repo too", () => {
+    const preset = presets.find((p) => p.id === "moss_image");
+    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+    if (!preset || !concept) throw new Error("no preset");
+    const job = TrainingJobFile.parse({
+      preset: preset.id,
+      baseModel: {
+        kind: "hf",
+        repo: preset.hfRepo,
+        textEncoder: "C:/path/to/models/text_encoders/te.safetensors",
+        vae: "C:/path/to/models/vae/vae.safetensors",
+      },
+      triggerWord: "blmb",
+      settings: startSettings(preset, concept, {}, preset.tiers[0] ?? null),
+      createdAt: "2026-11-30T00:00:00.000Z",
+    });
+    const config = buildAitkConfig({
+      name: "own_files_v1",
+      job,
+      preset,
+      concept,
+      parts: [{ path: `${jobDir}/dataset/steve_10`, repeats: 10 }],
+      jobDir,
+      controlDb: `${jobDir}/logs/control.db`,
+    });
+    expect(config.config.process[0]?.model).toMatchObject({
+      name_or_path: preset.hfRepo,
+      te_name_or_path: "C:/path/to/models/text_encoders/te.safetensors",
+      vae_path: "C:/path/to/models/vae/vae.safetensors",
+    });
+  });
+
   it("gives a library part with untouched settings its dataset entry", () => {
     const preset = presets.find((p) => p.id === "sd15");
     const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);

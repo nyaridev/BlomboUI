@@ -370,18 +370,17 @@ export function buildAitkConfig({
         concept.flipX,
       );
   const base = job.baseModel;
-  // A local base model: its files, and where ai-toolkit takes the parts it has no file for.
-  const files =
-    base.kind === "local"
-      ? mergeConfig(preset.pick.config, {
-          model: {
-            ...(preset.pick.textEncoder && base.textEncoder
-              ? { [preset.pick.textEncoder]: base.textEncoder }
-              : {}),
-            ...(preset.pick.vae && base.vae ? { [preset.pick.vae]: base.vae } : {}),
-          },
-        })
-      : {};
+  // The job's own text encoder and VAE files, with any base model, under the loader's keys.
+  const own = {
+    model: {
+      ...(preset.pick.textEncoder && base.textEncoder
+        ? { [preset.pick.textEncoder]: base.textEncoder }
+        : {}),
+      ...(preset.pick.vae && base.vae ? { [preset.pick.vae]: base.vae } : {}),
+    },
+  };
+  // A local base model also says where ai-toolkit takes the parts it has no file for.
+  const files = base.kind === "local" ? mergeConfig(preset.pick.config, own) : own;
   const shaped = mergeConfig(processDefaults(preset, job.tier, false, concept.id), files);
   // The concept's timestep bias, under the job's settings (which win where they're set).
   const process = mergeConfig(shaped, {

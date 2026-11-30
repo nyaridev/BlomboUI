@@ -90,6 +90,10 @@ export function useSettingRows(
   const facts = modelFacts(model);
   const seen = epochImages(job, concept?.flipX);
 
+  /** What a row saves: picking the model's own value leaves the setting to the model again. */
+  const picked = <T,>(k: Key, value: T, fallback: T): T | null =>
+    OPTIONAL.has(k) && value === fallback ? null : value;
+
   /** A reset button for a setting that's set: back to the model's. */
   const reset = (k: Key, shown: string) =>
     !OPTIONAL.has(k) || draft[k] === null ? null : (
@@ -145,7 +149,7 @@ export function useSettingRows(
             className={o.width ?? "w-28"}
             disabled={o.disabled}
             exp={o.exp}
-            onChange={(v) => set({ [k]: v / scale })}
+            onChange={(v) => set({ [k]: picked(k, v / scale, o.fallback) })}
           />
         </span>
       </Row>
@@ -168,7 +172,7 @@ export function useSettingRows(
           label={label}
           value={(draft[k] as T | null) ?? fallback}
           options={options(labels)}
-          onChange={(v) => set({ [k]: v })}
+          onChange={(v) => set({ [k]: picked(k, v, fallback) })}
           className="w-36"
           disabled={o.disabled}
         />
@@ -190,7 +194,7 @@ export function useSettingRows(
           {reset(k, fallback ? "on" : "off")}
           <Switch
             checked={on}
-            onCheckedChange={(v) => set({ [k]: v, ...o.patch?.(v) })}
+            onCheckedChange={(v) => set({ [k]: picked(k, v, fallback), ...o.patch?.(v) })}
             label={label}
             size="sm"
             disabled={o.disabled}
@@ -317,6 +321,7 @@ export function useSettingRows(
     modelValue,
     facts,
     seen,
+    picked,
     reset,
     num,
     choice,

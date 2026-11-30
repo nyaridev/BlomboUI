@@ -508,7 +508,8 @@ export function JobSettingsForm({
                             number,
                           ];
                           betas[i] = v;
-                          set({ betas });
+                          // Both back at the usual ones: the model's again.
+                          set({ betas: betas[0] === 0.9 && betas[1] === 0.999 ? null : betas });
                         }}
                       />
                     ))}

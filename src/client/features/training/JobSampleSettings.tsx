@@ -54,7 +54,7 @@ export function JobSampleSettings({
   concept: TrainingConcept | undefined;
 }) {
   const r = useSettingRows(job, preset, concept);
-  const { draft, set, reset, modelValue, facts, seen } = r;
+  const { draft, set, picked, reset, modelValue, facts, seen } = r;
   const samples = draft.samples;
   const model: SampleValues = {
     prompt: concept?.samplePrompts[0] ?? "",
@@ -151,7 +151,7 @@ export function JobSampleSettings({
                 step={unit === "epochs" ? 1 : 50}
                 size="sm"
                 className="w-full"
-                onChange={(v) => set({ sampleStartStep: v })}
+                onChange={(v) => set({ sampleStartStep: picked("sampleStartStep", v, startStep) })}
               />
             </Field>
             <Field
@@ -164,7 +164,7 @@ export function JobSampleSettings({
                 label="Format"
                 value={draft.sampleFormat ?? format}
                 options={FORMAT_OPTIONS}
-                onChange={(v) => set({ sampleFormat: v })}
+                onChange={(v) => set({ sampleFormat: picked("sampleFormat", v, format) })}
                 className="w-full"
               />
             </Field>
@@ -182,7 +182,7 @@ export function JobSampleSettings({
                   step={0.05}
                   size="sm"
                   className="w-full"
-                  onChange={(v) => set({ guidanceRescale: v })}
+                  onChange={(v) => set({ guidanceRescale: picked("guidanceRescale", v, rescale) })}
                 />
               </Field>
             ) : null}
@@ -192,7 +192,7 @@ export function JobSampleSettings({
               label="Sample on start"
               tip="Makes the samples at step 0, before the LoRA has learned anything, to compare with."
               checked={before}
-              onChange={(v) => set({ skipFirstSample: !v })}
+              onChange={(v) => set({ skipFirstSample: picked("skipFirstSample", !v, skipFirst) })}
               reset={reset("skipFirstSample", skipFirst ? "off" : "on")}
             />
             <Toggle
@@ -200,7 +200,7 @@ export function JobSampleSettings({
               tip="Makes the samples first thing when a stopped job continues too."
               checked={before && (draft.sampleOnStart ?? onStart)}
               disabled={!before}
-              onChange={(v) => set({ sampleOnStart: v })}
+              onChange={(v) => set({ sampleOnStart: picked("sampleOnStart", v, onStart) })}
               reset={reset("sampleOnStart", onStart ? "on" : "off")}
             />
           </div>

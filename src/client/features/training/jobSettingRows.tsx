@@ -5,6 +5,7 @@
  * A set setting has a button that hands it back to the model. Changes save a moment later.
  */
 import { api } from "@client/lib/api";
+import { takeSavedJob } from "@client/lib/live";
 import { formatPlain } from "@client/lib/number";
 import { IconButton, NumberField, Select, Switch, TextArea, toast } from "@client/ui";
 import { configValue, modelFacts, processDefaults } from "@shared/aitk";
@@ -76,7 +77,8 @@ export function useSettingRows(
       job.name,
       job.job.settings,
       patch,
-      (next) => api.setJobSettings(job.name, next),
+      // The answer is the saved job: shown from it, not from a bus message still to come.
+      (next) => api.setJobSettings(job.name, next).then(takeSavedJob),
       (e) => toast(e.message, "error"),
     );
 

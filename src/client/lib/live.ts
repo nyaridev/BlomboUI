@@ -20,7 +20,7 @@ import {
   ServerMessage,
 } from "@shared/live";
 import type { LookupState } from "@shared/models";
-import type { TrainerInstallState, TrainingJob } from "@shared/training";
+import type { TrainerInstallState, TrainingJob, TrainingOverview } from "@shared/training";
 import { create } from "zustand";
 import { type GalleryPages, qk, queryClient } from "./queries";
 import { reopenProfile, useSession } from "./session";
@@ -131,8 +131,11 @@ function connect(): void {
     send({ t: "subscribe", topics: [...BASE_TOPICS, ...extra.keys()] });
     sendVisible();
     // Back after a drop (sleep, a server restart): what was announced meanwhile was missed.
-    if (everOpen)
+    if (everOpen) {
+      // Jobs heard of before the drop may have changed since: the list is the server's again.
+      useLive.setState({ trainingJobs: {} });
       for (const key of RESYNC_KEYS) void queryClient.invalidateQueries({ queryKey: [key] });
+    }
     everOpen = true;
   };
   ws.onmessage = (e) => {
@@ -157,6 +160,7 @@ const RESYNC_KEYS = [
   "workflow",
   "download-history",
   "error-log",
+  "training",
 ];
 
 /**
@@ -187,6 +191,21 @@ export function followTopic(topic: LiveTopic): () => void {
       TOPIC_STATE[topic]?.();
     }
   };
+}
+
+/**
+ * A job as a request's answer has it (a settings save). The bus says the same, but a view that
+ * shows the answer doesn't wait for it, or miss it while the socket is down. The live entry is
+ * only replaced, never made: with nobody following the topic it would stay behind.
+ */
+export function takeSavedJob(job: TrainingJob): void {
+  queryClient.setQueryData<TrainingOverview>(
+    qk.training(useSession.getState().profileId),
+    (o) => o && { ...o, jobs: o.jobs.map((j) => (j.name === job.name ? job : j)) },
+  );
+  const { trainingJobs } = useLive.getState();
+  if (trainingJobs[job.name])
+    useLive.setState({ trainingJobs: { ...trainingJobs, [job.name]: job } });
 }
 
 export function dismissErrors(): void {

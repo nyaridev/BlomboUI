@@ -56,7 +56,8 @@ export function editSettings(
       } catch (e) {
         onError(e as Error);
       }
-      // Saved, the job as the server sends it has the change; refused, it shows the server's.
+      // Saved, `save` has put the job as the server answered where the forms read it; refused,
+      // they show the server's.
       drop(job, next);
     });
   };

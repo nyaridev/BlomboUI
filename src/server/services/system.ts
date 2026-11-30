@@ -249,12 +249,24 @@ export function openInBrowser(url: string): Promise<void> {
   });
 }
 
+/**
+ * explorer.exe's arguments for a folder, or with `select` a file to select in its folder.
+ * Explorer reads its command line its own way: a path with a space or a comma only arrives whole
+ * inside quotes of its own (Node's quoting sends it to Documents), so these go verbatim. Resolved
+ * first: Explorer wants backslashes, and a trailing one would escape the closing quote.
+ */
+export function explorerArgs(target: string, select = false): string[] {
+  const quoted = `"${path.win32.resolve(target)}"`;
+  return [select ? `/select,${quoted}` : quoted];
+}
+const EXPLORER = { windowsHide: false, detached: true, windowsVerbatimArguments: true };
+
 /** Open a folder in the OS file manager. Same rule as below: only paths the caller resolved. */
 export function openInFileManager(dir: string): Promise<void> {
   return new Promise((resolve) => {
     const child =
       process.platform === "win32"
-        ? spawn("explorer.exe", [dir], { windowsHide: false, detached: true })
+        ? spawn("explorer.exe", explorerArgs(dir), EXPLORER)
         : spawn("xdg-open", [dir], { detached: true, stdio: "ignore" });
     child.on("error", () => resolve());
     child.unref();
@@ -270,7 +282,7 @@ export function revealInFileManager(target: string): Promise<void> {
   return new Promise((resolve) => {
     const child =
       process.platform === "win32"
-        ? spawn("explorer.exe", [`/select,${target}`], { windowsHide: false, detached: true })
+        ? spawn("explorer.exe", explorerArgs(target, true), EXPLORER)
         : spawn("xdg-open", [path.dirname(target)], { detached: true, stdio: "ignore" });
     child.on("error", () => resolve());
     child.unref();

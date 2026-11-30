@@ -271,12 +271,14 @@ describe("training jobs", () => {
       baseModel: { kind: "local", root: TRAINER_ROOT, id: "checkpoints/dl.safetensors" },
     });
     expect((await jobs.read(ref.dir)).baseModel).toMatchObject({ kind: "local", path: file });
+    // A file that exists, but beside the folder: refused for where it is, not for being missing.
+    await fs.writeFile(path.join(path.dirname(file), "..", "..", "outside.safetensors"), "fake");
     await expect(
       jobs.setModel(ref, {
         ...same,
-        baseModel: { kind: "local", root: TRAINER_ROOT, id: "../../../job.json" },
+        baseModel: { kind: "local", root: TRAINER_ROOT, id: "../outside.safetensors" },
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/outside the allowed folder/);
     await jobs.trash(ref);
   });
 

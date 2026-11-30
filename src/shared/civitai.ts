@@ -70,11 +70,26 @@ const FILE_KINDS: Partial<Record<string, ModelKind>> = {
 };
 
 /**
- * The models folder a Civitai type downloads into, or null when Blombo can't place it. The
- * file's own type wins when it names a folder (Civitai lists diffusion models as checkpoints).
+ * Base models whose workflows load through a diffusion model loader, which reads all-in-one
+ * checkpoint files too, and lists only diffusion_models/.
+ * shortcut: a hand-kept list of Civitai's names; add a base model when its workflow loads that way.
  */
-export function civitaiKind(type: string, fileType?: string): ModelKind | null {
-  return FILE_KINDS[fileType ?? ""] ?? TYPE_KINDS[type] ?? null;
+const DIFFUSION_BASES = /^(flux|krea|chroma|wan|qwen|moss)\b|^zimage|^minimax h3|^ltxv 2\.5/i;
+
+/**
+ * The models folder a Civitai type downloads into, or null when Blombo can't place it. The
+ * file's own type wins when it names a folder (Civitai lists diffusion models as checkpoints);
+ * else a checkpoint of a base model in DIFFUSION_BASES goes with the diffusion models.
+ */
+export function civitaiKind(
+  type: string,
+  fileType?: string,
+  baseModel?: string | null,
+): ModelKind | null {
+  const kind = FILE_KINDS[fileType ?? ""] ?? TYPE_KINDS[type] ?? null;
+  return kind === "checkpoints" && DIFFUSION_BASES.test(baseModel ?? "")
+    ? "diffusion_models"
+    : kind;
 }
 
 /** Civitai's own model sorts, as its site lists them. */

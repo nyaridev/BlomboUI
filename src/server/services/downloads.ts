@@ -467,7 +467,7 @@ export class DownloadQueue {
     const f = body.fileId ? v.files?.find((x) => x.id === body.fileId) : primaryFile(v);
     if (!f?.downloadUrl || !f.name)
       throw new HttpError(404, "That file isn't on Civitai anymore.", "no_file");
-    const kind = body.kind ?? civitaiKind(raw.type ?? "", f.type);
+    const kind = body.kind ?? civitaiKind(raw.type ?? "", f.type, v.baseModel);
     const settings = (await this.deps.settings.get(profileId)).civitai.downloads;
     const input: PlanInput = {
       fileName: f.name,

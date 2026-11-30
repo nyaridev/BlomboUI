@@ -58,12 +58,16 @@ describe("Civitai downloads", () => {
   });
 
   it("plans a file into the folder its own type names", async () => {
-    // Model 1004 is a Checkpoint; its newest version also has a VAE file.
-    const body = { source: "civitai", modelId: 1004, versionId: 10041 } as const;
+    // Model 1014 is an SD 1.5 Checkpoint; its newest version also has a VAE file.
+    const body = { source: "civitai", modelId: 1014, versionId: 10142 } as const;
     expect((await q().plan(body)).kindFolder).toBe("checkpoints");
-    expect((await q().plan({ ...body, fileId: 100412 })).kindFolder).toBe("vae");
+    expect((await q().plan({ ...body, fileId: 101422 })).kindFolder).toBe("vae");
+    // Model 1004 is a Flux.1 D Checkpoint: it loads as a diffusion model.
+    const flux = { source: "civitai", modelId: 1004, versionId: 10041 } as const;
+    expect((await q().plan(flux)).kindFolder).toBe("diffusion_models");
+    expect((await q().plan({ ...flux, kind: "checkpoints" })).kindFolder).toBe("checkpoints");
     // The download pop-up's pick still wins.
-    expect((await q().plan({ ...body, fileId: 100412, kind: "loras" })).kindFolder).toBe("loras");
+    expect((await q().plan({ ...body, fileId: 101422, kind: "loras" })).kindFolder).toBe("loras");
   });
 
   it("downloads, checks the hash, saves sidecars and marks the model installed", async () => {

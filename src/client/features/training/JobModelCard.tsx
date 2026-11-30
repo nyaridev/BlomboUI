@@ -22,7 +22,7 @@ import {
 import { type KeyboardEvent, useState } from "react";
 import { Row, Section } from "./DatasetSettings";
 import { GetBaseModelDialog } from "./GetBaseModelDialog";
-import { flushSaves } from "./jobSettingRows";
+import { flushSaves } from "./jobDrafts";
 import { ModelPicker, type Role, specOf } from "./ModelPicker";
 
 /** What a file picker is called, by the role it picks for. */

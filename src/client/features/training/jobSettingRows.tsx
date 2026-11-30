@@ -1,6 +1,6 @@
 /**
- * The job settings forms' rows (JobSettingsForm, JobSampleSettings): the draft and its saving,
- * the locks, what a setting left to the model comes to (`processDefaults`: ai-toolkit's base, the
+ * The job settings forms' rows (JobSettingsForm, JobSampleSettings): the draft (jobDrafts.ts: the
+ * edit not saved yet, shared by both forms, else the job's settings as they come in), the locks, what a setting left to the model comes to (`processDefaults`: ai-toolkit's base, the
  * preset's and its tier's), what the model takes (`modelFacts`), and one helper per kind of row.
  * A set setting has a button that hands it back to the model. Changes save a moment later.
  */
@@ -19,6 +19,7 @@ import {
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
 import { Row } from "./DatasetSettings";
+import { editSettings, useJobDrafts } from "./jobDrafts";
 import { epochImages } from "./jobFacts";
 
 export type Key = keyof JobSettings;
@@ -51,43 +52,13 @@ export function convertEvery(
 export const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
-/**
- * Each job's settings saves, one after another, a change saved a moment after the last one. Both
- * forms that edit a job's settings use it, so `flushSaves` can send what's waiting before
- * something replaces the settings (another model, a preset): a late save would put them back.
- */
-const saves = new Map<
-  string,
-  { chain: Promise<unknown>; timer?: number; pending: (() => void) | null }
->();
-
-function queueSave(job: string, save: () => Promise<void>): void {
-  const q = saves.get(job) ?? { chain: Promise.resolve(), pending: null };
-  saves.set(job, q);
-  window.clearTimeout(q.timer);
-  q.pending = () => {
-    q.pending = null;
-    q.chain = q.chain.then(save);
-  };
-  q.timer = window.setTimeout(() => q.pending?.(), 400);
-}
-
-/** Send the job's waiting settings save now; resolves once every save so far is done. */
-export function flushSaves(job: string): Promise<unknown> {
-  const q = saves.get(job);
-  if (!q) return Promise.resolve();
-  window.clearTimeout(q.timer);
-  q.pending?.();
-  return q.chain;
-}
-
 export function useSettingRows(
   job: TrainingJob,
   preset: TrainingPreset | undefined,
   concept: TrainingConcept | undefined,
 ) {
   const { status } = job.job;
-  const [draft, setDraft] = useState(job.job.settings);
+  const draft = useJobDrafts((s) => s.drafts[job.name]) ?? job.job.settings;
 
   const lock =
     status === "running" || status === "queued"
@@ -100,18 +71,14 @@ export function useSettingRows(
     ? "Fixed once the job has trained: clone it to change the LoRA's shape."
     : null;
 
-  const set = (patch: Partial<JobSettings>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    queueSave(job.name, async () => {
-      try {
-        await api.setJobSettings(job.name, next);
-      } catch (e) {
-        toast((e as Error).message, "error");
-        setDraft(job.job.settings);
-      }
-    });
-  };
+  const set = (patch: Partial<JobSettings>) =>
+    editSettings(
+      job.name,
+      job.job.settings,
+      patch,
+      (next) => api.setJobSettings(job.name, next),
+      (e) => toast(e.message, "error"),
+    );
 
   // What a setting left to the model comes to.
   const model = preset

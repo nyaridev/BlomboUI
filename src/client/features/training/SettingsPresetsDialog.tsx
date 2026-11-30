@@ -10,7 +10,7 @@ import { useSession } from "@client/lib/session";
 import { Button, Dialog, EmptyState, IconButton, TextField, toast } from "@client/ui";
 import { presetForJob, type SettingsPreset, type TrainingJob } from "@shared/training";
 import { useRef, useState } from "react";
-import { flushSaves } from "./jobSettingRows";
+import { flushSaves } from "./jobDrafts";
 
 export function SettingsPresetsDialog({
   job,

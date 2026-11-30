@@ -241,8 +241,9 @@ function forModel(s: JobSettings, facts: ModelFacts | null): JobSettings {
 }
 
 const TE_MODES = {
-  keep: { unload_text_encoder: false },
-  unload: { unload_text_encoder: true },
+  keep: { unload_text_encoder: false, cache_text_embeddings: false },
+  cache: { unload_text_encoder: false, cache_text_embeddings: true },
+  unload: { unload_text_encoder: true, cache_text_embeddings: false },
 } as const;
 
 /**
@@ -348,6 +349,9 @@ export function sampleItem(x: SampleSpec, baseSeed: number): Json {
 export function settingsProblem(s: JobSettings): string | null {
   if (s.dop && s.bpp)
     return "Keep the class and Keep the blank prompt can't both be on. Turn one off.";
+  // ai-toolkit stops at the first step otherwise ("Cannot unload text encoder if training…").
+  if (s.trainTextEncoder && (s.textEncoderMode === "cache" || s.textEncoderMode === "unload"))
+    return "The text encoder can't be trained while it's cached or unloaded. Set Text encoder to Keep loaded, or turn Train the text encoder off.";
   return null;
 }
 

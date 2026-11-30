@@ -498,11 +498,12 @@ export const TIMESTEP_BIASES = ["balanced", "content", "style"] as const;
 export const LOSS_TYPES = ["mse", "mae", "wavelet", "stepped"] as const;
 export const SAVE_DTYPES = ["bf16", "fp16", "fp32"] as const;
 /**
- * What happens to the text encoder: kept, or unloaded with captions ignored. Not ai-toolkit's
- * cached captions (`cache_text_embeddings`): it calls them experimental, and they write a
- * `_t_e_cache` folder into the parts (ADR-0023 §3).
+ * What happens to the text encoder: kept, unloaded once every caption is encoded (`cache`:
+ * ai-toolkit's `cache_text_embeddings`, which writes a `_t_e_cache` folder into the job's own
+ * copy of each part and draws the captions' random changes once), or unloaded with captions
+ * ignored (ADR-0023 → Update (49)).
  */
-export const TEXT_ENCODER_MODES = ["keep", "unload"] as const;
+export const TEXT_ENCODER_MODES = ["keep", "cache", "unload"] as const;
 /** Wan 2.2's two models: which get a LoRA. */
 export const WAN_STAGES = ["both", "high", "low"] as const;
 /** ai-toolkit's quantization types (ui/src/app/jobs/new/options.tsx), "" being none. */

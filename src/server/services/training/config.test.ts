@@ -397,6 +397,7 @@ describe("settingsConfig", () => {
         max_loss: 2,
         pool_datasets: true,
         unload_text_encoder: true,
+        cache_text_embeddings: false,
         train_text_encoder: true,
         switch_boundary_every: 10,
         force_first_sample: true,
@@ -456,6 +457,26 @@ describe("settingsConfig", () => {
   it("refuses keeping the class with keeping the blank prompt", () => {
     expect(settingsProblem(settings({ dop: true, bpp: true }))).toMatch(/can't both be on/);
     expect(settingsProblem(settings({ dop: true, bpp: false }))).toBeNull();
+  });
+
+  it("caches captions as a text encoder mode, never with a trained text encoder", () => {
+    expect(settingsConfig(settings({ textEncoderMode: "cache" })).train).toEqual({
+      unload_text_encoder: false,
+      cache_text_embeddings: true,
+    });
+    // Keep loaded turns off a cache the model's own config asks for.
+    expect(settingsConfig(settings({ textEncoderMode: "keep" })).train).toEqual({
+      unload_text_encoder: false,
+      cache_text_embeddings: false,
+    });
+    for (const textEncoderMode of ["cache", "unload"] as const)
+      expect(settingsProblem(settings({ textEncoderMode, trainTextEncoder: true }))).toMatch(
+        /can't be trained/,
+      );
+    expect(
+      settingsProblem(settings({ textEncoderMode: "keep", trainTextEncoder: true })),
+    ).toBeNull();
+    expect(settingsProblem(settings({ textEncoderMode: "cache" }))).toBeNull();
   });
 
   it("sends a LoKr factor only for LoKr, and min-SNR gamma 0 as off", () => {

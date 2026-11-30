@@ -120,6 +120,10 @@ def change_captions(module):
         if config.caption_dropout_rate > 0 and not config.cache_text_embeddings:
             if random.random() < config.caption_dropout_rate:
                 return ""
+        if config.cache_text_embeddings:
+            # Encoded once: a dropped tag would stay dropped for the whole run (ai-toolkit
+            # skips its own token dropout the same way).
+            options = {**options, "dropout": 0}
         delimiter = options.get("delimiter") or ","
         # Compiled once per list of special tags: by what they are, since a config's id can be
         # another dataset's once a copy of it is gone.

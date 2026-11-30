@@ -92,6 +92,7 @@ const DTYPE_LABELS: Record<(typeof SAVE_DTYPES)[number], string> = {
 };
 const TE_LABELS: Record<(typeof TEXT_ENCODER_MODES)[number], string> = {
   keep: "Keep loaded",
+  cache: "Cache captions",
   unload: "Unload",
 };
 const STAGE_LABELS: Record<(typeof WAN_STAGES)[number], string> = {
@@ -179,7 +180,11 @@ export function JobSettingsForm({
   const quantizeTe = draft.quantizeTe ?? modelValue("model.quantize_te", false);
   const modelQtype = modelValue("model.qtype", "qfloat8");
   const modelQtypeTe = modelValue("model.qtype_te", "qfloat8");
-  const teMode = modelValue("train.unload_text_encoder", false) ? "unload" : "keep";
+  const teMode = modelValue("train.cache_text_embeddings", false)
+    ? "cache"
+    : modelValue("train.unload_text_encoder", false)
+      ? "unload"
+      : "keep";
   const hasReg = job.parts.some((p) => p.settings.regularization);
   const perStep = imagesPerStep(draft);
   const byEpochs = draft.epochs !== null;
@@ -681,7 +686,7 @@ export function JobSettingsForm({
               {choice(
                 "textEncoderMode",
                 "Text encoder",
-                "Unload frees the text encoder's GPU memory and trains on the trigger word alone: every caption is ignored.",
+                "Cache captions encodes every caption once (a _t_e_cache folder in the job's copy of the images), then frees the text encoder: faster steps. Tag shuffle, capitalization and random words are drawn once; tag dropout is off. Unload trains on the trigger word alone: every caption is ignored.",
                 TE_LABELS,
                 teMode,
               )}

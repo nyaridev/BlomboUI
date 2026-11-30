@@ -172,10 +172,12 @@ describe("training jobs", () => {
   it("clones a job with its dataset only, and moves a job to the trash", async () => {
     const source = await newJob("clone_me_v1", 30);
     await fs.writeFile(path.join(source.dir, "output", "clone_me_v1.safetensors"), "lora");
-    // ai-toolkit's latent cache in a part stays with its job.
-    const cache = path.join(source.dir, "dataset", "steve_100", "_latent_cache");
-    await fs.mkdir(cache);
-    await fs.writeFile(path.join(cache, "a_x.safetensors"), "latent");
+    // ai-toolkit's caches in a part (latents, cached captions) stay with its job.
+    for (const name of ["_latent_cache", "_t_e_cache"]) {
+      const cache = path.join(source.dir, "dataset", "steve_100", name);
+      await fs.mkdir(cache);
+      await fs.writeFile(path.join(cache, "a_x.safetensors"), "cached");
+    }
     const clone = await jobs.create({ name: "clone_me_v2", preset: "sd15", cloneOf: source.name });
     expect(await jobs.read(clone.dir)).toMatchObject({
       baseModel: { kind: "local", path: base },

@@ -47,6 +47,7 @@ import {
   sameSetting,
   smallForTraining,
   TRAINED_LORAS,
+  TRAINER_ROOT,
   type TrainingCheckpoint,
   TrainingConcept,
   TrainingJobFile,
@@ -68,6 +69,7 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
+import { trainerModelsDir } from "./aitk.ts";
 import { settingsProblem, startSettings } from "./config.ts";
 import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
 import { SettingsPresets } from "./settingspresets.ts";
@@ -638,7 +640,11 @@ export class TrainingJobs {
     file: LocalFilePick,
     what: string,
   ): Promise<string> {
-    const folder = folders.find((f) => f.id === file.root);
+    // A file Get base model downloaded is in the trainer's models folder, not the profile's.
+    const folder =
+      file.root === TRAINER_ROOT
+        ? { path: trainerModelsDir(this.runtimeDir) }
+        : folders.find((f) => f.id === file.root);
     if (!folder) throw new HttpError(400, "That models folder isn't in this profile.", "base");
     const abs = resolveInside(folder.path, file.id);
     if (!(await exists(abs)))

@@ -65,6 +65,11 @@ export function venvPython(installDir: string, platform: NodeJS.Platform): strin
     : path.join(installDir, ".venv", "bin", "python");
 }
 
+/** The trainer's own models folder (`MODELS_PATH`): what Get base model downloads, by kind. */
+export function trainerModelsDir(runtimeDir: string): string {
+  return path.join(runtimeDir, "cache", "training", "models");
+}
+
 /** Temp files of the trainer and its installs (not the system %TEMP%). */
 export function trainingTempDir(runtimeDir: string): string {
   return path.join(runtimeDir, "cache", "training", "tmp");
@@ -80,7 +85,7 @@ export function trainingCacheEnv(runtimeDir: string): Record<string, string> {
   const cache = path.join(runtimeDir, "cache", "training");
   return {
     HF_HOME: path.join(cache, "huggingface"),
-    MODELS_PATH: path.join(cache, "models"),
+    MODELS_PATH: trainerModelsDir(runtimeDir),
     TORCH_HOME: path.join(cache, "torch"),
     XDG_CACHE_HOME: path.join(cache, "xdg"),
     MPLCONFIGDIR: path.join(cache, "matplotlib"),

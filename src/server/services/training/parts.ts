@@ -2,8 +2,10 @@
  * Get base model (ADR-0023 §5): the parts a model preset needs, which are already here, and
  * downloads for the rest through the download queue, one part at a time.
  *
- *  - `models` parts go into the profile's main models folder; one already in any of its models
- *    folders (same kind, same file name) counts as there.
+ *  - `models` parts (a model a job trains from, its text encoder, its VAE) go into the trainer's
+ *    own models folder (MODELS_PATH, `models/<kind folder>/<name>`), not the profile's: training
+ *    files stay out of the models the profile generates with. One already in any of the profile's
+ *    models folders (same kind, same file name) counts as there, and nothing is downloaded.
  *  - `hub` parts go into the trainer's Hugging Face cache laid out as huggingface_hub keeps it
  *    (`hub/models--<owner>--<name>/snapshots/<commit>/<path>` and `refs/main`), so ai-toolkit
  *    finds each file there instead of downloading it. A repo that moves on after that gets the
@@ -14,8 +16,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { kindFolder } from "../../../shared/downloads.ts";
-import { mainFolder } from "../../../shared/profile.ts";
-import type { LocalFilePick, TrainingPart, TrainingPartStatus } from "../../../shared/training.ts";
+import {
+  type LocalFilePick,
+  TRAINER_ROOT,
+  type TrainingPart,
+  type TrainingPartStatus,
+} from "../../../shared/training.ts";
 import { resolveInside, writeFileAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
 import type { DownloadQueue } from "../downloads.ts";
@@ -41,9 +47,16 @@ export function aitkPath(file: string): string {
 const NOT_MODEL =
   /(^|\/)(readme\.md|license[^/]*|\.gitattributes)$|\.(md|jpe?g|png|gif|webp|mp4)$/i;
 
-/** A part's file name in the models folder. */
-const modelsName = (part: Extract<TrainingPart, { to: "models" }>) =>
-  part.name ?? part.file.split("/").at(-1) ?? part.file;
+type ModelsPart = Extract<TrainingPart, { to: "models" }>;
+
+/** A part's file name here. */
+const modelsName = (part: ModelsPart) => part.name ?? part.file.split("/").at(-1) ?? part.file;
+
+/** A model file's place in the trainer's models folder ("diffusion_models/x.safetensors"). */
+const modelsId = (part: ModelsPart) => `${kindFolder(part.kind)}/${modelsName(part)}`;
+
+/** …and in the cache, where MODELS_PATH is `models/`. */
+export const modelsPath = (part: ModelsPart) => `models/${modelsId(part)}`;
 
 /* ── the service ──────────────────────────────────────────────────────────── */
 
@@ -88,12 +101,17 @@ export class TrainingParts {
     );
     return Promise.all(
       preset.parts.map(async (part): Promise<TrainingPartStatus> => {
+        // In the profile's models already: used from there, nothing to download.
         const found =
           part.to === "models"
             ? (local.find(
                 (m) =>
                   m.kind === part.kind && m.file.toLowerCase() === modelsName(part).toLowerCase(),
               ) ?? null)
+            : null;
+        const downloaded =
+          part.to === "models" && !found && (await this.present(modelsPath(part)))
+            ? ({ root: TRAINER_ROOT, id: modelsId(part) } satisfies LocalFilePick)
             : null;
         const base = {
           label: part.label,
@@ -102,11 +120,11 @@ export class TrainingParts {
           repo: part.repo,
           dest:
             part.to === "models"
-              ? `${kindFolder(part.kind)}/${modelsName(part)}`
+              ? (found?.id ?? modelsPath(part))
               : part.to === "hub"
                 ? hubRepoFolder(part.repo)
                 : aitkPath(part.file),
-          found: found ? ({ root: found.root, id: found.id } satisfies LocalFilePick) : null,
+          found: found ? ({ root: found.root, id: found.id } satisfies LocalFilePick) : downloaded,
         };
         let planned: Planned;
         try {
@@ -117,7 +135,7 @@ export class TrainingParts {
             size: null,
             have: found?.size ?? 0,
             files: 1,
-            missing: found ? 0 : 1,
+            missing: found || downloaded ? 0 : 1,
             error: (error as Error).message,
           };
         }
@@ -128,7 +146,7 @@ export class TrainingParts {
         let have = 0;
         let missing = 0;
         for (const f of planned.files)
-          if (await this.present(f.dest, part)) have += f.size;
+          if (await this.present(f.dest)) have += f.size;
           else missing++;
         return {
           ...base,
@@ -157,32 +175,21 @@ export class TrainingParts {
       );
     let queued = 0;
     for (const f of planned.files) {
-      if (await this.present(f.dest, part)) continue;
+      if (await this.present(f.dest)) continue;
       const url = `${this.opts.hub.origin}/${part.repo}/resolve/${planned.sha}/${f.path
         .split("/")
         .map(encodeURIComponent)
         .join("/")}`;
       try {
-        await this.opts.downloads.enqueue(
-          part.to === "models"
-            ? {
-                source: "url",
-                url,
-                file: modelsName(part),
-                kind: part.kind,
-                label: part.label,
-                hfAuth: true,
-              }
-            : {
-                source: "url",
-                url,
-                file: f.path.split("/").at(-1) ?? f.path,
-                kind: null,
-                label: part.to === "hub" ? `${part.label} · ${f.path}` : part.label,
-                training: f.dest,
-                hfAuth: true,
-              },
-        );
+        await this.opts.downloads.enqueue({
+          source: "url",
+          url,
+          file: part.to === "models" ? modelsName(part) : (f.path.split("/").at(-1) ?? f.path),
+          kind: null,
+          label: part.to === "hub" ? `${part.label} · ${f.path}` : part.label,
+          training: f.dest,
+          hfAuth: true,
+        });
         queued++;
       } catch (error) {
         // Already queued or already there: nothing to add.
@@ -205,7 +212,7 @@ export class TrainingParts {
     };
     if (part.to === "models") {
       const f = await fileIn(part.file);
-      return { part, sha, files: [{ ...f, dest: `${kindFolder(part.kind)}/${modelsName(part)}` }] };
+      return { part, sha, files: [{ ...f, dest: modelsPath(part) }] };
     }
     if (part.to === "aitk") {
       const f = await fileIn(part.file);
@@ -229,14 +236,9 @@ export class TrainingParts {
     };
   }
 
-  /** Whether a planned file is already in its place. */
-  private async present(dest: string, part: TrainingPart): Promise<boolean> {
-    const root =
-      part.to === "models"
-        ? mainFolder(await this.opts.profiles.get(this.active()), "models")
-        : this.opts.cacheDir;
-    if (!root) return false;
-    return fs.stat(resolveInside(root, dest)).then(
+  /** Whether a planned file is already in its place in the cache. */
+  private async present(dest: string): Promise<boolean> {
+    return fs.stat(resolveInside(this.opts.cacheDir, dest)).then(
       (s) => s.isFile(),
       () => false,
     );

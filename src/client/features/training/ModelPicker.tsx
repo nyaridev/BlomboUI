@@ -1,7 +1,8 @@
 /**
  * The training form's model fields and their card picker (ADR-0023 §5): the profile's models of
  * one kind (checkpoints, diffusion models, text encoders, VAEs) from the local scan, so it works
- * while ComfyUI is off. The preset's recommended file comes first, marked, then models whose
+ * while ComfyUI is off (files Get base model downloaded are in the trainer's cache, not here: its
+ * Use it picks those). The preset's recommended file comes first, marked, then models whose
  * Civitai base model is one the preset trains, then the rest, so a renamed or unknown file can
  * still be picked. Virtualized like Models → Local: checkpoint folders can hold hundreds.
  */
@@ -153,7 +154,7 @@ export function ModelPicker({
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={title}
-      description="From your models folders. Get base model downloads the recommended one."
+      description="From your models folders."
       width={880}
     >
       <div className="flex flex-col gap-3">

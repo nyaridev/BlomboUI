@@ -1,9 +1,9 @@
 /**
  * Get base model (ADR-0023 §5): every part a model preset needs, how much of each is here, and
- * a Download per part through the Downloads list. Model files go into the main models folder
- * (Generate can use them too) and a found one can become the job's (Use it, from the job's Model
- * card); the parts ai-toolkit only reads from Hugging Face go into the trainer's cache. Finished
- * downloads refresh the list.
+ * a Download per part through the Downloads list. Everything goes into the trainer's cache, model
+ * files too (its own models folder, not the profile's); one already in a models folder counts as
+ * here. A model file that's here can become the job's (Use it, from the job's Model card).
+ * Finished downloads refresh the list.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -13,16 +13,18 @@ import { qk, queryClient, useTrainingParts } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { Button, Dialog, ProgressBar, toast } from "@client/ui";
 import type { Download } from "@shared/downloads";
-import type { LocalFilePick, TrainingPartStatus, TrainingPreset } from "@shared/training";
+import {
+  type LocalFilePick,
+  TRAINER_ROOT,
+  type TrainingPartStatus,
+  type TrainingPreset,
+} from "@shared/training";
 import { useEffect, useState } from "react";
 
 type Role = NonNullable<TrainingPartStatus["role"]>;
 
-const WHERE: Record<TrainingPartStatus["to"], string> = {
-  models: "Your models folder",
-  hub: "Trainer cache",
-  aitk: "Trainer cache",
-};
+/** A model file the profile already has in a models folder (the others are in the trainer's cache). */
+const inModels = (part: TrainingPartStatus) => !!part.found && part.found.root !== TRAINER_ROOT;
 
 /** The queue's downloads for a part: its file, or every file of its repo folder. */
 const ofPart = (d: Download, part: TrainingPartStatus) =>
@@ -114,7 +116,7 @@ function PartRow({
   const failed = done ? undefined : queue.find((d) => d.state === "error");
   const received = active.reduce((n, d) => n + (progress[d.id]?.received ?? d.received), 0);
   const status = done
-    ? part.found
+    ? inModels(part)
       ? "In your models folder"
       : "Downloaded"
     : active.length
@@ -138,7 +140,8 @@ function PartRow({
             ) : null}
           </div>
           <div className="truncate font-mono text-2xs text-fg-3">
-            {WHERE[part.to]} · {part.to === "hub" ? part.repo : part.dest}
+            {inModels(part) ? "Your models folder" : "Trainer cache"} ·{" "}
+            {part.to === "hub" ? part.repo : part.dest}
           </div>
           <div className="text-xs text-fg-2">{status}</div>
           {part.error ? <div className="text-xs text-danger">{part.error}</div> : null}

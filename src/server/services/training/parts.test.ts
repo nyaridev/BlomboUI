@@ -1,6 +1,6 @@
 /**
  * Get base model (ADR-0023 §5) through the real wiring against the fake Hugging Face: each kind
- * of part listed and downloaded into its place, a part already in a models folder found, and a
+ * of part listed and downloaded into its place in the trainer's cache, a part already in a models folder found, and a
  * gated repo refused without the key and fetched with it (the key only to Hugging Face).
  */
 import { createHash } from "node:crypto";
@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { kindFolder } from "../../../shared/downloads.ts";
+import { TRAINER_ROOT } from "../../../shared/training.ts";
 import { FAKE_HF_KEY } from "../civitai/fixtures/fake-civitai.ts";
 import { type Online, setupOnline, waitFor } from "../civitai/fixtures/setup.ts";
 import { aitkPath, hubRepoFolder } from "./parts.ts";
@@ -32,21 +33,23 @@ const settled = async (preset: string, index: number) =>
   });
 
 describe("Get base model", () => {
-  it("puts a models part in the models folder and a repo part in the trainer's cache", async () => {
+  it("puts a model file in the trainer's models folder and a repo part in its Hugging Face cache", async () => {
     const parts = online.services.trainingParts;
     const before = await parts.status("zimage");
     expect(before.map((p) => [p.to, p.files, p.missing, p.found])).toEqual([
       ["models", 1, 1, null],
       ["hub", 10, 10, null],
     ]);
-    expect(before[0]?.dest).toBe(`${kindFolder("diffusion_models")}/z_image_bf16.safetensors`);
+    const id = `${kindFolder("diffusion_models")}/z_image_bf16.safetensors`;
+    expect(before[0]?.dest).toBe(`models/${id}`);
 
     expect(await parts.download("zimage", 0)).toBe(1);
     const model = await settled("zimage", 0);
-    expect(model.found).toEqual({
-      root: expect.any(String),
-      id: `${kindFolder("diffusion_models")}/z_image_bf16.safetensors`,
-    });
+    // In the trainer's own models folder, found there, and not among the profile's models.
+    expect(model.found).toEqual({ root: TRAINER_ROOT, id });
+    expect(await isFile(path.join(cache(), "models", id))).toBe(true);
+    expect(await isFile(path.join(online.models, id))).toBe(false);
+    expect(await parts.download("zimage", 0)).toBe(0);
 
     expect(await parts.download("zimage", 1)).toBe(10);
     await settled("zimage", 1);

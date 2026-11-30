@@ -422,7 +422,17 @@ export const SetHuggingFaceKeyBody = z.object({
 });
 export type SetHuggingFaceKeyBody = z.input<typeof SetHuggingFaceKeyBody>;
 
-/** A file in the models folders: `root` is the profile's models folder id, `id` "checkpoints/v1-5.safetensors". */
+/**
+ * The `root` of a file in the trainer's own models folder (`MODELS_PATH`, in the runtime's
+ * training cache), where Get base model downloads model files. A profile's folder ids are a-z,
+ * 0-9 and dashes, so it's never one of them.
+ */
+export const TRAINER_ROOT = "@trainer";
+
+/**
+ * A model file by folder and path: `root` is one of the profile's models folder ids (or
+ * `TRAINER_ROOT`), `id` "checkpoints/v1-5.safetensors" inside it.
+ */
 export const LocalFilePick = z.object({ root: z.string().min(1), id: z.string().min(1) });
 export type LocalFilePick = z.infer<typeof LocalFilePick>;
 
@@ -995,8 +1005,9 @@ export function pickTier(tiers: TrainingTier[], vram: number | null): TrainingTi
 
 /**
  * One thing a model preset needs, as Get base model lists it (ADR-0023 §5):
- *  - `models`: a ComfyUI file for the profile's main models folder, the card pickers'
- *    recommended pick (Generate can use it too);
+ *  - `models`: a model file a job can train from (Use it): downloaded into the trainer's own
+ *    models folder; one of that name already in a profile models folder counts as here, and is
+ *    the card pickers' recommended pick;
  *  - `hub`: files ai-toolkit only reads from a Hugging Face repo, into the trainer's cache;
  *  - `aitk`: a ComfyUI file ai-toolkit finds by name in its own models folder (`MODELS_PATH`).
  */
@@ -1010,7 +1021,7 @@ export const TrainingPart = z.discriminatedUnion("to", [
     /** Its path in the repo. */
     file: z.string(),
     kind: z.enum(MODEL_KINDS),
-    /** Its name in the models folder, when not the repo's. */
+    /** Its file name here, when not the repo's. */
     name: z.string().optional(),
   }),
   z.object({
@@ -1030,14 +1041,18 @@ export const TrainingPartStatus = z.object({
   to: z.enum(["models", "hub", "aitk"]),
   role: z.enum(["model", "textEncoder", "vae"]).nullable(),
   repo: z.string(),
-  /** Where its files go ("diffusion_models/z_image_bf16.safetensors" in the models folder). */
+  /**
+   * Where its files go, inside the trainer's cache
+   * ("models/diffusion_models/z_image_bf16.safetensors"); for a `models` part found in a profile
+   * models folder, its path in that folder.
+   */
   dest: z.string(),
   /** Bytes in all, and bytes already there; null when Hugging Face couldn't list it. */
   size: z.number().nullable(),
   have: z.number(),
   files: z.number(),
   missing: z.number(),
-  /** A `models` part already in one of the profile's models folders. */
+  /** A `models` part that's here: in a profile models folder, or downloaded (`TRAINER_ROOT`). */
   found: LocalFilePick.nullable(),
   /** Why it couldn't be listed (offline, gated without a key). */
   error: z.string().nullable(),

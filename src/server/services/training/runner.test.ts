@@ -12,6 +12,7 @@ import {
   nextVersionName,
   parsePartFolder,
   SAMPLE_THUMB,
+  TRAINER_ROOT,
   trainedLoraName,
 } from "../../../shared/training.ts";
 import { HttpError } from "../../lib/http.ts";
@@ -256,6 +257,26 @@ describe("training jobs", () => {
       textEncoder: null,
       vae: path.join(modelsDir, files.vae),
     });
+    await jobs.trash(ref);
+  });
+
+  it("trains from a file in the trainer's models folder, and from nowhere outside it", async () => {
+    const file = path.join(runtime, "cache", "training", "models", "checkpoints", "dl.safetensors");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "fake");
+    const ref = await jobs.create({ name: "cached_v1", preset: "sd15", concept: "style" });
+    const same = { preset: "sd15", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
+    await jobs.setModel(ref, {
+      ...same,
+      baseModel: { kind: "local", root: TRAINER_ROOT, id: "checkpoints/dl.safetensors" },
+    });
+    expect((await jobs.read(ref.dir)).baseModel).toMatchObject({ kind: "local", path: file });
+    await expect(
+      jobs.setModel(ref, {
+        ...same,
+        baseModel: { kind: "local", root: TRAINER_ROOT, id: "../../../job.json" },
+      }),
+    ).rejects.toThrow();
     await jobs.trash(ref);
   });
 

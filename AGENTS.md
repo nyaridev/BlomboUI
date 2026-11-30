@@ -100,8 +100,8 @@ src/
 │   │   │                 config (pure: job + preset → ai-toolkit config; a part's dataset settings
 │   │   │                 → its dataset entry, datasetEntry) ·
 │   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a
-│   │   │                 repo's commit and files) · parts (Get base model: a preset's parts, downloaded
-│   │   │                 into the models folder or the trainer's cache through the download queue) ·
+│   │   │                 repo's commit and files) · parts (Get base model: a preset's parts, model files too, downloaded
+│   │   │                 into the trainer's cache through the download queue) ·
 │   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff,
 │   │   │                 the key only as HF_TOKEN) ·
 │   │   │                 metrics (loss_log.db → curves) · logfile (the log's tail and live pieces) ·

@@ -52,7 +52,9 @@ export function ResultsTab({
   preset: TrainingPreset | undefined;
   concept: TrainingConcept | undefined;
 }) {
-  const view = useTrainingUi((s) => s.resultsView);
+  const picked = useTrainingUi((s) => s.resultsView);
+  // Until a view is picked: a job that hasn't started has only its sample settings to show.
+  const view = picked ?? (job.job.status === "draft" ? "settings" : "samples");
   const setView = useTrainingUi((s) => s.setResultsView);
   return (
     <div className="flex flex-col gap-4">

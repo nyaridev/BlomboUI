@@ -24,8 +24,8 @@ interface TrainingUi {
   /** Folded groups in the side lists: "datasets:<group id>", "jobs:<group id>". */
   collapsed: Record<string, boolean>;
   toggleGroup: (key: string) => void;
-  /** The Results tab's view, for every job. */
-  resultsView: ResultsView;
+  /** The Results tab's view once one is picked, for every job (until then: ResultsTab). */
+  resultsView: ResultsView | null;
   setResultsView: (view: ResultsView) => void;
   /** The job settings' Advanced settings are open (kept across jobs and profiles). */
   advancedOpen: boolean;
@@ -55,7 +55,7 @@ export const useTrainingUi = create<TrainingUi>((set) => ({
   ...START,
   saveOnStop: true,
   advancedOpen: false,
-  resultsView: "samples",
+  resultsView: null,
   setResultsView: (resultsView) => set({ resultsView }),
   setSaveOnStop: (saveOnStop) => set({ saveOnStop }),
   setAdvancedOpen: (advancedOpen) => set({ advancedOpen }),

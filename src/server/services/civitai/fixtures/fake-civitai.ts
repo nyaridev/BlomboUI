@@ -28,6 +28,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { strToU8, zipSync } from "fflate";
 import sharp from "sharp";
 
 export const FAKE_KEY = "fakeKey1234567890";
@@ -170,7 +171,8 @@ function buildModels(fileKb: number): FakeModel[] {
     const count = 1 + (i % 3);
     for (let k = count; k >= 1; k--) {
       const vid = id * 10 + k;
-      const ext = type === "TextualInversion" ? "pt" : "safetensors";
+      // Upscalers come zipped, as some do on Civitai: the model inside a folder, with a readme.
+      const ext = type === "TextualInversion" ? "pt" : type === "Upscaler" ? "zip" : "safetensors";
       versions.push({
         id: vid,
         name: `v${k}.0`,
@@ -261,6 +263,13 @@ export async function startFakeCivitai(opts: FakeCivitaiOptions = {}): Promise<F
     if (!b) {
       const f = files.get(fileId)?.file;
       b = fileBytes(fileId, Math.round((f?.sizeKB ?? 1) * 1024));
+      if (f?.name.endsWith(".zip")) {
+        const stem = f.name.slice(0, -4);
+        b = zipSync({
+          [`${stem}/${stem}.pth`]: b,
+          "README.txt": strToU8("Put the .pth in upscale_models."),
+        });
+      }
       bytesCache.set(fileId, b);
     }
     return b;

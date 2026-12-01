@@ -1,10 +1,13 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Download } from "../../shared/downloads.ts";
 import { FAKE_KEY } from "./civitai/fixtures/fake-civitai.ts";
 import { type Online, setupOnline, waitFor } from "./civitai/fixtures/setup.ts";
-import { onSite } from "./downloads.ts";
+import { onSite, unpackModels } from "./downloads.ts";
 
 let o: Online;
 beforeAll(async () => {
@@ -103,6 +106,57 @@ describe("Civitai downloads", () => {
     const page = await o.services.civitai.model(1001);
     expect(page.local?.versions).toContain(10011);
     expect(o.messages.some((m) => m.t === "models.changed")).toBe(true);
+  });
+
+  it("unpacks a zipped model: it takes the zip's name and gets its sidecars", async () => {
+    // Model 1009 is an Upscaler; the fake ships those as a zip with a folder and a readme.
+    const d = await finished(
+      (await q().enqueue({ source: "civitai", modelId: 1009, versionId: 10091 })).id,
+    );
+    expect(d.state).toBe("done");
+    expect(d.dest).toBe("upscale_models/SD 1.5/nightowl/nghtwl_Retro Fog 9.pth");
+    const file = abs(d.dest);
+    expect((await fs.stat(file)).size).toBe((256 + 48) * 1024);
+    const names = await fs.readdir(path.dirname(file));
+    expect(names.filter((n) => /\.(zip|part|txt)$/.test(n))).toEqual([]);
+    expect(names).toContain(path.basename(file).replace(/\.pth$/, ".civitai.info"));
+    const list = await o.services.models.list();
+    expect(list.models.find((m) => m.id === d.dest)?.civitai).toMatchObject({
+      modelId: 1009,
+      versionId: 10091,
+    });
+  });
+
+  it("unpacks several models under their own names, and keeps a zip with none", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-unzip-"));
+    try {
+      const zip = path.join(dir, "pack.zip.part");
+      await fs.writeFile(
+        zip,
+        zipSync({
+          "a/face.pt": strToU8("face"),
+          "b\\hand.pt": strToU8("hand"),
+          "c/face.pt": strToU8("face 2"),
+          "bad:name.pt": strToU8("x"),
+          "notes.txt": strToU8("readme"),
+        }),
+      );
+      const files = await unpackModels(zip, path.join(dir, "pack.zip"));
+      expect(files?.map((f) => path.basename(f.path))).toEqual([
+        "face.pt",
+        "hand.pt",
+        "face (2).pt",
+      ]);
+      expect(await fs.readFile(path.join(dir, "face (2).pt"), "utf8")).toBe("face 2");
+      expect(files?.[1]?.sha256).toBe(
+        createHash("sha256").update("hand").digest("hex").toUpperCase(),
+      );
+      await fs.writeFile(zip, zipSync({ "notes.txt": strToU8("readme") }));
+      expect(await unpackModels(zip, path.join(dir, "pack.zip"))).toBeNull();
+      expect((await fs.readdir(dir)).filter((n) => n.endsWith(".part"))).toEqual(["pack.zip.part"]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("never overwrites: a taken name gets a free one", async () => {

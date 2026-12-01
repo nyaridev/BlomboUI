@@ -17,12 +17,13 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { strFromU8, strToU8, Unzip, UnzipInflate, Zip, ZipDeflate } from "fflate";
+import { strFromU8, strToU8, Zip, ZipDeflate } from "fflate";
 import { z } from "zod";
 import { type Profile, Profile as ProfileSchema } from "../../shared/profile.ts";
 import type { ProfileDbs } from "../db/profileDb.ts";
 import { exists } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
+import { readZip } from "../lib/zip.ts";
 import type { ProfileService } from "./profiles.ts";
 
 export const EXPORT_FORMAT = "blombo.profile-export/1";
@@ -80,46 +81,6 @@ async function sweep(dir: string): Promise<void> {
     if (!Number.isFinite(at) || now - at > LEFTOVER_MS)
       await fs.rm(path.join(dir, f), { recursive: true, force: true }).catch(() => undefined);
   }
-}
-
-/** Where one entry of a zip goes while it's read: its chunks in order, then `end`. */
-interface EntrySink {
-  write(chunk: Uint8Array): Promise<void> | void;
-  end(): Promise<void> | void;
-}
-
-/**
- * Read a zip file in chunks and hand each entry to the sink `open` returns for it (null skips
- * the entry without inflating it). What one chunk inflates to is written before the next chunk
- * is read, so memory stays at a chunk's worth and the event loop never waits long.
- */
-async function readZip(file: string, open: (name: string) => EntrySink | null): Promise<void> {
-  const writes: (() => Promise<void> | void)[] = [];
-  let failed: unknown = null;
-  const unzip = new Unzip((entry) => {
-    const sink = open(entry.name);
-    if (!sink) return;
-    entry.ondata = (err, chunk, final) => {
-      if (err) {
-        failed ??= err;
-        return;
-      }
-      if (chunk.byteLength) writes.push(() => sink.write(chunk));
-      if (final) writes.push(() => sink.end());
-    };
-    entry.start();
-  });
-  unzip.register(UnzipInflate);
-  const flush = async () => {
-    if (failed) throw failed;
-    for (let next = writes.shift(); next; next = writes.shift()) await next();
-  };
-  for await (const chunk of createReadStream(file, { highWaterMark: CHUNK })) {
-    unzip.push(chunk as Uint8Array);
-    await flush();
-  }
-  unzip.push(new Uint8Array(0), true);
-  await flush();
 }
 
 /** Whether a file starts like a zip (a local file header). */

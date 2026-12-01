@@ -9,6 +9,8 @@
  *    Civitai itself, never to the storage host a download redirects to.
  *  - A finished Civitai download gets its sidecars (.civitai.info, <model>_data/thumbs/global.jpg,
  *    unless turned off), its hash and Civitai match go into the lookup tables, and the model lists refresh.
+ *  - A zip that lands in the models folder is unpacked: its model files take its place
+ *    (`unpackModels`); one with no model file in it stays a zip.
  *  - Every download is a row in the profile's database (the History view); unfinished ones come
  *    back paused when the profile opens again.
  *  - Training's Get base model (ADR-0023 §5) queues Hugging Face files here too: into the main
@@ -16,7 +18,7 @@
  *    Hugging Face key sent to Hugging Face's origin only.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, type Hash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -41,7 +43,11 @@ import {
   renamedFile,
 } from "../../shared/downloads.ts";
 import type { LiveTopic, ServerMessage } from "../../shared/live.ts";
-import { type LookupInfo, LookupInfo as LookupInfoSchema } from "../../shared/models.ts";
+import {
+  type LookupInfo,
+  LookupInfo as LookupInfoSchema,
+  MODEL_EXTENSIONS,
+} from "../../shared/models.ts";
 import { mainFolder } from "../../shared/profile.ts";
 import type { CivitaiSettings } from "../../shared/settings.ts";
 import type { ProfileDbs } from "../db/profileDb.ts";
@@ -57,6 +63,7 @@ import {
 } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
 import { fetchFollow, readLimited } from "../lib/remote.ts";
+import { readZip } from "../lib/zip.ts";
 import type { CivitaiService } from "./civitai/index.ts";
 import { infoSidecar, lookupInfo, previewSource, primaryFile } from "./civitai/normalize.ts";
 import type { ModelLookup } from "./lookup.ts";
@@ -784,7 +791,16 @@ export class DownloadQueue {
         "The file didn't match Civitai's checksum, so it was thrown away. Download it again.",
       );
     }
-    const final = await commitPart(part, target);
+    const unpacked =
+      item.job.root === "models" && /\.zip$/i.test(target)
+        ? await unpackModels(part, target).catch((error) => {
+            console.warn(`Couldn't unpack "${item.d.name}", kept it as a zip:`, error);
+            return null;
+          })
+        : null;
+    if (unpacked) await removePart(part);
+    const files = unpacked ?? [{ path: await commitPart(part, target), sha256 }];
+    const final = (files[0] as UnpackedFile).path;
     const dest = toRel(path.relative(root, final));
     await this.sidecars(item, final).catch((error) =>
       console.warn(`Couldn't save the info files for "${item.d.name}":`, error),
@@ -795,14 +811,16 @@ export class DownloadQueue {
       this.trimFinished();
       return;
     }
-    try {
-      const stat = await fs.stat(final);
-      this.deps.lookup.recordHash(item.profileId, dest, stat.size, stat.mtimeMs, sha256);
-      if (item.job.lookup)
-        this.deps.lookup.recordLookup(item.profileId, sha256, "found", item.job.lookup);
-    } catch (error) {
-      console.warn("Couldn't remember the downloaded file's hash:", error);
-    }
+    for (const file of files)
+      try {
+        const stat = await fs.stat(file.path);
+        const rel = toRel(path.relative(root, file.path));
+        this.deps.lookup.recordHash(item.profileId, rel, stat.size, stat.mtimeMs, file.sha256);
+        if (item.job.lookup)
+          this.deps.lookup.recordLookup(item.profileId, file.sha256, "found", item.job.lookup);
+      } catch (error) {
+        console.warn("Couldn't remember the downloaded file's hash:", error);
+      }
     this.update(item, {
       state: "done",
       dest,
@@ -1071,4 +1089,68 @@ async function refusalReason(res: Response, civitai: boolean): Promise<string | 
     await res.body?.cancel().catch(() => undefined);
     return null;
   }
+}
+
+const MODEL_EXTS = new Set<string>(MODEL_EXTENSIONS);
+
+export interface UnpackedFile {
+  path: string;
+  /** SHA256 of the unpacked file, uppercase hex. */
+  sha256: string;
+}
+
+/**
+ * The model files in a downloaded zip (Civitai ships some detectors and upscalers zipped),
+ * written next to `target`, the zip's planned place: a lone model under the zip's own name, so
+ * its sidecars and naming follow, several under their own names. Never over an existing file.
+ * Null when the zip holds no model file, so it's kept as it came.
+ */
+export async function unpackModels(zip: string, target: string): Promise<UnpackedFile[] | null> {
+  type Entry = { name: string; tmp: string; hash: Hash; file: PartFile | null };
+  const entries: Entry[] = [];
+  try {
+    await readZip(zip, (entryName) => {
+      const name = entryName.split(/[\/]/).pop() ?? "";
+      if (!MODEL_EXTS.has(path.extname(name).toLowerCase()) || /[<>:"|?*\0]|^\./.test(name))
+        return null;
+      const e: Entry = {
+        name,
+        tmp: `${target}.${entries.length}`,
+        hash: createHash("sha256"),
+        file: null,
+      };
+      entries.push(e);
+      const open = async () => {
+        e.file ??= await openPartFile(e.tmp, false);
+        return e.file;
+      };
+      return {
+        write: async (chunk) => {
+          await (await open()).write(chunk);
+          e.hash.update(chunk);
+        },
+        end: async () => (await open()).close(),
+      };
+    });
+  } catch (error) {
+    for (const e of entries) {
+      await e.file?.close().catch(() => undefined);
+      await removePart(e.tmp + PART_SUFFIX).catch(() => undefined);
+    }
+    throw error;
+  }
+  if (!entries.length) return null;
+  const stem = target.slice(0, target.length - path.extname(target).length);
+  const out: UnpackedFile[] = [];
+  for (const e of entries) {
+    const dest =
+      entries.length === 1
+        ? stem + path.extname(e.name)
+        : resolveInside(path.dirname(target), e.name);
+    out.push({
+      path: await commitPart(e.tmp + PART_SUFFIX, dest),
+      sha256: e.hash.digest("hex").toUpperCase(),
+    });
+  }
+  return out;
 }

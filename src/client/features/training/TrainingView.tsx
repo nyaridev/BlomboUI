@@ -166,7 +166,6 @@ export function TrainingView() {
               groups={jobSets}
               picked={job?.name ?? null}
               covers={data.covers}
-              concepts={data.concepts}
               placeOf={placeOf}
               onPick={setPicked}
               onClone={setCloning}

@@ -1,41 +1,69 @@
 {
   "id": "sdxl",
-  "label": "SDXL · Illustrious · Pony",
+  "label": "SDXL",
   "order": 20,
-  "arch": "sdxl",
-  "baseModels": ["SDXL 1.0", "SDXL Lightning", "SDXL Hyper", "Illustrious", "NoobAI", "Pony"],
-  "sources": ["local", "hf"],
-  "hfRepo": "stabilityai/stable-diffusion-xl-base-1.0",
-  "fixed": { "textEncoder": "Part of the base model", "vae": "Part of the base model" },
-  "pick": { "kind": "checkpoints" },
-  "parts": [
-    {
-      "to": "models",
-      "role": "model",
-      "label": "SDXL base checkpoint",
-      "repo": "stabilityai/stable-diffusion-xl-base-1.0",
-      "file": "sd_xl_base_1.0.safetensors",
-      "kind": "checkpoints"
-    }
+  "modelType": "STABLE_DIFFUSION_XL_10_BASE",
+  "baseModels": [
+    "SDXL 1.0",
+    "SDXL Lightning",
+    "SDXL Hyper",
+    "Illustrious",
+    "NoobAI",
+    "Pony"
   ],
+  "sources": [
+    "local",
+    "hf"
+  ],
+  "hfRepo": "stabilityai/stable-diffusion-xl-base-1.0",
+  "fixed": {
+    "textEncoder": "Part of the base model",
+    "vae": "Part of the base model"
+  },
+  "pick": {
+    "kind": "checkpoints",
+    "model": "base_model_name"
+  },
+  "parts": [],
+  "source": "SDXL/#sdxl 1.0 LoRA.json",
+  "sample": {
+    "width": 1024,
+    "height": 1024,
+    "steps": 30,
+    "guidance": 7.5,
+    "scheduler": "EULER_A"
+  },
   "defaults": {
-    "steps": 3000,
-    "rank": 32,
-    "alpha": 32,
-    "lr": 0.0001,
-    "batchSize": 1,
+    "epochs": 10,
+    "batchSize": 4,
     "resolution": 1024,
-    "saveEvery": 250,
-    "sampleEvery": 250
+    "lr": 0.0003,
+    "rank": 16,
+    "alpha": 1,
+    "saveEvery": 1,
+    "saveEveryUnit": "EPOCH",
+    "sampleEvery": 1,
+    "sampleEveryUnit": "EPOCH",
+    "backupsKept": 3
   },
   "config": {
-    "model": { "arch": "sdxl", "quantize": false, "quantize_te": false },
-    "train": { "noise_scheduler": "ddpm" },
-    "sample": { "sampler": "ddpm", "guidance_scale": 6 }
-  },
-  "concepts": {
-    "character": { "settings": { "steps": 2500, "rank": 32, "alpha": 32, "lr": 0.0001, "lrScheduler": "cosine", "minSnrGamma": 5 } },
-    "style": { "settings": { "steps": 3000, "rank": 64, "alpha": 32, "lr": 0.0001, "lrScheduler": "cosine", "minSnrGamma": 5 } },
-    "concept": { "settings": { "steps": 2500, "rank": 32, "alpha": 32, "lr": 0.0001, "lrScheduler": "cosine", "minSnrGamma": 5 } }
+    "backup_after": 10,
+    "layer_filter": "attentions",
+    "layer_filter_preset": "attn-mlp",
+    "output_model_format": "KOHYA_LORA",
+    "unet": {
+      "weight_dtype": "FLOAT_16"
+    },
+    "text_encoder": {
+      "train": false,
+      "weight_dtype": "FLOAT_16"
+    },
+    "text_encoder_2": {
+      "train": false,
+      "weight_dtype": "FLOAT_16"
+    },
+    "vae": {
+      "weight_dtype": "FLOAT_32"
+    }
   }
 }

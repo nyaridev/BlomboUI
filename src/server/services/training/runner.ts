@@ -1,26 +1,24 @@
 /**
- * Runs training jobs, one at a time (ADR-0023 §2). A second queue next to ComfyUI's on
+ * Runs training jobs, one at a time (ADR-0024 §2). A second queue next to ComfyUI's on
  * purpose: training doesn't go through ComfyUI, runs for hours and takes the whole GPU.
  *
  * Starting a job: wait for the Generate run on ComfyUI to finish and free ComfyUI's VRAM
- * (`claimGpu`; new runs wait while training runs), write logs/config.json and a fresh
- * logs/control.db (ai-toolkit's `Job` table, one row), then start
- * `python blombo_run.py <ai-toolkit> <config>` detached, with its output appended to
- * logs/log.txt. Detached, so a run outlives BlomboUI closing or the dev server restarting:
- * runtime/cache/training/active.json remembers it, and the next start picks it up again.
+ * (`claimGpu`; new runs wait while training runs), write logs/config.json (OneTrainer's config)
+ * and a fresh logs/control.json, then start BlomboUI's launcher (src/trainer/blombo_onetrainer.py)
+ * with the install's Python, detached, with its output appended to logs/log.txt. Detached, so a
+ * run outlives BlomboUI closing or the dev server restarting: runtime/cache/training/active.json
+ * remembers it, and the next start picks it up again.
  *
- * While it runs, the control row (status, info, step, speed) is read once a second and sent
- * as `training.job`. Stop, Save now and Sample now set the row's flags; ai-toolkit acts on
- * them at its next step (a run that doesn't stop within a minute is killed). Stop with a save
- * first sets save_now and sets stop only once the save is finished (`SaveThenStop`).
+ * While it runs, the launcher's logs/status.json (state, step, epoch, speed) is read once a
+ * second and sent as `training.job`. Stop, Save now and Sample now raise counters in
+ * logs/control.json, which the launcher turns into OneTrainer's commands at the next step; Stop
+ * says whether to save first (`stopSave`). A run that doesn't stop within a while is killed.
  */
 import { execFile, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { configValue } from "../../../shared/aitk.ts";
 import type {
   JobPart,
   JobProgress,
@@ -30,13 +28,12 @@ import type {
 import { Emitter } from "../../lib/emitter.ts";
 import { readJsonFile, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
-import { buildAitkConfig, settingsProblem } from "./config.ts";
+import { buildOneTrainerConfig, configEpochs } from "./config.ts";
 import type { TrainingHub } from "./hub.ts";
 import type { JobRef, TrainingJobs } from "./jobs.ts";
 import { LOG_CHUNK, readLogPiece, readLogTail } from "./logfile.ts";
 import {
   currentTrainer,
-  installFolderName,
   ONETRAINER_PIN,
   sourceDir,
   trainingCacheEnv,
@@ -45,11 +42,8 @@ import {
 } from "./onetrainer.ts";
 
 const POLL_MS = 1000;
-const STOP_GRACE_MS = 60_000;
-const CONTROL_ID = "blombo";
-/** ai-toolkit opens the control file with a 30 s timeout; ours wait for its writes too. */
-const BUSY_MS = 5000;
-/** A save before stopping that hasn't finished by then is given up on: the run stops anyway. */
+/** A stop without a save; one that saves first gets SAVE_GRACE_MS more. */
+const STOP_GRACE_MS = 90_000;
 const SAVE_GRACE_MS = 10 * 60_000;
 
 const Ref = z.object({
@@ -64,7 +58,8 @@ const Active = Ref.extend({
   pid: z.number().int(),
   /** When it was spawned (ms), to tell it from a later process that got the same PID. */
   startedAt: z.number().default(0),
-  total: z.number().int(),
+  /** The epochs it trains, until the run reports them. */
+  epochs: z.number().int(),
 });
 type Active = z.infer<typeof Active>;
 
@@ -75,16 +70,28 @@ type Events = {
   idle: () => void;
   /** A job trained to its last step (its final LoRA is in output/). */
   done: (ref: JobRef) => void;
-  /** The running job wrote samples or checkpoints (output/ or output/samples/ changed). */
+  /** The running job wrote samples or LoRAs (`outputStamp` changed). */
   files: (ref: JobRef) => void;
   /** New lines in the running job's logs/log.txt: its bytes `from` to `to`. */
   log: (piece: { name: string; from: number; to: number; text: string }) => void;
 };
 
-/** When output/ and output/samples/ last changed: a new file changes its folder's time. */
+/**
+ * When the run's LoRAs and samples last changed: a new file changes its folder's time, and
+ * OneTrainer writes them into output/save/ and output/samples/<i> - <prompt>/.
+ */
 async function outputStamp(dir: string): Promise<string> {
+  const out = path.join(dir, "output");
+  const samples = path.join(out, "samples");
+  const prompts = await fs.readdir(samples).catch(() => [] as string[]);
+  const folders = [
+    out,
+    path.join(out, "save"),
+    samples,
+    ...prompts.map((p) => path.join(samples, p)),
+  ];
   const times = await Promise.all(
-    [path.join(dir, "output"), path.join(dir, "output", "samples")].map((d) =>
+    folders.map((d) =>
       fs.stat(d).then(
         (s) => s.mtimeMs,
         () => 0,
@@ -99,94 +106,70 @@ export interface RunnerOptions {
   /** The job's profile's Hugging Face key (HF_TOKEN) and the check that it can read a repo. */
   hub: Pick<TrainingHub, "token" | "checkAccess">;
   runtimeDir: string;
-  /** BlomboUI's folder (src/trainer/blombo_run.py lives there). */
+  /** BlomboUI's folder (src/trainer/blombo_onetrainer.py lives there). */
   root: string;
-  /** Dev checks: run fixtures/fake-trainer.ts with Node instead of ai-toolkit. */
+  /** Dev checks: run fixtures/fake-trainer.ts with Node instead of OneTrainer. */
   fakeTrainer?: boolean;
   /** Resolves once ComfyUI's current run is done and its VRAM is freed. */
   claimGpu: () => Promise<void>;
 }
 
-/* ── ai-toolkit's control file ────────────────────────────────────────────── */
+/* ── the launcher's files ─────────────────────────────────────────────────── */
 
-/** ai-toolkit's UI `Job` table (ui/prisma/schema.prisma at the pin), with one row. */
-export function createControlDb(file: string, name: string): void {
-  const db = new DatabaseSync(file, { timeout: BUSY_MS });
+/** logs/control.json: counters that only grow, each step up one command (blombo_onetrainer.py). */
+export const Control = z.object({
+  stop: z.number().int().default(0),
+  save: z.number().int().default(0),
+  backup: z.number().int().default(0),
+  sample: z.number().int().default(0),
+  /** What a stop does: save the LoRA and a backup first, or nothing. */
+  stopSave: z.boolean().default(false),
+});
+export type Control = z.infer<typeof Control>;
+
+/** logs/status.json, as the launcher writes it. */
+export const LauncherStatus = z.object({
+  state: z.enum(["loading", "training", "saving", "done", "stopped", "error"]).catch("loading"),
+  status: z.string().catch(""),
+  step: z.number().int().catch(0),
+  epoch: z.number().int().catch(0),
+  epochStep: z.number().int().catch(0),
+  epochLength: z.number().int().catch(0),
+  epochs: z.number().int().catch(0),
+  secondsPerStep: z.number().nullable().catch(null),
+  error: z.string().nullable().catch(null),
+});
+export type LauncherStatus = z.infer<typeof LauncherStatus>;
+
+export async function readStatus(file: string): Promise<LauncherStatus | null> {
   try {
-    db.exec(`CREATE TABLE IF NOT EXISTS Job (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, gpu_ids TEXT NOT NULL DEFAULT '0',
-      job_config TEXT NOT NULL DEFAULT '{}', created_at TEXT, updated_at TEXT,
-      status TEXT NOT NULL DEFAULT 'running', stop INTEGER NOT NULL DEFAULT 0,
-      return_to_queue INTEGER NOT NULL DEFAULT 0, step INTEGER NOT NULL DEFAULT 0,
-      total_steps INTEGER, info TEXT NOT NULL DEFAULT '', speed_string TEXT NOT NULL DEFAULT '',
-      queue_position INTEGER NOT NULL DEFAULT 0, pid INTEGER, job_type TEXT NOT NULL DEFAULT 'train',
-      job_ref TEXT, save_now INTEGER NOT NULL DEFAULT 0, sample_now INTEGER NOT NULL DEFAULT 0)`);
-    const now = new Date().toISOString();
-    db.prepare(
-      "INSERT OR REPLACE INTO Job (id, name, created_at, updated_at, status, info) VALUES (?, ?, ?, ?, 'running', 'Starting')",
-    ).run(CONTROL_ID, name, now, now);
-  } finally {
-    db.close();
-  }
-}
-
-interface ControlRow {
-  status: string;
-  info: string;
-  step: number;
-  speed: string;
-  saveNow: boolean;
-}
-
-/**
- * A stop that saves first. ai-toolkit clears save_now when its save starts, before it writes the
- * LoRA and optimizer.pt, and on Windows a stop interrupts within 2 s even mid-save; so stop is set
- * only once the step counter has moved on past the save. ai-toolkit writes the step and clears
- * the flag through one queue, in that order, so the step seen with the flag cleared is the save's
- * (`savedAt`); the next step is written after the save, and one more is the margin.
- */
-interface SaveThenStop {
-  askedAt: number;
-  /** The step seen when save_now was cleared (its save started), or null while it's still set. */
-  savedAt: number | null;
-}
-
-/** Whether a save-then-stop can stop now: the run moved two steps past the save. */
-export function saveFinished(row: ControlRow, wait: SaveThenStop): boolean {
-  return wait.savedAt !== null && row.step >= wait.savedAt + 2;
-}
-
-export function readControl(file: string): ControlRow | null {
-  try {
-    const db = new DatabaseSync(file, { readOnly: true, timeout: BUSY_MS });
-    try {
-      const row = db
-        .prepare("SELECT status, info, step, speed_string, save_now FROM Job WHERE id = ?")
-        .get(CONTROL_ID) as Record<string, unknown> | undefined;
-      return row
-        ? {
-            status: String(row.status ?? ""),
-            info: String(row.info ?? ""),
-            step: Number(row.step ?? 0),
-            speed: String(row.speed_string ?? ""),
-            saveNow: Number(row.save_now ?? 0) === 1,
-          }
-        : null;
-    } finally {
-      db.close();
-    }
+    return LauncherStatus.parse(JSON.parse(await fs.readFile(file, "utf8")));
   } catch {
+    // Not written yet, or being replaced this instant.
     return null;
   }
 }
 
-function setControlFlag(file: string, flag: "stop" | "save_now" | "sample_now"): void {
-  const db = new DatabaseSync(file, { timeout: BUSY_MS });
-  try {
-    db.prepare(`UPDATE Job SET ${flag} = 1 WHERE id = ?`).run(CONTROL_ID);
-  } finally {
-    db.close();
-  }
+/** "1.52 s/step" below one step a second, else "2.4 steps/s". */
+export function speedText(secondsPerStep: number | null): string {
+  if (!secondsPerStep || secondsPerStep <= 0) return "";
+  return secondsPerStep >= 1
+    ? `${secondsPerStep.toFixed(2)} s/step`
+    : `${(1 / secondsPerStep).toFixed(1)} steps/s`;
+}
+
+/** The progress a status says: the total is the epochs × the epoch's steps once known. */
+export function progressOf(st: LauncherStatus, fallbackEpochs: number): JobProgress {
+  const epochs = st.epochs || fallbackEpochs;
+  return {
+    step: st.step,
+    totalSteps: st.epochLength > 0 ? st.epochLength * epochs : 0,
+    epoch: st.state === "loading" ? 0 : Math.min(epochs, st.epoch + 1),
+    epochs,
+    speed: speedText(st.secondsPerStep),
+    info: st.status,
+    stopping: null,
+  };
 }
 
 function alive(pid: number): boolean {
@@ -256,9 +239,10 @@ export class TrainingRunner extends Emitter<Events> {
   /** The job being started (waiting for the GPU, or spawning). */
   private starting: JobRef | null = null;
   private startCancelled = false;
-  private stopAsked: number | null = null;
-  /** Stop asked with a save first, while that save hasn't finished. */
-  private saveThenStop: SaveThenStop | null = null;
+  /** When Stop was asked, and whether it saves first (a longer wait before it's killed). */
+  private stopAsked: { at: number; save: boolean } | null = null;
+  /** The running job's control.json as last written. */
+  private control: Control = Control.parse({});
   private outputs: string | null = null;
   /** How much of the running job's log.txt went out as `log` events (at a line break). */
   private logAt: number | null = null;
@@ -328,6 +312,11 @@ export class TrainingRunner extends Emitter<Events> {
       return;
     }
     this.active = saved;
+    this.control = await readJsonFile(
+      this.controlFile(saved.dir),
+      Control,
+      Control.parse({}),
+    ).catch(() => Control.parse({}));
     this.activeJob = await this.opts.jobs.read(saved.dir).catch(() => null);
     this.activeParts = await this.opts.jobs.parts(saved.dir);
     // After a restart of the PC (or a crash) Windows may have given the PID to another
@@ -336,7 +325,7 @@ export class TrainingRunner extends Emitter<Events> {
     if (started !== null && Math.abs(started - saved.startedAt) > 10_000) {
       await this.finish(
         saved,
-        readControl(this.controlDb(saved.dir)),
+        await readStatus(this.statusFile(saved.dir)),
         "BlomboUI lost track of this run (the PC restarted, or the trainer was closed). Continue training picks it up from the last saved checkpoint.",
       );
       return;
@@ -372,20 +361,24 @@ export class TrainingRunner extends Emitter<Events> {
 
   /**
    * Stop the running job, or take a waiting one out of the queue. A running job saves nothing new
-   * unless `save`: then it saves a checkpoint first, so Continue picks up there (a run that isn't
-   * training yet stops at once, and Stop again without `save` stops at once too). A job whose
-   * job.json still says running or waiting though the runner doesn't have it (it was lost) is
-   * marked stopped.
+   * unless `save`: then its LoRA and a backup are saved as it stops, so Continue picks up there
+   * (Stop again without `save` stops without them, if the save hasn't begun). A job whose job.json
+   * still says running or waiting though the runner doesn't have it (it was lost) is marked
+   * stopped.
    */
   async stop(ref: JobRef, { save = false } = {}): Promise<void> {
-    if (this.active?.name === ref.name) {
-      if (this.stopAsked) return;
-      // Step 0: still loading or caching, and save_now is only read while it trains.
-      if (save && !this.saveThenStop && (this.progress?.step ?? 0) > 0) {
-        this.saveThenStop = { askedAt: Date.now(), savedAt: null };
-        setControlFlag(this.controlDb(this.active.dir), "save_now");
-      } else if (!save || !this.saveThenStop) this.stopNow(this.active);
-      this.markStopping();
+    const a = this.active;
+    if (a?.name === ref.name) {
+      if (this.stopAsked && (save || !this.stopAsked.save)) return;
+      this.stopAsked = { at: this.stopAsked?.at ?? Date.now(), save };
+      await this.writeControl(a, {
+        stop: this.control.stop + (this.control.stop > 0 ? 0 : 1),
+        stopSave: save,
+      });
+      if (this.progress) {
+        this.progress = { ...this.progress, stopping: save ? "save" : "now" };
+        this.emitActive();
+      }
       return;
     }
     if (this.starting?.name === ref.name) this.startCancelled = true;
@@ -398,25 +391,19 @@ export class TrainingRunner extends Emitter<Events> {
     this.emitJob(ref, job, await this.opts.jobs.parts(ref.dir), null);
   }
 
-  private stopNow(a: Active): void {
-    this.saveThenStop = null;
-    this.stopAsked ??= Date.now();
-    setControlFlag(this.controlDb(a.dir), "stop");
+  /** Save the LoRA (and a backup, for Continue), or make samples, at the next step. */
+  async flag(name: string, what: "save_now" | "sample_now"): Promise<void> {
+    const a = this.requireActive(name);
+    const c = this.control;
+    await this.writeControl(
+      a,
+      what === "save_now" ? { save: c.save + 1, backup: c.backup + 1 } : { sample: c.sample + 1 },
+    );
   }
 
-  /** Tell the windows the running job is stopping (and whether it saves first). */
-  private markStopping(): void {
-    if (!this.progress) return;
-    this.progress = {
-      ...this.progress,
-      stopping: this.stopAsked ? "now" : this.saveThenStop ? "save" : null,
-    };
-    this.emitActive();
-  }
-
-  /** Save a checkpoint, or make samples, at the next step. */
-  flag(name: string, what: "save_now" | "sample_now"): void {
-    setControlFlag(this.controlDb(this.requireActive(name).dir), what);
+  private async writeControl(a: Active, change: Partial<Control>): Promise<void> {
+    this.control = { ...this.control, ...change };
+    await writeJsonAtomic(this.controlFile(a.dir), this.control);
   }
 
   shutdown(): void {
@@ -431,8 +418,12 @@ export class TrainingRunner extends Emitter<Events> {
     return this.active;
   }
 
-  private controlDb(dir: string): string {
-    return path.join(dir, "logs", "control.db");
+  private controlFile(dir: string): string {
+    return path.join(dir, "logs", "control.json");
+  }
+
+  private statusFile(dir: string): string {
+    return path.join(dir, "logs", "status.json");
   }
 
   private async next(): Promise<void> {
@@ -466,12 +457,8 @@ export class TrainingRunner extends Emitter<Events> {
     await this.opts.jobs.copyIn(ref);
     const job = await this.opts.jobs.read(ref.dir);
     const preset = await this.opts.jobs.preset(job.preset);
-    const concept = await this.opts.jobs.concept(job.concept);
     const parts = await this.opts.jobs.parts(ref.dir);
-    const problem = settingsProblem(job.settings);
-    if (problem) throw new Error(problem);
-    // ai-toolkit reads the start LoRA only while the job has no checkpoint, so one moved away
-    // since stops only a first start.
+    // A start LoRA only matters on a first start: Continue loads the newest backup.
     const pick = job.settings.startLora;
     const startLora = !pick
       ? null
@@ -480,31 +467,33 @@ export class TrainingRunner extends Emitter<Events> {
         : await this.opts.jobs.modelFilePath(pick, "start LoRA");
     const logs = path.join(ref.dir, "logs");
     await fs.mkdir(logs, { recursive: true });
-    const controlDb = this.controlDb(ref.dir);
-    await fs.rm(controlDb, { force: true });
-    createControlDb(controlDb, ref.name);
-    const config = buildAitkConfig({
+    const config = buildOneTrainerConfig({
       name: ref.name,
       job,
       preset,
-      concept,
       parts: parts
         .filter((p) => p.images > 0 && !p.dataset)
         .map((p) => ({
+          name: p.name,
           path: path.join(ref.dir, "dataset", p.folder),
           repeats: p.repeats,
-          images: p.images,
           settings: job.partSettings[p.name],
         })),
       jobDir: ref.dir,
-      controlDb,
+      base: {
+        model: job.baseModel.kind === "local" ? job.baseModel.path : null,
+        textEncoder: job.baseModel.textEncoder,
+        vae: job.baseModel.vae,
+      },
       startLora,
+      optimizers: await this.opts.jobs.optimizers(),
     });
-    // Epochs became steps in the config (trainSteps), from the parts it trains.
-    const total =
-      Number(configValue(config.config.process[0] ?? {}, "train.steps")) || job.settings.steps;
     const configFile = path.join(logs, "config.json");
     await writeJsonAtomic(configFile, config);
+    // A fresh control file (counters from 0) and no status from the last run.
+    this.control = Control.parse({});
+    await writeJsonAtomic(this.controlFile(ref.dir), this.control);
+    await fs.rm(this.statusFile(ref.dir), { force: true });
     const logFile = path.join(logs, "log.txt");
     await fs.appendFile(
       logFile,
@@ -519,15 +508,17 @@ export class TrainingRunner extends Emitter<Events> {
       args = [
         path.join(this.opts.root, "src/server/services/training/fixtures/fake-trainer.ts"),
         configFile,
+        logs,
       ];
     } else {
       const install = await currentTrainer(this.opts.runtimeDir);
       if (!install) throw new Error("Install the trainer first (Settings → Training).");
       command = venvPython(install, process.platform);
       args = [
-        path.join(this.opts.root, "src/trainer/blombo_run.py"),
+        path.join(this.opts.root, "src/trainer/blombo_onetrainer.py"),
         sourceDir(install),
         configFile,
+        logs,
       ];
     }
     const hfToken = await this.opts.hub.token(ref.profileId);
@@ -544,9 +535,8 @@ export class TrainingRunner extends Emitter<Events> {
           ...trainingCacheEnv(this.opts.runtimeDir),
           PYTHONUNBUFFERED: "1",
           PYTHONIOENCODING: "utf-8",
-          AITK_JOB_ID: CONTROL_ID,
-          BLOMBO_LOSS_LOG: path.join(logs, "loss_log.db"),
           CUDA_DEVICE_ORDER: "PCI_BUS_ID",
+          BLOMBO_TRIGGER: job.triggerWord,
           // The only way the key reaches the trainer: never in config.json, job.json or the log.
           ...(hfToken ? { HF_TOKEN: hfToken } : {}),
         },
@@ -558,6 +548,7 @@ export class TrainingRunner extends Emitter<Events> {
       closeSync(out);
     }
     if (!pid) throw new Error(`The trainer didn't start (${path.basename(command)}).`);
+    const epochs = configEpochs(config);
     this.active = {
       name: ref.name,
       dir: ref.dir,
@@ -565,7 +556,7 @@ export class TrainingRunner extends Emitter<Events> {
       profileId: ref.profileId,
       pid,
       startedAt: Date.now(),
-      total,
+      epochs,
     };
     await writeJsonAtomic(this.activeFile(), this.active);
     this.activeJob = await this.opts.jobs.patch(ref.dir, {
@@ -573,20 +564,19 @@ export class TrainingRunner extends Emitter<Events> {
       error: null,
       startedAt: new Date().toISOString(),
       finishedAt: null,
-      trainer: this.opts.fakeTrainer
-        ? null
-        : { version: installFolderName(), commit: ONETRAINER_PIN.commit },
+      trainer: this.opts.fakeTrainer ? null : { commit: ONETRAINER_PIN.commit },
     });
     this.activeParts = parts;
     this.progress = {
       step: 0,
-      totalSteps: total,
+      totalSteps: 0,
+      epoch: 0,
+      epochs,
       speed: "",
       info: "Starting",
       stopping: null,
     };
     this.stopAsked = null;
-    this.saveThenStop = null;
     this.emitActive();
     this.watch();
   }
@@ -605,28 +595,21 @@ export class TrainingRunner extends Emitter<Events> {
     if (!a || this.ticking) return;
     this.ticking = true;
     try {
-      const row = readControl(this.controlDb(a.dir));
+      const status = await readStatus(this.statusFile(a.dir));
       const before = JSON.stringify(this.progress);
-      const wait = this.saveThenStop;
-      if (row && wait) {
-        if (wait.savedAt === null && !row.saveNow) wait.savedAt = row.step;
-        if (saveFinished(row, wait) || Date.now() - wait.askedAt > SAVE_GRACE_MS) this.stopNow(a);
-      }
-      if (row)
+      if (status)
         this.progress = {
-          step: row.step,
-          totalSteps: a.total,
-          speed: row.speed,
-          info: row.info,
-          stopping: this.stopAsked ? "now" : this.saveThenStop ? "save" : null,
+          ...progressOf(status, a.epochs),
+          stopping: this.stopAsked ? (this.stopAsked.save ? "save" : "now") : null,
         };
       if (JSON.stringify(this.progress) !== before) this.emitActive();
       const outputs = await outputStamp(a.dir);
       if (this.outputs !== null && outputs !== this.outputs) this.emit("files", a);
       this.outputs = outputs;
       await this.sendLog(a);
-      if (this.stopAsked && Date.now() - this.stopAsked > STOP_GRACE_MS) killTree(a.pid);
-      if (!alive(a.pid)) await this.finish(a, row);
+      const grace = STOP_GRACE_MS + (this.stopAsked?.save ? SAVE_GRACE_MS : 0);
+      if (this.stopAsked && Date.now() - this.stopAsked.at > grace) killTree(a.pid);
+      if (!alive(a.pid)) await this.finish(a, await readStatus(this.statusFile(a.dir)));
     } finally {
       this.ticking = false;
     }
@@ -653,18 +636,18 @@ export class TrainingRunner extends Emitter<Events> {
   }
 
   /** The run ended (or, with `lost`, was found gone): record how, and let go of the GPU. */
-  private async finish(a: Active, row: ControlRow | null, lost?: string): Promise<void> {
+  private async finish(a: Active, st: LauncherStatus | null, lost?: string): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    const done = row?.status === "completed";
-    const stopped = !done && (row?.status === "stopped" || this.stopAsked !== null);
+    const done = st?.state === "done";
+    const stopped = !done && (st?.state === "stopped" || this.stopAsked !== null);
     const error =
       done || stopped
         ? null
         : lost
           ? lost
-          : row?.status === "error" && row.info
-            ? row.info
+          : st?.state === "error" && st.error
+            ? st.error
             : `The trainer stopped unexpectedly. Last line of logs/log.txt: ${(await lastLogLine(path.join(a.dir, "logs", "log.txt"))) ?? "(empty)"}`;
     const job = await this.opts.jobs
       .patch(a.dir, {
@@ -675,7 +658,6 @@ export class TrainingRunner extends Emitter<Events> {
       .catch(() => null);
     this.active = null;
     this.stopAsked = null;
-    this.saveThenStop = null;
     await fs.rm(this.activeFile(), { force: true });
     const last = this.progress && { ...this.progress, stopping: null };
     if (job) this.emitJob(a, job, await this.opts.jobs.parts(a.dir), last);

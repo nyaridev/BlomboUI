@@ -1,0 +1,97 @@
+{
+  "id": "flux2_klein",
+  "label": "FLUX.2 klein",
+  "order": 40,
+  "modelType": "FLUX_2",
+  "baseModels": [],
+  "sources": [
+    "local",
+    "hf"
+  ],
+  "hfRepo": "black-forest-labs/FLUX.2-klein-base-9B",
+  "fixed": {
+    "textEncoder": "black-forest-labs/FLUX.2-klein-base-9B",
+    "vae": "black-forest-labs/FLUX.2-klein-base-9B"
+  },
+  "pick": {
+    "kind": "diffusion_models",
+    "model": "transformer.model_name"
+  },
+  "parts": [],
+  "sample": {
+    "width": 1024,
+    "height": 1024,
+    "steps": 30,
+    "guidance": 4.0,
+    "scheduler": "DDIM"
+  },
+  "defaults": {
+    "epochs": 10,
+    "batchSize": 2,
+    "resolution": 512,
+    "lr": 3e-05,
+    "rank": 16,
+    "alpha": 1,
+    "saveEvery": 1,
+    "saveEveryUnit": "EPOCH",
+    "sampleEvery": 1,
+    "sampleEveryUnit": "EPOCH",
+    "backupsKept": 3
+  },
+  "config": {
+    "output_model_format": "DIFFUSERS_LORA",
+    "compile": true,
+    "vae": {
+      "weight_dtype": "FLOAT_32"
+    },
+    "train_dtype": "BFLOAT_16",
+    "output_dtype": "BFLOAT_16",
+    "layer_filter": "transformer_block",
+    "layer_filter_preset": "blocks",
+    "quantization": {
+      "layer_filter": "transformer_block",
+      "layer_filter_preset": "blocks"
+    },
+    "timestep_distribution": "LOGIT_NORMAL",
+    "dynamic_timestep_shifting": true
+  },
+  "tiers": [
+    {
+      "id": "16gb",
+      "label": "16 GB and up",
+      "short": "16 GB",
+      "minVram": 15,
+      "source": "Flux 2/#flux2 LoRA 16GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "INT_W8A8"
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8"
+        }
+      }
+    },
+    {
+      "id": "8gb",
+      "label": "8 GB",
+      "short": "8 GB",
+      "minVram": 0,
+      "source": "Flux 2/#flux2 LoRA 8GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "INT_W8A8",
+          "offload_fraction": 0.7
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8",
+          "offload_fraction": 0.7
+        },
+        "dataloader_threads": 1
+      }
+    }
+  ]
+}

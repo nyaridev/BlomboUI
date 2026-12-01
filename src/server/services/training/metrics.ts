@@ -1,16 +1,17 @@
 /**
- * The learning curves (ADR-0023 §6) from ai-toolkit's loss_log.db, whose `metrics` table holds
- * one value per step and key ("loss/loss", "learning_rate"). It's opened read-only with a busy
- * timeout, since the trainer writes it while it runs. BlomboUI's launcher puts it in logs/; a
- * run whose patch didn't take leaves it in output/, so that's read too.
+ * The learning curves (ADR-0024 §3) from OneTrainer's TensorBoard event files: each start of the
+ * job writes output/tensorboard/<job>-<time>/events.out.tfevents.*, with a point per step for
+ * `loss/train_step`, `smooth_loss/train_step` and `lr/<part>`. The files are read in the order
+ * they were made, so where a Continue trained steps again (from the last backup) the later run's
+ * values win. A file the trainer is still writing is read up to its last whole record.
  *
  * Each metric is cut to about MAX_POINTS points for the chart: the lowest and the highest value
  * of each bucket of steps, so a spike never disappears.
  */
+import fs from "node:fs/promises";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { CurveSeries } from "../../../shared/training.ts";
-import { exists } from "../../lib/fsx.ts";
+import { parseEvents } from "./tfevents.ts";
 
 export const MAX_POINTS = 2000;
 
@@ -38,39 +39,36 @@ export function downsample(points: Point[], max = MAX_POINTS): Point[] {
   return out;
 }
 
+/** The job's event files, oldest run first (their folders are named by start time). */
+async function eventFiles(jobDir: string): Promise<string[]> {
+  const root = path.join(jobDir, "output", "tensorboard");
+  const out: string[] = [];
+  for (const run of (await fs.readdir(root).catch(() => [] as string[])).sort()) {
+    const files = await fs.readdir(path.join(root, run)).catch(() => [] as string[]);
+    for (const f of files.filter((f) => f.startsWith("events.out.tfevents.")).sort())
+      out.push(path.join(root, run, f));
+  }
+  return out;
+}
+
 /** The job's curves, loss first; none before the trainer has logged a step. */
 export async function readCurves(jobDir: string): Promise<CurveSeries[]> {
-  for (const file of [
-    path.join(jobDir, "logs", "loss_log.db"),
-    path.join(jobDir, "output", "loss_log.db"),
-  ]) {
-    if (!(await exists(file))) continue;
-    const db = new DatabaseSync(file, { readOnly: true, timeout: 5000 });
-    try {
-      const keys = (
-        db.prepare("SELECT DISTINCT key FROM metrics").all() as Array<{ key: string }>
-      ).map((r) => r.key);
-      keys.sort(
-        (a, b) =>
-          Number(!a.startsWith("loss")) - Number(!b.startsWith("loss")) || a.localeCompare(b),
-      );
-      const rows = db.prepare(
-        "SELECT step, value_real AS v FROM metrics WHERE key = ? AND value_real IS NOT NULL ORDER BY step",
-      );
-      return keys.map((key) => ({
-        key,
-        points: downsample(
-          (rows.all(key) as Array<{ step: number; v: number }>).map(
-            (r): Point => [Number(r.step), Number(r.v)],
-          ),
-        ),
-      }));
-    } catch {
-      // Not made yet (the trainer creates its tables on the first step).
-      return [];
-    } finally {
-      db.close();
+  const byTag = new Map<string, Map<number, number>>();
+  for (const file of await eventFiles(jobDir)) {
+    const data = await fs.readFile(file).catch(() => null);
+    if (!data) continue;
+    for (const s of parseEvents(data)) {
+      if (!Number.isFinite(s.value)) continue;
+      const points = byTag.get(s.tag) ?? new Map<number, number>();
+      byTag.set(s.tag, points);
+      points.set(s.step, s.value);
     }
   }
-  return [];
+  const lossFirst = (key: string) => (key.startsWith("loss") ? 0 : key.includes("loss") ? 1 : 2);
+  return [...byTag.keys()]
+    .sort((a, b) => lossFirst(a) - lossFirst(b) || a.localeCompare(b))
+    .map((key) => ({
+      key,
+      points: downsample([...(byTag.get(key) as Map<number, number>)].sort((a, b) => a[0] - b[0])),
+    }));
 }

@@ -2,11 +2,21 @@
   "id": "krea2",
   "label": "Krea 2",
   "order": 60,
-  "arch": "krea2",
-  "sources": ["local", "hf"],
+  "modelType": "KREA_2",
+  "baseModels": [],
+  "sources": [
+    "local",
+    "hf"
+  ],
   "hfRepo": "krea/Krea-2-Raw",
-  "fixed": { "textEncoder": "Qwen/Qwen3-VL-4B-Instruct", "vae": "Qwen/Qwen-Image" },
-  "pick": { "kind": "diffusion_models" },
+  "fixed": {
+    "textEncoder": "krea/Krea-2-Raw",
+    "vae": "krea/Krea-2-Raw"
+  },
+  "pick": {
+    "kind": "diffusion_models",
+    "model": "transformer.model_name"
+  },
   "parts": [
     {
       "to": "models",
@@ -16,50 +26,89 @@
       "file": "raw.safetensors",
       "kind": "diffusion_models",
       "name": "krea-2-raw.safetensors"
-    },
-    {
-      "to": "hub",
-      "label": "Qwen3-VL 4B text encoder",
-      "repo": "Qwen/Qwen3-VL-4B-Instruct",
-      "include": ["/"]
-    },
-    { "to": "hub", "label": "Qwen-Image VAE", "repo": "Qwen/Qwen-Image", "include": ["vae/"] }
+    }
   ],
+  "sample": {
+    "width": 1024,
+    "height": 1024,
+    "steps": 28,
+    "guidance": 3.5,
+    "scheduler": "DDIM"
+  },
   "defaults": {
-    "steps": 3000,
-    "rank": 32,
-    "alpha": 32,
-    "lr": 0.0001,
-    "batchSize": 1,
-    "resolution": 1024,
-    "saveEvery": 250,
-    "sampleEvery": 250
+    "epochs": 10,
+    "batchSize": 2,
+    "resolution": 512,
+    "lr": 0.0003,
+    "rank": 16,
+    "alpha": 1,
+    "saveEvery": 1,
+    "saveEveryUnit": "EPOCH",
+    "sampleEvery": 1,
+    "sampleEveryUnit": "EPOCH",
+    "backupsKept": 3
   },
   "config": {
-    "model": { "arch": "krea2", "low_vram": true },
-    "network": { "conv": null, "conv_alpha": null },
-    "train": { "timestep_type": "linear" }
+    "output_model_format": "DIFFUSERS_LORA",
+    "attention_mechanism": "CUDNN",
+    "compile": true,
+    "vae": {
+      "weight_dtype": "FLOAT_32"
+    },
+    "train_dtype": "BFLOAT_16",
+    "output_dtype": "BFLOAT_16",
+    "timestep_distribution": "LOGIT_NORMAL",
+    "layer_filter": "attn,ff",
+    "layer_filter_preset": "attn-mlp",
+    "quantization": {
+      "layer_filter": "attn,ff",
+      "layer_filter_preset": "attn-mlp"
+    }
   },
   "tiers": [
-    { "id": "24gb", "label": "24 GB and up", "short": "24 GB", "minVram": 23 },
     {
-      "id": "low",
-      "label": "Under 24 GB",
+      "id": "24gb",
+      "label": "24 GB and up",
+      "short": "24 GB",
+      "minVram": 23,
+      "source": "Krea 2/#krea2 LoRA 24GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "INT_W8A8"
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8"
+        }
+      }
+    },
+    {
+      "id": "16gb",
+      "label": "16 GB",
       "short": "16 GB",
       "minVram": 0,
-      "settings": { "resolution": 512 },
+      "source": "Krea 2/#krea2 LoRA 16GB.json",
       "config": {
-        "model": {
-          "layer_offloading": true,
-          "layer_offloading_transformer_percent": 1,
-          "layer_offloading_text_encoder_percent": 1
+        "transformer": {
+          "train": true,
+          "weight_dtype": "INT_W8A8",
+          "offload_fraction": 0.3
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8"
         }
       }
     }
   ],
   "concepts": {
-    "character": { "settings": { "steps": 2000, "rank": 32, "alpha": 32, "lr": 0.0001 } },
-    "style": { "settings": { "steps": 2000, "rank": 32, "alpha": 32, "lr": 0.0001 } },
-    "concept": { "settings": { "steps": 2000, "rank": 32, "alpha": 32, "lr": 0.0001 } }
+    "character": {
+      "settings": {
+        "epochs": 10,
+        "lr": 0.0003,
+        "weightDecay": 0.01
+      }
+    }
   }
 }

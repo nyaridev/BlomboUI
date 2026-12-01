@@ -2,49 +2,112 @@
   "id": "chroma",
   "label": "Chroma",
   "order": 50,
-  "arch": "chroma",
-  "sources": ["local", "hf"],
-  "hfRepo": "lodestones/Chroma1-Base",
-  "fixed": { "textEncoder": "ostris/Flex.1-alpha", "vae": "ostris/Flex.1-alpha" },
-  "pick": { "kind": "diffusion_models" },
-  "parts": [
-    {
-      "to": "models",
-      "role": "model",
-      "label": "Chroma1-Base model",
-      "repo": "lodestones/Chroma1-Base",
-      "file": "Chroma1-Base.safetensors",
-      "kind": "diffusion_models"
-    },
-    {
-      "to": "hub",
-      "label": "T5 text encoder and VAE",
-      "repo": "ostris/Flex.1-alpha",
-      "include": ["text_encoder_2/", "tokenizer_2/", "vae/"]
-    }
+  "modelType": "CHROMA_1",
+  "baseModels": [
+    "Chroma"
   ],
+  "sources": [
+    "local",
+    "hf"
+  ],
+  "hfRepo": "lodestones/Chroma1-HD",
+  "fixed": {
+    "textEncoder": "lodestones/Chroma1-HD",
+    "vae": "lodestones/Chroma1-HD"
+  },
+  "pick": {
+    "kind": "diffusion_models",
+    "model": "transformer.model_name"
+  },
+  "parts": [],
+  "sample": {
+    "width": 1024,
+    "height": 1024,
+    "steps": 30,
+    "guidance": 3.5,
+    "scheduler": "DDIM"
+  },
   "defaults": {
-    "steps": 2000,
+    "epochs": 10,
+    "batchSize": 2,
+    "resolution": 512,
+    "lr": 0.0003,
     "rank": 16,
-    "alpha": 16,
-    "lr": 0.0001,
-    "batchSize": 1,
-    "resolution": 1024,
-    "saveEvery": 250,
-    "sampleEvery": 250
+    "alpha": 1,
+    "saveEvery": 1,
+    "saveEveryUnit": "EPOCH",
+    "sampleEvery": 1,
+    "sampleEveryUnit": "EPOCH",
+    "backupsKept": 3
   },
   "config": {
-    "model": { "arch": "chroma" },
-    "network": { "conv": null, "conv_alpha": null },
-    "sample": { "sample_steps": 25 }
+    "output_model_format": "DIFFUSERS_LORA",
+    "vae": {
+      "weight_dtype": "FLOAT_32"
+    },
+    "train_dtype": "BFLOAT_16",
+    "output_dtype": "BFLOAT_16",
+    "timestep_distribution": "INVERTED_PARABOLA",
+    "noising_weight": 7.7,
+    "layer_filter": "attn,ff.net,proj_mlp",
+    "layer_filter_preset": "attn-mlp",
+    "quantization": {
+      "layer_filter": "transformer_block",
+      "layer_filter_preset": "blocks"
+    }
   },
   "tiers": [
-    { "id": "24gb", "label": "24 GB and up", "short": "24 GB", "minVram": 23 },
-    { "id": "low", "label": "Under 24 GB", "short": "16 GB", "minVram": 0, "settings": { "resolution": 512 } }
-  ],
-  "concepts": {
-    "character": { "settings": { "steps": 2000, "rank": 16, "alpha": 16, "lr": 0.0001, "timestepType": "sigmoid", "ema": true, "emaDecay": 0.99 } },
-    "style": { "settings": { "steps": 2000, "rank": 16, "alpha": 16, "lr": 0.0001, "timestepType": "sigmoid", "ema": true, "emaDecay": 0.99 } },
-    "concept": { "settings": { "steps": 2000, "rank": 16, "alpha": 16, "lr": 0.0001, "timestepType": "sigmoid", "ema": true, "emaDecay": 0.99 } }
-  }
+    {
+      "id": "24gb",
+      "label": "24 GB and up",
+      "short": "24 GB",
+      "minVram": 23,
+      "source": "Chroma/#chroma LoRA 24GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "BFLOAT_16"
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "BFLOAT_16"
+        }
+      }
+    },
+    {
+      "id": "16gb",
+      "label": "16 GB",
+      "short": "16 GB",
+      "minVram": 15,
+      "source": "Chroma/#chroma LoRA 16GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "FLOAT_8"
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "BFLOAT_16"
+        }
+      }
+    },
+    {
+      "id": "8gb",
+      "label": "8 GB",
+      "short": "8 GB",
+      "minVram": 0,
+      "source": "Chroma/#chroma LoRA 8GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "FLOAT_8",
+          "offload_fraction": 0.6
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8"
+        }
+      }
+    }
+  ]
 }

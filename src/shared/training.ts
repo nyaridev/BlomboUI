@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { MODEL_KINDS } from "./constants.ts";
+import { OT_MODEL_TYPES } from "./onetrainer.ts";
 
 export const TRAINER_INSTALL_STEPS = [
   "tools",
@@ -150,7 +151,7 @@ export type JobDatasetRow = z.infer<typeof JobDatasetRow>;
 export const BALANCE_MODES = ["repeats", "samples"] as const;
 
 /**
- * Tag dropout as OneTrainer does it (src/trainer/blombo_captions.py): every tag past the kept ones
+ * Tag dropout as OneTrainer does it (its concept's tag_dropout_mode): every tag past the kept ones
  * at once, each on its own, or each with a chance growing toward the end of the caption.
  */
 export const TAG_DROPOUT_MODES = ["full", "random", "weighted"] as const;
@@ -178,28 +179,32 @@ function olderTrainingSize(value: unknown): unknown {
 }
 
 /**
- * How a library dataset trains (ADR-0023 §6, Update 2026-11-27), OneTrainer's concept settings
- * limited to what ai-toolkit does with a dataset: kept in the dataset's folder
- * (`DATASET_SETTINGS_FILE`), frozen into a job when it copies the dataset in (`partSettings`, by
- * part name), and
- * turned into the job's dataset entry by `datasetEntry()` in services/training/config.ts. A job can
- * change its own copy of a part's settings (`JobsService.setPartSettings`). Caption dropout comes
- * from the job's concept.
+ * How a library dataset trains (ADR-0024 §4): OneTrainer's concept settings (ConceptConfig: its
+ * balancing, loss weight, type, variations, image and text augmentation), kept in the dataset's
+ * folder (`DATASET_SETTINGS_FILE`), frozen into a job when it copies the dataset in
+ * (`partSettings`, by part name), and turned into the job's concept by `conceptEntry()` in
+ * services/training/config.ts. A job can change its own copy of a part's settings
+ * (`JobsService.setPartSettings`). Caption dropout and latent caching are the job's settings.
  */
 export const DatasetSettings = z.object({
   version: z.literal(1).default(1),
   /**
    * How a part counts per epoch (OneTrainer's balancing): every image `repeats` times, or
-   * exactly `samples` of its images: whole repeats and the rest picked at random (`epochCounts`).
+   * `samples` of its images.
    */
   balance: z.enum(BALANCE_MODES).default("repeats"),
   /** A job part's repeats by default; the part's folder name keeps the job's own. */
   repeats: z.number().int().min(1).max(10_000).default(10),
   /** Images per epoch, when balanced by samples. */
   samples: z.number().int().min(1).max(1_000_000).default(100),
-  /** How much its images count against the others' (ai-toolkit's loss_multiplier). */
+  /** How much its images count against the others' (the concept's loss_weight). */
   lossWeight: z.number().min(0).max(10).default(1),
-  /** The caption of an image without a .txt. */
+  /**
+   * Prior prediction (the concept's type PRIOR_PREDICTION): its images train toward what the model
+   * without the LoRA predicts for them, keeping the model's own idea of the class.
+   */
+  regularization: z.boolean().default(false),
+  /** The caption an image without a .txt gets, written beside it when a job copies it in. */
   defaultCaption: z.string().max(1000).default(""),
   /**
    * The minimum size: images whose shorter edge (their crop's, when cropped) is under it are
@@ -207,23 +212,26 @@ export const DatasetSettings = z.object({
    * a filter: training always uses the job's resolution. Older forms: `olderTrainingSize`.
    */
   trainingSize: z.preprocess(olderTrainingSize, side.nullable()).default(null),
-  /** A mirrored copy of every image (flip_x: twice the images). Older files' null reads as off. */
-  mirrorCopies: z.boolean().default(false),
-  /** Each step flips a picture or not, at random. */
+  /** Leave the images under the minimum size out when a job copies the dataset in. */
+  excludeSmall: z.boolean().default(true),
+  /**
+   * Versions of each image and caption cached before training (image_variations,
+   * text_variations): the random changes below are drawn once per version, not each step.
+   */
+  imageVariations: z.number().int().min(1).max(100).default(1),
+  textVariations: z.number().int().min(1).max(100).default(1),
+  /** Crops a little off the picture's edges at random, as it's fitted to its bucket. */
+  cropJitter: z.boolean().default(true),
+  /** Flips a picture or not, at random. */
   randomFlip: z.boolean().default(false),
-  /** Each step turns a picture by up to this many degrees either way. */
+  /** Turns a picture by up to this many degrees either way. */
   rotate: z.number().min(0).max(45).default(0),
-  /** Each step changes these by up to this share either way (0–1); hue as a share of the wheel. */
+  /** Changes these by up to this share either way (0–1); hue as a share of the wheel. */
   brightness: z.number().min(0).max(1).default(0),
   contrast: z.number().min(0).max(1).default(0),
   saturation: z.number().min(0).max(1).default(0),
   hue: z.number().min(0).max(0.5).default(0),
-  /**
-   * The text augmentation is OneTrainer's, made by BlomboUI's patch of ai-toolkit
-   * (src/trainer/blombo_captions.py, `blombo_text` in the dataset entry): tags split on
-   * `tagDelimiter`, the first `keepTags` always kept in place.
-   */
-  /** Shuffle the caption's tags each step, after the first `keepTags`. */
+  /** Shuffle the caption's tags, after the first `keepTags`; tags split on `tagDelimiter`. */
   shuffleTags: z.boolean().default(false),
   tagDelimiter: z.string().min(1).max(8).default(","),
   keepTags: z.number().int().min(0).max(50).default(1),
@@ -234,7 +242,7 @@ export const DatasetSettings = z.object({
   /** The special tags; regexes matching a whole tag with `specialTagsRegex`. */
   specialTags: z.array(z.string().trim().min(1).max(200)).max(500).default([]),
   specialTagsRegex: z.boolean().default(false),
-  /** Lowercase every tag but the trigger word, before any random capitalization. */
+  /** Lowercase every tag, before any random capitalization. */
   forceLowercase: z.boolean().default(false),
   /** How often a tag gets one of `capsModes` (0: never). */
   capsChance: z.number().min(0).max(1).default(0),
@@ -242,116 +250,24 @@ export const DatasetSettings = z.object({
     .array(z.enum(CAPS_MODES))
     .max(4)
     .default(() => [...CAPS_MODES]),
-  /**
-   * Encode the images once and keep them in memory (`cache_latents`; nothing is written). Random
-   * changes and random crops make it encode each step instead (`cachesLatents`).
-   */
-  cacheLatents: z.boolean().default(true),
-  /**
-   * Also keep them on disk (`cache_latents_to_disk`), so a restart or Continue doesn't encode
-   * again: ai-toolkit writes `_latent_cache/` into the job's own copy of the part, never the
-   * library. Only with `cacheLatents`.
-   */
-  cacheLatentsToDisk: z.boolean().default(false),
-  /**
-   * How often a caption is left out; null: the job's type's. Not `captionDropout`: older files
-   * carry one from before it moved to the type, which isn't this dataset's choice.
-   */
-  captionDropoutRate: z.number().min(0).max(1).nullable().default(null),
-  /** An upside-down copy of every image (flip_y: twice the images, four times with mirrored copies). */
-  flipCopies: z.boolean().default(false),
-  /** Leave the images under the minimum size out when a job copies the dataset in. */
-  excludeSmall: z.boolean().default(true),
-  /** Regularization images: they keep the model's idea of the class (`is_reg`, every other step). */
-  regularization: z.boolean().default(false),
-  /** Words added to a caption at random, at most `randomTriggersMax` of them. */
-  randomTriggers: z.array(z.string().trim().min(1).max(200)).max(200).default([]),
-  randomTriggersMax: z.number().int().min(1).max(20).default(1),
-  /** Text swapped in every caption. */
-  replacements: z
-    // ai-toolkit splits each pair at its "|".
-    .array(
-      z.object({
-        from: z
-          .string()
-          .min(1)
-          .max(200)
-          .regex(/^[^|]*$/),
-        to: z
-          .string()
-          .max(200)
-          .regex(/^[^|]*$/),
-      }),
-    )
-    .max(50)
-    .default([]),
-  /** Each step crops the picture somewhere else; with random scale, at a random size too. */
-  randomCrop: z.boolean().default(false),
-  randomScale: z.boolean().default(false),
-  /** Every image trains as a square (one square bucket). */
-  squareCrop: z.boolean().default(false),
 });
 export type DatasetSettings = z.infer<typeof DatasetSettings>;
 
-/** The part's images are encoded once: ai-toolkit can't with random changes, Blombo doesn't with random crops. */
-export const cachesLatents = (s: DatasetSettings): boolean =>
-  s.cacheLatents &&
-  !s.randomFlip &&
-  !s.randomCrop &&
-  s.rotate === 0 &&
-  !s.brightness &&
-  !s.contrast &&
-  !s.saturation &&
-  !s.hue;
-
 /**
- * What each part's entry lists per epoch: all its images `repeats` times, then `extra` more of
- * them, picked at random when the run starts (ai-toolkit lists a dataset's images a whole number
- * of times; the rest is BlomboUI's patch, `blombo_extra`). A part balanced by samples lists
- * exactly its samples: 150 of 35 images is 4 repeats and 10 more. When one takes fewer than all
- * its images, every part's count grows by the same factor, so the shares stay as asked (an epoch
- * gets longer, which a run counted in steps doesn't mind).
- */
-export function epochCounts(
-  parts: Array<{ images: number; repeats: number; settings?: DatasetSettings | null }>,
-): Array<{ repeats: number; extra: number }> {
-  const wanted = parts.map((p) =>
-    p.settings?.balance === "samples" && p.images > 0 ? p.settings.samples : p.images * p.repeats,
-  );
-  const scale = Math.max(
-    1,
-    ...parts.map((p, i) => (p.images > 0 ? p.images / (wanted[i] ?? 1) : 1)),
-  );
-  return parts.map((p, i) => {
-    if (p.images <= 0) return { repeats: p.repeats, extra: 0 };
-    // Never under one whole pass: the scale's rounding can land a hair below it.
-    const total = Math.max(p.images, Math.round((wanted[i] ?? 0) * scale));
-    const repeats = Math.floor(total / p.images);
-    return { repeats, extra: total - repeats * p.images };
-  });
-}
-
-/**
- * Images one epoch goes through: what each part lists (`epochCounts`), twice when mirrored. A
- * part without settings (a folder made by hand) mirrors as the concept says.
+ * Images one epoch goes through: each part's images times its repeats, or its samples when
+ * balanced by samples (OneTrainer's balancing: a concept's `balancing` with `REPEATS` or
+ * `SAMPLES`).
  */
 export function epochImageCount(
   parts: Array<{ images: number; repeats: number; settings?: DatasetSettings | null }>,
-  flipX: boolean | undefined,
 ): number {
-  const counts = epochCounts(parts);
-  const training = parts.reduce((n, p, i) => {
-    if (p.settings?.regularization) return n;
-    const { repeats, extra } = counts[i] ?? { repeats: p.repeats, extra: 0 };
-    return (
-      n +
-      (p.images * repeats + extra) *
-        ((p.settings ? p.settings.mirrorCopies : flipX) ? 2 : 1) *
-        (p.settings?.flipCopies ? 2 : 1)
-    );
-  }, 0);
-  // With regularization parts every other step is one of theirs, so an epoch takes twice the steps.
-  return parts.some((p) => p.settings?.regularization && p.images > 0) ? training * 2 : training;
+  return parts.reduce(
+    (n, p) =>
+      p.images <= 0
+        ? n
+        : n + (p.settings?.balance === "samples" ? p.settings.samples : p.images * p.repeats),
+    0,
+  );
 }
 
 /** A library dataset's settings file, in its folder (images and captions are all a job copies). */
@@ -447,93 +363,109 @@ export type LocalFilePick = z.infer<typeof LocalFilePick>;
 export const MODEL_ROLES = ["model", "textEncoder", "vae"] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
-/* ── what ai-toolkit (at the pin) takes for a job's training settings ─────────── */
+/* ── what OneTrainer (at the pin) takes for a job's settings (ADR-0024 §5) ───────── */
 
-/** toolkit/optimizer.py: the ones its own job form offers. Prodigy picks its own rate. */
+/**
+ * OneTrainer's optimizers (modules/util/enum/Optimizer.py) a LoRA job is offered: the AdamW
+ * family, Adafactor, CAME, Lion, the Prodigy and schedule-free ones and the advanced (_ADV)
+ * versions OneTrainer ships.
+ */
 export const OPTIMIZERS = [
-  "adamw8bit",
-  "adamw",
-  "adam",
-  "adafactor",
-  "prodigy",
-  "prodigy8bit",
-  "automagic",
-  // Also in toolkit/optimizer.py and installed at the pin (bitsandbytes, ai-toolkit's own).
-  "adam8bit",
-  "ademamix8bit",
-  "lion8bit",
-  "adam8",
-  "adamw8",
-  "adagrad",
-  "automagic2",
-  "automagic3",
-  "automagic4",
-  "adamconvrot",
+  "ADAMW",
+  "ADAMW_8BIT",
+  "ADAM",
+  "ADAM_8BIT",
+  "ADAMW_ADV",
+  "AdEMAMix",
+  "AdEMAMix_8BIT",
+  "ADAFACTOR",
+  "CAME",
+  "CAME_8BIT",
+  "LION",
+  "LION_8BIT",
+  "PRODIGY",
+  "PRODIGY_PLUS_SCHEDULE_FREE",
+  "PRODIGY_ADV",
+  "SCHEDULE_FREE_ADAMW",
 ] as const;
 export type Optimizer = (typeof OPTIMIZERS)[number];
-/** The optimizers that take two betas (AdEMAMix takes three, the others none). */
+/** The ones whose betas (beta1, beta2) OneTrainer's optimizer window offers. */
 export const BETAS_OPTIMIZERS: readonly Optimizer[] = [
-  "adamw8bit",
-  "adamw",
-  "adam",
-  "prodigy",
-  "prodigy8bit",
-  "adam8bit",
-  "lion8bit",
-  "adam8",
-  "adamw8",
-  "adamconvrot",
+  "ADAMW",
+  "ADAMW_8BIT",
+  "ADAM",
+  "ADAM_8BIT",
+  "ADAMW_ADV",
+  "AdEMAMix",
+  "AdEMAMix_8BIT",
+  "CAME",
+  "CAME_8BIT",
+  "LION",
+  "LION_8BIT",
+  "PRODIGY",
+  "PRODIGY_PLUS_SCHEDULE_FREE",
+  "PRODIGY_ADV",
+  "SCHEDULE_FREE_ADAMW",
 ];
-/**
- * toolkit/scheduler.py, the ones that work from a job's settings: cosine with restarts gets the
- * whole run as its first cycle (so it never restarts), and only constant_with_warmup warms up.
- */
-export const LR_SCHEDULERS = ["constant", "constant_with_warmup", "cosine", "linear"] as const;
-export const NETWORK_TYPES = ["lora", "lokr"] as const;
-export const TIMESTEP_TYPES = ["sigmoid", "linear", "shift", "weighted"] as const;
-export const TIMESTEP_BIASES = ["balanced", "content", "style"] as const;
-export const LOSS_TYPES = ["mse", "mae", "wavelet", "stepped"] as const;
-export const SAVE_DTYPES = ["bf16", "fp16", "fp32"] as const;
-/**
- * What happens to the text encoder: kept, unloaded once every caption is encoded (`cache`:
- * ai-toolkit's `cache_text_embeddings`, which writes a `_t_e_cache` folder into the job's own
- * copy of each part and draws the captions' random changes once), or unloaded with captions
- * ignored (ADR-0023 → Update (49)).
- */
-export const TEXT_ENCODER_MODES = ["keep", "cache", "unload"] as const;
-/** Wan 2.2's two models: which get a LoRA. */
-export const WAN_STAGES = ["both", "high", "low"] as const;
-/** ai-toolkit's quantization types (ui/src/app/jobs/new/options.tsx), "" being none. */
-export const QTYPES = [
-  "qfloat8",
-  "float8",
-  "convrot8",
-  "convrot4",
-  "nvfp4",
-  "convrotint7",
-  "convrotint6",
-  "convrotint5",
-  "convrotint4",
-  "convrotint3",
-  "convrotint2",
-  "convrotbitnet",
-  "uint7",
-  "uint6",
-  "uint5",
-  "uint4",
-  "uint3",
-  "uint2",
-  "convrotw4a8",
+/** modules/util/enum/LearningRateScheduler.py, without CUSTOM (a Python class by name). */
+export const LR_SCHEDULERS = [
+  "CONSTANT",
+  "LINEAR",
+  "COSINE",
+  "COSINE_WITH_RESTARTS",
+  "COSINE_WITH_HARD_RESTARTS",
+  "REX",
+  "ADAFACTOR",
 ] as const;
-export const SAMPLE_FORMATS = ["jpg", "png", "webp"] as const;
-/** A layer-name filter: one part of a module's name per entry. */
-const LayerFilter = z.array(z.string().trim().min(1).max(200)).max(50);
+export const PEFT_TYPES = ["LORA", "LOHA", "LOKR"] as const;
+export const TIMESTEP_DISTRIBUTIONS = [
+  "UNIFORM",
+  "SIGMOID",
+  "LOGIT_NORMAL",
+  "HEAVY_TAIL",
+  "COS_MAP",
+  "INVERTED_PARABOLA",
+  "BETA",
+] as const;
+export const LOSS_WEIGHTS = [
+  "CONSTANT",
+  "P2",
+  "MIN_SNR_GAMMA",
+  "DEBIASED_ESTIMATION",
+  "SIGMA",
+] as const;
+export const LOSS_SCALERS = ["NONE", "BATCH", "GRADIENT_ACCUMULATION", "BOTH"] as const;
+export const EMA_MODES = ["OFF", "GPU", "CPU"] as const;
+export const ATTENTIONS = ["SDP", "FLASH", "CUDNN"] as const;
+/** Training precision (`train_dtype`), as OneTrainer's form offers it. */
+export const TRAIN_DTYPES = ["FLOAT_32", "FLOAT_16", "BFLOAT_16", "TFLOAT_32"] as const;
+/** How a model part's weights are held (`<part>.weight_dtype`): full, half or quantized. */
+export const WEIGHT_DTYPES = [
+  "FLOAT_32",
+  "BFLOAT_16",
+  "FLOAT_16",
+  "FLOAT_8",
+  "INT_8",
+  "NFLOAT_4",
+  "FLOAT_W8A8",
+  "INT_W8A8",
+] as const;
+/** The LoRA file's precision (`output_dtype`). */
+export const OUTPUT_DTYPES = ["FLOAT_32", "FLOAT_16", "BFLOAT_16"] as const;
+/** The LoRA file's layout (`output_model_format`): ModelType.supported_lora_formats. */
+export const LORA_FORMATS = [
+  "DIFFUSERS_LORA",
+  "KOHYA_LORA",
+  "COMFY_LORA",
+  "ORIGINAL_LORA",
+] as const;
+export const SAMPLE_FORMATS = ["JPG", "PNG"] as const;
 
-/** What Save every and Sample every count. */
-export const EVERY_UNITS = ["steps", "epochs"] as const;
+/** What an every (save, sample, backup) counts in (OneTrainer's TimeUnit). */
+export const EVERY_UNITS = ["EPOCH", "STEP", "MINUTE", "HOUR", "NEVER"] as const;
 export type EveryUnit = (typeof EVERY_UNITS)[number];
 
-/** Left to the model (null): its preset, tier and ai-toolkit's defaults decide. */
+/** Left to the model (null): its preset, tier and OneTrainer's defaults decide. */
 const unset = <T extends z.ZodType>(t: T) => t.nullable().default(null);
 
 const Seed = z
@@ -567,7 +499,7 @@ export function checkLoraName(pattern: string): string | null {
 
 /**
  * The file name a job's LoRA gets in the LoRAs folder: the pattern with the job's name and the
- * checkpoint's steps and whole epochs filled in, or its own name in output/ without a pattern.
+ * save's steps and epochs filled in, or its own name in output/ without a pattern.
  */
 export function savedLoraFile(
   pattern: string | null,
@@ -583,9 +515,9 @@ export function savedLoraFile(
 }
 
 /**
- * One sample picture made at every Sample every, with its own settings (ai-toolkit's
- * `sample.samples[]` items). Null is the model's (the job's resolution for the size); samples
- * made in the app carry every value. `[trigger]` in the prompt becomes the trigger word.
+ * One sample picture made at every Sample every (OneTrainer's SampleConfig). Null is the
+ * model's (`TrainingPreset.sample`; the job's resolution for the size). `[trigger]` in the prompt
+ * becomes the trigger word.
  */
 export const SampleSpec = z.object({
   /** Keeps the card while the list is reordered. */
@@ -597,116 +529,120 @@ export const SampleSpec = z.object({
   height: unset(z.number().int().min(256).max(4096)),
   seed: unset(Seed),
   steps: unset(z.number().int().min(1).max(150)),
+  /** OneTrainer's cfg_scale. */
   guidance: unset(z.number().min(0).max(30)),
-  /** The LoRA's strength in it. */
-  strength: unset(z.number().min(-4).max(4)),
 });
 export type SampleSpec = z.infer<typeof SampleSpec>;
 
-/** The samples ai-toolkit makes, in order: the ones with a prompt. Sample files count these. */
+/** The samples OneTrainer makes, in order: the ones with a prompt. Sample folders count these. */
 export const sentSamples = (s: Pick<JobSettings, "samples">): SampleSpec[] =>
   s.samples.filter((x) => x.prompt.trim());
 
+/** A layer filter (`layer_filter`): names or, with `layerFilterRegex`, regexes, comma-separated. */
+const LayerFilter = z.string().trim().max(2000);
+
 /**
- * What a job trains with; a new job starts from its preset's `defaults`. The settings after
- * `samples` are null until changed, and only a set one reaches ai-toolkit's config
- * (`settingsConfig` in services/training/config.ts), so jobs made before them train as they did.
+ * What a job trains with, in OneTrainer's terms; a new job starts from its preset's `defaults`.
+ * The settings after `samples` are null until changed: null is the model's (its preset, tier and
+ * OneTrainer's defaults, `processDefaults` in shared/onetrainer.ts), and only a set one reaches the
+ * config as the job's (`settingsConfig` in services/training/config.ts).
  */
 export const JobSettings = z.object({
-  steps: z.number().int().min(1).max(200_000),
-  rank: z.number().int().min(1).max(256),
-  alpha: z.number().int().min(1).max(256),
-  lr: z.number().positive().max(1),
+  /** OneTrainer trains epochs: every image (with its repeats or samples) once each. */
+  epochs: z.number().int().min(1).max(10_000),
   batchSize: z.number().int().min(1).max(64),
   resolution: z.number().int().min(256).max(2048),
+  lr: z.number().positive().max(1),
+  rank: z.number().int().min(1).max(256),
+  alpha: z.number().min(0.0001).max(256),
   saveEvery: z.number().int().min(1),
+  saveEveryUnit: z.enum(EVERY_UNITS).default("EPOCH"),
   sampleEvery: z.number().int().min(1),
-  /** What `saveEvery` and `sampleEvery` count; epochs become steps in the config (`everySteps`). */
-  saveEveryUnit: z.enum(EVERY_UNITS).default("steps"),
-  sampleEveryUnit: z.enum(EVERY_UNITS).default("steps"),
-  /**
-   * Train this many epochs instead of `steps` (null: train `steps`). They become steps from the
-   * job's datasets on each start (`trainSteps`), so adding a dataset makes the run longer.
-   */
-  epochs: unset(z.number().int().min(1).max(10_000)),
+  sampleEveryUnit: z.enum(EVERY_UNITS).default("EPOCH"),
   /** None by default: then the run never stops to sample. */
   samples: z.array(SampleSpec).max(20).default([]),
+  gradientAccumulation: unset(z.number().int().min(1).max(64)),
   optimizer: unset(z.enum(OPTIMIZERS)),
   weightDecay: unset(z.number().min(0).max(1)),
-  lrScheduler: unset(z.enum(LR_SCHEDULERS)),
-  /** constant_with_warmup's warmup (always sent: ai-toolkit's own default is 1000). */
-  warmupSteps: z.number().int().min(0).max(100_000).default(100),
-  /** Cosine's and linear's last rate, as a share of the first. */
-  lrMinFactor: z.number().min(0).max(1).default(0),
-  gradientAccumulation: unset(z.number().int().min(1).max(64)),
-  maxGradNorm: unset(z.number().min(0.01).max(100)),
-  networkType: unset(z.enum(NETWORK_TYPES)),
-  lokrFactor: unset(z.number().int().min(-1).max(64)),
-  networkDropout: unset(z.number().min(0).max(0.5)),
-  timestepType: unset(z.enum(TIMESTEP_TYPES)),
-  /** Over the concept's. */
-  timestepBias: unset(z.enum(TIMESTEP_BIASES)),
-  lossType: unset(z.enum(LOSS_TYPES)),
-  minSnrGamma: unset(z.number().min(0).max(20)),
-  noiseOffset: unset(z.number().min(0).max(1)),
-  ema: unset(z.boolean()),
-  emaDecay: unset(z.number().min(0.9).max(0.99999)),
-  gradientCheckpointing: unset(z.boolean()),
-  saveDtype: unset(z.enum(SAVE_DTYPES)),
-  maxSaves: unset(z.number().int().min(1).max(1000)),
-  skipFirstSample: unset(z.boolean()),
-  /** Differential output preservation: keeps what the model made for the class without the trigger. */
-  dop: unset(z.boolean()),
-  dopMultiplier: unset(z.number().min(0).max(10)),
-  dopClass: unset(z.string().trim().max(80)),
-  /** Blank prompt preservation (BPP); ai-toolkit refuses it with DOP. */
-  bpp: unset(z.boolean()),
-  bppMultiplier: unset(z.number().min(0).max(10)),
-  /** How much a regularization part's images count (`train.reg_weight`). */
-  regWeight: unset(z.number().min(0).max(10)),
-  /** The run's seed (noise, order): the same seed, the same run. */
-  trainingSeed: unset(Seed),
-  /** What the model trains in (`train.dtype`). */
-  trainDtype: unset(z.enum(SAVE_DTYPES)),
   betas: unset(z.tuple([z.number().min(0).max(0.99999), z.number().min(0).max(0.99999)])),
-  /** Drops each text encoder's prompt before encoding (`prompt_dropout_prob`). */
-  promptDropout: unset(z.number().min(0).max(1)),
-  /** Clips a step's loss (`max_loss`). */
-  maxLoss: unset(z.number().positive().max(1000)),
-  /** One set of buckets for every part, so a batch mixes them. */
-  poolDatasets: unset(z.boolean()),
-  textEncoderMode: unset(z.enum(TEXT_ENCODER_MODES)),
-  /** SD 1.5 and SDXL: the text encoder gets LoRA layers too (at the same rate). */
+  lrScheduler: unset(z.enum(LR_SCHEDULERS)),
+  warmupSteps: unset(z.number().int().min(0).max(100_000)),
+  /** Cosine's, linear's and REX's last rate, as a share of the first. */
+  lrMinFactor: unset(z.number().min(0).max(1)),
+  /** Cosine with restarts' cycles. */
+  lrCycles: unset(z.number().min(0.01).max(100)),
+  clipGradNorm: unset(z.number().min(0).max(100)),
+  /** Each dataset's seed (image order, crops, augmentation); null: one drawn per dataset. */
+  seed: unset(Seed),
+  trainDtype: unset(z.enum(TRAIN_DTYPES)),
+  attention: unset(z.enum(ATTENTIONS)),
+  compile: unset(z.boolean()),
+  /** The trained part's (unet or transformer) weights: full, half or quantized. */
+  modelDtype: unset(z.enum(WEIGHT_DTYPES)),
+  /** Share of the trained part's layers kept in system memory (`offload_fraction`). */
+  modelOffload: unset(z.number().min(0).max(1)),
+  gradientCheckpointing: unset(z.boolean()),
+  activationOffloading: unset(z.boolean()),
+  textEncoderDtype: unset(z.enum(WEIGHT_DTYPES)),
+  textEncoderOffload: unset(z.number().min(0).max(1)),
+  /** SD 1.5, SDXL and Chroma: the text encoder gets LoRA layers too. */
   trainTextEncoder: unset(z.boolean()),
-  /** SD 1.5 and SDXL v-prediction checkpoints (NoobAI's). */
-  vPred: unset(z.boolean()),
-  wanStages: unset(z.enum(WAN_STAGES)),
-  /** How often Wan's run switches between its two models. */
-  switchEvery: unset(z.number().int().min(1).max(1000)),
-  quantize: unset(z.boolean()),
-  qtype: unset(z.enum(QTYPES)),
-  quantizeTe: unset(z.boolean()),
-  qtypeTe: unset(z.enum(QTYPES)),
-  lowVram: unset(z.boolean()),
-  /** SD 1.5 and SDXL: LoRA layers on the convolutions too (0: none). */
-  conv: unset(z.number().int().min(0).max(256)),
-  convAlpha: unset(z.number().int().min(1).max(256)),
-  lokrFullRank: unset(z.boolean()),
-  /** Train only layers whose names contain one of these, or skip those that do. */
-  onlyLayers: unset(LayerFilter),
-  ignoreLayers: unset(LayerFilter),
-  /** Start from this LoRA (same shape) while the job has no checkpoint of its own. */
+  textEncoderLr: unset(z.number().positive().max(1)),
+  /** How often a caption is left out (the text encoder's dropout_probability). */
+  captionDropout: unset(z.number().min(0).max(1)),
+  /** SD 1.5, SDXL and Chroma: text encoder layers skipped from the end. */
+  clipSkip: unset(z.number().int().min(0).max(12)),
+  vaeDtype: unset(z.enum(WEIGHT_DTYPES)),
+  /** Encode the images (and captions) once before training, into the job's cache/. */
+  latentCaching: unset(z.boolean()),
+  peftType: unset(z.enum(PEFT_TYPES)),
+  /** DoRA: the LoRA learns the weights' size and direction apart. */
+  dora: unset(z.boolean()),
+  loraDropout: unset(z.number().min(0).max(0.5)),
+  loraWeightDtype: unset(z.enum(["FLOAT_32", "BFLOAT_16"])),
+  /** LoKr's split of its weights (-1: OneTrainer picks). */
+  lokrFactor: unset(z.number().int().min(-1).max(64)),
+  layerFilter: unset(LayerFilter),
+  layerFilterRegex: unset(z.boolean()),
+  /** The layers quantized (`quantization.layer_filter`); null: the preset's. */
+  quantizeFilter: unset(LayerFilter),
+  /** Start from this LoRA (same shape) while the job has no backup of its own. */
   startLora: unset(LocalFilePick),
-  guidanceRescale: unset(z.number().min(0).max(1)),
-  /** No samples before this, counted like Sample every (`sampleEveryUnit`): steps or epochs. */
-  sampleStartStep: unset(z.number().int().min(0).max(200_000)),
-  /** The samples before training on Continue too (`force_first_sample`). */
-  sampleOnStart: unset(z.boolean()),
+  timestepDistribution: unset(z.enum(TIMESTEP_DISTRIBUTIONS)),
+  timestepShift: unset(z.number().min(0.01).max(100)),
+  dynamicShift: unset(z.boolean()),
+  noisingWeight: unset(z.number().min(-100).max(100)),
+  noisingBias: unset(z.number().min(-100).max(100)),
+  minNoising: unset(z.number().min(0).max(1)),
+  maxNoising: unset(z.number().min(0).max(1)),
+  offsetNoise: unset(z.number().min(0).max(1)),
+  generalizedOffsetNoise: unset(z.boolean()),
+  perturbationNoise: unset(z.number().min(0).max(1)),
+  zeroTerminalSnr: unset(z.boolean()),
+  mseStrength: unset(z.number().min(0).max(100)),
+  maeStrength: unset(z.number().min(0).max(100)),
+  logCoshStrength: unset(z.number().min(0).max(100)),
+  huberStrength: unset(z.number().min(0).max(100)),
+  huberDelta: unset(z.number().min(0).max(100)),
+  lossWeight: unset(z.enum(LOSS_WEIGHTS)),
+  lossWeightStrength: unset(z.number().min(0).max(100)),
+  lossScaler: unset(z.enum(LOSS_SCALERS)),
+  ema: unset(z.enum(EMA_MODES)),
+  emaDecay: unset(z.number().min(0.9).max(0.99999)),
+  emaInterval: unset(z.number().int().min(1).max(1000)),
+  saveSkipFirst: unset(z.number().int().min(0).max(100_000)),
+  outputDtype: unset(z.enum(OUTPUT_DTYPES)),
+  outputFormat: unset(z.enum(LORA_FORMATS)),
+  /** A backup (the LoRA with its optimizer state: what Continue starts from) every so often. */
+  backupEvery: unset(z.number().int().min(1).max(100_000)),
+  backupEveryUnit: unset(z.enum(EVERY_UNITS)),
+  /** How many of the newest backups stay (0: all). */
+  backupsKept: unset(z.number().int().min(0).max(100)),
+  sampleSkipFirst: unset(z.number().int().min(0).max(100_000)),
   sampleFormat: unset(z.enum(SAMPLE_FORMATS)),
   /**
    * The file name a LoRA gets when it's saved to the LoRAs (`savedLoraFile`): text with [name],
-   * [steps] and [epochs]. Null: its name in output/. Never ai-toolkit's: it finds its own files
-   * by the job's name (Keep, Continue), so output/ stays as it names them.
+   * [steps] and [epochs]. Null: its name in output/.
    */
   loraName: unset(
     z
@@ -717,130 +653,70 @@ export const JobSettings = z.object({
 });
 export type JobSettings = z.infer<typeof JobSettings>;
 
-/** ai-toolkit's base sample seed and walk_seed (shared/aitk.ts): what the old shape's unset ones were. */
-const OLD_SEED = 42;
+/**
+ * Some of a job's settings (a preset's tuning, a tier's, what New job sends): only the ones given.
+ * Not `JobSettings.partial()`, which fills each unset one it wasn't given with null, so it would
+ * hand the model's value back over what came before.
+ */
+export const JobSettingsPatch = z.object(
+  Object.fromEntries(
+    Object.entries(JobSettings.shape).map(([k, t]) => [
+      k,
+      (t instanceof z.ZodDefault ? t.unwrap() : t).optional(),
+    ]),
+  ) as unknown as {
+    [K in keyof typeof JobSettings.shape]: z.ZodOptional<z.ZodType<JobSettings[K]>>;
+  },
+);
+export type JobSettingsPatch = z.infer<typeof JobSettingsPatch>;
 
 /**
- * Settings saved before samples had their own settings: `samplePrompts` and one size, seed,
- * steps, guidance, negative and strength for all, become `samples` that come out the same (an
- * unset seed walked from 42 by prompt). Applied where saved settings are read: job.json and the
- * training presets, saved and exported.
+ * Images one step goes through: a OneTrainer step is one batch (accumulation adds batches up
+ * before an update, but each still counts as a step).
  */
-export function migrateSampleSettings(raw: unknown): unknown {
-  if (!raw || typeof raw !== "object" || "samples" in raw || !("samplePrompts" in raw)) return raw;
-  const {
-    samplePrompts,
-    sampleSteps = null,
-    guidanceScale = null,
-    sampleSeed = null,
-    walkSeed = null,
-    negativePrompt = null,
-    sampleWidth = null,
-    sampleHeight = null,
-    sampleStrength = null,
-    ...rest
-  } = raw as Record<string, unknown>;
-  const prompts = Array.isArray(samplePrompts)
-    ? samplePrompts.filter((p): p is string => typeof p === "string" && !!p.trim())
-    : [];
-  const seed = typeof sampleSeed === "number" ? sampleSeed : OLD_SEED;
-  return {
-    ...rest,
-    samples: prompts.slice(0, 20).map((prompt, i) => ({
-      id: `s${i + 1}`,
-      prompt,
-      negative: negativePrompt,
-      width: sampleWidth,
-      height: sampleHeight,
-      seed: walkSeed === false ? seed : seed + i,
-      steps: sampleSteps,
-      guidance: guidanceScale,
-      strength: sampleStrength,
-    })),
-  };
-}
-
-/** JobSettings as saved: the old sample shape is read too (`migrateSampleSettings`). */
-export const SavedJobSettings = z.preprocess(migrateSampleSettings, JobSettings);
-
-/** Images one training step goes through: its batch, times the accumulated batches. */
-export const imagesPerStep = (s: Pick<JobSettings, "batchSize" | "gradientAccumulation">): number =>
-  s.batchSize * (s.gradientAccumulation ?? 1);
+export const imagesPerStep = (s: Pick<JobSettings, "batchSize">): number => s.batchSize;
 
 /**
- * Save every / Sample every in steps: epochs times the steps an epoch takes (`epochImages`
- * images, `imagesPerStep` a step), at least 1. Without images an epoch has no size: `n` as is.
+ * About how many steps an epoch of `epochImages` images takes: OneTrainer drops each aspect
+ * bucket's last batch it can't fill, so a run can take a little less.
  */
-export function everySteps(
-  n: number,
-  unit: EveryUnit,
-  epochImages: number,
-  s: Pick<JobSettings, "batchSize" | "gradientAccumulation">,
-): number {
-  if (unit === "steps" || epochImages <= 0) return n;
-  return Math.max(1, Math.round((n * epochImages) / imagesPerStep(s)));
-}
+export const epochSteps = (s: Pick<JobSettings, "batchSize">, epochImages: number): number =>
+  Math.floor(epochImages / s.batchSize);
 
-/** The steps a job trains: its `epochs` in steps when set and it has images, else `steps`. */
-export function trainSteps(
-  s: Pick<JobSettings, "steps" | "epochs" | "batchSize" | "gradientAccumulation">,
-  epochImages: number,
-): number {
-  return s.epochs !== null && epochImages > 0
-    ? everySteps(s.epochs, "epochs", epochImages, s)
-    : s.steps;
-}
-
-/**
- * A step in whole epochs, for a LoRA's file name: rounded, as Save every's epochs become steps
- * (`everySteps`), so a file saved at an epoch's end carries that epoch. 0 without images.
- */
-export const stepEpochs = (
-  step: number,
-  s: Pick<JobSettings, "batchSize" | "gradientAccumulation">,
-  epochImages: number,
-): number => (epochImages > 0 ? Math.round((step * imagesPerStep(s)) / epochImages) : 0);
-
-/** What fixes the LoRA's shape: a job that has trained can't change them (its checkpoints). */
+/** What fixes the LoRA's shape: a job that has trained can't change them (its backups). */
 export const SHAPE_SETTINGS = [
-  "networkType",
+  "peftType",
   "rank",
   "alpha",
+  "dora",
   "lokrFactor",
-  "conv",
-  "convAlpha",
-  "lokrFullRank",
-  "onlyLayers",
-  "ignoreLayers",
+  "layerFilter",
+  "layerFilterRegex",
+  "trainTextEncoder",
   "startLora",
 ] as const;
 
-/** Whether two values of a setting are the same (layer lists and file picks by content). */
+/** Whether two values of a setting are the same (file picks by content). */
 export const sameSetting = (a: unknown, b: unknown): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export const JOB_STATUSES = ["draft", "queued", "running", "stopped", "done", "error"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
-/** The concept a job without one trains as: ai-toolkit's defaults unchanged (jobs before M3). */
+/** The LoRA type a job trains as when it says none. */
 export const DEFAULT_CONCEPT = "character";
 
 /** <job>/job.json. Read with `salvage`: it sits in a folder the user edits. */
 export const TrainingJobFile = z.object({
-  version: z.literal(1).default(1),
   preset: z.string().min(1),
-  /** A concept id from presets/training/concepts.json ("object" became "concept"). */
-  concept: z
-    .string()
-    .min(1)
-    .default(DEFAULT_CONCEPT)
-    .transform((c) => (c === "object" ? "concept" : c)),
+  /** A LoRA type id from presets/training/concepts.json. */
+  concept: z.string().min(1).default(DEFAULT_CONCEPT),
   baseModel: BaseModel,
   triggerWord: z.string().trim().max(80).default(""),
   /** The preset's VRAM tier id, or null (a preset without tiers). */
   tier: z.string().nullable().default(null),
-  settings: SavedJobSettings,
-  /** Library datasets still to copy in; emptied on the first start (ADR-0023 §3). */
+  settings: JobSettings,
+  /** Library datasets still to copy in; emptied on the first start. */
   datasets: z.array(JobDatasetRow).default([]),
   /**
    * Each library part's dataset settings as they were when it was copied in, by part name (not
@@ -858,8 +734,8 @@ export const TrainingJobFile = z.object({
   createdAt: z.string(),
   startedAt: z.string().nullable().default(null),
   finishedAt: z.string().nullable().default(null),
-  /** The ai-toolkit the last run used. */
-  trainer: z.object({ version: z.string(), commit: z.string() }).nullable().default(null),
+  /** The OneTrainer commit the last run used. */
+  trainer: z.object({ commit: z.string() }).nullable().default(null),
   /**
    * The LoRAs saved under a name of the job's own (`settings.loraName`), by their file in
    * output/: the name each got in loras/trained/<job>/. One saved under its own name isn't here.
@@ -901,25 +777,25 @@ export const JobPart = z.object({
 export type JobPart = z.infer<typeof JobPart>;
 
 /**
- * Images one epoch of a job goes through (`epochImageCount`). `flipX`: the concept's mirroring,
- * for a part without settings of its own (a folder made by hand).
+ * Images one epoch of a job goes through (`epochImageCount`); a part without settings of its own
+ * (a folder made by hand) trains its images × repeats.
  */
 export const jobEpochImages = (
   parts: Array<Pick<JobPart, "images" | "repeats" | "settings" | "own" | "dataset">>,
-  flipX: boolean | undefined,
 ): number =>
-  epochImageCount(
-    parts.map((p) => ({ ...p, settings: p.own || p.dataset ? p.settings : null })),
-    flipX,
-  );
+  epochImageCount(parts.map((p) => ({ ...p, settings: p.own || p.dataset ? p.settings : null })));
 
-/** A running job's progress, from ai-toolkit's control row. */
+/** A running job's progress, from the launcher's status.json. */
 export const JobProgress = z.object({
   step: z.number().int(),
+  /** Epochs × the epoch's steps once the run reports its epoch length, else 0. */
   totalSteps: z.number().int(),
-  /** "1.82 iter/sec", as ai-toolkit says it. */
+  /** The epoch it's in (1-based once training) and how many it trains. */
+  epoch: z.number().int().default(0),
+  epochs: z.number().int().default(0),
+  /** "1.52 s/step" (or "2.4 steps/s"), over the last 20 steps; empty before that. */
   speed: z.string(),
-  /** What it's doing ("Loading model", "Caching latents", "Training"…). */
+  /** What it's doing, as OneTrainer says it ("loading the model", "Training ..."…). */
   info: z.string(),
   /** Asked to stop: "save" while it saves first, "now" once it's stopping. */
   stopping: z.enum(["save", "now"]).nullable().default(null),
@@ -999,7 +875,7 @@ export const CreateJobBody = z.object({
     .max(20)
     .default([]),
   /** Anything not given comes from the preset's defaults. */
-  settings: JobSettings.partial().default({}),
+  settings: JobSettingsPatch.default({}),
   /** Clone: copy this job's dataset/ folders (then `parts` is ignored). */
   cloneOf: JobName.optional(),
 });
@@ -1023,7 +899,7 @@ export const SettingsPreset = z.object({
   model: z.string().nullable().default(null),
   tier: z.string().nullable().default(null),
   concept: z.string().nullable().default(null),
-  settings: SavedJobSettings,
+  settings: JobSettings,
   savedAt: z.string(),
 });
 export type SettingsPreset = z.infer<typeof SettingsPreset>;
@@ -1042,7 +918,7 @@ export const SettingsPresetExport = z.object({
   model: SettingsPreset.shape.model,
   tier: SettingsPreset.shape.tier,
   concept: SettingsPreset.shape.concept,
-  settings: SavedJobSettings,
+  settings: JobSettings,
 });
 export type SettingsPresetExport = z.infer<typeof SettingsPresetExport>;
 
@@ -1078,8 +954,9 @@ export function presetForJob(
 /* ── model presets (presets/training/models/<id>.json) ────────────────────── */
 
 /**
- * How a preset trains on a GPU of a given size (ADR-0023 §4): settings it changes and config
- * merged over the preset's. The job form picks the biggest tier the GPU's memory reaches.
+ * How a preset trains on a GPU of a given size (ADR-0024 §4): one of OneTrainer's own preset
+ * files for the model ("#krea2 LoRA 16GB.json", in `source`), as config merged over the
+ * preset's, and settings it changes. The job form picks the biggest tier the GPU's memory reaches.
  */
 export const TrainingTier = z.object({
   id: z.string(),
@@ -1089,7 +966,9 @@ export const TrainingTier = z.object({
   minVram: z.number().min(0),
   /** The card size New job's preset list names a smaller tier by ("Krea 2 [16 GB]"). */
   short: z.string().optional(),
-  settings: JobSettings.pick({ resolution: true }).partial().default({}),
+  /** The OneTrainer preset file it's taken from. */
+  source: z.string().optional(),
+  settings: JobSettingsPatch.pick({ resolution: true }).default({}),
   config: z.record(z.string(), z.unknown()).default({}),
 });
 export type TrainingTier = z.infer<typeof TrainingTier>;
@@ -1101,12 +980,11 @@ export function pickTier(tiers: TrainingTier[], vram: number | null): TrainingTi
 }
 
 /**
- * One thing a model preset needs, as Get base model lists it (ADR-0023 §5):
+ * One thing a model preset needs, as Get base model lists it (ADR-0024 §6):
  *  - `models`: a model file a job can train from (Use it): downloaded into the trainer's own
  *    models folder; one of that name already in a profile models folder counts as here, and is
  *    the card pickers' recommended pick;
- *  - `hub`: files ai-toolkit only reads from a Hugging Face repo, into the trainer's cache;
- *  - `aitk`: a ComfyUI file ai-toolkit finds by name in its own models folder (`MODELS_PATH`).
+ *  - `hub`: files OneTrainer only reads from a Hugging Face repo, into the trainer's cache.
  */
 export const TrainingPart = z.discriminatedUnion("to", [
   z.object({
@@ -1128,14 +1006,13 @@ export const TrainingPart = z.discriminatedUnion("to", [
     /** Repo folders ("text_encoder/", every file below) and files. */
     include: z.array(z.string()).min(1),
   }),
-  z.object({ to: z.literal("aitk"), label: z.string(), repo: HfRepo, file: z.string() }),
 ]);
 export type TrainingPart = z.infer<typeof TrainingPart>;
 
 /** A preset's part as the Get base model window shows it. */
 export const TrainingPartStatus = z.object({
   label: z.string(),
-  to: z.enum(["models", "hub", "aitk"]),
+  to: z.enum(["models", "hub"]),
   role: z.enum(MODEL_ROLES).nullable(),
   repo: z.string(),
   /**
@@ -1162,7 +1039,7 @@ export type PartsQueued = z.infer<typeof PartsQueued>;
 
 /** A model preset's tuning for one LoRA type (`TrainingPreset.concepts`). */
 export const PresetTuning = z.object({
-  settings: JobSettings.partial().default({}),
+  settings: JobSettingsPatch.default({}),
   config: z.record(z.string(), z.unknown()).default({}),
 });
 export type PresetTuning = z.infer<typeof PresetTuning>;
@@ -1172,8 +1049,8 @@ export const TrainingPreset = z.object({
   label: z.string(),
   /** Its place in the job form's list (the first is picked for a new job). */
   order: z.number().default(100),
-  /** ai-toolkit's arch id ("sd15"). */
-  arch: z.string(),
+  /** OneTrainer's model type ("KREA_2"). */
+  modelType: z.enum(OT_MODEL_TYPES),
   /**
    * The Civitai base models (shared/basemodels' names) a local checkpoint may be; the card
    * picker marks those. Empty where Civitai has no names for the family.
@@ -1182,13 +1059,15 @@ export const TrainingPreset = z.object({
   /** Where its base model can come from: files from the models folders, or the repo. */
   sources: z.array(z.enum(["local", "hf"])).min(1),
   /**
-   * The card pickers: the models folder kind of a `local` base model's file, and ai-toolkit's
-   * model config keys for a text encoder and VAE file where its loader takes one (with either
-   * base model).
+   * The card pickers, as the model's OneTrainer loader takes files: the models folder kind of a
+   * `local` base model's file and the config key it goes to (`base_model_name` for a whole SD
+   * checkpoint; `transformer.model_name` for a single transformer file, the repo still giving the
+   * rest), and the keys for a text encoder and VAE file where the loader takes one.
    */
   pick: z
     .object({
       kind: z.enum(["checkpoints", "diffusion_models"]).default("checkpoints"),
+      model: z.string().default("base_model_name"),
       textEncoder: z.string().nullable().default(null),
       vae: z.string().nullable().default(null),
       /** Merged into the config for a local base model (where its other parts come from). */
@@ -1197,7 +1076,7 @@ export const TrainingPreset = z.object({
     .prefault({}),
   /**
    * What the Model card shows for a text encoder or VAE the loader takes no file for (no `pick`
-   * key): the repo ai-toolkit loads it from, or that it's part of the base model.
+   * key): the repo OneTrainer loads it from, or that it's part of the base model.
    */
   fixed: z.object({ textEncoder: z.string().optional(), vae: z.string().optional() }).default({}),
   /** What Get base model lists. */
@@ -1205,9 +1084,25 @@ export const TrainingPreset = z.object({
   /** The repo `hf` sources default to. */
   hfRepo: z.string().nullable().default(null),
   defaults: JobSettings,
-  /** Merged over ai-toolkit's base process config (from its UI's defaults for this arch). */
+  /**
+   * OneTrainer config merged over its defaults: its preset file for the model (`source`) where
+   * there's one file, else what the tiers' files share.
+   */
   config: z.record(z.string(), z.unknown()).default({}),
-  /** VRAM tiers, biggest first; none where ai-toolkit has nothing to change (SD 1.5, SDXL). */
+  /** The OneTrainer preset file `config` comes from. */
+  source: z.string().optional(),
+  /**
+   * A sample's values when it leaves them unset: OneTrainer's own per model
+   * (SampleConfig._get_model_defaults), since a sample sent inline doesn't get them.
+   */
+  sample: z.object({
+    width: z.number().int(),
+    height: z.number().int(),
+    steps: z.number().int(),
+    guidance: z.number(),
+    scheduler: z.string(),
+  }),
+  /** VRAM tiers, biggest first; none where OneTrainer has one preset (SD 1.5, SDXL). */
   tiers: z.array(TrainingTier).default([]),
   /**
    * Tuning per LoRA type, by concept id (character, style, concept): settings over `defaults`
@@ -1241,18 +1136,13 @@ export function presetChoices(presets: TrainingPreset[]): PresetChoice[] {
 }
 
 /**
- * What a job trains (presets/training/concepts.json, ADR-0023 §4): only settings the pinned
- * ai-toolkit has. `contentOrStyle` is its Timestep bias: `content` leans on high-noise steps
- * (shape, composition), `style` on low-noise ones (detail, texture).
+ * A LoRA type (presets/training/concepts.json): whether it needs a trigger word and the sample
+ * prompts it starts with. What it changes in training is each model preset's `concepts` tuning.
  */
 export const TrainingConcept = z.object({
   id: z.string(),
   label: z.string(),
   description: z.string(),
-  contentOrStyle: z.enum(["balanced", "content", "style"]),
-  captionDropout: z.number().min(0).max(1),
-  /** Adds a mirrored copy of each image, so an epoch is twice as long. */
-  flipX: z.boolean(),
   /** Checked when a job is made. */
   triggerRequired: z.boolean(),
   /**
@@ -1263,7 +1153,7 @@ export const TrainingConcept = z.object({
 });
 export type TrainingConcept = z.infer<typeof TrainingConcept>;
 
-/** A sample prompt as ai-toolkit fills it in (`[trigger]` and `[name]` become the trigger word), trimmed to show. */
+/** A sample prompt as it's sent (`[trigger]` and `[name]` become the trigger word), trimmed to show. */
 export function fillTrigger(prompt: string, trigger: string): string {
   return prompt.replaceAll("[trigger]", trigger).replaceAll("[name]", trigger).trim();
 }
@@ -1276,6 +1166,11 @@ export const TrainingOverview = z.object({
   trainerInstalled: z.boolean(),
   presets: z.array(TrainingPreset),
   concepts: z.array(TrainingConcept),
+  /**
+   * OneTrainer's defaults per optimizer (presets/training/optimizers.json), for what an optimizer
+   * setting left to the model comes to.
+   */
+  optimizers: z.record(z.string(), z.record(z.string(), z.unknown())),
   jobs: z.array(TrainingJob),
   /** The waiting jobs' names, next first. */
   queue: z.array(z.string()),
@@ -1296,7 +1191,8 @@ export type TrainingOverview = z.infer<typeof TrainingOverview>;
 export const SAMPLE_THUMB = 320;
 
 /**
- * One sample image ai-toolkit made: `output/samples/<unix ms>__<step, 9 digits>_<prompt>.jpg`.
+ * One sample image OneTrainer made:
+ * `output/samples/<index> - <prompt>/<prefix><time>-training-sample-<step>-<epoch>-<epoch step>.jpg`.
  * A job that was continued may have made a step twice; only the newest is listed.
  */
 export const TrainingSample = z.object({
@@ -1310,18 +1206,18 @@ export const TrainingSample = z.object({
 export type TrainingSample = z.infer<typeof TrainingSample>;
 
 /**
- * A LoRA a job's runs saved: `<job>_<step, 9 digits>.safetensors`, or the final `<job>.safetensors`.
- * ai-toolkit keeps only the newest few in output/ (Keep saves); the others are listed from the
- * log, without a file.
+ * A LoRA a job's runs saved: `output/save/<prefix><time>-save-<step>-<epoch>-<epoch step>.safetensors`
+ * (OneTrainer keeps every one), or the final `output/<job>.safetensors`. `file` is its path in
+ * output/ ("save/…" or the final's name).
  */
 export const TrainingCheckpoint = z.object({
   file: z.string(),
-  /** Null for the final one. */
+  /** The step and epoch it was saved at (the final one's: the last of its run). */
   step: z.number().int().nullable(),
-  /** Still in output/; size and time only then. */
-  exists: z.boolean(),
-  size: z.number().nullable(),
-  modifiedAt: z.string().nullable(),
+  epoch: z.number().int().nullable(),
+  final: z.boolean(),
+  size: z.number(),
+  modifiedAt: z.string(),
   /** Saved to the LoRAs: its file is in loras/trained/<job>/. */
   saved: z.boolean(),
   /** Its file name there: the one it was saved as, else the one Save to LoRAs gives it. */
@@ -1332,7 +1228,7 @@ export type TrainingCheckpoint = z.infer<typeof TrainingCheckpoint>;
 export const TrainingResults = z.object({
   /** By step, then prompt. */
   samples: z.array(TrainingSample),
-  /** Final first, then newest step first. */
+  /** Final first, then newest first. */
   checkpoints: z.array(TrainingCheckpoint),
   /** Where Save to LoRAs puts them (loras/trained/<job>/), or null without a models folder. */
   lorasFolder: z.string().nullable(),
@@ -1347,7 +1243,7 @@ export function trainedLoraName(job: string, file: string): string {
   return `trained/${job}/${file.replace(/\.safetensors$/i, "")}`;
 }
 
-/** One metric ai-toolkit logs ("loss/loss", "learning_rate"): [step, value] in step order. */
+/** One metric OneTrainer logs ("loss/train_step", "lr/transformer"): [step, value] in step order. */
 export const CurveSeries = z.object({
   key: z.string(),
   points: z.array(z.tuple([z.number(), z.number()])),

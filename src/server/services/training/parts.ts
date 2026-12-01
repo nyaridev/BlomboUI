@@ -1,17 +1,15 @@
 /**
- * Get base model (ADR-0023 §5): the parts a model preset needs, which are already here, and
+ * Get base model (ADR-0024 §6): the parts a model preset needs, which are already here, and
  * downloads for the rest through the download queue, one part at a time.
  *
  *  - `models` parts (a model a job trains from, its text encoder, its VAE) go into the trainer's
- *    own models folder (MODELS_PATH, `models/<kind folder>/<name>`), not the profile's: training
+ *    own models folder (`models/<kind folder>/<name>` in its cache), not the profile's: training
  *    files stay out of the models the profile generates with. One already in any of the profile's
  *    models folders (same kind, same file name) counts as there, and nothing is downloaded.
  *  - `hub` parts go into the trainer's Hugging Face cache laid out as huggingface_hub keeps it
- *    (`hub/models--<owner>--<name>/snapshots/<commit>/<path>` and `refs/main`), so ai-toolkit
- *    finds each file there instead of downloading it. A repo that moves on after that gets the
- *    new commit's files downloaded by ai-toolkit on the job's start.
- *  - `aitk` parts go into ai-toolkit's own models folder (MODELS_PATH) in ComfyUI's layout,
- *    where its loaders look for them by name.
+ *    (`hub/models--<owner>--<name>/snapshots/<commit>/<path>` and `refs/main`), so OneTrainer
+ *    (through diffusers and transformers) finds each file there instead of downloading it. A repo
+ *    that moves on after that gets the new commit's files downloaded on the job's start.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -37,12 +35,6 @@ export function hubRepoFolder(repo: string): string {
   return `huggingface/hub/models--${repo.replace("/", "--")}`;
 }
 
-/** Where ai-toolkit looks for a Comfy-Org repo file (its `comfy_local_rel`), in the cache. */
-export function aitkPath(file: string): string {
-  const prefix = ["split_files/", "non_official/"].find((p) => file.startsWith(p));
-  return `models/${prefix ? file.slice(prefix.length) : file}`;
-}
-
 /** Files a whole-repo part ("/") leaves out: readmes, licenses and pictures. */
 const NOT_MODEL =
   /(^|\/)(readme\.md|license[^/]*|\.gitattributes)$|\.(md|jpe?g|png|gif|webp|mp4)$/i;
@@ -55,7 +47,7 @@ const modelsName = (part: ModelsPart) => part.name ?? part.file.split("/").at(-1
 /** A model file's place in the trainer's models folder ("diffusion_models/x.safetensors"). */
 const modelsId = (part: ModelsPart) => `${kindFolder(part.kind)}/${modelsName(part)}`;
 
-/** …and in the cache, where MODELS_PATH is `models/`. */
+/** …and in the trainer's cache, under `models/`. */
 export const modelsPath = (part: ModelsPart) => `models/${modelsId(part)}`;
 
 /* ── the service ──────────────────────────────────────────────────────────── */
@@ -73,7 +65,7 @@ export interface PartsOptions {
   hub: Pick<TrainingHub, "revision" | "tree" | "token" | "origin">;
   models: Pick<ModelService, "list">;
   downloads: Pick<DownloadQueue, "enqueue">;
-  /** runtime/cache/training: HF_HOME and MODELS_PATH are inside it. */
+  /** runtime/cache/training: HF_HOME and the models folder are inside it. */
   cacheDir: string;
 }
 
@@ -118,12 +110,7 @@ export class TrainingParts {
           to: part.to,
           role: part.to === "models" ? part.role : null,
           repo: part.repo,
-          dest:
-            part.to === "models"
-              ? (found?.id ?? modelsPath(part))
-              : part.to === "hub"
-                ? hubRepoFolder(part.repo)
-                : aitkPath(part.file),
+          dest: part.to === "models" ? (found?.id ?? modelsPath(part)) : hubRepoFolder(part.repo),
           found: found ? ({ root: found.root, id: found.id } satisfies LocalFilePick) : downloaded,
         };
         let planned: Planned;
@@ -213,10 +200,6 @@ export class TrainingParts {
     if (part.to === "models") {
       const f = await fileIn(part.file);
       return { part, sha, files: [{ ...f, dest: modelsPath(part) }] };
-    }
-    if (part.to === "aitk") {
-      const f = await fileIn(part.file);
-      return { part, sha, files: [{ ...f, dest: aitkPath(part.file) }] };
     }
     const files = new Map<string, { path: string; size: number }>();
     for (const inc of part.include) {

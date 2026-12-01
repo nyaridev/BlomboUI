@@ -295,7 +295,6 @@ export function JobPanel({
             key={`${job.name}:${part.name}`}
             job={job.name}
             part={part}
-            captionDropout={concept?.captionDropout}
             lock={
               held
                 ? "Stop the job to change these."

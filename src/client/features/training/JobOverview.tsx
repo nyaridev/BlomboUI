@@ -32,7 +32,7 @@ import {
 import { useState } from "react";
 import { JobModelCard } from "./JobModelCard";
 import { JobSettingsForm } from "./JobSettingsForm";
-import { epochsLabel, jobDate, jobEpochs, jobSteps } from "./jobFacts";
+import { jobDate, jobSteps } from "./jobFacts";
 import { SettingsPresetsDialog } from "./SettingsPresetsDialog";
 import { useTrainingUi } from "./state";
 
@@ -138,7 +138,6 @@ export function JobOverview({
     ];
   };
   const captioned = job.parts.reduce((n, p) => n + p.captioned, 0);
-  const epochs = jobEpochs(job, concept?.flipX);
   // A stopped run has a finishedAt too; only a done one finished.
   const when =
     job.job.status === "done" && job.job.finishedAt
@@ -151,21 +150,12 @@ export function JobOverview({
       <Panel>
         <StatStrip
           stats={[
-            settings.epochs !== null
-              ? {
-                  icon: "steps",
-                  label: "Epochs",
-                  value: settings.epochs.toLocaleString(),
-                  sub: images
-                    ? `${jobSteps(job, concept?.flipX).toLocaleString()} steps`
-                    : "No images yet",
-                }
-              : {
-                  icon: "steps",
-                  label: "Steps",
-                  value: settings.steps.toLocaleString(),
-                  sub: epochs ? epochsLabel(epochs) : "No images yet",
-                },
+            {
+              icon: "steps",
+              label: "Epochs",
+              value: settings.epochs.toLocaleString(),
+              sub: images ? `about ${jobSteps(job).toLocaleString()} steps` : "No images yet",
+            },
             {
               icon: "image",
               label: "Images",
@@ -270,7 +260,6 @@ export function JobOverview({
           key={formKey}
           job={job}
           preset={preset}
-          concept={concept}
           model={
             <JobModelCard
               job={job}

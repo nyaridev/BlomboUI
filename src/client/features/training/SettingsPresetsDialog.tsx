@@ -184,7 +184,7 @@ export function SettingsPresetsDialog({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm text-fg">{p.name}</span>
                   <span className="truncate text-2xs text-fg-3">
-                    {[modelLabel(p.model), `${p.settings.steps.toLocaleString()} steps`]
+                    {[modelLabel(p.model), `${p.settings.epochs.toLocaleString()} epochs`]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>

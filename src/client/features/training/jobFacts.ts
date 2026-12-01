@@ -1,63 +1,46 @@
 /**
- * What a job's list row and panel say about it: how many images an epoch goes through (repeats
- * and mirrored copies counted; ai-toolkit counts steps, kohya epochs), its steps read as epochs,
+ * What a job's list row and panel say about it: how many images an epoch goes through (repeats,
+ * or a part's samples), the steps that comes to (OneTrainer trains epochs: a step is a batch),
  * when it was made, and the list's fixed groups.
  */
 import {
   type EveryUnit,
-  imagesPerStep,
+  epochSteps,
   type JobStatus,
   jobEpochImages,
   type TrainingJob,
-  trainSteps,
 } from "@shared/training";
 
-/** Images one epoch goes through. `flipX`: the concept's mirroring, for parts without settings. */
-export const epochImages = (job: TrainingJob, flipX: boolean | undefined): number =>
-  jobEpochImages(job.parts, flipX);
+/** Images one epoch goes through. */
+export const epochImages = (job: TrainingJob): number => jobEpochImages(job.parts);
 
-/** The steps the job trains: its epochs in steps when it trains epochs (trainSteps). */
-export const jobSteps = (job: TrainingJob, flipX: boolean | undefined): number =>
-  trainSteps(job.job.settings, epochImages(job, flipX));
-
-/** The job's steps as epochs, or null without images. */
-export function jobEpochs(job: TrainingJob, flipX: boolean | undefined): number | null {
-  const seen = epochImages(job, flipX);
-  return seen ? (jobSteps(job, flipX) * imagesPerStep(job.job.settings)) / seen : null;
-}
+/** About the steps the job trains: its epochs × the batches an epoch makes. */
+export const jobSteps = (job: TrainingJob): number =>
+  job.job.settings.epochs * epochSteps(job.job.settings, epochImages(job));
 
 /**
- * How long a job trains, for its list row: "2,000 steps · 3.3 epochs", or for a job that trains
- * epochs "10 epochs · 4,150 steps" ("10 epochs" without images).
+ * How long a job trains, for its list row: "10 epochs · about 4,150 steps" ("10 epochs" without
+ * images).
  */
-export function lengthText(job: TrainingJob, flipX: boolean | undefined): string {
+export function lengthText(job: TrainingJob): string {
   const { epochs } = job.job.settings;
-  const seen = epochImages(job, flipX);
-  const steps = `${jobSteps(job, flipX).toLocaleString()} steps`;
-  if (epochs !== null)
-    return seen
-      ? `${epochs} epoch${epochs === 1 ? "" : "s"} · ${steps}`
-      : `${epochs} epoch${epochs === 1 ? "" : "s"}`;
-  const e = jobEpochs(job, flipX);
-  return e ? `${steps} · ${epochsText(e)}` : steps;
+  const steps = jobSteps(job);
+  const length = `${epochs} epoch${epochs === 1 ? "" : "s"}`;
+  return steps ? `${length} · about ${steps.toLocaleString()} steps` : length;
 }
 
-/** 3.3, 12 (a tenth under 10, whole above). */
-export const roundEpochs = (n: number): number =>
-  n >= 10 ? Math.round(n) : Math.round(n * 10) / 10;
+const UNIT_WORDS: Record<EveryUnit, string> = {
+  EPOCH: "epoch",
+  STEP: "step",
+  MINUTE: "minute",
+  HOUR: "hour",
+  NEVER: "",
+};
 
-/** "3.3 epochs", "1 epoch". */
-export function epochsText(n: number): string {
-  const shown = roundEpochs(n);
-  return `${shown} ${shown === 1 ? "epoch" : "epochs"}`;
-}
-
-/** "about 3.3 epochs", "about 1 epoch". */
-export const epochsLabel = (n: number): string => `about ${epochsText(n)}`;
-
-/** "every 200 steps", "every epoch", "every 2 epochs". */
+/** "every 200 steps", "every epoch", "every 2 epochs", "never". */
 export function everyText(n: number, unit: EveryUnit): string {
-  const word = unit === "steps" ? "step" : "epoch";
+  const word = UNIT_WORDS[unit];
+  if (!word) return "never";
   return n === 1 ? `every ${word}` : `every ${n.toLocaleString()} ${word}s`;
 }
 

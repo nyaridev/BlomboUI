@@ -18,12 +18,9 @@ export function JobPartSettings({
   job,
   part,
   lock,
-  captionDropout,
 }: {
   job: string;
   part: JobPart;
-  /** The job type's caption dropout, a part without its own takes. */
-  captionDropout?: number;
   /** Why it can't change now (the job runs, waits or is done), or null. */
   lock: string | null;
 }) {
@@ -80,7 +77,6 @@ export function JobPartSettings({
         base={part.base}
         copiedIn={part.dataset === null}
         disabled={!!lock}
-        captionDropout={captionDropout}
         onChange={set}
       />
     </div>

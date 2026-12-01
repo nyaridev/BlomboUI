@@ -1,20 +1,25 @@
 /**
- * ai-toolkit's config for every model preset × concept file, and each smaller VRAM tier: a change
- * to the builder, a preset or a concept shows up as a snapshot diff (ADR-0023 §4). The default
- * concept on the biggest tier keeps the plain preset key, so its snapshot is the config jobs had
- * before concepts and tiers. Paths are made up.
+ * OneTrainer's config for every model preset × LoRA type, and each smaller VRAM tier: a change to
+ * the builder, a preset or a type shows up as a snapshot diff (ADR-0024 §4). Every key a config
+ * holds is checked against OneTrainer's own defaults at the pin (fixtures/onetrainer-defaults.json:
+ * TrainConfig, ConceptConfig and SampleConfig `default_values().to_dict()`, dumped from the
+ * pinned install), so a key OneTrainer doesn't read can't slip in. Paths are made up.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { configValue, processDefaults } from "../../../shared/aitk.ts";
-import { salvage } from "../../../shared/salvage.ts";
+import {
+  configValue,
+  type Json,
+  modelFacts,
+  OT_DEFAULTS,
+  processDefaults,
+} from "../../../shared/onetrainer.ts";
 import {
   DatasetSettings,
   DEFAULT_CONCEPT,
-  JobSettings,
-  migrateSampleSettings,
+  type JobSettings,
   pickTier,
   presetChoices,
   SampleSpec,
@@ -22,16 +27,14 @@ import {
   TrainingJobFile,
   TrainingPreset,
   TrainingTier,
-  trainSteps,
 } from "../../../shared/training.ts";
 import {
-  buildAitkConfig,
-  datasetEntry,
+  buildOneTrainerConfig,
+  type ConfigInput,
+  conceptEntry,
+  configEpochs,
   mergeConfig,
-  sampleItem,
-  schedulerParams,
   settingsConfig,
-  settingsProblem,
   startSettings,
 } from "./config.ts";
 
@@ -43,681 +46,408 @@ const presets = fs
   .sort()
   .map((f) => TrainingPreset.parse(read(`models/${f}`)));
 const concepts = TrainingConcept.array().parse(read("concepts.json"));
+const optimizers = read("optimizers.json").optimizers as Record<string, Json>;
+const defaults = JSON.parse(
+  fs.readFileSync(new URL("./fixtures/onetrainer-defaults.json", import.meta.url), "utf8"),
+) as { train: Json; concept: Json; sample: Json };
 
 const jobDir = "C:/path/to/training/blmb_test_v1";
+const preset = (id: string) => {
+  const p = presets.find((x) => x.id === id);
+  if (!p) throw new Error(`no ${id} preset`);
+  return p;
+};
+const concept = (id: string) => {
+  const c = concepts.find((x) => x.id === id);
+  if (!c) throw new Error(`no ${id} concept`);
+  return c;
+};
 
 /** The concept's prompts as samples, each left to the model. */
 const sampled = (c: TrainingConcept) =>
   c.samplePrompts.map((prompt, i) => SampleSpec.parse({ id: `s${i}`, prompt }));
 
-describe("buildAitkConfig", () => {
-  // Every concept on the biggest tier, and every other tier with the default concept.
-  const cases = presets.flatMap((preset) => {
-    const [top = null, ...smaller] = preset.tiers;
-    const character = concepts.find((c) => c.id === DEFAULT_CONCEPT);
+/** A new job of `p` as New job makes it, its settings changed by `over`. */
+function jobOf(
+  p: TrainingPreset,
+  c: TrainingConcept,
+  tier: TrainingTier | null,
+  over: Partial<JobSettings> = {},
+  baseModel: object = { kind: "hf", repo: p.hfRepo },
+) {
+  return TrainingJobFile.parse({
+    preset: p.id,
+    concept: c.id,
+    tier: tier?.id ?? null,
+    baseModel,
+    triggerWord: "blmb",
+    settings: { ...startSettings(p, c, {}, tier), samples: sampled(c), ...over },
+    createdAt: "2026-12-01T00:00:00.000Z",
+  });
+}
+
+function build(p: TrainingPreset, job: TrainingJobFile, extra: Partial<ConfigInput> = {}): Json {
+  return buildOneTrainerConfig({
+    name: "blmb_test_v1",
+    job,
+    preset: p,
+    parts: [{ name: "steve", path: `${jobDir}/dataset/steve_10`, repeats: 10 }],
+    jobDir,
+    base: { model: null, textEncoder: null, vae: null },
+    optimizers,
+    ...extra,
+  });
+}
+
+/** Every key path in `config` that isn't in OneTrainer's `known` (lists: each item's keys). */
+function unknownKeys(config: Json, known: Json, at = ""): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(config)) {
+    const where = at ? `${at}.${k}` : k;
+    if (!(k in known)) {
+      out.push(where);
+      continue;
+    }
+    const d = known[k];
+    if (v && typeof v === "object" && !Array.isArray(v) && d && typeof d === "object")
+      out.push(...unknownKeys(v as Json, d as Json, where));
+  }
+  return out;
+}
+
+function unknownInConfig(config: Json): string[] {
+  const {
+    concepts = [],
+    samples = [],
+    ...rest
+  } = config as Json & {
+    concepts?: Json[];
+    samples?: Json[];
+  };
+  return [
+    ...unknownKeys(rest, defaults.train),
+    ...concepts.flatMap((c, i) => unknownKeys(c, defaults.concept, `concepts.${i}`)),
+    ...samples.flatMap((s, i) => unknownKeys(s, defaults.sample, `samples.${i}`)),
+  ];
+}
+
+describe("buildOneTrainerConfig", () => {
+  // Every type on the biggest tier, and every other tier with the default type.
+  const cases = presets.flatMap((p) => {
+    const [top = null, ...smaller] = p.tiers;
     return [
-      ...concepts.map((concept) => {
-        const key = concept.id === DEFAULT_CONCEPT ? preset.id : `${preset.id} · ${concept.id}`;
-        return [key, preset, concept, top] as const;
-      }),
-      ...(character
-        ? smaller.map((t) => [`${preset.id} @ ${t.id}`, preset, character, t] as const)
-        : []),
+      ...concepts.map((c) => ({
+        key: c.id === DEFAULT_CONCEPT ? p.id : `${p.id} · ${c.id}`,
+        p,
+        c,
+        tier: top,
+      })),
+      ...smaller.map((tier) => ({
+        key: `${p.id} [${tier.id}]`,
+        p,
+        c: concept(DEFAULT_CONCEPT),
+        tier,
+      })),
     ];
   });
 
-  it.each(cases)("%s", (_, preset, concept, tier) => {
-    const job = TrainingJobFile.parse({
-      preset: preset.id,
-      concept: concept.id,
-      // A local pick, with a text encoder and VAE file where the preset takes them.
-      baseModel: preset.sources.includes("local")
-        ? {
-            kind: "local",
-            path: `C:/path/to/models/${preset.pick.kind}/base.safetensors`,
-            textEncoder: preset.pick.textEncoder
-              ? "C:/path/to/models/text_encoders/te.safetensors"
-              : null,
-            vae: preset.pick.vae ? "C:/path/to/models/vae/vae.safetensors" : null,
-          }
-        : { kind: "hf", repo: preset.hfRepo },
-      triggerWord: "blmb",
-      tier: tier?.id ?? null,
-      settings: startSettings(preset, concept, { samples: sampled(concept) }, tier),
-      createdAt: "2026-11-26T00:00:00.000Z",
-    });
-    const config = buildAitkConfig({
-      name: "blmb_test_v1",
-      job,
-      preset,
-      concept,
-      parts: [
-        { path: `${jobDir}/dataset/steve_100`, repeats: 100 },
-        { path: `${jobDir}/dataset/alex_50`, repeats: 50 },
-      ],
-      jobDir,
-      controlDb: `${jobDir}/logs/control.db`,
-    });
-    expect(config).toMatchSnapshot();
+  it.each(cases)("$key", ({ key, p, c, tier }) => {
+    const config = build(p, jobOf(p, c, tier));
+    expect(unknownInConfig(config)).toEqual([]);
+    expect(config).toMatchSnapshot(key);
   });
 
-  it("every model says what its text encoder and VAE are: a file pick, or a fixed source", () => {
-    for (const preset of presets)
-      for (const role of ["textEncoder", "vae"] as const)
-        expect(
-          !!preset.pick[role] !== !!preset.fixed[role],
-          `${preset.id}: ${role} needs a pick key or a fixed text, not both`,
-        ).toBe(true);
+  it("gives every model the job's rank and alpha, whatever its preset says", () => {
+    for (const p of presets) {
+      const c = concept(DEFAULT_CONCEPT);
+      const config = build(p, jobOf(p, c, p.tiers[0] ?? null, { rank: 24, alpha: 12 }));
+      expect([p.id, config.lora_rank, config.lora_alpha]).toEqual([p.id, 24, 12]);
+      const lokr = build(p, jobOf(p, c, null, { rank: 8, alpha: 4, peftType: "LOKR" }));
+      expect([lokr.peft_type, lokr.lokr_dim, lokr.lora_alpha]).toEqual(["LOKR", 8, 4]);
+    }
   });
 
-  it("sends a text encoder and VAE file with the model's repo too", () => {
-    const preset = presets.find((p) => p.id === "moss_image");
-    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-    if (!preset || !concept) throw new Error("no preset");
-    const job = TrainingJobFile.parse({
-      preset: preset.id,
-      baseModel: {
-        kind: "hf",
-        repo: preset.hfRepo,
-        textEncoder: "C:/path/to/models/text_encoders/te.safetensors",
-        vae: "C:/path/to/models/vae/vae.safetensors",
+  it("names the job's folders, its LoRA and Continue from the newest backup", () => {
+    const sd15 = preset("sd15");
+    const config = build(sd15, jobOf(sd15, concept("style"), null));
+    expect(config).toMatchObject({
+      training_method: "LORA",
+      model_type: "STABLE_DIFFUSION_15",
+      base_model_name: sd15.hfRepo,
+      workspace_dir: path.join(jobDir, "output"),
+      cache_dir: path.join(jobDir, "cache"),
+      output_model_destination: path.join(jobDir, "output", "blmb_test_v1.safetensors"),
+      save_filename_prefix: "blmb_test_v1-",
+      continue_last_backup: true,
+      backup_before_save: true,
+      tensorboard: false,
+      lora_model_name: "",
+    });
+    expect(configEpochs(config)).toBe(10);
+  });
+
+  it("trains a checkpoint file as the base model, and a diffusion model file with its repo", () => {
+    const sd15 = preset("sd15");
+    const file = "C:/path/to/models/checkpoints/v1-5.safetensors";
+    const local = { kind: "local", path: file };
+    expect(
+      build(sd15, jobOf(sd15, concept("style"), null, {}, local), {
+        base: { model: file, textEncoder: null, vae: null },
+      }).base_model_name,
+    ).toBe(file);
+    const krea = preset("krea2");
+    const transformer = "C:/path/to/models/diffusion_models/krea.safetensors";
+    const config = build(
+      krea,
+      jobOf(krea, concept("style"), null, {}, { kind: "local", path: transformer }),
+      { base: { model: transformer, textEncoder: null, vae: null } },
+    );
+    expect(config.base_model_name).toBe("krea/Krea-2-Raw");
+    expect(configValue(config, "transformer.model_name")).toBe(transformer);
+  });
+
+  it("starts from a LoRA when asked, and never stops to sample without samples", () => {
+    const sd15 = preset("sd15");
+    const config = build(sd15, jobOf(sd15, concept("style"), null, { samples: [] }), {
+      startLora: "C:/path/to/models/loras/start.safetensors",
+    });
+    expect(config.lora_model_name).toBe("C:/path/to/models/loras/start.safetensors");
+    expect(config.samples).toEqual([]);
+    expect(config.sample_after_unit).toBe("NEVER");
+  });
+
+  it("gives the optimizer OneTrainer's own defaults under what the preset and the job set", () => {
+    const sd15 = preset("sd15");
+    const c = concept("style");
+    const adamw = build(sd15, jobOf(sd15, c, null, { weightDecay: 0.05 })).optimizer as Json;
+    expect(adamw).toMatchObject({
+      ...optimizers.ADAMW,
+      optimizer: "ADAMW",
+      weight_decay: 0.05,
+      fused: true,
+      stochastic_rounding: false,
+    });
+    const prodigy = build(sd15, jobOf(sd15, c, null, { optimizer: "PRODIGY", lr: 1 }))
+      .optimizer as Json;
+    expect(prodigy).toMatchObject({ ...optimizers.PRODIGY, optimizer: "PRODIGY" });
+    // The recipe's weight decay for a character on Krea 2.
+    const krea = preset("krea2");
+    const character = build(krea, jobOf(krea, concept("character"), krea.tiers[1] ?? null));
+    expect(configValue(character, "optimizer.weight_decay")).toBe(0.01);
+  });
+
+  it("turns a part's dataset settings into its concept, and leaves a hand-made part to OneTrainer", () => {
+    const plain = { name: "steve", path: `${jobDir}/dataset/steve_10`, repeats: 10 };
+    expect(conceptEntry(plain, null)).toEqual({
+      name: "steve",
+      path: plain.path,
+      enabled: true,
+      type: "STANDARD",
+      include_subdirectories: false,
+      image_variations: 1,
+      text_variations: 1,
+      balancing: 10,
+      balancing_strategy: "REPEATS",
+      loss_weight: 1,
+      text: { prompt_source: "sample" },
+    });
+    const settings = DatasetSettings.parse({
+      balance: "samples",
+      samples: 200,
+      lossWeight: 0.5,
+      randomFlip: true,
+      rotate: 10,
+      shuffleTags: true,
+      keepTags: 2,
+      tagDropout: 0.1,
+      tagDropoutMode: "weighted",
+      specialTagsMode: "blacklist",
+      specialTags: ["bad", "worse"],
+    });
+    const entry = conceptEntry({ ...plain, settings }, 7);
+    expect(entry).toMatchObject({
+      balancing: 200,
+      balancing_strategy: "SAMPLES",
+      loss_weight: 0.5,
+      seed: 7,
+      image: {
+        enable_crop_jitter: true,
+        enable_random_flip: true,
+        enable_random_rotate: true,
+        random_rotate_max_angle: 10,
+        enable_random_hue: false,
       },
-      triggerWord: "blmb",
-      settings: startSettings(preset, concept, {}, preset.tiers[0] ?? null),
-      createdAt: "2026-11-30T00:00:00.000Z",
-    });
-    const config = buildAitkConfig({
-      name: "own_files_v1",
-      job,
-      preset,
-      concept,
-      parts: [{ path: `${jobDir}/dataset/steve_10`, repeats: 10 }],
-      jobDir,
-      controlDb: `${jobDir}/logs/control.db`,
-    });
-    expect(config.config.process[0]?.model).toMatchObject({
-      name_or_path: preset.hfRepo,
-      te_name_or_path: "C:/path/to/models/text_encoders/te.safetensors",
-      vae_path: "C:/path/to/models/vae/vae.safetensors",
-    });
-  });
-
-  it("gives a library part with untouched settings its dataset entry", () => {
-    const preset = presets.find((p) => p.id === "sd15");
-    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-    if (!preset || !concept) throw new Error("no preset");
-    const job = TrainingJobFile.parse({
-      preset: preset.id,
-      baseModel: { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" },
-      triggerWord: "blmb",
-      settings: startSettings(preset, concept, {}),
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
-    const config = buildAitkConfig({
-      name: "library_part_v1",
-      job,
-      preset,
-      concept,
-      parts: [
-        {
-          path: `${jobDir}/dataset/steve_10`,
-          repeats: 10,
-          images: 4,
-          settings: DatasetSettings.parse({}),
-        },
-      ],
-      jobDir,
-      controlDb: `${jobDir}/logs/control.db`,
-    });
-    expect(config.config.process[0]?.datasets).toMatchSnapshot();
-  });
-
-  it("saves and samples every so many epochs in the steps an epoch takes", () => {
-    const preset = presets.find((p) => p.sources.includes("hf"));
-    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-    if (!preset || !concept) throw new Error("no preset");
-    const job = TrainingJobFile.parse({
-      preset: preset.id,
-      baseModel: { kind: "hf", repo: preset.hfRepo },
-      settings: {
-        ...startSettings(preset, concept, {}, preset.tiers[0] ?? null),
-        batchSize: 2,
-        gradientAccumulation: null,
-        saveEvery: 2,
-        saveEveryUnit: "epochs",
-        sampleEvery: 3,
-        sampleEveryUnit: "steps",
+      text: {
+        prompt_source: "sample",
+        enable_tag_shuffling: true,
+        keep_tags_count: 2,
+        tag_dropout_enable: true,
+        tag_dropout_mode: "RANDOM WEIGHTED",
+        tag_dropout_probability: 0.1,
+        tag_dropout_special_tags_mode: "BLACKLIST",
+        tag_dropout_special_tags: "bad,worse",
       },
-      createdAt: "2026-11-28T00:00:00.000Z",
     });
-    const config = buildAitkConfig({
-      name: "every_v1",
-      job,
-      preset,
-      concept,
-      // 10 × 2 + 5 × 4 = 40 images an epoch: 20 steps of 2.
-      parts: [
-        { path: `${jobDir}/dataset/steve_2`, repeats: 2, images: 10 },
-        { path: `${jobDir}/dataset/alex_4`, repeats: 4, images: 5 },
-      ],
-      jobDir,
-      controlDb: `${jobDir}/logs/control.db`,
-    });
-    const process = config.config.process[0] as {
-      save: { save_every: number };
-      sample: { sample_every: number };
-    };
-    expect(process.save.save_every).toBe(40);
-    expect(process.sample.sample_every).toBe(3);
+    expect(unknownKeys(entry, defaults.concept)).toEqual([]);
   });
 
-  it("lists exactly a part's samples: whole repeats and the rest as blombo_extra", () => {
-    const preset = presets.find((p) => p.sources.includes("hf"));
-    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-    if (!preset || !concept) throw new Error("no preset");
-    const job = TrainingJobFile.parse({
-      preset: preset.id,
-      baseModel: { kind: "hf", repo: preset.hfRepo },
-      settings: {
-        ...startSettings(preset, concept, {}, preset.tiers[0] ?? null),
-        batchSize: 1,
-        gradientAccumulation: null,
-        saveEvery: 1,
-        saveEveryUnit: "epochs",
+  it("sends each sample's own settings, and leaves the rest to the model", () => {
+    const sd15 = preset("sd15");
+    const config = build(
+      sd15,
+      jobOf(sd15, concept("style"), null, {
+        resolution: 640,
+        samples: [
+          SampleSpec.parse({
+            id: "a",
+            prompt: " [trigger] a house ",
+            negative: "blurry",
+            width: 768,
+            height: 1152,
+            seed: 7,
+            steps: 20,
+            guidance: 5.5,
+          }),
+          // Still being written: not sent.
+          SampleSpec.parse({ id: "b", prompt: "  " }),
+          SampleSpec.parse({ id: "c", prompt: "a tree" }),
+        ],
+      }),
+    );
+    expect(config.samples).toEqual([
+      {
+        enabled: true,
+        prompt: "blmb a house",
+        negative_prompt: "blurry",
+        width: 768,
+        height: 1152,
+        seed: 7,
+        random_seed: false,
+        diffusion_steps: 20,
+        cfg_scale: 5.5,
+        noise_scheduler: sd15.sample.scheduler,
       },
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
-    const config = buildAitkConfig({
-      name: "samples_v1",
-      job,
-      preset,
-      concept,
-      parts: [
-        {
-          path: `${jobDir}/dataset/steve_1`,
-          repeats: 1,
-          images: 35,
-          settings: DatasetSettings.parse({ balance: "samples", samples: 150 }),
-        },
-        { path: `${jobDir}/dataset/alex_4`, repeats: 4, images: 5 },
-      ],
-      jobDir,
-      controlDb: `${jobDir}/logs/control.db`,
-    });
-    const process = config.config.process[0] as {
-      save: { save_every: number };
-      datasets: Array<Record<string, unknown>>;
-    };
-    expect(process.datasets[0]).toMatchObject({ num_repeats: 4, blombo_extra: 10 });
-    expect(process.datasets[1]).toMatchObject({ num_repeats: 4 });
-    expect(process.datasets[1]).not.toHaveProperty("blombo_extra");
-    // 150 + 5 × 4 images an epoch.
-    expect(process.save.save_every).toBe(170);
-  });
-
-  it("has the default concept, with ai-toolkit's own defaults", () => {
-    expect(concepts.find((c) => c.id === DEFAULT_CONCEPT)).toMatchObject({
-      contentOrStyle: "balanced",
-      captionDropout: 0.05,
-      flipX: false,
-    });
-  });
-
-  it("reads a job.json from before concepts as the default concept", () => {
-    const old = TrainingJobFile.parse({
-      preset: "sd15",
-      baseModel: { kind: "local", path: "C:/path/to/base.safetensors" },
-      settings: { ...presets[0]?.defaults, samplePrompts: [] },
-      createdAt: "2026-11-20T00:00:00.000Z",
-    });
-    expect(old.concept).toBe(DEFAULT_CONCEPT);
+      {
+        enabled: true,
+        prompt: "a tree",
+        negative_prompt: "",
+        width: 640,
+        height: 640,
+        seed: 42,
+        random_seed: false,
+        diffusion_steps: sd15.sample.steps,
+        cfg_scale: sd15.sample.guidance,
+        noise_scheduler: sd15.sample.scheduler,
+      },
+    ]);
   });
 });
 
 describe("settingsConfig", () => {
-  const sd15 = presets.find((p) => p.id === "sd15");
-  if (!sd15) throw new Error("no sd15 preset");
-  const settings = (over: object = {}) => JobSettings.parse({ ...sd15.defaults, ...over });
+  const required = startSettings(preset("sd15"), concept("style"), {});
 
-  it("leaves everything to the model while nothing is set", () => {
-    expect(settingsConfig(settings())).toEqual({
-      network: {},
-      model: {},
-      train: {},
-      save: {},
-      sample: {},
+  it("leaves everything else to the model while nothing else is set", () => {
+    expect(settingsConfig(required, modelFacts("STABLE_DIFFUSION_15"))).toEqual({
+      epochs: 10,
+      batch_size: 4,
+      resolution: "512",
+      learning_rate: 0.0003,
+      lora_rank: 16,
+      lora_alpha: 1,
+      save_every: 1,
+      save_every_unit: "EPOCH",
+      sample_after: 1,
+      sample_after_unit: "EPOCH",
+      rolling_backup: true,
+      rolling_backup_count: 3,
     });
   });
 
-  it("puts each set value under ai-toolkit's key", () => {
-    expect(
-      settingsConfig(
-        settings({
-          optimizer: "prodigy",
-          weightDecay: 0.01,
-          gradientAccumulation: 4,
-          maxGradNorm: 0.5,
-          networkType: "lokr",
-          lokrFactor: 8,
-          networkDropout: 0.1,
-          timestepType: "shift",
-          timestepBias: "content",
-          lossType: "mae",
-          minSnrGamma: 5,
-          noiseOffset: 0.05,
-          ema: true,
-          emaDecay: 0.999,
-          gradientCheckpointing: false,
-          saveDtype: "fp16",
-          maxSaves: 10,
-          skipFirstSample: true,
-          dop: true,
-          dopMultiplier: 0.5,
-          dopClass: "woman",
-        }),
-      ),
-    ).toEqual({
-      network: { type: "lokr", lokr_factor: 8, dropout: 0.1 },
-      model: {},
-      train: {
-        optimizer: "prodigy",
-        optimizer_params: { weight_decay: 0.01 },
-        gradient_accumulation: 4,
-        max_grad_norm: 0.5,
-        timestep_type: "shift",
-        content_or_style: "content",
-        loss_type: "mae",
-        min_snr_gamma: 5,
-        noise_offset: 0.05,
-        ema_config: { use_ema: true, ema_decay: 0.999 },
-        gradient_checkpointing: false,
-        skip_first_sample: true,
-        diff_output_preservation: true,
-        diff_output_preservation_multiplier: 0.5,
-        diff_output_preservation_class: "woman",
-      },
-      save: { dtype: "fp16", max_step_saves_to_keep: 10 },
-      sample: {},
-    });
-  });
-
-  it("puts the newer settings under their keys", () => {
-    const c = settingsConfig(
-      settings({
-        optimizer: "lion8bit",
-        weightDecay: 0.01,
-        betas: [0.95, 0.98],
-        networkType: "lokr",
-        lokrFullRank: false,
-        onlyLayers: ["attn"],
-        quantize: true,
-        qtype: "uint4",
-        quantizeTe: false,
-        qtypeTe: "uint4",
-        lowVram: true,
-        vPred: true,
-        wanStages: "high",
-        switchEvery: 10,
-        bpp: true,
-        bppMultiplier: 0.5,
-        regWeight: 0.7,
-        trainDtype: "fp16",
-        promptDropout: 0.1,
-        maxLoss: 2,
-        poolDatasets: true,
-        textEncoderMode: "unload",
-        trainTextEncoder: true,
-        guidanceRescale: 0.7,
-        sampleOnStart: true,
-        sampleFormat: "png",
-      }),
-    );
-    expect(c).toEqual({
-      network: {
-        type: "lokr",
-        lokr_full_rank: false,
-        network_kwargs: { only_if_contains: ["attn"] },
-      },
-      model: {
-        quantize: true,
-        qtype: "uint4",
-        quantize_te: false,
-        low_vram: true,
-        is_v_pred: true,
-        model_kwargs: { train_high_noise: true, train_low_noise: false },
-      },
-      train: {
-        optimizer: "lion8bit",
-        optimizer_params: { weight_decay: 0.01, betas: [0.95, 0.98] },
-        blank_prompt_preservation: true,
-        blank_prompt_preservation_multiplier: 0.5,
-        reg_weight: 0.7,
-        dtype: "fp16",
-        prompt_dropout_prob: 0.1,
-        max_loss: 2,
-        pool_datasets: true,
-        unload_text_encoder: true,
-        cache_text_embeddings: false,
-        train_text_encoder: true,
-        switch_boundary_every: 10,
-        force_first_sample: true,
-      },
-      save: {},
-      sample: {
-        guidance_rescale: 0.7,
-        format: "png",
-      },
-    });
-    // Betas only for the optimizers that take two.
-    expect(settingsConfig(settings({ optimizer: "adafactor", betas: [0.9, 0.99] })).train).toEqual({
-      optimizer: "adafactor",
-    });
-    // Conv alpha only with conv layers.
-    expect(settingsConfig(settings({ conv: 0, convAlpha: 8 })).network).toEqual({ conv: 0 });
-  });
-
-  it("leaves out what the model doesn't take, as ai-toolkit's form hides it", () => {
-    const all = settings({
-      conv: 16,
-      convAlpha: 8,
+  it("puts each setting where the model takes it, as OneTrainer's own form offers it", () => {
+    const all: JobSettings = {
+      ...required,
+      modelDtype: "FLOAT_8",
+      modelOffload: 0.5,
+      activationOffloading: true,
+      textEncoderDtype: "BFLOAT_16",
+      textEncoderOffload: 0.2,
       trainTextEncoder: true,
-      vPred: true,
-      minSnrGamma: 5,
-      guidanceRescale: 0.5,
-      quantize: true,
-      lowVram: true,
-      timestepType: "shift",
-      noiseOffset: 0.05,
-      wanStages: "low",
-      switchEvery: 5,
+      textEncoderLr: 0.0001,
+      clipSkip: 1,
+      dynamicShift: true,
+      generalizedOffsetNoise: true,
+      zeroTerminalSnr: true,
+      lokrFactor: 4,
+    };
+    const sd15 = settingsConfig(all, modelFacts("STABLE_DIFFUSION_15"));
+    expect(sd15).toMatchObject({
+      unet: { weight_dtype: "FLOAT_8" },
+      text_encoder: { weight_dtype: "BFLOAT_16", train: true, learning_rate: 0.0001 },
+      text_encoder_layer_skip: 1,
+      generalized_offset_noise: true,
+      rescale_noise_scheduler_to_zero_terminal_snr: true,
     });
-    const sd = settingsConfig(all, { ddpm: true, stages: false, lowVram: false });
-    expect(sd.network).toEqual({ conv: 16, conv_alpha: 8 });
-    expect(sd.model).toEqual({ is_v_pred: true });
-    expect(sd.train).toMatchObject({
-      train_text_encoder: true,
-      min_snr_gamma: 5,
-      noise_offset: 0.05,
+    expect(Object.keys(sd15)).not.toEqual(
+      expect.arrayContaining(["transformer", "dynamic_timestep_shifting", "text_encoder_2"]),
+    );
+    expect(configValue(sd15, "unet.offload_fraction")).toBeUndefined();
+    expect(configValue(sd15, "text_encoder.offload_fraction")).toBeUndefined();
+    expect(sd15).not.toHaveProperty("lokr_decompose_factor");
+
+    const sdxl = settingsConfig(all, modelFacts("STABLE_DIFFUSION_XL_10_BASE"));
+    expect(sdxl).toMatchObject({
+      text_encoder_2: { weight_dtype: "BFLOAT_16", train: true },
+      text_encoder_2_layer_skip: 1,
     });
-    expect(sd.train).not.toHaveProperty("timestep_type");
-    expect(sd.train).not.toHaveProperty("switch_boundary_every");
-    const wan = settingsConfig(all, { ddpm: false, stages: true, lowVram: true });
-    expect(wan.network).toEqual({});
-    expect(wan.model).toEqual({
-      quantize: true,
-      low_vram: true,
-      model_kwargs: { train_high_noise: false, train_low_noise: true },
+
+    const krea = settingsConfig(all, modelFacts("KREA_2"));
+    expect(krea).toMatchObject({
+      transformer: { weight_dtype: "FLOAT_8", offload_fraction: 0.5, activation_offloading: true },
+      text_encoder: { weight_dtype: "BFLOAT_16", offload_fraction: 0.2 },
+      dynamic_timestep_shifting: true,
     });
-    expect(wan.train).toEqual({ timestep_type: "shift", switch_boundary_every: 5 });
-    // Chroma: ai-toolkit offers no Low VRAM there.
-    const chroma = settingsConfig(all, { ddpm: false, stages: false, lowVram: false });
-    expect(chroma.model).toEqual({ quantize: true });
+    expect(configValue(krea, "text_encoder.train")).toBeUndefined();
+    expect(krea).not.toHaveProperty("text_encoder_layer_skip");
+    expect(krea).not.toHaveProperty("generalized_offset_noise");
+    expect(krea).not.toHaveProperty("rescale_noise_scheduler_to_zero_terminal_snr");
+
+    const chroma = settingsConfig(all, modelFacts("CHROMA_1"));
+    expect(configValue(chroma, "text_encoder.train")).toBe(true);
+    expect(chroma).not.toHaveProperty("dynamic_timestep_shifting");
   });
 
-  it("refuses keeping the class with keeping the blank prompt", () => {
-    expect(settingsProblem(settings({ dop: true, bpp: true }))).toMatch(/can't both be on/);
-    expect(settingsProblem(settings({ dop: true, bpp: false }))).toBeNull();
-  });
-
-  it("caches captions as a text encoder mode, never with a trained text encoder", () => {
-    expect(settingsConfig(settings({ textEncoderMode: "cache" })).train).toEqual({
-      unload_text_encoder: false,
-      cache_text_embeddings: true,
-    });
-    // Keep loaded turns off a cache the model's own config asks for.
-    expect(settingsConfig(settings({ textEncoderMode: "keep" })).train).toEqual({
-      unload_text_encoder: false,
-      cache_text_embeddings: false,
-    });
-    for (const textEncoderMode of ["cache", "unload"] as const)
-      expect(settingsProblem(settings({ textEncoderMode, trainTextEncoder: true }))).toMatch(
-        /can't be trained/,
-      );
+  it("sends a layer filter as a custom one, a LoKr factor only for LoKr, and no backups as no rolling", () => {
+    const facts = modelFacts("KREA_2");
     expect(
-      settingsProblem(settings({ textEncoderMode: "keep", trainTextEncoder: true })),
-    ).toBeNull();
-    expect(settingsProblem(settings({ textEncoderMode: "cache" }))).toBeNull();
+      settingsConfig({ ...required, layerFilter: "attn", quantizeFilter: "ff" }, facts),
+    ).toMatchObject({
+      layer_filter: "attn",
+      layer_filter_preset: "custom",
+      quantization: { layer_filter: "ff", layer_filter_preset: "custom" },
+    });
+    expect(settingsConfig({ ...required, peftType: "LOKR", lokrFactor: 4 }, facts)).toMatchObject({
+      lokr_dim: 16,
+      lokr_decompose_factor: 4,
+    });
+    expect(settingsConfig({ ...required, backupsKept: 0 }, facts)).toMatchObject({
+      rolling_backup: false,
+    });
+    expect(settingsConfig({ ...required, backupsKept: 0 }, facts)).not.toHaveProperty(
+      "rolling_backup_count",
+    );
   });
 
-  it("sends a LoKr factor only for LoKr, and min-SNR gamma 0 as off", () => {
-    const c = settingsConfig(settings({ networkType: "lora", lokrFactor: 8, minSnrGamma: 0 }));
-    expect(c.network).toEqual({ type: "lora" });
-    expect(c.train).toEqual({});
-  });
-
-  it("gives each learning rate schedule the params ai-toolkit's scheduler takes", () => {
-    const at = (lrScheduler: string, over: object = {}) =>
-      schedulerParams(
-        settings({ lr: 0.0002, lrScheduler, warmupSteps: 50, lrMinFactor: 0.1, ...over }),
+  it("knows OneTrainer's own defaults for what the form shows", () => {
+    const leaves = (o: Json, at = ""): Array<[string, unknown]> =>
+      Object.entries(o).flatMap(([k, v]) =>
+        v && typeof v === "object" && !Array.isArray(v)
+          ? leaves(v as Json, `${at}${k}.`)
+          : [[`${at}${k}`, v] as [string, unknown]],
       );
-    expect(at("constant")).toEqual({});
-    expect(at("constant_with_warmup")).toEqual({ num_warmup_steps: 50 });
-    expect(at("cosine")).toEqual({ eta_min: 0.0002 * 0.1 });
-    expect(at("linear")).toEqual({ start_factor: 1, end_factor: 0.1 });
-    expect(schedulerParams(settings())).toBeNull();
-  });
-
-  it("merges over the preset's config: weight decay keeps the other optimizer params", () => {
-    const job = TrainingJobFile.parse({
-      preset: "sd15",
-      baseModel: { kind: "local", path: "C:/path/to/base.safetensors" },
-      triggerWord: "blmb",
-      settings: settings({ weightDecay: 0.05, lrScheduler: "cosine" }),
-      createdAt: "2026-11-27T00:00:00.000Z",
-    });
-    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-    if (!concept) throw new Error("no concept");
-    const { config } = buildAitkConfig({
-      name: "t",
-      job,
-      preset: sd15,
-      concept,
-      parts: [],
-      jobDir,
-      controlDb: "db",
-    });
-    expect(config.process[0]).toMatchObject({
-      train: {
-        optimizer: "adamw8bit",
-        optimizer_params: { weight_decay: 0.05 },
-        lr_scheduler: "cosine",
-        lr_scheduler_params: { eta_min: 0 },
-        noise_scheduler: "ddpm",
-      },
-    });
-  });
-
-  it("sends the run's seed and start LoRA as process keys, and only settings the model takes", () => {
-    const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-    const wan = presets.find((p) => p.id === "wan22_14b");
-    if (!concept || !wan) throw new Error("no concept or Wan preset");
-    const job = TrainingJobFile.parse({
-      preset: "wan22_14b",
-      baseModel: { kind: "hf", repo: "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16" },
-      settings: JobSettings.parse({
-        ...wan.defaults,
-        trainingSeed: 7,
-        noiseOffset: 0.1,
-        wanStages: "low",
-        conv: 16,
-      }),
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
-    const { config } = buildAitkConfig({
-      name: "t",
-      job,
-      preset: wan,
-      concept,
-      parts: [],
-      jobDir,
-      controlDb: "db",
-      startLora: "C:/path/to/start.safetensors",
-    });
-    const p = config.process[0] ?? {};
-    expect(p).toMatchObject({
-      training_seed: 7,
-      network: { pretrained_lora_path: "C:/path/to/start.safetensors", conv: null },
-      // The preset's other model_kwargs stay.
-      model: { model_kwargs: { train_high_noise: false, train_low_noise: true } },
-    });
-    // Noise offset raises on Wan, conv layers are SD only.
-    expect(configValue(p, "train.noise_offset")).toBeUndefined();
-  });
-});
-
-describe("datasetEntry", () => {
-  const concept = { captionDropout: 0.05, flipX: false };
-  const part = { path: "C:/path/to/job/dataset/steve_10", repeats: 10 };
-
-  it("follows the concept for a part that isn't from the library", () => {
-    const entry = datasetEntry(part, concept, 1024);
-    expect(entry).toMatchObject({ caption_dropout_rate: 0.05, flip_x: false, num_repeats: 10 });
-    expect(entry).not.toHaveProperty("augmentations");
-    expect(entry).not.toHaveProperty("loss_multiplier");
-  });
-
-  it("trains every part at the job's resolution, whatever its minimum size", () => {
-    for (const trainingSize of [768, 2048, { width: 512, height: 768 }, null])
-      expect(
-        datasetEntry({ ...part, settings: DatasetSettings.parse({ trainingSize }) }, concept, 1024)
-          .resolution,
-      ).toEqual([1024]);
-  });
-
-  it("turns a library part's settings into ai-toolkit's dataset options", () => {
-    const settings = DatasetSettings.parse({
-      lossWeight: 0.5,
-      defaultCaption: "steve",
-      mirrorCopies: true,
-      randomFlip: true,
-      rotate: 10,
-      hue: 0.05,
-      shuffleTags: true,
-      keepTags: 2,
-      tagDropout: 0.2,
-    });
-    expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
-      caption_dropout_rate: 0.05,
-      flip_x: true,
-      default_caption: "steve",
-      loss_multiplier: 0.5,
-      shuffle_tokens: true,
-      keep_tokens: 2,
-      token_dropout_rate: 0.2,
-      augmentations: [
-        { method: "HorizontalFlip", params: { p: 0.5 } },
-        { method: "Rotate", params: { limit: 10, p: 1 } },
-        {
-          method: "ColorJitter",
-          params: { brightness: 0, contrast: 0, saturation: 0, hue: 0.05, p: 1 },
-        },
-      ],
-    });
-    // Defaults: no mirrored copies, the concept's caption dropout, no augmentations, and no
-    // caption patch (ai-toolkit's captions as written).
-    const plain = datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024);
-    expect(plain).toMatchObject({ caption_dropout_rate: 0.05, flip_x: false, loss_multiplier: 1 });
-    expect(plain).not.toHaveProperty("augmentations");
-    expect(plain).not.toHaveProperty("blombo_text");
-  });
-
-  it("hands tag changes to BlomboUI's caption patch, keeping ai-toolkit's own fields", () => {
-    const settings = DatasetSettings.parse({
-      tagDelimiter: "|",
-      keepTags: 2,
-      tagDropout: 0.3,
-      tagDropoutMode: "weighted",
-      specialTagsMode: "whitelist",
-      specialTags: ["red hair", "photo.*"],
-      specialTagsRegex: true,
-      capsChance: 0.1,
-      capsModes: ["capslock", "title"],
-    });
-    expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
-      keep_tokens: 2,
-      token_dropout_rate: 0.3,
-      blombo_text: {
-        delimiter: "|",
-        keep: 2,
-        shuffle: false,
-        dropout: 0.3,
-        dropout_mode: "weighted",
-        special_mode: "whitelist",
-        special: ["red hair", "photo.*"],
-        regex: true,
-        lowercase: false,
-        caps: 0.1,
-        caps_modes: ["capslock", "title"],
-      },
-    });
-    // Lowercase alone is a change too.
-    const lower = DatasetSettings.parse({ forceLowercase: true });
-    expect(datasetEntry({ ...part, settings: lower }, concept, 1024)).toHaveProperty(
-      "blombo_text.lowercase",
-      true,
+    const wrong = leaves(OT_DEFAULTS).filter(
+      ([at, v]) => JSON.stringify(configValue(defaults.train, at)) !== JSON.stringify(v),
     );
-  });
-
-  it("turns the new dataset options into ai-toolkit's, and keeps images in memory unless something changes them each step", () => {
-    const settings = DatasetSettings.parse({
-      captionDropoutRate: 0.2,
-      flipCopies: true,
-      regularization: true,
-      randomTriggers: ["smiling", "outdoors"],
-      randomTriggersMax: 2,
-      replacements: [{ from: "girl", to: "woman" }],
-      squareCrop: true,
-    });
-    expect(datasetEntry({ ...part, settings }, concept, 1024)).toMatchObject({
-      caption_dropout_rate: 0.2,
-      flip_y: true,
-      resolution: [1024],
-      is_reg: true,
-      random_triggers: ["smiling", "outdoors"],
-      random_triggers_max: 2,
-      replacements: ["girl|woman"],
-      square_crop: true,
-      random_crop: false,
-      cache_latents: true,
-    });
-    const plain = datasetEntry({ ...part, settings: DatasetSettings.parse({}) }, concept, 1024);
-    expect(plain).toMatchObject({ cache_latents: true, caption_dropout_rate: 0.05 });
-    expect(plain).not.toHaveProperty("trigger_word");
-    expect(plain).not.toHaveProperty("random_triggers");
-    expect(plain.cache_latents_to_disk).toBe(false);
-    // On disk only with caching on, and only when caching can happen.
-    const disk = (over: object) =>
-      datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
-        .cache_latents_to_disk;
-    expect(disk({ cacheLatentsToDisk: true })).toBe(true);
-    expect(disk({ cacheLatents: false, cacheLatentsToDisk: true })).toBe(false);
-    expect(disk({ cacheLatentsToDisk: true, randomFlip: true })).toBe(false);
-    // Random changes and random crops: encoded every step.
-    for (const over of [{ randomFlip: true }, { rotate: 5 }, { randomCrop: true }])
-      expect(
-        datasetEntry({ ...part, settings: DatasetSettings.parse(over) }, concept, 1024)
-          .cache_latents,
-      ).toBe(false);
-    // Random scale only with random crop.
-    const scale = DatasetSettings.parse({ randomScale: true });
-    expect(datasetEntry({ ...part, settings: scale }, concept, 1024).random_scale).toBe(false);
-    // ai-toolkit splits each pair at its "|".
-    expect(DatasetSettings.safeParse({ replacements: [{ from: "a|b", to: "c" }] }).success).toBe(
-      false,
-    );
-  });
-
-  it("reads an older file's settings: a null mirrorCopies is off, its caption dropout dropped", () => {
-    const { data, fixed } = salvage(DatasetSettings, {
-      repeats: 5,
-      mirrorCopies: null,
-      captionDropout: 0.3,
-      randomFlip: true,
-    });
-    expect(data).toMatchObject({ repeats: 5, mirrorCopies: false, randomFlip: true });
-    expect(data).not.toHaveProperty("captionDropout");
-    expect(data.captionDropoutRate).toBeNull();
-    expect(fixed).not.toContain("*");
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -734,38 +464,36 @@ describe("pickTier", () => {
   });
 
   it("gives every preset's tiers, biggest first, a smallest one any GPU reaches", () => {
-    for (const preset of presets.filter((p) => p.tiers.length)) {
-      const sizes = preset.tiers.map((t) => t.minVram);
+    for (const p of presets.filter((x) => x.tiers.length)) {
+      const sizes = p.tiers.map((t) => t.minVram);
       expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
       expect(sizes.at(-1)).toBe(0);
-      expect(preset.tiers.every((t) => t.short)).toBe(true);
+      expect(p.tiers.every((t) => t.short)).toBe(true);
     }
   });
 });
 
 describe("presets per LoRA type", () => {
-  const krea = presets.find((p) => p.id === "krea2");
-  const character = concepts.find((c) => c.id === "character");
-  if (!krea || !character) throw new Error("no krea2 or character");
+  const krea = preset("krea2");
+  const character = concept("character");
 
   it("lists each model on each of its tiers, the biggest by the model's name", () => {
     const labels = presetChoices(presets).map((c) => c.label);
     expect(labels).toContain("Krea 2");
     expect(labels).toContain("Krea 2 [16 GB]");
     expect(labels).toContain("SD 1.5");
-    // Every preset has a section for each type, so they can be tuned.
-    for (const p of presets)
-      expect(Object.keys(p.concepts).sort()).toEqual(concepts.map((c) => c.id).sort());
+    expect(labels).toContain("Chroma [8 GB]");
   });
 
   it("starts a job from the model, its type's tuning, then its tier, then what was asked", () => {
     const tuned = TrainingPreset.parse({
       ...krea,
-      concepts: { character: { settings: { rank: 16, resolution: 768, lr: 0.0002 } } },
+      concepts: { character: { settings: { rank: 32, resolution: 768, lr: 0.0002 } } },
+      tiers: [{ id: "low", label: "Low", short: "Low", minVram: 0, settings: { resolution: 512 } }],
     });
-    const low = tuned.tiers.find((t) => t.id === "low") ?? null;
+    const low = tuned.tiers[0] ?? null;
     expect(startSettings(tuned, character, { lr: 0.0003 }, low)).toMatchObject({
-      rank: 16,
+      rank: 32,
       // The tier is what fits the GPU, so it wins over the type's resolution.
       resolution: 512,
       lr: 0.0003,
@@ -773,165 +501,38 @@ describe("presets per LoRA type", () => {
     });
   });
 
+  it("keeps the model's defaults a type or tier leaves alone", () => {
+    const tier = krea.tiers.find((t) => t.id === "16gb") ?? null;
+    expect(startSettings(krea, character, {}, tier)).toMatchObject({
+      epochs: 10,
+      lr: 0.0003,
+      weightDecay: 0.01,
+      backupsKept: 3,
+      rank: 16,
+      alpha: 1,
+    });
+    // Nothing the type's tuning doesn't name is in it.
+    expect(Object.keys(krea.concepts.character?.settings ?? {}).sort()).toEqual([
+      "epochs",
+      "lr",
+      "weightDecay",
+    ]);
+  });
+
   it("puts a type's config between the model's and the tier's", () => {
     const tuned = TrainingPreset.parse({
       ...krea,
       concepts: {
-        character: { config: { train: { timestep_type: "sigmoid" }, model: { low_vram: false } } },
-      },
-    });
-    const config = processDefaults(tuned, "low", false, "character");
-    expect(configValue(config, "train.timestep_type")).toBe("sigmoid");
-    expect(configValue(config, "model.layer_offloading")).toBe(true);
-    expect(configValue(processDefaults(tuned, "low", false, "style"), "train.timestep_type")).toBe(
-      "linear",
-    );
-  });
-
-  it("trains epochs as steps from the datasets, and reads an old object job as a concept", () => {
-    const s = { steps: 2000, epochs: 10, batchSize: 2, gradientAccumulation: null };
-    expect(trainSteps(s, 40)).toBe(200);
-    expect(trainSteps(s, 0)).toBe(2000);
-    expect(trainSteps({ ...s, epochs: null }, 40)).toBe(2000);
-    const job = TrainingJobFile.parse({
-      preset: "sd15",
-      concept: "object",
-      baseModel: { kind: "hf", repo: "a/b" },
-      settings: startSettings(krea, character, {}),
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
-    expect(job.concept).toBe("concept");
-  });
-});
-
-describe("samples", () => {
-  const sd15 = presets.find((p) => p.id === "sd15");
-  const concept = concepts.find((c) => c.id === DEFAULT_CONCEPT);
-  if (!sd15 || !concept) throw new Error("no sd15 preset");
-  const sampleConfig = (settings: unknown) => {
-    const job = TrainingJobFile.parse({
-      preset: "sd15",
-      baseModel: { kind: "local", path: "C:/path/to/models/checkpoints/base.safetensors" },
-      settings,
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
-    const process = buildAitkConfig({
-      name: "t",
-      job,
-      preset: sd15,
-      concept,
-      parts: [{ path: `${jobDir}/dataset/steve_10`, repeats: 10 }],
-      jobDir,
-      controlDb: `${jobDir}/logs/control.db`,
-    }).config.process[0] as { train: Record<string, unknown>; sample: Record<string, unknown> };
-    return { sampling: !process.train.disable_sampling, ...process.sample } as Record<
-      string,
-      unknown
-    >;
-  };
-
-  it("never stops to sample without samples, and sends each one's own settings", () => {
-    expect(sampleConfig({ ...sd15.defaults })).toMatchObject({ sampling: false, samples: [] });
-    const c = sampleConfig({
-      ...sd15.defaults,
-      samples: [
-        {
-          id: "a",
-          prompt: " [trigger] a house ",
-          negative: "blurry",
-          width: 768,
-          height: 1152,
-          seed: 7,
-          steps: 20,
-          guidance: 5.5,
-          strength: 0.8,
+        character: {
+          config: { timestep_distribution: "SIGMOID", transformer: { offload_fraction: 0.9 } },
         },
-        // Still being written: not sent, so the next one keeps its place in the files' count.
-        { id: "b", prompt: "  " },
-        { id: "c", prompt: "a tree" },
-      ],
-    });
-    expect(c.sampling).toBe(true);
-    expect(c.samples).toEqual([
-      {
-        prompt: "[trigger] a house",
-        neg: "blurry",
-        width: 768,
-        height: 1152,
-        seed: 7,
-        sample_steps: 20,
-        guidance_scale: 5.5,
-        network_multiplier: 0.8,
       },
-      // Left to the model: the job's size and the base seed, never the one before it's.
-      { prompt: "a tree", seed: 42 },
-    ]);
-    expect(c).toMatchObject({ width: 512, height: 512, seed: 42 });
-  });
-
-  it("counts From step like Sample every: steps, or epochs in steps", () => {
-    const start = (over: object, images?: number) => {
-      const job = TrainingJobFile.parse({
-        preset: "sd15",
-        baseModel: { kind: "hf", repo: "a/b" },
-        settings: { ...sd15.defaults, batchSize: 1, ...over },
-        createdAt: "2026-11-28T00:00:00.000Z",
-      });
-      const process = buildAitkConfig({
-        name: "t",
-        job,
-        preset: sd15,
-        concept: { ...concept, flipX: false },
-        parts: [{ path: `${jobDir}/dataset/steve_1`, repeats: 1, images }],
-        jobDir,
-        controlDb: `${jobDir}/logs/control.db`,
-      }).config.process[0] as { sample: Record<string, unknown> };
-      return process.sample.sample_start_step;
-    };
-    expect(start({})).toBe(0);
-    expect(start({ sampleStartStep: 300 })).toBe(300);
-    // 40 images a step at a time: an epoch is 40 steps.
-    expect(start({ sampleStartStep: 3, sampleEveryUnit: "epochs" }, 40)).toBe(120);
-    expect(start({ sampleStartStep: 0, sampleEveryUnit: "epochs" }, 40)).toBe(0);
-  });
-
-  it("reads the old shape as samples that come out the same", () => {
-    const { samples: _, ...before } = sd15.defaults;
-    const old = (over: object) =>
-      TrainingJobFile.parse({
-        preset: "sd15",
-        baseModel: { kind: "hf", repo: "a/b" },
-        settings: { ...before, samplePrompts: ["one", "two"], ...over },
-        createdAt: "2026-11-28T00:00:00.000Z",
-      }).settings.samples;
-    const seeds = (over: object) => old(over).map((x) => x.seed);
-    // ai-toolkit walked from its base seed, 42, by prompt unless walk_seed was off.
-    expect(seeds({})).toEqual([42, 43]);
-    expect(seeds({ walkSeed: true, sampleSeed: 7 })).toEqual([7, 8]);
-    expect(seeds({ walkSeed: false })).toEqual([42, 42]);
-    expect(seeds({ walkSeed: false, sampleSeed: 7 })).toEqual([7, 7]);
-    const [first] = old({
-      negativePrompt: "blurry",
-      sampleWidth: 768,
-      sampleHeight: null,
-      sampleSteps: 20,
-      guidanceScale: 6,
-      sampleStrength: 0.9,
     });
-    expect(first && sampleItem(first, 42)).toEqual({
-      prompt: "one",
-      neg: "blurry",
-      width: 768,
-      seed: 42,
-      sample_steps: 20,
-      guidance_scale: 6,
-      network_multiplier: 0.9,
-    });
-    // Unset before is unset now: the model's, and the job's size.
-    expect(old({})[1]).toMatchObject({ width: null, steps: null, guidance: null, negative: null });
-    // New settings are left alone.
-    const now = { ...sd15.defaults, samples: [] };
-    expect(migrateSampleSettings(now)).toBe(now);
+    const config = processDefaults(tuned, "16gb", "character");
+    expect(config.timestep_distribution).toBe("SIGMOID");
+    // The tier's offload wins: it's what fits the GPU.
+    expect(configValue(config, "transformer.offload_fraction")).toBe(0.3);
+    expect(processDefaults(tuned, "16gb", "style").timestep_distribution).toBe("LOGIT_NORMAL");
   });
 });
 

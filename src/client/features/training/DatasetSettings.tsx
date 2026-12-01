@@ -1,10 +1,10 @@
 /**
- * A dataset's training settings, beside its images (ADR-0023 §6, Update 2026-11-27): OneTrainer's
- * concept settings (General, Image augmentation, Text augmentation) limited to what ai-toolkit does
- * with a dataset (`DatasetSettings` in shared/training.ts, `datasetEntry()` on the server). A job
- * takes them as they are when it first starts, and its Training tab edits its own copy with the same
- * form (`DatasetSettingsForm`, JobPartSettings.tsx). Changes show at once and are saved a moment
- * later. Caption dropout is the job type's unless the dataset has its own.
+ * A dataset's training settings, beside its images (ADR-0024 §4): OneTrainer's concept settings
+ * (General, Image augmentation, Text augmentation; `DatasetSettings` in shared/training.ts,
+ * `conceptEntry()` on the server). A job takes them as they are when it first starts, and its
+ * Training tab edits its own copy with the same form (`DatasetSettingsForm`, JobPartSettings.tsx).
+ * Changes show at once and are saved a moment later. Caption dropout and latent caching are the
+ * job's settings.
  *
  * Laid out so what's set reads at a glance: each section a card of rows (label left, control
  * right), each augmentation a switch with its strength beside it only while it's on. A setting
@@ -30,7 +30,6 @@ import {
 import {
   type BALANCE_MODES,
   CAPS_MODES,
-  cachesLatents,
   type DatasetDetail,
   DatasetSettings,
   type SPECIAL_TAG_MODES,
@@ -43,7 +42,7 @@ type BalanceMode = (typeof BALANCE_MODES)[number];
 /** What a setting goes back to: a new dataset's. */
 const DEFAULTS = DatasetSettings.parse({});
 
-const EACH_STEP = "Each step changes a picture by up to this much, either way.";
+const EACH_STEP = "Changes a picture by up to this much, either way, at random.";
 
 /** An augmentation saved as a number, off at 0: how it shows and what switching it on sets. */
 interface Strength {
@@ -157,7 +156,6 @@ export function DatasetSettingsForm({
   base,
   copiedIn = false,
   disabled = false,
-  captionDropout,
   onChange: set,
 }: {
   settings: DatasetSettings;
@@ -167,16 +165,8 @@ export function DatasetSettingsForm({
   /** A job's part whose images are copied in already: its minimum size has nothing left to do. */
   copiedIn?: boolean;
   disabled?: boolean;
-  /** The job type's caption dropout (a library dataset has no job yet). */
-  captionDropout?: number;
   onChange: (patch: Partial<DatasetSettings>) => void;
 }) {
-  const cached = cachesLatents(s);
-  const ownDropout = s.captionDropoutRate !== null;
-  const typeDropout =
-    captionDropout === undefined
-      ? "the job type's"
-      : `the job type's (${Math.round(captionDropout * 100)} %)`;
   /** A reset for a row whose settings aren't the base's (the dataset's, else the defaults), back to them. */
   const from = base ?? DEFAULTS;
   const undo = (label: string, ...keys: (keyof DatasetSettings)[]) =>
@@ -294,54 +284,51 @@ export function DatasetSettingsForm({
           />
         </Row>
         <Row
-          label="Regularization"
-          reset={undo("Regularization", "regularization")}
-          tip="These images keep the model's own idea of the class (pictures of other people, for a person): every other step trains on them, so an epoch takes twice the steps."
+          label="Prior prediction"
+          reset={undo("Prior prediction", "regularization")}
+          tip="These images train toward what the model without the LoRA makes of them, so it keeps its own idea of the class (pictures of other people, for a person)."
           active={s.regularization}
         >
           <Switch
             checked={s.regularization}
             onCheckedChange={(regularization) => set({ regularization })}
-            label="Regularization"
+            label="Prior prediction"
             size="sm"
           />
         </Row>
         <Row
-          label="Cache latents"
-          reset={undo("Cache latents", "cacheLatents")}
-          tip="Encodes the images once before training instead of every step, and keeps them in memory: faster, more system memory."
-          active={cached}
-          note={s.cacheLatents && !cached ? "Off: random changes are on" : null}
+          label="Image variations"
+          reset={undo("Image variations", "imageVariations")}
+          tip="Versions of each image cached before training, each with its own random changes. 1: the random changes are drawn once."
         >
-          <Switch
-            checked={s.cacheLatents}
-            onCheckedChange={(cacheLatents) => set({ cacheLatents })}
-            label="Cache latents"
+          <NumberField
+            label="Image variations"
+            value={s.imageVariations}
+            min={1}
+            max={100}
             size="sm"
+            className="w-28"
+            onChange={(imageVariations) => set({ imageVariations })}
           />
         </Row>
         <Row
-          label="Cache on disk"
-          reset={undo("Cache on disk", "cacheLatentsToDisk")}
-          tip={
-            s.cacheLatents
-              ? "Also saves them in a _latent_cache folder in the job's copy of the images, so a restart or Continue skips encoding. The library's images get none."
-              : "Turn on Cache latents to use it."
-          }
-          active={cached && s.cacheLatentsToDisk}
-          dim={!s.cacheLatents}
+          label="Text variations"
+          reset={undo("Text variations", "textVariations")}
+          tip="Versions of each caption cached before training, each with its own tag changes."
         >
-          <Switch
-            checked={s.cacheLatents && s.cacheLatentsToDisk}
-            onCheckedChange={(cacheLatentsToDisk) => set({ cacheLatentsToDisk })}
-            label="Cache on disk"
+          <NumberField
+            label="Text variations"
+            value={s.textVariations}
+            min={1}
+            max={100}
             size="sm"
-            disabled={!s.cacheLatents}
+            className="w-28"
+            onChange={(textVariations) => set({ textVariations })}
           />
         </Row>
         <div
           className="flex flex-col gap-1.5 px-3 py-2"
-          title="The caption of an image without a .txt."
+          title="The caption an image without a .txt gets when a job copies it in."
         >
           <LineLabel label="Default caption" reset={undo("Default caption", "defaultCaption")} />
           <TextField
@@ -355,84 +342,24 @@ export function DatasetSettingsForm({
       </Section>
 
       <Section title="Image augmentation" icon="image" grouped>
-        <Group label="Cropping">
+        <Group label="Cropping and flips">
           <Row
-            label="Random crop"
-            reset={undo("Random crop", "randomCrop")}
-            tip="Each step crops the picture somewhere else, instead of always the middle."
-            active={s.randomCrop}
+            label="Crop jitter"
+            reset={undo("Crop jitter", "cropJitter")}
+            tip="Crops a little off the picture's edges at random as it's fitted to its size."
+            active={s.cropJitter}
           >
             <Switch
-              checked={s.randomCrop}
-              onCheckedChange={(randomCrop) => set({ randomCrop })}
-              label="Random crop"
-              size="sm"
-            />
-          </Row>
-          <Row
-            label="Random scale"
-            reset={undo("Random scale", "randomScale")}
-            tip={
-              s.randomCrop
-                ? "Random crops at a random size too, between the job's resolution and the whole picture."
-                : "Turn on Random crop to use it."
-            }
-            active={s.randomCrop && s.randomScale}
-            dim={!s.randomCrop}
-          >
-            <Switch
-              checked={s.randomScale}
-              onCheckedChange={(randomScale) => set({ randomScale })}
-              label="Random scale"
-              size="sm"
-              disabled={!s.randomCrop}
-            />
-          </Row>
-          <Row
-            label="Square crop"
-            reset={undo("Square crop", "squareCrop")}
-            tip="Every image trains as a square, cut from its middle."
-            active={s.squareCrop}
-          >
-            <Switch
-              checked={s.squareCrop}
-              onCheckedChange={(squareCrop) => set({ squareCrop })}
-              label="Square crop"
-              size="sm"
-            />
-          </Row>
-        </Group>
-        <Group label="Flips">
-          <Row
-            label="Mirrored copies"
-            reset={undo("Mirrored copies", "mirrorCopies")}
-            tip="Adds a mirrored copy of every image, so twice the images."
-            active={s.mirrorCopies}
-          >
-            <Switch
-              checked={s.mirrorCopies}
-              onCheckedChange={(mirrorCopies) => set({ mirrorCopies })}
-              label="Mirrored copies"
-              size="sm"
-            />
-          </Row>
-          <Row
-            label="Upside-down copies"
-            reset={undo("Upside-down copies", "flipCopies")}
-            tip="Adds an upside-down copy of every image, so twice the images (four times with mirrored copies). Not for people."
-            active={s.flipCopies}
-          >
-            <Switch
-              checked={s.flipCopies}
-              onCheckedChange={(flipCopies) => set({ flipCopies })}
-              label="Upside-down copies"
+              checked={s.cropJitter}
+              onCheckedChange={(cropJitter) => set({ cropJitter })}
+              label="Crop jitter"
               size="sm"
             />
           </Row>
           <Row
             label="Random flip"
             reset={undo("Random flip", "randomFlip")}
-            tip="Each step flips a picture or not, at random."
+            tip="Flips a picture or not, at random."
             active={s.randomFlip}
           >
             <Switch
@@ -451,7 +378,7 @@ export function DatasetSettingsForm({
           <Row
             label="Shuffle tags"
             reset={undo("Shuffle tags", "shuffleTags")}
-            tip="Each step puts the caption's tags in a new order, after the first ones kept."
+            tip="Puts the caption's tags in a new order, after the first ones kept."
             active={s.shuffleTags}
           >
             <Switch
@@ -596,7 +523,7 @@ export function DatasetSettingsForm({
           <Row
             label="Force lowercase"
             reset={undo("Force lowercase", "forceLowercase")}
-            tip="Lowercase every tag but the trigger word, before any random capitalization."
+            tip="Lowercase every tag, before any random capitalization."
             active={s.forceLowercase}
           >
             <Switch
@@ -634,90 +561,6 @@ export function DatasetSettingsForm({
               ))}
             </fieldset>
           </div>
-        </Group>
-        <Group label="Caption">
-          <Row
-            label="Caption dropout"
-            tip={`How often a caption is left out (the trigger word stays), so the LoRA learns the look and not only the words. Off, it's ${typeDropout}.`}
-            active={ownDropout}
-          >
-            <div className="flex items-center gap-2">
-              {ownDropout ? (
-                <NumberField
-                  label="Caption dropout"
-                  value={Math.round((s.captionDropoutRate ?? 0) * 100)}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  size="sm"
-                  className="w-20"
-                  onChange={(v) => set({ captionDropoutRate: v / 100 })}
-                />
-              ) : null}
-              <Switch
-                checked={ownDropout}
-                onCheckedChange={(on) =>
-                  set({ captionDropoutRate: on ? (captionDropout ?? 0.05) : null })
-                }
-                label="Own caption dropout"
-                size="sm"
-              />
-            </div>
-          </Row>
-          <LinesField
-            label="Random words"
-            reset={undo("Random words", "randomTriggers")}
-            tip="Words added to the end of a caption at random, up to the number below each step."
-            placeholder="One a line"
-            value={s.randomTriggers}
-            format={(list) => list.join("\n")}
-            parse={(text) =>
-              text
-                .split("\n")
-                .map((l) => l.trim())
-                .filter(Boolean)
-                .slice(0, 200)
-            }
-            onChange={(randomTriggers) => set({ randomTriggers })}
-          />
-          <Row
-            label="Words at most"
-            reset={undo("Words at most", "randomTriggersMax")}
-            tip={
-              s.randomTriggers.length
-                ? "How many random words a caption gets at most (from none)."
-                : "Only matters with random words."
-            }
-            dim={!s.randomTriggers.length}
-          >
-            <NumberField
-              label="Random words at most"
-              value={s.randomTriggersMax}
-              min={1}
-              max={20}
-              size="sm"
-              className="w-24"
-              disabled={!s.randomTriggers.length}
-              onChange={(randomTriggersMax) => set({ randomTriggersMax })}
-            />
-          </Row>
-          <LinesField
-            label="Replace"
-            reset={undo("Replace", "replacements")}
-            tip="Text swapped in every caption: old|new, one a line."
-            placeholder="old|new"
-            value={s.replacements}
-            format={(list) => list.map((r) => `${r.from}|${r.to}`).join("\n")}
-            parse={(text) =>
-              text
-                .split("\n")
-                .map((l) => l.split("|"))
-                .filter((p) => p.length === 2 && p[0])
-                .map(([from = "", to = ""]) => ({ from, to }))
-                .slice(0, 50)
-            }
-            onChange={(replacements) => set({ replacements })}
-          />
         </Group>
       </Section>
 

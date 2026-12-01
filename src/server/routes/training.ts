@@ -145,6 +145,7 @@ export function trainingRoutes(deps: {
       suggestedFolder: await jobs.suggestedFolder(),
       trainerInstalled: deps.fakeTrainer || (await currentTrainer(runtimeDir)) !== null,
       presets: await jobs.presets(),
+      optimizers: await jobs.optimizers(),
       concepts: await jobs.concepts(),
       jobs: listed,
       queue: runner.queued,
@@ -276,13 +277,13 @@ export function trainingRoutes(deps: {
     return c.json(await changed(ref));
   });
 
-  r.post("/jobs/:name/save", (c) => {
-    runner.flag(c.req.param("name"), "save_now");
+  r.post("/jobs/:name/save", async (c) => {
+    await runner.flag(c.req.param("name"), "save_now");
     return c.json({ ok: true });
   });
 
-  r.post("/jobs/:name/sample", (c) => {
-    runner.flag(c.req.param("name"), "sample_now");
+  r.post("/jobs/:name/sample", async (c) => {
+    await runner.flag(c.req.param("name"), "sample_now");
     return c.json({ ok: true });
   });
 

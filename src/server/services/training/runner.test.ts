@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrainingJob } from "../../../shared/training.ts";
@@ -19,7 +18,8 @@ import { HttpError } from "../../lib/http.ts";
 import type { ProfileService } from "../profiles.ts";
 import { startSettings } from "./config.ts";
 import { TrainingJobs } from "./jobs.ts";
-import { saveFinished, TrainingRunner } from "./runner.ts";
+import { readCurves } from "./metrics.ts";
+import { LauncherStatus, progressOf, speedText, TrainingRunner } from "./runner.ts";
 
 const root = path.resolve(import.meta.dirname, "../../../..");
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-training-"));
@@ -80,35 +80,48 @@ function makeRunner() {
   runner.on("job", (j) => events.push(j));
   const logs: Array<{ name: string; from: number; to: number; text: string }> = [];
   runner.on("log", (piece) => logs.push(piece));
+  let files = 0;
+  runner.on("files", () => files++);
   const until = (name: string, ok: (j: TrainingJob) => boolean) =>
     new Promise<TrainingJob>((resolve) => {
       const hit = events.find((j) => j.name === name && ok(j));
       if (hit) return resolve(hit);
       runner.on("job", (j) => j.name === name && ok(j) && resolve(j));
     });
-  return { runner, until, logs };
+  return { runner, until, logs, files: () => files };
 }
 
-async function newJob(name: string, steps: number) {
+const write = async (file: string, content: string | Buffer) => {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, content);
+};
+const list = (dir: string) => fs.readdir(dir).catch(() => [] as string[]);
+
+/**
+ * A job of two parts: steve_2 (two images, one captioned) and alex_1 (one image). At batch 1 an
+ * epoch is 2 × 2 + 1 = 5 steps; it saves and samples every epoch.
+ */
+async function newJob(name: string, epochs: number) {
   const ref = await jobs.create({
     name,
     preset: "sd15",
     baseModel: pick,
     triggerWord: "mcstyle",
     parts: [
-      { name: "steve", repeats: 100 },
-      { name: "alex", repeats: 50 },
+      { name: "steve", repeats: 2 },
+      { name: "alex", repeats: 1 },
     ],
     settings: {
-      steps,
-      saveEvery: 10,
-      sampleEvery: 15,
+      epochs,
+      batchSize: 1,
+      saveEvery: 1,
+      sampleEvery: 1,
       samples: [{ id: "a", prompt: "[trigger] a house" }],
     },
   });
   for (const [part, files] of [
-    ["steve_100", ["a.png", "a.txt", "b.png"]],
-    ["alex_50", ["c.jpg"]],
+    ["steve_2", ["a.png", "a.txt", "b.png"]],
+    ["alex_1", ["c.jpg"]],
   ] as const)
     for (const f of files)
       await fs.writeFile(
@@ -118,6 +131,12 @@ async function newJob(name: string, steps: number) {
   return ref;
 }
 
+/** OneTrainer's file names for a job's LoRAs and samples. */
+const saveName = (job: string, step: number, epoch: number, time = "2026-12-01_10-00-00") =>
+  `save/${job}-${time}-save-${step}-${epoch}-0.safetensors`;
+const sampleName = (job: string, step: number, time: string) =>
+  `${job}-${time}-training-sample-${step}-${Math.floor(step / 5)}-0.jpg`;
+
 describe("training jobs", () => {
   it("reads repeats from part folder names", () => {
     expect(parsePartFolder("steve_100")).toEqual({ name: "steve", repeats: 100 });
@@ -125,12 +144,12 @@ describe("training jobs", () => {
     expect(parsePartFolder("bob")).toEqual({ name: "bob", repeats: 1 });
   });
 
-  it("fills sample prompts as ai-toolkit does, and names a copied LoRA as tags do", () => {
+  it("fills sample prompts, and names a copied LoRA as tags do", () => {
     expect(fillTrigger("[trigger] a house", "")).toBe("a house");
     expect(fillTrigger("[name], [trigger] a house", "mc")).toBe("mc, mc a house");
-    expect(trainedLoraName("style_v1", "style_v1_000000250.safetensors")).toBe(
-      "trained/style_v1/style_v1_000000250",
-    );
+    expect(
+      trainedLoraName("style_v1", "style_v1-2026-12-01_10-00-00-save-250-5-0.safetensors"),
+    ).toBe("trained/style_v1/style_v1-2026-12-01_10-00-00-save-250-5-0");
   });
 
   it("suggests the next free version for a clone", () => {
@@ -142,6 +161,38 @@ describe("training jobs", () => {
     expect(JobName.safeParse(long).success).toBe(true);
   });
 
+  it("turns the launcher's status into progress", () => {
+    const training = LauncherStatus.parse({
+      state: "training",
+      status: "training",
+      step: 12,
+      epoch: 2,
+      epochStep: 2,
+      epochLength: 5,
+      epochs: 3,
+      secondsPerStep: 1.523,
+    });
+    expect(progressOf(training, 9)).toEqual({
+      step: 12,
+      totalSteps: 15,
+      epoch: 3,
+      epochs: 3,
+      speed: "1.52 s/step",
+      info: "training",
+      stopping: null,
+    });
+    // Before the run knows its epoch length: the job's epochs, no total yet.
+    expect(progressOf(LauncherStatus.parse({}), 4)).toMatchObject({
+      step: 0,
+      totalSteps: 0,
+      epoch: 0,
+      epochs: 4,
+      speed: "",
+    });
+    expect(speedText(0.25)).toBe("4.0 steps/s");
+    expect(speedText(null)).toBe("");
+  });
+
   it("starts a Hugging Face job only when the key can read the repo, and gives the key only as HF_TOKEN", async () => {
     const { runner, until } = makeRunner();
     const hfJob = async (name: string, repo: string) => {
@@ -151,7 +202,7 @@ describe("training jobs", () => {
         baseModel: { kind: "hf", repo },
         triggerWord: "mc",
         parts: [{ name: "steve", repeats: 2 }],
-        settings: { steps: 5 },
+        settings: { epochs: 1, batchSize: 1 },
       });
       await fs.writeFile(path.join(ref.dir, "dataset", "steve_2", "a.png"), PNG);
       return ref;
@@ -164,20 +215,17 @@ describe("training jobs", () => {
     await runner.start(open);
     await until(open.name, (j) => j.job.status === "done");
     const log = await fs.readFile(path.join(open.dir, "logs", "log.txt"), "utf8");
-    expect(log).toContain("base model stable-diffusion-v1-5/stable-diffusion-v1-5, HF_TOKEN set");
-    for (const file of ["logs/log.txt", "logs/config.json", "job.json"])
+    expect(log).toContain(
+      'base model stable-diffusion-v1-5/stable-diffusion-v1-5, HF_TOKEN set, trigger "mc"',
+    );
+    for (const file of ["logs/log.txt", "logs/config.json", "logs/status.json", "job.json"])
       expect(await fs.readFile(path.join(open.dir, file), "utf8")).not.toContain(HF_KEY);
   });
 
   it("clones a job with its dataset only, and moves a job to the trash", async () => {
-    const source = await newJob("clone_me_v1", 30);
+    const source = await newJob("clone_me_v1", 3);
     await fs.writeFile(path.join(source.dir, "output", "clone_me_v1.safetensors"), "lora");
-    // ai-toolkit's caches in a part (latents, cached captions) stay with its job.
-    for (const name of ["_latent_cache", "_t_e_cache"]) {
-      const cache = path.join(source.dir, "dataset", "steve_100", name);
-      await fs.mkdir(cache);
-      await fs.writeFile(path.join(cache, "a_x.safetensors"), "cached");
-    }
+    await write(path.join(source.dir, "cache", "image", "0.pt"), "cached");
     const clone = await jobs.create({ name: "clone_me_v2", preset: "sd15", cloneOf: source.name });
     expect(await jobs.read(clone.dir)).toMatchObject({
       baseModel: { kind: "local", path: base },
@@ -189,7 +237,8 @@ describe("training jobs", () => {
       (await jobs.parts(dir)).map(({ previews, ...p }) => ({ ...p, previews: previews.length }));
     expect(await parts(clone.dir)).toEqual(await parts(source.dir));
     expect(await fs.readdir(path.join(clone.dir, "output"))).toEqual([]);
-    expect((await fs.readdir(path.join(clone.dir, "dataset", "steve_100"))).sort()).toEqual([
+    expect((await fs.readdir(clone.dir)).sort()).toEqual(["dataset", "job.json", "logs", "output"]);
+    expect((await fs.readdir(path.join(clone.dir, "dataset", "steve_2"))).sort()).toEqual([
       "a.png",
       "a.txt",
       "b.png",
@@ -221,81 +270,33 @@ describe("training jobs", () => {
     const sdxl = await jobs.preset("sdxl");
     // The model's repo, as long as its preset trains that type, no datasets yet.
     expect(job).toMatchObject({ baseModel: { kind: "hf", repo: sdxl.hfRepo }, datasets: [] });
-    expect(job.settings.steps).toBe(startSettings(sdxl, await jobs.concept("style"), {}).steps);
-    expect(job.settings.epochs).toBeNull();
+    expect(job.settings).toEqual(startSettings(sdxl, await jobs.concept("style"), {}, null));
+    expect(job.settings.backupsKept).toBe(sdxl.defaults.backupsKept);
     expect(await jobs.parts(ref.dir)).toEqual([]);
     await jobs.trash(ref);
   });
 
-  it("takes a text encoder and a VAE of its own, with either base model", async () => {
-    const files = {
-      model: "diffusion_models/moss.safetensors",
-      textEncoder: "text_encoders/te.safetensors",
-      vae: "vae/vae.safetensors",
-    };
-    for (const id of Object.values(files)) {
-      await fs.mkdir(path.dirname(path.join(modelsDir, id)), { recursive: true });
-      await fs.writeFile(path.join(modelsDir, id), "fake");
-    }
-    const file = (id: string) => ({ root: "models", id });
-    const ref = await jobs.create({ name: "files_v1", preset: "moss_image", concept: "style" });
-    const same = { preset: "moss_image", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
-    // On the repo too: the file is the job's, not the base model's.
-    await jobs.setModel(ref, { ...same, textEncoder: file(files.textEncoder) });
-    const repo = (await jobs.preset("moss_image")).hfRepo;
-    expect((await jobs.read(ref.dir)).baseModel).toEqual({
-      kind: "hf",
-      repo,
-      textEncoder: path.join(modelsDir, files.textEncoder),
-      vae: null,
+  it("trains a model's own file with its repo, and names a file that went missing", async () => {
+    const id = "diffusion_models/krea.safetensors";
+    const file = path.join(modelsDir, id);
+    await write(file, "fake");
+    const ref = await jobs.create({ name: "files_v1", preset: "krea2", concept: "style" });
+    const same = { preset: "krea2", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
+    // OneTrainer takes no text encoder file for it: a pick is left out.
+    await jobs.setModel(ref, {
+      ...same,
+      baseModel: { kind: "local", root: "models", id },
+      textEncoder: { root: "models", id },
     });
-    // A base model file picked after keeps it.
-    await jobs.setModel(ref, { ...same, baseModel: { kind: "local", ...file(files.model) } });
-    await jobs.setModel(ref, { ...same, vae: file(files.vae) });
-    expect((await jobs.read(ref.dir)).baseModel).toEqual({
-      kind: "local",
-      path: path.join(modelsDir, files.model),
-      textEncoder: path.join(modelsDir, files.textEncoder),
-      vae: path.join(modelsDir, files.vae),
-    });
-    // Files deleted after they were picked are named, each on its own; a repo is never one.
-    const hf = (vae: string | null) => ({
-      baseModel: {
-        kind: "hf" as const,
-        repo: "OpenMOSS-Team/MOSS-Image-SFT",
-        textEncoder: null,
-        vae,
-      },
-    });
-    expect(await jobs.missingBase(hf(null))).toEqual([]);
-    expect(await jobs.missingBase(hf(path.join(modelsDir, "vae/never.safetensors")))).toEqual([
-      "vae",
-    ]);
+    const job = await jobs.read(ref.dir);
+    expect(job.baseModel).toEqual({ kind: "local", path: file, textEncoder: null, vae: null });
+    expect(await jobs.missingBase(job)).toEqual([]);
+    await fs.rename(file, `${file}.moved`);
+    expect(await jobs.missingBase(job)).toEqual(["model"]);
+    await fs.rename(`${file}.moved`, file);
+    // A repo is never missing.
+    await jobs.setModel(ref, { ...same, baseModel: { kind: "hf", repo: "krea/Krea-2-Raw" } });
     expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual([]);
-    await fs.rename(path.join(modelsDir, files.vae), path.join(modelsDir, "vae/moved.safetensors"));
-    expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual(["vae"]);
-    await fs.rename(path.join(modelsDir, files.model), path.join(modelsDir, "moved.safetensors"));
-    expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual(["model", "vae"]);
-    await fs.rename(path.join(modelsDir, "vae/moved.safetensors"), path.join(modelsDir, files.vae));
-    // Back to ai-toolkit's own; the other stays.
-    await jobs.setModel(ref, { ...same, textEncoder: null });
-    expect((await jobs.read(ref.dir)).baseModel).toMatchObject({
-      textEncoder: null,
-      vae: path.join(modelsDir, files.vae),
-    });
-    // Back on the repo it stays; another model starts without, and takes none it has no use for.
-    await jobs.setModel(ref, { ...same, baseModel: { kind: "hf", repo: repo ?? "" } });
-    expect((await jobs.read(ref.dir)).baseModel).toMatchObject({
-      kind: "hf",
-      vae: path.join(modelsDir, files.vae),
-    });
-    await jobs.setModel(ref, { preset: "zimage", concept: "style", vae: file(files.vae) });
-    expect((await jobs.read(ref.dir)).baseModel).toEqual({
-      kind: "hf",
-      repo: (await jobs.preset("zimage")).hfRepo,
-      textEncoder: null,
-      vae: null,
-    });
     await jobs.trash(ref);
   });
 
@@ -331,11 +332,8 @@ describe("training jobs", () => {
       concept: "style",
       baseModel: pick,
     });
-    const job = await jobs.read(style.dir);
     // No samples until some are added: the run never stops to sample.
-    expect(job.settings.samples).toEqual([]);
-    // The same seed every run until it's set to -1 (null: none sent, a new one each run).
-    expect(job.settings.trainingSeed).toBe(42);
+    expect((await jobs.read(style.dir)).settings.samples).toEqual([]);
     // Changed later on the job, still only required where it's needed.
     await jobs.setTrigger(style, "");
     const person = await jobs.create({
@@ -351,7 +349,7 @@ describe("training jobs", () => {
   });
 
   it("trains another model, tier or type until it has trained, keeping samples and trigger word", async () => {
-    const ref = await newJob("swap_v1", 300);
+    const ref = await newJob("swap_v1", 3);
     await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, lr: 0.123 });
     // Another model: its settings for the type, its repo, the samples and trigger word kept.
     await jobs.setModel(ref, { preset: "sdxl", tier: null, concept: "style" });
@@ -378,7 +376,7 @@ describe("training jobs", () => {
     await expect(
       jobs.setModel(ref, { preset: "sdxl", tier: null, concept: "character" }),
     ).rejects.toThrow(/need a trigger word/);
-    // Its checkpoints belong to the model once it has trained.
+    // Its LoRA and backups belong to the model once it has trained.
     await jobs.patch(ref.dir, { startedAt: new Date().toISOString() });
     await expect(
       jobs.setModel(ref, { preset: "sd15", tier: null, concept: "style" }),
@@ -420,57 +418,82 @@ describe("training jobs", () => {
     expect(await fs.readdir(path.join(ref.dir, "dataset", "sizes_1"))).toEqual(["big.png"]);
   });
 
-  it("lists results like ai-toolkit leaves them, and saves a LoRA into the LoRAs once", async () => {
-    const ref = await newJob("results_v1", 300);
-    const samples = path.join(ref.dir, "output", "samples");
-    await fs.mkdir(path.join(samples, ".thumbs"), { recursive: true });
-    await fs.mkdir(path.join(samples, ".tmp"), { recursive: true });
-    // A continued job made step 0 twice; the newer one is listed.
-    for (const f of [
-      "1795650722652__000000000_0.jpg",
-      "1795650795237__000000076_0.jpg",
-      "1795650850767__000000000_0.jpg",
-      "1795651022901__000000300_0.jpg",
-      "notes.txt",
-    ])
-      await fs.writeFile(path.join(samples, f), PNG);
+  it("lists results as OneTrainer leaves them, and saves a LoRA into the LoRAs once", async () => {
+    const ref = await newJob("results_v1", 3);
     const out = path.join(ref.dir, "output");
-    for (const f of [
-      "results_v1_000000100.safetensors",
-      "results_v1.safetensors",
-      "results_v1_2_000000100.safetensors",
-      "optimizer.pt",
-    ])
-      await fs.writeFile(path.join(out, f), "lora");
-    // Every save the log tells of, kept or not (ai-toolkit keeps only the newest few).
-    await fs.writeFile(
-      path.join(ref.dir, "logs", "log.txt"),
-      [
-        "results_v1:  10%|█| 30/300 [loss: 0.1]\rresults_v1:  17%|█| 50/300 [loss: 0.1]",
-        `Saved checkpoint to ${path.join(out, "results_v1_000000050.safetensors")}`,
-        "Saved checkpoint to C:\\path\\to\\output\\results_v1_000000100.safetensors\r",
-        "Saved checkpoint to /path/to/output/other_job_000000100.safetensors",
-        "Saved optimizer to /path/to/output/optimizer.pt",
-      ].join("\n"),
+    const house = "0 - mcstyle a house";
+    // A continued job sampled step 0 twice; the newer one is listed.
+    await write(
+      path.join(out, "samples", house, sampleName(ref.name, 0, "2026-12-01_10-00-00")),
+      PNG,
     );
+    await write(
+      path.join(out, "samples", house, sampleName(ref.name, 0, "2026-12-01_11-00-00")),
+      PNG,
+    );
+    await write(
+      path.join(out, "samples", house, sampleName(ref.name, 10, "2026-12-01_10-01-00")),
+      PNG,
+    );
+    await write(
+      path.join(out, "samples", "1 - a cat", sampleName(ref.name, 10, "2026-12-01_10-01-00")),
+      PNG,
+    );
+    // Not the job's samples: the EMA run's other set, Sample now's custom ones, other files.
+    await write(
+      path.join(
+        out,
+        "samples",
+        `${house} - no-ema`,
+        sampleName(ref.name, 15, "2026-12-01_10-02-00"),
+      ),
+      PNG,
+    );
+    await write(
+      path.join(out, "samples", "custom", sampleName(ref.name, 15, "2026-12-01_10-02-00")),
+      PNG,
+    );
+    await write(path.join(out, "samples", house, "notes.txt"), "x");
+    for (const f of [
+      saveName(ref.name, 5, 1),
+      saveName(ref.name, 10, 2),
+      saveName("other_job", 5, 1),
+      `${ref.name}.safetensors`,
+      "backup/2026-12-01_10-00-00-backup-10-2-0/lora/lora.safetensors",
+    ])
+      await write(path.join(out, f), "lora");
+    await write(path.join(ref.dir, "logs", "status.json"), JSON.stringify({ step: 15 }));
 
     const results = await jobs.results(ref);
-    expect(results.samples.map((s) => [s.step, s.file])).toEqual([
-      [0, "1795650850767__000000000_0.jpg"],
-      [76, "1795650795237__000000076_0.jpg"],
-      [300, "1795651022901__000000300_0.jpg"],
+    expect(results.samples.map((s) => [s.step, s.index, s.file])).toEqual([
+      [0, 0, `${house}/${sampleName(ref.name, 0, "2026-12-01_11-00-00")}`],
+      [10, 0, `${house}/${sampleName(ref.name, 10, "2026-12-01_10-01-00")}`],
+      [10, 1, `1 - a cat/${sampleName(ref.name, 10, "2026-12-01_10-01-00")}`],
     ]);
-    expect(results.checkpoints.map((c) => [c.file, c.step, c.exists, c.size, c.saved])).toEqual([
-      ["results_v1.safetensors", null, true, 4, false],
-      ["results_v1_000000100.safetensors", 100, true, 4, false],
-      ["results_v1_000000050.safetensors", 50, false, null, false],
+    expect(
+      results.checkpoints.map((c) => [c.file, c.step, c.epoch, c.final, c.size, c.saved]),
+    ).toEqual([
+      ["results_v1.safetensors", 15, 3, true, 4, false],
+      [saveName(ref.name, 10, 2), 10, 2, false, 4, false],
+      [saveName(ref.name, 5, 1), 5, 1, false, 4, false],
     ]);
-    expect(await jobs.cover(ref)).toBe(results.samples[2]?.thumb);
-    const thumb = await jobs.sampleFile(ref, "1795650795237__000000076_0.jpg", SAMPLE_THUMB);
+    expect(await jobs.cover(ref)).toBe(results.samples[1]?.thumb);
+    const sample = results.samples[1];
+    expect(sample?.url).toBe(
+      `/api/training/jobs/results_v1/samples/${encodeURIComponent(sample?.file ?? "")}`,
+    );
+    const thumb = await jobs.sampleFile(ref, sample?.file ?? "", SAMPLE_THUMB);
     expect((await fs.stat(thumb)).size).toBeGreaterThan(0);
-    await expect(jobs.sampleFile(ref, "../job.json", null)).rejects.toMatchObject({ status: 400 });
+    for (const bad of [
+      "../job.json",
+      `${house}/../../job.json`,
+      `custom/${sampleName(ref.name, 15, "2026-12-01_10-02-00")}`,
+    ])
+      await expect(jobs.sampleFile(ref, bad, null)).rejects.toMatchObject({ status: 400 });
 
-    expect(results.checkpoints.every((c) => c.savedAs === c.file)).toBe(true);
+    expect(results.checkpoints.map((c) => c.savedAs)).toEqual(
+      results.checkpoints.map((c) => path.basename(c.file)),
+    );
     expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBe("results_v1.safetensors");
     expect(lorasCopied).toBe(1);
     const trained = path.join(modelsDir, "loras", "trained", "results_v1");
@@ -480,24 +503,41 @@ describe("training jobs", () => {
     ).toMatchObject({ "activation text": "mcstyle", "sd version": "SD 1.5" });
     expect(await jobs.copyToLoras(ref, "results_v1.safetensors")).toBeNull();
     expect((await jobs.results(ref)).checkpoints[0]?.saved).toBe(true);
+    // A saved one goes under its own file name, in the job's LoRAs folder.
+    const step5 = saveName(ref.name, 5, 1);
+    expect(await jobs.copyToLoras(ref, step5)).toBe(path.basename(step5));
+    expect(
+      JSON.parse(
+        await fs.readFile(
+          path.join(trained, path.basename(step5).replace(".safetensors", ".json")),
+          "utf8",
+        ),
+      ),
+    ).toMatchObject({ description: "Trained in BlomboUI: results_v1, step 5." });
     // Saved under its own name: nothing to remember.
     expect((await jobs.read(ref.dir)).savedLoras).toEqual({});
-    await expect(jobs.copyToLoras(ref, "results_v1_000000050.safetensors")).rejects.toMatchObject({
+    await expect(jobs.copyToLoras(ref, saveName(ref.name, 99, 9))).rejects.toMatchObject({
       status: 404,
     });
-    await expect(jobs.copyToLoras(ref, "optimizer.pt")).rejects.toMatchObject({ status: 400 });
+    for (const bad of [
+      saveName("other_job", 5, 1),
+      "backup/2026-12-01_10-00-00-backup-10-2-0/lora/lora.safetensors",
+      "../job.json",
+    ])
+      await expect(jobs.copyToLoras(ref, bad)).rejects.toMatchObject({ status: 400 });
   });
 
   it("saves a LoRA under the job's file name, and knows it by that name afterwards", async () => {
-    // 2 × 100 + 1 × 50 images an epoch at batch 1: step 100 is epoch 0, the 300 steps' end epoch 1.
-    const ref = await newJob("named_v1", 300);
+    // 5 steps an epoch, 3 epochs: saved at steps 5 and 10, the final one at 15.
+    const ref = await newJob("named_v1", 3);
     const out = path.join(ref.dir, "output");
-    const [final, at100, at200] = [
+    const [final, at5, at10] = [
       "named_v1.safetensors",
-      "named_v1_000000100.safetensors",
-      "named_v1_000000200.safetensors",
+      saveName(ref.name, 5, 1),
+      saveName(ref.name, 10, 2),
     ];
-    for (const f of [final, at100, at200]) await fs.writeFile(path.join(out, f), f);
+    for (const f of [final, at5, at10]) await write(path.join(out, f), f);
+    await write(path.join(ref.dir, "logs", "status.json"), JSON.stringify({ step: 15 }));
     const name = async (loraName: string) =>
       jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, loraName });
     const listed = async () =>
@@ -505,17 +545,17 @@ describe("training jobs", () => {
 
     await name("mc-[name]-e[epochs]-s[steps]");
     expect(await listed()).toEqual([
-      [final, false, "mc-named_v1-e1-s300.safetensors"],
-      [at200, false, "mc-named_v1-e1-s200.safetensors"],
-      [at100, false, "mc-named_v1-e0-s100.safetensors"],
+      [final, false, "mc-named_v1-e3-s15.safetensors"],
+      [at10, false, "mc-named_v1-e2-s10.safetensors"],
+      [at5, false, "mc-named_v1-e1-s5.safetensors"],
     ]);
-    expect(await jobs.copyToLoras(ref, final)).toBe("mc-named_v1-e1-s300.safetensors");
+    expect(await jobs.copyToLoras(ref, final)).toBe("mc-named_v1-e3-s15.safetensors");
     const trained = path.join(modelsDir, "loras", "trained", "named_v1");
     expect((await fs.readdir(trained)).sort()).toEqual([
-      "mc-named_v1-e1-s300.json",
-      "mc-named_v1-e1-s300.safetensors",
+      "mc-named_v1-e3-s15.json",
+      "mc-named_v1-e3-s15.safetensors",
     ]);
-    expect(await fs.readFile(path.join(trained, "mc-named_v1-e1-s300.safetensors"), "utf8")).toBe(
+    expect(await fs.readFile(path.join(trained, "mc-named_v1-e3-s15.safetensors"), "utf8")).toBe(
       final,
     );
     expect(await jobs.copyToLoras(ref, final)).toBeNull();
@@ -523,42 +563,42 @@ describe("training jobs", () => {
     // Another name later: the saved one keeps the name it got, the others take the new one.
     await name("same");
     expect(await listed()).toEqual([
-      [final, true, "mc-named_v1-e1-s300.safetensors"],
-      [at200, false, "same.safetensors"],
-      [at100, false, "same.safetensors"],
+      [final, true, "mc-named_v1-e3-s15.safetensors"],
+      [at10, false, "same.safetensors"],
+      [at5, false, "same.safetensors"],
     ]);
-    expect(await jobs.copyToLoras(ref, at100)).toBe("same.safetensors");
-    // A name without [steps] is one file: another checkpoint isn't taken for saved, or put over it.
-    await expect(jobs.copyToLoras(ref, at200)).rejects.toMatchObject({ code: "name_taken" });
+    expect(await jobs.copyToLoras(ref, at5)).toBe("same.safetensors");
+    // A name without [steps] is one file: another LoRA isn't taken for saved, or put over it.
+    await expect(jobs.copyToLoras(ref, at10)).rejects.toMatchObject({ code: "name_taken" });
     expect(await listed()).toEqual([
-      [final, true, "mc-named_v1-e1-s300.safetensors"],
-      [at200, false, "same.safetensors"],
-      [at100, true, "same.safetensors"],
+      [final, true, "mc-named_v1-e3-s15.safetensors"],
+      [at10, false, "same.safetensors"],
+      [at5, true, "same.safetensors"],
     ]);
-    expect(await fs.readFile(path.join(trained, "same.safetensors"), "utf8")).toBe(at100);
+    expect(await fs.readFile(path.join(trained, "same.safetensors"), "utf8")).toBe(at5);
     // A name that isn't a file name never reaches job.json.
     await expect(name("../up")).rejects.toThrow();
   });
 
-  it("doesn't take the final LoRA for saved when a step's file was saved under its name", async () => {
-    const ref = await newJob("plain_v1", 300);
+  it("doesn't take the final LoRA for saved when another of its LoRAs was saved under its name", async () => {
+    const ref = await newJob("plain_v1", 3);
     const out = path.join(ref.dir, "output");
-    const [final, at100] = ["plain_v1.safetensors", "plain_v1_000000100.safetensors"];
-    for (const f of [final, at100]) await fs.writeFile(path.join(out, f), f);
+    const [final, at5] = ["plain_v1.safetensors", saveName(ref.name, 5, 1)];
+    for (const f of [final, at5]) await write(path.join(out, f), f);
     await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, loraName: "[name]" });
-    expect(await jobs.copyToLoras(ref, at100)).toBe(final);
+    expect(await jobs.copyToLoras(ref, at5)).toBe(final);
     expect((await jobs.results(ref)).checkpoints.map((c) => [c.file, c.saved, c.savedAs])).toEqual([
       [final, false, final],
-      [at100, true, final],
+      [at5, true, final],
     ]);
     await expect(jobs.copyToLoras(ref, final)).rejects.toMatchObject({ code: "name_taken" });
     const trained = path.join(modelsDir, "loras", "trained", "plain_v1");
-    expect(await fs.readFile(path.join(trained, final), "utf8")).toBe(at100);
+    expect(await fs.readFile(path.join(trained, final), "utf8")).toBe(at5);
   });
 
   it("keeps its queue through a restart, and stops a job it lost", async () => {
-    const long = await newJob("queue_long", 100_000);
-    const waiting = await newJob("queue_waiting", 30);
+    const long = await newJob("queue_long", 10_000);
+    const waiting = await newJob("queue_waiting", 3);
     const first = makeRunner();
     await first.runner.start(long);
     await first.until(long.name, (j) => (j.progress?.step ?? 0) > 2);
@@ -583,18 +623,20 @@ describe("training jobs", () => {
   }, 30_000);
 
   it("makes the job folder, trains it to the end and writes everything in its place", async () => {
-    const ref = await newJob("minecraft_style_k2_v1", 30);
-    for (const sub of ["logs", "output", "dataset/steve_100", "dataset/alex_50"])
+    const ref = await newJob("minecraft_style_k2_v1", 3);
+    for (const sub of ["logs", "output", "dataset/steve_2", "dataset/alex_1"])
       expect((await fs.stat(path.join(ref.dir, sub))).isDirectory()).toBe(true);
     expect(await jobs.parts(ref.dir)).toMatchObject([
-      { folder: "alex_50", name: "alex", repeats: 50, images: 1, captioned: 0, dataset: null },
-      { folder: "steve_100", name: "steve", repeats: 100, images: 2, captioned: 1, dataset: null },
+      { folder: "alex_1", name: "alex", repeats: 1, images: 1, captioned: 0, dataset: null },
+      { folder: "steve_2", name: "steve", repeats: 2, images: 2, captioned: 1, dataset: null },
     ]);
-    await expect(newJob("minecraft_style_k2_v1", 30)).rejects.toThrow(/already a job/);
+    await expect(newJob("minecraft_style_k2_v1", 3)).rejects.toThrow(/already a job/);
 
     process.env.FAKE_TRAINER_STEP_MS = "60";
-    const { runner, until, logs } = makeRunner();
+    const { runner, until, logs, files } = makeRunner();
     await runner.start(ref);
+    const running = await until(ref.name, (j) => (j.progress?.totalSteps ?? 0) > 0);
+    expect(running.progress).toMatchObject({ totalSteps: 15, epochs: 3 });
     const done = await until(
       ref.name,
       (j) => j.job.status !== "queued" && j.job.status !== "running",
@@ -602,6 +644,7 @@ describe("training jobs", () => {
     process.env.FAKE_TRAINER_STEP_MS = "5";
     expect(done.job.status).toBe("done");
     expect(done.job.error).toBeNull();
+    expect(files()).toBeGreaterThan(0);
     // The log went out live in pieces that follow each other byte for byte.
     expect(logs.length).toBeGreaterThan(0);
     for (const [i, piece] of logs.entries()) if (i) expect(piece.from).toBe(logs[i - 1]?.to);
@@ -610,55 +653,70 @@ describe("training jobs", () => {
     );
 
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
-    const proc = config.config.process[0];
-    expect(config.config.name).toBe("minecraft_style_k2_v1");
-    expect(proc).toMatchObject({
-      type: "diffusion_trainer",
-      training_folder: ref.dir,
-      name: "output",
-      trigger_word: "mcstyle",
-      model: { arch: "sd1", name_or_path: base, quantize: false },
-      train: { steps: 30, noise_scheduler: "ddpm" },
-      sample: { sampler: "ddpm", width: 512, samples: [{ prompt: "[trigger] a house" }] },
-      logging: { use_ui_logger: true },
+    const out = path.join(ref.dir, "output");
+    expect(config).toMatchObject({
+      training_method: "LORA",
+      model_type: "STABLE_DIFFUSION_15",
+      base_model_name: base,
+      workspace_dir: out,
+      cache_dir: path.join(ref.dir, "cache"),
+      output_model_destination: path.join(out, "minecraft_style_k2_v1.safetensors"),
+      save_filename_prefix: "minecraft_style_k2_v1-",
+      epochs: 3,
+      batch_size: 1,
+      save_every: 1,
+      save_every_unit: "EPOCH",
+      continue_last_backup: true,
+      samples: [{ prompt: "mcstyle a house", width: 512 }],
     });
     expect(
-      proc.datasets.map((d: { folder_path: string; num_repeats: number }) => [
-        path.basename(d.folder_path),
-        d.num_repeats,
+      config.concepts.map((c: { path: string; balancing: number; balancing_strategy: string }) => [
+        path.basename(c.path),
+        c.balancing,
+        c.balancing_strategy,
       ]),
     ).toEqual([
-      ["alex_50", 50],
-      ["steve_100", 100],
+      ["alex_1", 1, "REPEATS"],
+      ["steve_2", 2, "REPEATS"],
     ]);
 
-    const output = await fs.readdir(path.join(ref.dir, "output"));
-    expect(output).toContain("minecraft_style_k2_v1_000000010.safetensors");
-    expect(output).toContain("minecraft_style_k2_v1.safetensors");
-    expect((await fs.readdir(path.join(ref.dir, "output", "samples"))).length).toBeGreaterThan(0);
-    const curves = new DatabaseSync(path.join(ref.dir, "logs", "loss_log.db"), { readOnly: true });
+    // Saved after epochs 1 and 2, the final one at the end, a backup before it.
     expect(
-      curves.prepare("SELECT COUNT(*) AS n FROM metrics WHERE key = 'loss/loss'").get(),
-    ).toEqual({
-      n: 30,
-    });
-    curves.close();
-    expect(await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8")).toContain(
-      "fake trainer: done",
-    );
+      (await list(path.join(out, "save")))
+        .map((f) => f.replace(/\d{4}(-\d\d){2}_\d\d(-\d\d){2}/, "T"))
+        .sort(),
+    ).toEqual([
+      "minecraft_style_k2_v1-T-save-10-2-0.safetensors",
+      "minecraft_style_k2_v1-T-save-5-1-0.safetensors",
+    ]);
+    expect(await list(out)).toContain("minecraft_style_k2_v1.safetensors");
+    expect((await list(path.join(out, "backup"))).length).toBe(1);
+    expect((await list(path.join(out, "samples", "0 - mcstyle a house"))).length).toBe(3);
+    const results = await jobs.results(ref);
+    expect(results.checkpoints.map((c) => [c.step, c.epoch, c.final])).toEqual([
+      [15, 3, true],
+      [10, 2, false],
+      [5, 1, false],
+    ]);
+    expect(results.samples.map((s) => s.step)).toEqual([0, 5, 10]);
+    const [loss] = await readCurves(ref.dir);
+    expect(loss?.key).toBe("loss/train_step");
+    expect(loss?.points.map((p) => p[0])).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8");
+    expect(log).toContain('trigger "mcstyle"');
+    expect(log).toContain("fake trainer: done");
   });
 
   it("restarts a stopped job from step 0, its earlier run in the trash", async () => {
-    const ref = await newJob("start_over", 100_000);
+    const ref = await newJob("start_over", 10_000);
     const r = makeRunner();
     await r.runner.start(ref);
     await r.until(ref.name, (j) => (j.progress?.step ?? 0) > 12);
     await r.runner.stop(ref);
     await r.until(ref.name, (j) => j.job.status === "stopped");
-    const made = (await fs.readdir(path.join(ref.dir, "output"))).sort();
-    const saved = made.find((f) => /_\d{9}\.safetensors$/.test(f)) ?? "";
-    expect(saved).not.toBe("");
-    await jobs.patch(ref.dir, { savedLoras: { [saved]: "kept" } });
+    const made = (await list(path.join(ref.dir, "output", "save"))).sort();
+    expect(made.length).toBeGreaterThan(0);
+    await jobs.patch(ref.dir, { savedLoras: { [`save/${made[0]}`]: "kept" } });
 
     // A start that's refused leaves the run where it is.
     const first = await jobs.read(ref.dir);
@@ -666,10 +724,10 @@ describe("training jobs", () => {
       baseModel: { kind: "hf", repo: "org/gated", textEncoder: null, vae: null },
     });
     await expect(r.runner.start(ref, { restart: true })).rejects.toThrow(/gated/);
-    expect((await fs.readdir(path.join(ref.dir, "output"))).sort()).toEqual(made);
+    expect((await list(path.join(ref.dir, "output", "save"))).sort()).toEqual(made);
     await jobs.patch(ref.dir, {
       baseModel: first.baseModel,
-      settings: { ...first.settings, steps: 40 },
+      settings: { ...first.settings, epochs: 2 },
     });
 
     await r.runner.start(ref, { restart: true });
@@ -681,24 +739,27 @@ describe("training jobs", () => {
     const [run, ...more] = await fs.readdir(trash);
     expect(run).toMatch(/^run \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/);
     expect(more).toEqual([]);
-    expect((await fs.readdir(path.join(trash, run ?? "", "output"))).sort()).toEqual(made);
+    expect((await list(path.join(trash, run ?? "", "output", "save"))).sort()).toEqual(made);
     expect(await fs.readdir(path.join(trash, run ?? "", "logs"))).toContain("log.txt");
-    // The job's own log has the new run only, and it began at step 0.
+    // The job's own log has the new run only, and it began at step 0, not from a backup.
     const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8");
     expect(log.match(/BlomboUI starts/g)).toHaveLength(1);
-    expect(log).toContain("fake trainer: start_over, steps 0/40");
-    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual(["alex_50", "steve_100"]);
+    expect(log).toContain("from step 0");
+    expect(log).not.toContain("continuing from backup");
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual(["alex_1", "steve_2"]);
   }, 30_000);
 
   it("stops a run, and a restarted BlomboUI picks a running job up again", async () => {
-    const stopping = await newJob("stop_me", 100_000);
+    const stopping = await newJob("stop_me", 10_000);
     const first = makeRunner();
     await first.runner.start(stopping);
     await first.until("stop_me", (j) => (j.progress?.step ?? 0) > 3);
     await first.runner.stop(stopping);
     expect((await first.until("stop_me", (j) => j.job.status === "stopped")).job.error).toBeNull();
+    // A plain stop writes nothing after it.
+    expect(await list(path.join(stopping.dir, "output", "backup"))).toEqual([]);
 
-    const ref = await newJob("outlives_the_server", 300);
+    const ref = await newJob("outlives_the_server", 60);
     await first.runner.start(ref);
     await first.until(ref.name, (j) => (j.progress?.step ?? 0) > 3);
     first.runner.shutdown();
@@ -708,38 +769,41 @@ describe("training jobs", () => {
     expect((await second.until(ref.name, (j) => j.job.status === "done")).job.status).toBe("done");
   }, 30_000);
 
-  it("saves before it stops when asked, and stops only once the save is written", async () => {
-    const ref = await newJob("save_then_stop", 100_000);
-    const r = makeRunner();
-    // Saves take a while and clear save_now first, as ai-toolkit's do.
-    process.env.FAKE_TRAINER_SAVE_MS = "1500";
-    try {
-      await r.runner.start(ref);
-      await r.until(ref.name, (j) => (j.progress?.step ?? 0) > 3);
-    } finally {
-      delete process.env.FAKE_TRAINER_SAVE_MS;
-    }
+  it("saves and samples when asked, saves before it stops, and continues from there", async () => {
+    const ref = await newJob("save_then_stop", 10_000);
     const out = path.join(ref.dir, "output");
-    const saves = async () =>
-      (await fs.readdir(out)).filter((f) => /_\d{9}\.safetensors$/.test(f)).sort();
-    const before = await saves();
+    const r = makeRunner();
+    await r.runner.start(ref);
+    const at = (await r.until(ref.name, (j) => (j.progress?.step ?? 0) > 2)).progress?.step ?? 0;
+    // Save now: a LoRA in save/ and a backup for Continue; Sample now: a sample.
+    await r.runner.flag(ref.name, "save_now");
+    await r.runner.flag(ref.name, "sample_now");
+    await r.until(ref.name, (j) => (j.progress?.step ?? 0) > at + 3);
+    expect((await list(path.join(out, "backup"))).length).toBe(1);
+    expect((await list(path.join(out, "save"))).length).toBeGreaterThan(0);
+    expect((await jobs.samples(ref)).length).toBeGreaterThan(1);
+    await expect(r.runner.flag("nope", "save_now")).rejects.toThrow(/isn't running/);
+
+    const before = await list(path.join(out, "save"));
     await r.runner.stop(ref, { save: true });
     await r.until(ref.name, (j) => j.progress?.stopping === "save");
     const stopped = await r.until(ref.name, (j) => j.job.status === "stopped");
     expect(stopped.job.error).toBeNull();
-    const added = (await saves()).filter((f) => !before.includes(f));
-    expect(added.length).toBeGreaterThan(0);
-    for (const f of added) expect(await fs.readFile(path.join(out, f), "utf8")).toBe("fake lora");
-    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8");
-    expect(log).not.toContain("stopped while saving");
-  }, 30_000);
+    const added = (await list(path.join(out, "save"))).filter((f) => !before.includes(f));
+    expect(added).toHaveLength(1);
+    const backups = (await list(path.join(out, "backup"))).sort();
+    expect(backups).toHaveLength(2);
+    const step = Number(/-backup-(\d+)-/.exec(backups.at(-1) ?? "")?.[1]);
+    expect(added[0]).toContain(`-save-${step}-`);
 
-  it("waits two steps past a save before it stops", () => {
-    const row = { status: "running", info: "", speed: "", saveNow: false };
-    expect(saveFinished({ ...row, step: 9 }, { askedAt: 0, savedAt: null })).toBe(false);
-    expect(saveFinished({ ...row, step: 11 }, { askedAt: 0, savedAt: 10 })).toBe(false);
-    expect(saveFinished({ ...row, step: 12 }, { askedAt: 0, savedAt: 10 })).toBe(true);
-  });
+    // Continue: from the newest backup, not from step 0.
+    await r.runner.start(ref);
+    await r.until(ref.name, (j) => j.job.status === "running" && (j.progress?.step ?? 0) > step);
+    await r.runner.stop(ref);
+    await r.until(ref.name, (j) => j.job.status === "stopped");
+    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8");
+    expect(log).toContain(`continuing from backup ${backups.at(-1)}`);
+  }, 30_000);
 
   it("copies a library dataset into the job on its first start, not before", async () => {
     const lib = await jobs.datasets.create("steve");
@@ -751,7 +815,7 @@ describe("training jobs", () => {
       baseModel: pick,
       triggerWord: "mcstyle",
       parts: [{ name: "steve", repeats: 20, dataset: "steve" }],
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
+      settings: { epochs: 1, batchSize: 4, saveEvery: 1, sampleEvery: 1, samples: [] },
     });
     expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual([]);
     expect(await jobs.parts(ref.dir)).toEqual([
@@ -795,11 +859,12 @@ describe("training jobs", () => {
     ]);
     expect((await jobs.read(ref.dir)).datasets).toEqual([]);
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
-    expect(config.config.process[0].datasets).toMatchObject([
+    expect(config.concepts).toMatchObject([
       {
-        num_repeats: 20,
-        loss_multiplier: 0.5,
-        augmentations: [{ method: "HorizontalFlip", params: { p: 0.5 } }],
+        balancing: 20,
+        balancing_strategy: "REPEATS",
+        loss_weight: 0.5,
+        image: { enable_random_flip: true },
       },
     ]);
     // From then on the job has its own copy, settings too.
@@ -839,12 +904,12 @@ describe("training jobs", () => {
       preset: "sd15",
       baseModel: pick,
       triggerWord: "tune",
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
+      settings: { epochs: 1, saveEvery: 1, sampleEvery: 1, samples: [] },
     });
     const first = (await jobs.read(ref.dir)).settings;
-    expect(first).toMatchObject({ optimizer: null, lrScheduler: null, warmupSteps: 100 });
-    await jobs.setSettings(ref, { ...first, rank: 16, optimizer: "prodigy", lr: 1 });
-    expect((await jobs.read(ref.dir)).settings).toMatchObject({ rank: 16, optimizer: "prodigy" });
+    expect(first).toMatchObject({ optimizer: null, lrScheduler: null });
+    await jobs.setSettings(ref, { ...first, rank: 16, optimizer: "PRODIGY", lr: 1 });
+    expect((await jobs.read(ref.dir)).settings).toMatchObject({ rank: 16, optimizer: "PRODIGY" });
     // Once it has trained: the shape stays, the rest can change.
     const file = path.join(ref.dir, "job.json");
     const edit = async (patch: object) =>
@@ -855,19 +920,19 @@ describe("training jobs", () => {
     await edit({ startedAt: "2026-11-27T10:00:00.000Z", status: "stopped" });
     const now = (await jobs.read(ref.dir)).settings;
     await expect(jobs.setSettings(ref, { ...now, rank: 32 })).rejects.toThrow(/Clone the job/);
-    await expect(jobs.setSettings(ref, { ...now, networkType: "lokr" })).rejects.toThrow(/stay/);
-    // The newer shape settings too, compared by content.
-    await expect(jobs.setSettings(ref, { ...now, onlyLayers: ["attn"] })).rejects.toThrow(/stay/);
+    await expect(jobs.setSettings(ref, { ...now, alpha: 8 })).rejects.toThrow(/stay/);
+    await expect(jobs.setSettings(ref, { ...now, peftType: "LOKR" })).rejects.toThrow(/stay/);
+    await expect(jobs.setSettings(ref, { ...now, layerFilter: "attn" })).rejects.toThrow(/stay/);
     await expect(
       jobs.setSettings(ref, { ...now, startLora: { root: "m", id: "loras/a.safetensors" } }),
     ).rejects.toThrow(/stay/);
-    await expect(jobs.setSettings(ref, { ...now, dop: true, bpp: true })).rejects.toThrow(
-      /can't both be on/,
-    );
-    await jobs.setSettings(ref, { ...now, steps: 20, lrScheduler: "cosine" });
-    expect((await jobs.read(ref.dir)).settings).toMatchObject({ steps: 20, lrScheduler: "cosine" });
+    await jobs.setSettings(ref, { ...now, epochs: 20, lrScheduler: "COSINE" });
+    expect((await jobs.read(ref.dir)).settings).toMatchObject({
+      epochs: 20,
+      lrScheduler: "COSINE",
+    });
     await edit({ status: "done" });
-    await expect(jobs.setSettings(ref, { ...now, steps: 30 })).rejects.toThrow(/done/);
+    await expect(jobs.setSettings(ref, { ...now, epochs: 30 })).rejects.toThrow(/done/);
     // Its datasets (the routes ask notDone) and training again are locked too.
     await expect(jobs.notDone(ref)).rejects.toThrow(/Clone it/);
     await expect(makeRunner().runner.start(ref)).rejects.toThrow(/done/);
@@ -882,7 +947,7 @@ describe("training jobs", () => {
       preset: "sd15",
       baseModel: pick,
       triggerWord: "kim",
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
+      settings: { epochs: 1, samples: [] },
     });
     expect(await jobs.parts(ref.dir)).toEqual([]);
     await jobs.addPart(ref, { dataset: "kim", repeats: 3 });
@@ -915,7 +980,7 @@ describe("training jobs", () => {
       baseModel: pick,
       triggerWord: "mcstyle",
       parts: [{ name: "alex", repeats: 10, dataset: "alex" }],
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
+      settings: { epochs: 1, batchSize: 1, samples: [] },
     });
     // Before any change it shows the dataset's settings, with the job's repeats; its base (what
     // the job's resets compare to) is the dataset's.
@@ -925,7 +990,7 @@ describe("training jobs", () => {
       base: { lossWeight: 0.5 },
     });
     // A change before the start: the row's repeats follow, and the copy-in keeps the job's own.
-    const mine = DatasetSettings.parse({ repeats: 3, lossWeight: 2, mirrorCopies: true });
+    const mine = DatasetSettings.parse({ repeats: 3, lossWeight: 2, randomFlip: true });
     await jobs.setPartSettings(ref, "alex_10", mine);
     expect((await jobs.read(ref.dir)).datasets).toEqual([
       { dataset: "alex", part: "alex", repeats: 3 },
@@ -934,8 +999,8 @@ describe("training jobs", () => {
     await runner.start(ref);
     await until(ref.name, (j) => j.job.status === "done");
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
-    expect(config.config.process[0].datasets).toMatchObject([
-      { num_repeats: 3, loss_multiplier: 2, flip_x: true },
+    expect(config.concepts).toMatchObject([
+      { balancing: 3, loss_weight: 2, image: { enable_random_flip: true } },
     ]);
     // The copy-in keeps the dataset's settings as the base, apart from the job's own.
     await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ lossWeight: 3 }));
@@ -969,7 +1034,7 @@ describe("training jobs", () => {
       baseModel: pick,
       triggerWord: "mcstyle",
       parts: [{ name: "rename_me", repeats: 2, dataset: "rename_me" }],
-      settings: { steps: 10, saveEvery: 10, sampleEvery: 10, samples: [] },
+      settings: { epochs: 1, samples: [] },
     });
     await jobs.setPartSettings(
       ref,
@@ -994,23 +1059,11 @@ describe("training jobs", () => {
     await expect(jobs.renameDataset("renamed", "Bad Name")).rejects.toMatchObject({ status: 400 });
   });
 
-  it("reads a job.json whose part settings are from before mirrored copies were a switch", async () => {
-    const ref = await newJob("old_settings", 10);
-    const file = path.join(ref.dir, "job.json");
-    const raw = JSON.parse(await fs.readFile(file, "utf8"));
-    raw.partSettings = { old: { repeats: 4, mirrorCopies: null, captionDropout: 0.2 } };
-    await fs.writeFile(file, JSON.stringify(raw));
-    expect((await jobs.read(ref.dir)).partSettings.old).toMatchObject({
-      repeats: 4,
-      mirrorCopies: false,
-    });
-  });
-
   it("lets go of a run whose PID now belongs to another process", async () => {
-    const ref = await newJob("lost_after_reboot", 300);
+    const ref = await newJob("lost_after_reboot", 3);
     await jobs.patch(ref.dir, { status: "running" });
     // This test's own process: alive, but not started when the run was.
-    const active = { ...ref, pid: process.pid, startedAt: Date.now() - 86_400_000, total: 300 };
+    const active = { ...ref, pid: process.pid, startedAt: Date.now() - 86_400_000, epochs: 3 };
     await fs.mkdir(path.join(runtime, "cache", "training"), { recursive: true });
     await fs.writeFile(
       path.join(runtime, "cache", "training", "active.json"),
@@ -1031,15 +1084,15 @@ describe("training jobs", () => {
   }, 30_000);
 
   it("says a job.json that can't be read can't be read", async () => {
-    const ref = await newJob("broken_file", 10);
+    const ref = await newJob("broken_file", 3);
     await fs.writeFile(path.join(ref.dir, "job.json"), JSON.stringify({ version: 1 }));
     await expect(jobs.read(ref.dir)).rejects.toMatchObject({ status: 422 });
     await fs.writeFile(path.join(ref.dir, "job.json"), "{ not json");
     await expect(jobs.read(ref.dir)).rejects.toMatchObject({ status: 422 });
   });
 
-  it("needs the start LoRA only on a first start: ai-toolkit reads it only then", async () => {
-    const ref = await newJob("start_lora", 4);
+  it("needs the start LoRA only on a first start: Continue loads the newest backup", async () => {
+    const ref = await newJob("start_lora", 1);
     const missing = { root: pick.root, id: "loras/gone.safetensors" };
     await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, startLora: missing });
     const first = makeRunner();
@@ -1061,7 +1114,7 @@ describe("training jobs", () => {
     const done = await again.until(ref.name, (j) => j.job.status === "done");
     expect(done.job.error).toBeNull();
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
-    expect(config.config.process[0].network).not.toHaveProperty("pretrained_lora_path");
+    expect(config.lora_model_name).toBe("");
   });
 
   it("won't start without images", async () => {

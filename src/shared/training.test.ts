@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  cachesLatents,
   checkLoraName,
   DatasetName,
   DatasetSettings,
-  epochCounts,
   epochImageCount,
-  everySteps,
   JobSettings,
   prepDatasetName,
   savedLoraFile,
   smallForTraining,
-  stepEpochs,
 } from "./training.ts";
 
 describe("prepDatasetName", () => {
@@ -21,54 +17,6 @@ describe("prepDatasetName", () => {
     const long = prepDatasetName("a".repeat(64), []);
     expect(long).toHaveLength(64);
     expect(DatasetName.safeParse(long).success).toBe(true);
-  });
-});
-
-describe("epochCounts", () => {
-  const by = (balance: "repeats" | "samples", samples = 100) =>
-    DatasetSettings.parse({ balance, samples });
-  const whole = (repeats: number) => ({ repeats, extra: 0 });
-
-  it("keeps repeats as they are, and turns samples into repeats", () => {
-    expect(epochCounts([{ images: 10, repeats: 5 }])).toEqual([whole(5)]);
-    expect(
-      epochCounts([
-        { images: 10, repeats: 5, settings: by("repeats") },
-        { images: 20, repeats: 1, settings: by("samples", 60) },
-      ]),
-    ).toEqual([whole(5), whole(3)]);
-  });
-
-  it("lists exactly the samples: whole repeats, then the rest", () => {
-    const part = { images: 35, repeats: 1, settings: by("samples", 150) };
-    expect(epochCounts([part])).toEqual([{ repeats: 4, extra: 10 }]);
-    expect(epochImageCount([part], false)).toBe(150);
-    // Mirrored copies of the extra ones too.
-    const mirrored = { ...part, settings: { ...part.settings, mirrorCopies: true } };
-    expect(epochImageCount([mirrored], false)).toBe(300);
-  });
-
-  it("scales every part up when one takes fewer than all its images, keeping the shares", () => {
-    // 20 of 100 against 10 images × 10: 20 to 100, so 1 to 5.
-    expect(
-      epochCounts([
-        { images: 100, repeats: 1, settings: by("samples", 20) },
-        { images: 10, repeats: 10 },
-      ]),
-    ).toEqual([whole(1), whole(50)]);
-    // 30 of 100 is 10 to 3: a part balanced by repeats gets the rest of its share too (333).
-    expect(
-      epochCounts([
-        { images: 100, repeats: 1, settings: by("samples", 30) },
-        { images: 10, repeats: 10 },
-      ]),
-    ).toEqual([whole(1), { repeats: 33, extra: 3 }]);
-  });
-
-  it("leaves an empty part alone", () => {
-    expect(epochCounts([{ images: 0, repeats: 3, settings: by("samples", 5) }])).toEqual([
-      whole(3),
-    ]);
   });
 });
 
@@ -100,51 +48,30 @@ describe("a saved LoRA's file name", () => {
 
   it("fills the pattern in, or keeps the file's own name without one", () => {
     const vars = { name: "steve_v1", steps: 250, epochs: 2 };
-    const file = "steve_v1_000000250.safetensors";
+    const file = "save/steve_v1-2026-12-01_10-00-00-save-250-2-0.safetensors";
     expect(savedLoraFile(null, file, vars)).toBe(file);
     expect(savedLoraFile("[name]-e[epochs]-s[steps]", file, vars)).toBe(
       "steve_v1-e2-s250.safetensors",
     );
     expect(savedLoraFile("mine.safetensors", file, vars)).toBe("mine.safetensors");
   });
-
-  it("counts a step's epochs whole, as Save every's epochs become steps", () => {
-    // 149 images at batch 4: an epoch is 37.25 steps, so epochs are saved at 37, 75, 112.
-    const s = { batchSize: 4, gradientAccumulation: null };
-    for (const epochs of [1, 2, 3, 10])
-      expect(stepEpochs(everySteps(epochs, "epochs", 149, s), s, 149)).toBe(epochs);
-    expect(stepEpochs(250, s, 0)).toBe(0);
-  });
 });
 
 describe("epochImageCount", () => {
-  const part = (over: object = {}, images = 10) => ({
-    images,
-    repeats: 2,
-    settings: DatasetSettings.parse({ repeats: 2, ...over }),
-  });
-
-  it("counts each image's copies", () => {
-    expect(epochImageCount([part()], false)).toBe(20);
-    expect(epochImageCount([part({ mirrorCopies: true, flipCopies: true })], false)).toBe(80);
-  });
-
-  it("leaves regularization images out, and doubles the steps an epoch takes with them", () => {
-    expect(epochImageCount([part(), part({ regularization: true }, 50)], false)).toBe(40);
-    // An empty regularization part changes nothing.
-    expect(epochImageCount([part(), part({ regularization: true }, 0)], false)).toBe(20);
-  });
-});
-
-describe("cachesLatents", () => {
-  it("keeps images in memory unless something changes them each step", () => {
-    expect(cachesLatents(DatasetSettings.parse({}))).toBe(true);
-    expect(cachesLatents(DatasetSettings.parse({ cacheLatents: false }))).toBe(false);
-    expect(cachesLatents(DatasetSettings.parse({ mirrorCopies: true, flipCopies: true }))).toBe(
-      true,
-    );
-    for (const over of [{ randomFlip: true }, { hue: 0.1 }, { randomCrop: true }])
-      expect(cachesLatents(DatasetSettings.parse(over))).toBe(false);
+  it("counts each part's images times its repeats, or its samples", () => {
+    const part = (over: object, images = 10) => ({
+      images,
+      repeats: 2,
+      settings: DatasetSettings.parse({ repeats: 2, ...over }),
+    });
+    expect(epochImageCount([part({})])).toBe(20);
+    expect(epochImageCount([part({}), part({ balance: "samples", samples: 200 }, 35)])).toBe(220);
+    expect(
+      epochImageCount([
+        { images: 0, repeats: 5 },
+        { images: 3, repeats: 5 },
+      ]),
+    ).toBe(15);
   });
 });
 

@@ -2,73 +2,97 @@
   "id": "zimage",
   "label": "Z-Image",
   "order": 30,
-  "arch": "zimage",
-  "sources": ["local", "hf"],
+  "modelType": "Z_IMAGE",
+  "baseModels": [
+    "ZImageTurbo",
+    "ZImageBase"
+  ],
+  "sources": [
+    "local",
+    "hf"
+  ],
   "hfRepo": "Tongyi-MAI/Z-Image",
-  "fixed": { "textEncoder": "Tongyi-MAI/Z-Image", "vae": "Tongyi-MAI/Z-Image" },
+  "fixed": {
+    "textEncoder": "Tongyi-MAI/Z-Image",
+    "vae": "Tongyi-MAI/Z-Image"
+  },
   "pick": {
     "kind": "diffusion_models",
-    "config": { "model": { "extras_name_or_path": "Tongyi-MAI/Z-Image" } }
+    "model": "transformer.model_name"
   },
-  "parts": [
-    {
-      "to": "models",
-      "role": "model",
-      "label": "Z-Image model (bf16)",
-      "repo": "Comfy-Org/Z-Image",
-      "file": "split_files/diffusion_models/z_image_bf16.safetensors",
-      "kind": "diffusion_models"
-    },
-    {
-      "to": "hub",
-      "label": "Text encoder, VAE and configs",
-      "repo": "Tongyi-MAI/Z-Image",
-      "include": [
-        "model_index.json",
-        "scheduler/",
-        "text_encoder/",
-        "tokenizer/",
-        "transformer/config.json",
-        "vae/"
-      ]
-    }
-  ],
+  "parts": [],
+  "sample": {
+    "width": 1024,
+    "height": 1024,
+    "steps": 28,
+    "guidance": 4.0,
+    "scheduler": "DDIM"
+  },
   "defaults": {
-    "steps": 3000,
-    "rank": 32,
-    "alpha": 32,
-    "lr": 0.0001,
-    "batchSize": 1,
-    "resolution": 1024,
-    "saveEvery": 250,
-    "sampleEvery": 250
+    "epochs": 10,
+    "batchSize": 2,
+    "resolution": 512,
+    "lr": 0.0003,
+    "rank": 16,
+    "alpha": 1,
+    "saveEvery": 1,
+    "saveEveryUnit": "EPOCH",
+    "sampleEvery": 1,
+    "sampleEveryUnit": "EPOCH",
+    "backupsKept": 3
   },
   "config": {
-    "model": { "arch": "zimage", "low_vram": true },
-    "network": { "conv": null, "conv_alpha": null },
-    "train": { "timestep_type": "weighted" },
-    "sample": { "sample_steps": 30 }
+    "output_model_format": "DIFFUSERS_LORA",
+    "compile": true,
+    "vae": {
+      "weight_dtype": "FLOAT_32"
+    },
+    "train_dtype": "BFLOAT_16",
+    "output_dtype": "BFLOAT_16",
+    "layer_filter": "^(?=.*attention)(?!.*refiner).*,^(?=.*feed_forward)(?!.*refiner).*",
+    "layer_filter_preset": "attn-mlp",
+    "layer_filter_regex": true,
+    "quantization": {
+      "layer_filter": "layers",
+      "layer_filter_preset": "blocks"
+    },
+    "timestep_distribution": "LOGIT_NORMAL"
   },
   "tiers": [
-    { "id": "16gb", "label": "16 GB and up", "short": "16 GB", "minVram": 15 },
+    {
+      "id": "16gb",
+      "label": "16 GB and up",
+      "short": "16 GB",
+      "minVram": 15,
+      "source": "Z-Image/#z-image LoRA 16GB.json",
+      "config": {
+        "transformer": {
+          "train": true,
+          "weight_dtype": "FLOAT_8"
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8"
+        }
+      }
+    },
     {
       "id": "8gb",
-      "label": "Under 16 GB",
+      "label": "8 GB",
       "short": "8 GB",
       "minVram": 0,
-      "settings": { "resolution": 512 },
+      "source": "Z-Image/#z-image LoRA 8GB.json",
       "config": {
-        "model": {
-          "layer_offloading": true,
-          "layer_offloading_transformer_percent": 1,
-          "layer_offloading_text_encoder_percent": 1
+        "transformer": {
+          "train": true,
+          "weight_dtype": "FLOAT_8",
+          "offload_fraction": 0.6
+        },
+        "text_encoder": {
+          "train": false,
+          "weight_dtype": "FLOAT_8"
         }
       }
     }
-  ],
-  "concepts": {
-    "character": { "settings": { "steps": 3000, "rank": 32, "alpha": 32, "lr": 0.0001 } },
-    "style": { "settings": { "steps": 3000, "rank": 32, "alpha": 32, "lr": 0.0001 } },
-    "concept": { "settings": { "steps": 3000, "rank": 32, "alpha": 32, "lr": 0.0001 } }
-  }
+  ]
 }

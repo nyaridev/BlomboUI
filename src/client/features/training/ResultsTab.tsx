@@ -284,21 +284,27 @@ function LoraRow({
 }) {
   return (
     <div className="flex min-h-11 flex-wrap items-center gap-3 px-3 py-2 text-sm">
-      <Icon name="layers" size={14} className={c.exists ? "text-fg-3" : "text-fg-4"} />
-      <span className={cn("min-w-0 flex-1 truncate font-mono", c.exists ? "text-fg" : "text-fg-4")}>
-        {c.file}
-        {c.exists && c.savedAs !== c.file ? (
+      <Icon name="layers" size={14} className="text-fg-3" />
+      <span className="min-w-0 flex-1 truncate font-mono text-fg" title={c.file}>
+        {c.file.split("/").at(-1)}
+        {c.savedAs !== c.file.split("/").at(-1) ? (
           <span className="text-fg-3" title="Its name in your LoRAs">
             <Icon name="arrow-right" size={12} className="mx-1.5 inline align-[-1px]" />
             {c.savedAs}
           </span>
         ) : null}
       </span>
-      <span className={cn("text-xs tabular", c.exists ? "text-fg-3" : "text-fg-4")}>
-        {c.step === null ? "Final" : `Step ${c.step}`}
-        {c.size !== null ? ` · ${formatBytes(c.size)}` : " · not kept"}
+      <span className="text-xs text-fg-3 tabular">
+        {[
+          c.final ? "Final" : null,
+          c.epoch !== null ? `Epoch ${c.epoch}` : null,
+          c.step !== null ? `Step ${c.step}` : null,
+          formatBytes(c.size),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </span>
-      {c.exists ? (
+      {
         <>
           {c.saved ? (
             <Badge tone="success">
@@ -326,7 +332,7 @@ function LoraRow({
             Try in Generate
           </Button>
         </>
-      ) : null}
+      }
     </div>
   );
 }

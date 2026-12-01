@@ -48,7 +48,7 @@ export interface ServerConfig {
    * downloads and a fake uv (services/comfy/fixtures/).
    */
   fakeComfy: boolean;
-  /** Dev checks only: training jobs run services/training/fixtures/fake-trainer.ts, not ai-toolkit. */
+  /** Dev checks only: training jobs run services/training/fixtures/fake-trainer.ts, not OneTrainer. */
   fakeTrainer: boolean;
 }
 

@@ -1,24 +1,24 @@
 /**
  * The job settings forms' rows (JobSettingsForm, JobSampleSettings): the draft (jobDrafts.ts: the
- * edit not saved yet, shared by both forms, else the job's settings as they come in), the locks, what a setting left to the model comes to (`processDefaults`: ai-toolkit's base, the
- * preset's and its tier's), what the model takes (`modelFacts`), and one helper per kind of row.
- * A set setting has a button that hands it back to the model. Changes save a moment later.
+ * edit not saved yet, shared by both forms, else the job's settings as they come in), the locks,
+ * what a setting left to the model comes to (`processDefaults`: OneTrainer's defaults, the
+ * preset's, its LoRA type's and its tier's; an optimizer's from OneTrainer's own per-optimizer
+ * defaults), what the model takes (`modelFacts`), and one helper per kind of row. A set setting
+ * has a button that hands it back to the model. Changes save a moment later.
  */
 import { api } from "@client/lib/api";
 import { takeSavedJob } from "@client/lib/live";
 import { formatPlain } from "@client/lib/number";
-import { IconButton, NumberField, Select, Switch, TextArea, toast } from "@client/ui";
-import { configValue, modelFacts, processDefaults } from "@shared/aitk";
+import { useTrainingOverview } from "@client/lib/queries";
+import { IconButton, NumberField, Select, Switch, TextField, toast } from "@client/ui";
+import { configValue, modelFacts, processDefaults } from "@shared/onetrainer";
 import {
   type EveryUnit,
-  everySteps,
-  imagesPerStep,
   JobSettings,
-  type TrainingConcept,
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
-import { type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Row } from "./DatasetSettings";
 import { editSettings, useJobDrafts } from "./jobDrafts";
 import { epochImages } from "./jobFacts";
@@ -26,10 +26,13 @@ import { epochImages } from "./jobFacts";
 export type Key = keyof JobSettings;
 type KeysOf<T> = { [K in Key]: JobSettings[K] extends T ? K : never }[Key];
 
-export const EVERY_OPTIONS: { value: EveryUnit; label: string }[] = [
-  { value: "steps", label: "Steps" },
-  { value: "epochs", label: "Epochs" },
-];
+export const EVERY_LABELS: Record<EveryUnit, string> = {
+  EPOCH: "Epochs",
+  STEP: "Steps",
+  MINUTE: "Minutes",
+  HOUR: "Hours",
+  NEVER: "Never",
+};
 
 /** The settings that can be left to the model (null). */
 const OPTIONAL = new Set(
@@ -38,28 +41,13 @@ const OPTIONAL = new Set(
   ),
 );
 
-/** Save every / Sample every's number in the other unit, for about the same interval. */
-export function convertEvery(
-  value: number,
-  unit: EveryUnit,
-  to: EveryUnit,
-  seen: number,
-  s: Pick<JobSettings, "batchSize" | "gradientAccumulation">,
-): number {
-  if (to === "steps") return everySteps(value, unit, seen, s);
-  return seen ? Math.max(1, Math.round((value * imagesPerStep(s)) / seen)) : 1;
-}
-
 export const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
-export function useSettingRows(
-  job: TrainingJob,
-  preset: TrainingPreset | undefined,
-  concept: TrainingConcept | undefined,
-) {
+export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefined) {
   const { status } = job.job;
   const draft = useJobDrafts((s) => s.drafts[job.name]) ?? job.job.settings;
+  const optimizers = useTrainingOverview().data?.optimizers ?? {};
 
   const lock =
     status === "running" || status === "queued"
@@ -67,7 +55,7 @@ export function useSettingRows(
       : status === "done"
         ? "This job is done. Clone it to train again with other settings."
         : null;
-  // Its checkpoints resume only into the same network.
+  // Its backups continue only into the same LoRA.
   const shapeLock = job.job.startedAt
     ? "Fixed once the job has trained: clone it to change the LoRA's shape."
     : null;
@@ -83,12 +71,17 @@ export function useSettingRows(
     );
 
   // What a setting left to the model comes to.
-  const model = preset
-    ? processDefaults(preset, job.job.tier, job.job.baseModel.kind === "local", job.job.concept)
-    : {};
-  const modelValue = <T,>(at: string, fallback: T): T => (configValue(model, at) as T) ?? fallback;
-  const facts = modelFacts(model);
-  const seen = epochImages(job, concept?.flipX);
+  const model = preset ? processDefaults(preset, job.job.tier, job.job.concept) : {};
+  const optimizer = String(draft.optimizer ?? configValue(model, "optimizer.optimizer") ?? "ADAMW");
+  const modelValue = <T,>(at: string, fallback: T): T => {
+    const own = configValue(model, at);
+    if (own !== undefined && own !== null) return own as T;
+    // An optimizer's: OneTrainer's defaults for the one picked.
+    const opt = at.startsWith("optimizer.") ? optimizers[optimizer]?.[at.slice(10)] : undefined;
+    return (opt ?? fallback) as T;
+  };
+  const facts = modelFacts(preset?.modelType ?? "");
+  const seen = epochImages(job);
 
   /** What a row saves: picking the model's own value leaves the setting to the model again. */
   const picked = <T,>(k: Key, value: T, fallback: T): T | null =>
@@ -126,7 +119,7 @@ export function useSettingRows(
     },
   ): ReactNode => {
     const scale = o.scale ?? 1;
-    const value = draft[k] ?? o.fallback;
+    const value = (draft[k] as number | null) ?? o.fallback;
     const fallback = o.exp ? formatPlain(o.fallback * scale) : `${o.fallback * scale}`;
     return (
       <Row
@@ -173,7 +166,7 @@ export function useSettingRows(
           value={(draft[k] as T | null) ?? fallback}
           options={options(labels)}
           onChange={(v) => set({ [k]: picked(k, v, fallback) })}
-          className="w-36"
+          className="w-40"
           disabled={o.disabled}
         />
       </span>
@@ -185,16 +178,16 @@ export function useSettingRows(
     label: string,
     tip: string,
     fallback: boolean,
-    o: { disabled?: boolean; patch?: (on: boolean) => Partial<JobSettings> } = {},
+    o: { disabled?: boolean } = {},
   ) => {
-    const on = draft[k] ?? fallback;
+    const on = (draft[k] as boolean | null) ?? fallback;
     return (
       <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} active={on}>
         <span className="flex items-center gap-1">
           {reset(k, fallback ? "on" : "off")}
           <Switch
             checked={on}
-            onCheckedChange={(v) => set({ [k]: picked(k, v, fallback), ...o.patch?.(v) })}
+            onCheckedChange={(v) => set({ [k]: picked(k, v, fallback) })}
             label={label}
             size="sm"
             disabled={o.disabled}
@@ -204,108 +197,64 @@ export function useSettingRows(
     );
   };
 
-  /** A list of words, one a line (layer filters); empty is the model's. */
-  const lines = (
-    k: "onlyLayers" | "ignoreLayers",
+  /** A line of text (a layer filter); empty is the model's. */
+  const text = (
+    k: KeysOf<string | null>,
     label: string,
     tip: string,
-    fallback: string[],
-    o: { disabled?: boolean } = {},
+    fallback: string,
+    o: { disabled?: boolean; placeholder?: string } = {},
   ) => (
-    <fieldset
-      key={k}
-      disabled={o.disabled}
-      className="flex min-w-0 flex-col gap-1.5 px-3 py-2 disabled:opacity-50"
-      title={o.disabled && shapeLock ? shapeLock : tip}
-    >
-      <span className="flex items-center justify-between gap-2 text-xs text-fg-2">
-        {label}
-        {reset(k, fallback.length ? fallback.join(", ") : "none")}
+    <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip}>
+      <span className="flex items-center gap-1">
+        {reset(k, fallback || "every layer")}
+        <TextField
+          size="sm"
+          mono
+          value={(draft[k] as string | null) ?? fallback}
+          placeholder={o.placeholder}
+          aria-label={label}
+          disabled={o.disabled}
+          onChange={(e) => set({ [k]: picked(k, e.target.value.trim(), fallback) })}
+          className="w-40"
+        />
       </span>
-      <ListArea
-        value={draft[k] ?? fallback}
-        label={label}
-        disabled={o.disabled}
-        onChange={(list) => set({ [k]: list.length ? list : null })}
-      />
-    </fieldset>
+    </Row>
   );
 
-  /** A number that's off until switched on (a seed, a cap): null is off. */
-  const maybe = (
-    k: "maxLoss",
+  /** Save every / Sample every / Backup every: a number and what it counts. */
+  const every = (
+    k: "saveEvery" | "sampleEvery" | "backupEvery",
+    unitKey: "saveEveryUnit" | "sampleEveryUnit" | "backupEveryUnit",
     label: string,
     tip: string,
-    o: { start: number; min: number; max: number; step?: number },
-  ) => {
-    const value = draft[k];
+    fallback: { every: number; unit: EveryUnit },
+  ): ReactNode => {
+    const unit = (draft[unitKey] as EveryUnit | null) ?? fallback.unit;
+    const value = (draft[k] as number | null) ?? fallback.every;
     return (
-      <Row key={k} label={label} tip={tip} active={value !== null}>
-        <span className="flex items-center gap-2">
-          {value !== null ? (
+      <Row key={k} label={label} tip={tip}>
+        <span className="flex items-center gap-1">
+          {k === "backupEvery"
+            ? reset(k, `${fallback.every} ${EVERY_LABELS[fallback.unit].toLowerCase()}`)
+            : null}
+          {unit !== "NEVER" ? (
             <NumberField
               label={label}
               value={value}
-              min={o.min}
-              max={o.max}
-              step={o.step ?? 1}
+              min={1}
+              max={100_000}
               size="sm"
-              className="w-28"
+              className="w-20"
               onChange={(v) => set({ [k]: v })}
             />
           ) : null}
-          <Switch
-            checked={value !== null}
-            onCheckedChange={(on) => set({ [k]: on ? o.start : null })}
-            label={label}
-            size="sm"
-          />
-        </span>
-      </Row>
-    );
-  };
-
-  /** Save every / Sample every: a number and what it counts; epochs show the steps they come to. */
-  const every = (
-    k: "saveEvery" | "sampleEvery",
-    unitKey: "saveEveryUnit" | "sampleEveryUnit",
-    label: string,
-    tip: string,
-  ): ReactNode => {
-    const unit = draft[unitKey];
-    const value = draft[k];
-    // Switching keeps about the same interval.
-    const convert = (to: EveryUnit) => convertEvery(value, unit, to, seen, draft);
-    return (
-      <Row
-        key={k}
-        label={label}
-        tip={tip}
-        note={
-          unit === "epochs"
-            ? seen
-              ? `${everySteps(value, unit, seen, draft).toLocaleString()} steps`
-              : "No images yet"
-            : null
-        }
-      >
-        <span className="flex items-center gap-1">
-          <NumberField
-            label={label}
-            value={value}
-            min={1}
-            max={unit === "epochs" ? 10_000 : 200_000}
-            step={unit === "epochs" ? 1 : 50}
-            size="sm"
-            className="w-24"
-            onChange={(v) => set({ [k]: v })}
-          />
           <Select<EveryUnit>
             size="sm"
-            label={`${label}: steps or epochs`}
+            label={`${label}: unit`}
             value={unit}
-            options={EVERY_OPTIONS}
-            onChange={(u) => u !== unit && set({ [unitKey]: u, [k]: convert(u) })}
+            options={options(EVERY_LABELS)}
+            onChange={(u) => u !== unit && set({ [unitKey]: u, [k]: value })}
             className="w-24"
           />
         </span>
@@ -319,6 +268,7 @@ export function useSettingRows(
     lock,
     shapeLock,
     modelValue,
+    optimizer,
     facts,
     seen,
     picked,
@@ -326,51 +276,9 @@ export function useSettingRows(
     num,
     choice,
     toggle,
-    lines,
-    maybe,
+    text,
     every,
   };
-}
-
-/** One entry a line, kept as typed (a new line stays) while the list goes out. */
-function ListArea({
-  value,
-  label,
-  disabled,
-  onChange,
-}: {
-  value: string[];
-  label: string;
-  disabled?: boolean;
-  onChange: (list: string[]) => void;
-}) {
-  const [text, setText] = useState(value.join("\n"));
-  // The list this box last sent: one that differs came from outside (a reset), so it shows that.
-  const sent = useRef(JSON.stringify(value));
-  if (JSON.stringify(value) !== sent.current) {
-    sent.current = JSON.stringify(value);
-    setText(value.join("\n"));
-  }
-  return (
-    <TextArea
-      value={text}
-      rows={2}
-      resizable={false}
-      placeholder="One a line"
-      aria-label={label}
-      disabled={disabled}
-      onChange={(e) => {
-        const list = e.target.value
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .slice(0, 50);
-        setText(e.target.value);
-        sent.current = JSON.stringify(list);
-        onChange(list);
-      }}
-    />
-  );
 }
 
 export type SettingRows = ReturnType<typeof useSettingRows>;

@@ -1,10 +1,10 @@
 /**
- * How a job's samples are made, the Results tab's Sample settings (ADR-0023 → Updates (16), (20),
- * (22)): when (every, from, on start and again on Continue), guidance rescale and the format
- * for all of them, then the samples, each with its own prompt, negative prompt, size, steps,
- * guidance, LoRA strength and seed. None by default, and then the run never stops to sample. A
- * new sample copies the last one; the first takes the LoRA type's first prompt and the model's
- * values. Dragged by their handle into another order. Drafts and saving from `useSettingRows`.
+ * How a job's samples are made, the Results tab's Sample settings (ADR-0024 §5): when (every so
+ * many epochs, steps, minutes or hours, after skipping the first few) and the format for all of
+ * them, then the samples, each with its own prompt, negative prompt, size, steps, guidance and
+ * seed (OneTrainer's SampleConfig). None by default, and then the run never stops to sample. A new
+ * sample copies the last one; the first takes the LoRA type's first prompt and the model's values.
+ * Dragged by their handle into another order. Drafts and saving from `useSettingRows`.
  */
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
@@ -15,33 +15,29 @@ import {
   NumberField,
   SectionTitle,
   Select,
-  Switch,
   TextArea,
   TextField,
 } from "@client/ui";
-import {
-  type EveryUnit,
-  everySteps,
+import type {
+  EveryUnit,
   SAMPLE_FORMATS,
-  type SampleSpec,
-  type TrainingConcept,
-  type TrainingJob,
-  type TrainingPreset,
+  SampleSpec,
+  TrainingConcept,
+  TrainingJob,
+  TrainingPreset,
 } from "@shared/training";
 import type { ReactNode } from "react";
-import { convertEvery, EVERY_OPTIONS, useSettingRows } from "./jobSettingRows";
+import { EVERY_LABELS, options, useSettingRows } from "./jobSettingRows";
 
 const FORMAT_LABELS: Record<(typeof SAMPLE_FORMATS)[number], string> = {
-  jpg: "JPEG",
-  png: "PNG",
-  webp: "WebP",
+  JPG: "JPEG",
+  PNG: "PNG",
 };
-const FORMAT_OPTIONS = SAMPLE_FORMATS.map((value) => ({ value, label: FORMAT_LABELS[value] }));
 
-/** ai-toolkit's limit is ours: `JobSettings.samples`. */
+/** `JobSettings.samples`' limit. */
 const MAX_SAMPLES = 20;
 
-/** What a sample left to the model (an older job's) comes to. */
+/** What a sample's unset values come to. */
 type SampleValues = Omit<Required<{ [K in keyof SampleSpec]: NonNullable<SampleSpec[K]> }>, "id">;
 
 export function JobSampleSettings({
@@ -53,18 +49,17 @@ export function JobSampleSettings({
   preset: TrainingPreset | undefined;
   concept: TrainingConcept | undefined;
 }) {
-  const r = useSettingRows(job, preset, concept);
-  const { draft, set, picked, reset, modelValue, facts, seen } = r;
+  const r = useSettingRows(job, preset);
+  const { draft, set, picked, reset, modelValue } = r;
   const samples = draft.samples;
   const model: SampleValues = {
     prompt: concept?.samplePrompts[0] ?? "",
-    negative: modelValue("sample.neg", ""),
+    negative: "",
     width: draft.resolution,
     height: draft.resolution,
-    seed: modelValue("sample.seed", 42),
-    steps: modelValue("sample.sample_steps", 30),
-    guidance: modelValue("sample.guidance_scale", 4),
-    strength: modelValue("sample.network_multiplier", 1),
+    seed: 42,
+    steps: preset?.sample.steps ?? 20,
+    guidance: preset?.sample.guidance ?? 7,
   };
   const setSamples = (next: SampleSpec[]) => set({ samples: next });
   const sortable = useSortableRow(samples.length, (from, to) =>
@@ -76,18 +71,8 @@ export function JobSampleSettings({
   };
 
   const unit = draft.sampleEveryUnit;
-  const startStep = modelValue("sample.sample_start_step", 0);
-  const format = modelValue<(typeof SAMPLE_FORMATS)[number]>("sample.format", "jpg");
-  const rescale = modelValue("sample.guidance_rescale", 0);
-  const skipFirst = modelValue("train.skip_first_sample", false);
-  const onStart = modelValue("train.force_first_sample", false);
-  const before = !(draft.skipFirstSample ?? skipFirst);
-  const start = draft.sampleStartStep ?? startStep;
-  // Steps an amount of epochs comes to, once the job has images.
-  const inSteps = (n: number) =>
-    unit === "epochs" && seen && n
-      ? `${everySteps(n, unit, seen, draft).toLocaleString()} steps`
-      : null;
+  const skipFirst = modelValue("sample_skip_first", 0);
+  const format = modelValue<(typeof SAMPLE_FORMATS)[number]>("sample_image_format", "JPG");
 
   return (
     // Locked while the job runs or once it's done; the reason shows on hover.
@@ -99,59 +84,47 @@ export function JobSampleSettings({
       <section className="flex flex-col gap-2">
         <SectionTitle icon="settings">Sampling</SectionTitle>
         <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
-          <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-3">
             <Field
               label="Every"
-              tip="Makes the samples every this many steps or epochs."
+              tip="Makes the samples every this many epochs, steps, minutes or hours."
               className="col-span-2 md:col-span-1"
-              note={inSteps(draft.sampleEvery)}
             >
               <span className="flex gap-1">
-                <NumberField
-                  label="Sample every"
-                  value={draft.sampleEvery}
-                  min={1}
-                  max={unit === "epochs" ? 10_000 : 200_000}
-                  step={unit === "epochs" ? 1 : 50}
-                  size="sm"
-                  className="min-w-0 flex-1"
-                  onChange={(v) => set({ sampleEvery: v })}
-                />
+                {unit !== "NEVER" ? (
+                  <NumberField
+                    label="Sample every"
+                    value={draft.sampleEvery}
+                    min={1}
+                    max={100_000}
+                    size="sm"
+                    className="min-w-0 flex-1"
+                    onChange={(v) => set({ sampleEvery: v })}
+                  />
+                ) : null}
                 <Select<EveryUnit>
                   size="sm"
-                  label="Sample every: steps or epochs"
+                  label="Sample every: unit"
                   value={unit}
-                  options={EVERY_OPTIONS}
-                  onChange={(u) =>
-                    u !== unit &&
-                    set({
-                      sampleEveryUnit: u,
-                      sampleEvery: convertEvery(draft.sampleEvery, unit, u, seen, draft),
-                      // From follows the unit; unset and 0 stay as they are.
-                      sampleStartStep: draft.sampleStartStep
-                        ? convertEvery(draft.sampleStartStep, unit, u, seen, draft)
-                        : draft.sampleStartStep,
-                    })
-                  }
+                  options={options(EVERY_LABELS)}
+                  onChange={(u) => u !== unit && set({ sampleEveryUnit: u })}
                   className="w-24"
                 />
               </span>
             </Field>
             <Field
-              label={unit === "epochs" ? "From epoch" : "From step"}
-              tip={`No samples before this ${unit === "epochs" ? "epoch" : "step"}.`}
-              note={inSteps(start)}
-              reset={reset("sampleStartStep", String(startStep))}
+              label="Skip first"
+              tip="No samples for this many of them."
+              reset={reset("sampleSkipFirst", String(skipFirst))}
             >
               <NumberField
-                label={unit === "epochs" ? "From epoch" : "From step"}
-                value={start}
+                label="Skip first"
+                value={draft.sampleSkipFirst ?? skipFirst}
                 min={0}
-                max={unit === "epochs" ? 10_000 : 200_000}
-                step={unit === "epochs" ? 1 : 50}
+                max={100_000}
                 size="sm"
                 className="w-full"
-                onChange={(v) => set({ sampleStartStep: picked("sampleStartStep", v, startStep) })}
+                onChange={(v) => set({ sampleSkipFirst: picked("sampleSkipFirst", v, skipFirst) })}
               />
             </Field>
             <Field
@@ -163,46 +136,11 @@ export function JobSampleSettings({
                 size="sm"
                 label="Format"
                 value={draft.sampleFormat ?? format}
-                options={FORMAT_OPTIONS}
+                options={options(FORMAT_LABELS)}
                 onChange={(v) => set({ sampleFormat: picked("sampleFormat", v, format) })}
                 className="w-full"
               />
             </Field>
-            {facts.ddpm ? (
-              <Field
-                label="Guidance rescale"
-                tip="Tones down the washed-out look strong guidance gives."
-                reset={reset("guidanceRescale", String(rescale))}
-              >
-                <NumberField
-                  label="Guidance rescale"
-                  value={draft.guidanceRescale ?? rescale}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  size="sm"
-                  className="w-full"
-                  onChange={(v) => set({ guidanceRescale: picked("guidanceRescale", v, rescale) })}
-                />
-              </Field>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            <Toggle
-              label="Sample on start"
-              tip="Makes the samples at step 0, before the LoRA has learned anything, to compare with."
-              checked={before}
-              onChange={(v) => set({ skipFirstSample: picked("skipFirstSample", !v, skipFirst) })}
-              reset={reset("skipFirstSample", skipFirst ? "off" : "on")}
-            />
-            <Toggle
-              label="Sample again on Continue"
-              tip="Makes the samples first thing when a stopped job continues too."
-              checked={before && (draft.sampleOnStart ?? onStart)}
-              disabled={!before}
-              onChange={(v) => set({ sampleOnStart: picked("sampleOnStart", v, onStart) })}
-              reset={reset("sampleOnStart", onStart ? "on" : "off")}
-            />
           </div>
         </div>
       </section>
@@ -278,36 +216,6 @@ function Field({
   );
 }
 
-function Toggle({
-  label,
-  tip,
-  checked,
-  disabled,
-  onChange,
-  reset,
-}: {
-  label: string;
-  tip: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (on: boolean) => void;
-  reset: ReactNode;
-}) {
-  return (
-    <span className={cn("flex items-center gap-2", disabled && "opacity-50")} title={tip}>
-      <Switch
-        checked={checked}
-        onCheckedChange={onChange}
-        label={label}
-        size="sm"
-        disabled={disabled}
-      />
-      <span className={cn("text-xs", checked ? "text-fg" : "text-fg-2")}>{label}</span>
-      {reset}
-    </span>
-  );
-}
-
 function SampleCard({
   sample: x,
   index,
@@ -325,7 +233,7 @@ function SampleCard({
 }) {
   const name = `Sample ${index + 1}`;
   const field = (
-    k: "width" | "height" | "steps" | "guidance" | "strength" | "seed",
+    k: "width" | "height" | "steps" | "guidance" | "seed",
     label: string,
     o: { min: number; max: number; step?: number; unit?: string },
   ) => (
@@ -390,12 +298,11 @@ function SampleCard({
           aria-label={`${name}: negative prompt`}
           onChange={(e) => onChange({ negative: e.target.value })}
         />
-        <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 md:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 md:grid-cols-5">
           {field("width", "Width", { min: 256, max: 4096, step: 64, unit: "px" })}
           {field("height", "Height", { min: 256, max: 4096, step: 64, unit: "px" })}
           {field("steps", "Steps", { min: 1, max: 150 })}
           {field("guidance", "Guidance", { min: 0, max: 30, step: 0.5 })}
-          {field("strength", "LoRA strength", { min: -4, max: 4, step: 0.05 })}
           {field("seed", "Seed", { min: 0, max: 2 ** 31 - 1 })}
         </div>
       </div>

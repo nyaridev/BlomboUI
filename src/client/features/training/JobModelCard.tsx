@@ -218,7 +218,9 @@ export function JobModelCard({
       </Row>
       {job.job.trainer ? (
         <Row label="Trained with" tip="">
-          <span className="text-xs text-fg-2">ai-toolkit {job.job.trainer.version}</span>
+          <span className="text-xs text-fg-2 font-mono">
+            OneTrainer {job.job.trainer.commit.slice(0, 8)}
+          </span>
         </Row>
       ) : null}
       {preset ? (

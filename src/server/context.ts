@@ -83,7 +83,7 @@ export interface Services {
   models: ModelService;
   installer: ComfyInstaller;
   nodePacks: NodePackInstaller;
-  /** Installs the pinned ai-toolkit for LoRA training (ADR-0023). */
+  /** Installs the pinned OneTrainer for LoRA training (ADR-0024). */
   trainer: TrainerInstaller;
   /** The Hugging Face key and repo access checks for training. */
   trainingHub: TrainingHub;

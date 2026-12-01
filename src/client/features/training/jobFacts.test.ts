@@ -2,16 +2,15 @@ import { DatasetSettings, type TrainingJob } from "@shared/training";
 import { describe, expect, it } from "vitest";
 import {
   epochImages,
-  epochsLabel,
-  epochsText,
+  everyText,
   jobDate,
-  jobEpochs,
   jobGroups,
+  jobSteps,
+  lengthText,
   newestFirst,
-  roundEpochs,
 } from "./jobFacts";
 
-const job = (over: { createdAt?: string; name?: string; mirror?: boolean; status?: string } = {}) =>
+const job = (over: { createdAt?: string; name?: string; samples?: number; status?: string } = {}) =>
   ({
     name: over.name ?? "a",
     folderId: "main",
@@ -19,7 +18,7 @@ const job = (over: { createdAt?: string; name?: string; mirror?: boolean; status
     job: {
       createdAt: over.createdAt ?? "2026-11-27T10:00:00.000Z",
       status: over.status ?? "draft",
-      settings: { steps: 300, batchSize: 1, gradientAccumulation: null, epochs: null },
+      settings: { epochs: 3, batchSize: 4 },
     },
     parts: [
       {
@@ -30,24 +29,30 @@ const job = (over: { createdAt?: string; name?: string; mirror?: boolean; status
         captioned: 10,
         dataset: null,
         own: true,
-        settings: DatasetSettings.parse({ repeats: 10, mirrorCopies: over.mirror ?? false }),
+        settings: DatasetSettings.parse(
+          over.samples
+            ? { repeats: 10, balance: "samples", samples: over.samples }
+            : { repeats: 10 },
+        ),
       },
     ],
   }) as unknown as TrainingJob;
 
 describe("job facts", () => {
-  it("counts an epoch's images, mirrored copies twice", () => {
-    expect(epochImages(job(), false)).toBe(100);
-    expect(epochImages(job({ mirror: true }), false)).toBe(200);
-    expect(jobEpochs(job(), false)).toBe(3);
+  it("counts an epoch's images by repeats or samples, and its steps a batch each", () => {
+    expect(epochImages(job())).toBe(100);
+    expect(epochImages(job({ samples: 30 }))).toBe(30);
+    // 100 images at batch 4: 25 steps an epoch, 3 epochs.
+    expect(jobSteps(job())).toBe(75);
+    expect(jobSteps(job({ samples: 30 }))).toBe(21);
+    expect(lengthText(job())).toBe("3 epochs · about 75 steps");
   });
 
-  it("rounds epochs and words them", () => {
-    expect(roundEpochs(3.27)).toBe(3.3);
-    expect(roundEpochs(12.4)).toBe(12);
-    expect(epochsLabel(1)).toBe("about 1 epoch");
-    expect(epochsText(12.4)).toBe("12 epochs");
-    expect(epochsLabel(0.25)).toBe("about 0.3 epochs");
+  it("words how often something happens", () => {
+    expect(everyText(1, "EPOCH")).toBe("every epoch");
+    expect(everyText(250, "STEP")).toBe("every 250 steps");
+    expect(everyText(30, "MINUTE")).toBe("every 30 minutes");
+    expect(everyText(1, "NEVER")).toBe("never");
   });
 
   it("puts the newest job first and dates it", () => {

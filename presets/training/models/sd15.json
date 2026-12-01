@@ -2,12 +2,26 @@
   "id": "sd15",
   "label": "SD 1.5",
   "order": 10,
-  "arch": "sd1",
-  "baseModels": ["SD 1.4", "SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"],
-  "sources": ["local", "hf"],
+  "modelType": "STABLE_DIFFUSION_15",
+  "baseModels": [
+    "SD 1.4",
+    "SD 1.5",
+    "SD 1.5 LCM",
+    "SD 1.5 Hyper"
+  ],
+  "sources": [
+    "local",
+    "hf"
+  ],
   "hfRepo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
-  "fixed": { "textEncoder": "Part of the base model" },
-  "pick": { "kind": "checkpoints", "vae": "vae_path" },
+  "fixed": {
+    "textEncoder": "Part of the base model",
+    "vae": "Part of the base model"
+  },
+  "pick": {
+    "kind": "checkpoints",
+    "model": "base_model_name"
+  },
   "parts": [
     {
       "to": "models",
@@ -18,24 +32,40 @@
       "kind": "checkpoints"
     }
   ],
+  "source": "SD1.5/#sd 1.5 LoRA.json",
+  "sample": {
+    "width": 512,
+    "height": 512,
+    "steps": 30,
+    "guidance": 7.5,
+    "scheduler": "EULER_A"
+  },
   "defaults": {
-    "steps": 2000,
-    "rank": 32,
-    "alpha": 32,
-    "lr": 0.0001,
-    "batchSize": 1,
+    "epochs": 10,
+    "batchSize": 4,
     "resolution": 512,
-    "saveEvery": 250,
-    "sampleEvery": 250
+    "lr": 0.0003,
+    "rank": 16,
+    "alpha": 1,
+    "saveEvery": 1,
+    "saveEveryUnit": "EPOCH",
+    "sampleEvery": 1,
+    "sampleEveryUnit": "EPOCH",
+    "backupsKept": 3
   },
   "config": {
-    "model": { "arch": "sd1", "quantize": false, "quantize_te": false },
-    "train": { "noise_scheduler": "ddpm" },
-    "sample": { "sampler": "ddpm", "guidance_scale": 6 }
-  },
-  "concepts": {
-    "character": { "settings": { "steps": 2000, "rank": 16, "alpha": 16, "lr": 0.0002, "lrScheduler": "cosine", "minSnrGamma": 5 } },
-    "style": { "settings": { "steps": 2000, "rank": 16, "alpha": 16, "lr": 0.0002, "lrScheduler": "cosine", "minSnrGamma": 5 } },
-    "concept": { "settings": { "steps": 2000, "rank": 16, "alpha": 16, "lr": 0.0002, "lrScheduler": "cosine", "minSnrGamma": 5 } }
+    "backup_after": 10,
+    "layer_filter": "attentions",
+    "layer_filter_preset": "attn-mlp",
+    "output_model_format": "KOHYA_LORA",
+    "vae": {
+      "weight_dtype": "FLOAT_32"
+    },
+    "unet": {
+      "weight_dtype": "FLOAT_16"
+    },
+    "text_encoder": {
+      "weight_dtype": "FLOAT_16"
+    }
   }
 }

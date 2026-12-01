@@ -1,12 +1,20 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { downsample, readCurves } from "./metrics.ts";
+import { encodeScalarEvent, parseEvents } from "./tfevents.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-curves-"));
 afterAll(() => fs.rm(tmp, { recursive: true, force: true }));
+
+/** An event file written by torch's SummaryWriter at the pin, as OneTrainer writes its curves. */
+const real = new URL("./fixtures/summarywriter.tfevents", import.meta.url);
+
+const events = (points: Array<[string, number, number]>) =>
+  Buffer.concat(
+    points.map(([tag, step, value]) => encodeScalarEvent({ tag, step, value, wallTime: step })),
+  );
 
 describe("learning curves", () => {
   it("cuts a long curve down and keeps its spikes", () => {
@@ -20,33 +28,55 @@ describe("learning curves", () => {
     expect(downsample(points.slice(0, 10), 2000)).toHaveLength(10);
   });
 
-  it("reads ai-toolkit's loss_log.db from logs/, loss first", async () => {
+  it("reads the scalars of an event file torch's SummaryWriter wrote", async () => {
+    const scalars = parseEvents(await fs.readFile(real));
+    expect(
+      scalars.filter((s) => s.tag === "loss/train_step").map((s) => [s.step, s.value]),
+    ).toEqual([
+      [1, 0.25],
+      [2, 0.125],
+      [3, 0.0625],
+    ]);
+    expect(new Set(scalars.map((s) => s.tag))).toEqual(
+      new Set(["loss/train_step", "smooth_loss/train_step", "lr/transformer"]),
+    );
+    expect(scalars.every((s) => s.wallTime > 1_700_000_000)).toBe(true);
+    // What the fake trainer writes reads back the same.
+    const ours = parseEvents(events([["loss/train_step", 7, 0.5]]));
+    expect(ours).toEqual([{ tag: "loss/train_step", step: 7, value: 0.5, wallTime: 7 }]);
+  });
+
+  it("reads every run's curves, loss first, the later run winning a step trained again", async () => {
     const job = path.join(tmp, "job");
     expect(await readCurves(job)).toEqual([]);
-    await fs.mkdir(path.join(job, "logs"), { recursive: true });
-    const db = new DatabaseSync(path.join(job, "logs", "loss_log.db"));
-    // ai-toolkit's tables (toolkit/logging_aitk.py at the pin).
-    db.exec(`CREATE TABLE steps (step INTEGER PRIMARY KEY, wall_time REAL NOT NULL);
-      CREATE TABLE metric_keys (key TEXT PRIMARY KEY, first_seen_step INTEGER, last_seen_step INTEGER);
-      CREATE TABLE metrics (step INTEGER NOT NULL, key TEXT NOT NULL, value_real REAL, value_text TEXT,
-        PRIMARY KEY (step, key), FOREIGN KEY (step) REFERENCES steps(step) ON DELETE CASCADE);`);
-    const add = db.prepare("INSERT INTO metrics (step, key, value_real) VALUES (?, ?, ?)");
-    for (const [step, loss] of [
-      [1, 0.3],
-      [2, 0.15],
-      [3, 0.1],
-    ] as Array<[number, number]>) {
-      db.prepare("INSERT INTO steps VALUES (?, ?)").run(step, step);
-      add.run(step, "learning_rate", 0.0001);
-      add.run(step, "loss/loss", loss);
-    }
-    db.close();
+    const board = path.join(job, "output", "tensorboard");
+    const run = async (name: string, data: Buffer) => {
+      await fs.mkdir(path.join(board, name), { recursive: true });
+      await fs.writeFile(path.join(board, name, "events.out.tfevents.1.fake"), data);
+    };
+    await run(
+      "job-2026-12-01_10-00-00",
+      events([
+        ["lr/unet", 1, 0.5],
+        ["loss/train_step", 1, 0.5],
+        ["loss/train_step", 2, 0.25],
+        ["loss/train_step", 3, 0.75],
+      ]),
+    );
+    // Continued from the backup at step 2: step 3 trained again. Its last record is still being
+    // written, so it's left out.
+    const second = events([
+      ["loss/train_step", 3, 0.125],
+      ["loss/train_step", 4, 0.0625],
+    ]);
+    await run("job-2026-12-01_11-00-00", second.subarray(0, second.length - 5));
+    await fs.copyFile(real, path.join(board, "job-2026-12-01_09-00-00.tfevents"));
     const curves = await readCurves(job);
-    expect(curves.map((c) => c.key)).toEqual(["loss/loss", "learning_rate"]);
+    expect(curves.map((c) => c.key)).toEqual(["loss/train_step", "lr/unet"]);
     expect(curves[0]?.points).toEqual([
-      [1, 0.3],
-      [2, 0.15],
-      [3, 0.1],
+      [1, 0.5],
+      [2, 0.25],
+      [3, 0.125],
     ]);
   });
 });

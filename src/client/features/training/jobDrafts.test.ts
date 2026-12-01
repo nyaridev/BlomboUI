@@ -50,10 +50,10 @@ describe("job settings drafts", () => {
     const save = () => new Promise<void>((resolve) => done.push(resolve));
     editSettings("newer_v1", settings(), { rank: 32 }, save, () => {});
     await vi.advanceTimersByTimeAsync(400);
-    editSettings("newer_v1", settings(), { steps: 500 }, save, () => {});
+    editSettings("newer_v1", settings(), { epochs: 50 }, save, () => {});
     done[0]?.();
     await vi.advanceTimersByTimeAsync(400);
-    expect(draftOf("newer_v1")).toMatchObject({ rank: 32, steps: 500 });
+    expect(draftOf("newer_v1")).toMatchObject({ rank: 32, epochs: 50 });
     done[1]?.();
     await flushSaves("newer_v1");
     expect(draftOf("newer_v1")).toBeUndefined();

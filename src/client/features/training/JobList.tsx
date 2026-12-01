@@ -11,7 +11,7 @@ import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { queryClient } from "@client/lib/queries";
 import { Button, Dialog, type MenuEntry, openContextMenu, toast } from "@client/ui";
-import type { TrainingConcept, TrainingJob } from "@shared/training";
+import type { TrainingJob } from "@shared/training";
 import { Fragment, useState } from "react";
 import { GroupHeader } from "./GroupHeader";
 import { queuePlace, revealJob, StatusBadge } from "./JobPanel";
@@ -29,7 +29,6 @@ export function JobList({
   groups,
   picked,
   covers,
-  concepts,
   placeOf,
   onPick,
   onClone,
@@ -38,7 +37,6 @@ export function JobList({
   groups: JobGroup[];
   picked: string | null;
   covers: Record<string, string>;
-  concepts: TrainingConcept[];
   placeOf: (name: string) => number | null;
   onPick: (name: string) => void;
   onClone: (job: TrainingJob) => void;
@@ -126,7 +124,6 @@ export function JobList({
               const { status } = j.job;
               const p = j.progress;
               const place = status === "queued" ? placeOf(j.name) : null;
-              const flipX = concepts.find((c) => c.id === j.job.concept)?.flipX;
               return (
                 <li key={j.name}>
                   <button
@@ -164,7 +161,7 @@ export function JobList({
                           : // How far a run got while it runs (or just stopped), else what it trains.
                             p && status !== "draft" && status !== "done"
                             ? `${p.step} / ${p.totalSteps} steps`
-                            : lengthText(j, flipX)}
+                            : lengthText(j)}
                       </span>
                       <span className="truncate text-2xs text-fg-4 tabular">
                         {jobDate(j.job.createdAt)}

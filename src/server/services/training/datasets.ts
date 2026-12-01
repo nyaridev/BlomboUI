@@ -53,6 +53,7 @@ import {
   removePart,
   resolveInside,
   writeFileAtomic,
+  writeFileIfAbsent,
   writeJsonAtomic,
 } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
@@ -798,10 +799,16 @@ export class TrainingDatasets extends Emitter<Events> {
   /**
    * Copy a dataset's images and captions into `target`, keeping what's there already, leaving out
    * the images under `minSize` (and their captions). An image with a crop is written cropped
-   * (upright first, in its own format), never scaled: ai-toolkit fits each one to the job's
-   * resolution. The library keeps the original.
+   * (upright first, in its own format), never scaled: OneTrainer fits each one to its bucket at the
+   * job's resolution. An image without a caption gets `defaultCaption` as one, when there's one
+   * (OneTrainer reads captions only from .txt files). The library keeps the original.
    */
-  async copyInto(ref: DatasetRef, target: string, minSize: number | null = null): Promise<void> {
+  async copyInto(
+    ref: DatasetRef,
+    target: string,
+    minSize: number | null = null,
+    defaultCaption = "",
+  ): Promise<void> {
     await fs.mkdir(target, { recursive: true });
     const files = await fs.readdir(ref.dir);
     const names = new Set(files.map((f) => f.toLowerCase()));
@@ -821,6 +828,8 @@ export class TrainingDatasets extends Emitter<Events> {
       if (smallForTraining({ ...shape, crop: saved }, minSize)) continue;
       const caption = `${stemOf(file)}.txt`;
       if (names.has(caption.toLowerCase())) await copy(caption);
+      else if (defaultCaption.trim())
+        await writeFileIfAbsent(path.join(target, caption), defaultCaption.trim());
       if (saved) await writeCropped(src, path.join(target, file), saved);
       else await copy(file);
     }

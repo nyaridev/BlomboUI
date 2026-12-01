@@ -2,10 +2,7 @@
   {
     "id": "character",
     "label": "Character",
-    "description": "A person or character: face, body and outfit. Trains with ai-toolkit's defaults.",
-    "contentOrStyle": "balanced",
-    "captionDropout": 0.05,
-    "flipX": false,
+    "description": "A person or character: face, body and outfit.",
     "triggerRequired": true,
     "samplePrompts": [
       "[trigger], portrait, looking at the viewer, simple background",
@@ -16,10 +13,7 @@
   {
     "id": "style",
     "label": "Style",
-    "description": "A look that should work on anything. Leans on low-noise steps, where detail and texture are learned.",
-    "contentOrStyle": "style",
-    "captionDropout": 0.05,
-    "flipX": false,
+    "description": "A look that should work on anything.",
     "triggerRequired": false,
     "samplePrompts": [
       "[trigger] a lighthouse on a rocky coast at dusk",
@@ -30,10 +24,7 @@
   {
     "id": "concept",
     "label": "Concept",
-    "description": "A pose, an action, an expression or a situation, on anyone. Leans on high-noise steps, where shape and composition are learned.",
-    "contentOrStyle": "content",
-    "captionDropout": 0.05,
-    "flipX": false,
+    "description": "A pose, an action, an expression or a situation, on anyone.",
     "triggerRequired": true,
     "samplePrompts": [
       "a woman in a park, [trigger]",

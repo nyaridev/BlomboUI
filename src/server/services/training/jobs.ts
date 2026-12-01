@@ -1,10 +1,14 @@
 /**
- * Training jobs on disk (ADR-0023 §3): one folder per job in the open profile's training
+ * Training jobs on disk (ADR-0024 §3): one folder per job in the open profile's training
  * folders, named after the job.
  *
  *   <training folder>/<name>/job.json   the job's settings and last run (TrainingJobFile)
- *                           logs/       log.txt, loss_log.db, control.db, config.json
- *                           output/     ai-toolkit's save root: the LoRAs, samples/
+ *                           logs/       log.txt, config.json (OneTrainer's), control.json,
+ *                                       status.json (the launcher's)
+ *                           output/     OneTrainer's workspace: save/ (every LoRA saved),
+ *                                       backup/ (what Continue loads), samples/, tensorboard/
+ *                                       (the curves), config/, and the final <name>.safetensors
+ *                           cache/      OneTrainer's latent and text caches
  *                           dataset/    <part>_<repeats>/ folders of images + .txt captions
  *
  * A "_" folder is never a job (the datasets library is _datasets/, `datasets`). When two
@@ -36,7 +40,6 @@ import {
   JobName,
   type JobPart,
   type JobSettings,
-  jobEpochImages,
   type LocalFilePick,
   MODEL_ROLES,
   type ModelRole,
@@ -50,7 +53,6 @@ import {
   sameSetting,
   savedLoraFile,
   smallForTraining,
-  stepEpochs,
   TRAINED_LORAS,
   TRAINER_ROOT,
   type TrainingCheckpoint,
@@ -59,7 +61,6 @@ import {
   TrainingPreset,
   type TrainingResults,
   type TrainingSample,
-  trainSteps,
 } from "../../../shared/training.ts";
 import {
   commitPart,
@@ -75,20 +76,44 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
-import { settingsProblem, startSettings } from "./config.ts";
+import { finalLora, startSettings } from "./config.ts";
 import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
 import { trainerModelsDir } from "./onetrainer.ts";
 import { SettingsPresets } from "./settingspresets.ts";
 
-/** ai-toolkit's cache folders in a part (latents, text embeddings). */
-const CACHE_FOLDER = /[\\/]_(?:latent|t_e)_cache(?:[\\/]|$)/;
+/** OneTrainer's time stamps in file names (modules/util/time_util.py). */
+const STAMP = String.raw`\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}`;
 
-/** ai-toolkit's sample names: `<unix ms>__<step, 9 digits>_<prompt index>.jpg`. */
-const SAMPLE = /^(\d+)__(\d{9})_(\d+)\.(?:jpe?g|png|webp)$/i;
+/** A sample's folder in output/samples/: `<index> - <prompt>` (not the EMA run's " - no-ema"). */
+const SAMPLE_DIR = /^(\d+) - (?!.* - no-ema$)[^\\/]*$/;
 
-/** The job's LoRAs: `<name>_<step, 9 digits>.safetensors` and the final `<name>.safetensors`. */
-function checkpointPattern(name: string): RegExp {
-  return new RegExp(`^${name.replace(/[.-]/g, "\\$&")}(?:_(\\d{9}))?\\.safetensors$`, "i");
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+
+/** A sample in its folder: `<job>-<time>-training-sample-<step>-<epoch>-<epoch step>.<ext>`. */
+function samplePattern(name: string): RegExp {
+  return new RegExp(
+    `^${escapeRegex(name)}-(${STAMP})-training-sample-(\\d+)-(\\d+)-(\\d+)\\.(?:jpe?g|png)$`,
+    "i",
+  );
+}
+
+/** A LoRA in output/save/: `<job>-<time>-save-<step>-<epoch>-<epoch step>.safetensors`. */
+function savePattern(name: string): RegExp {
+  return new RegExp(
+    `^${escapeRegex(name)}-(${STAMP})-save-(\\d+)-(\\d+)-(\\d+)\\.safetensors$`,
+    "i",
+  );
+}
+
+/** One of the job's LoRAs by its `file` (its path in output/), or null when it isn't one. */
+function loraOf(
+  name: string,
+  file: string,
+): { step: number; epoch: number; epochStep: number } | null | "final" {
+  if (file === finalLora(name)) return "final";
+  const [dir, base, more] = file.split("/");
+  const m = dir === "save" && base && more === undefined ? savePattern(name).exec(base) : null;
+  return m ? { step: Number(m[2]), epoch: Number(m[3]), epochStep: Number(m[4]) } : null;
 }
 
 /**
@@ -97,21 +122,8 @@ function checkpointPattern(name: string): RegExp {
  * a step's file the final one's); then it isn't saved (null).
  */
 function keptName(job: TrainingJobFile, file: string): string | null {
-  return job.savedLoras[file] ?? (Object.values(job.savedLoras).includes(file) ? null : file);
-}
-
-/**
- * The job's LoRAs its log says were saved: ai-toolkit prints "Saved checkpoint to <path>" on each
- * save (jobs/process/BaseSDTrainProcess.py), and log.txt keeps every start of the job.
- */
-export function savedInLog(log: string, name: string): string[] {
-  const pattern = checkpointPattern(name);
-  const files = new Set<string>();
-  for (const m of log.matchAll(/Saved checkpoint to (.+?)\s*$/gm)) {
-    const file = m[1]?.split(/[\\/]/).at(-1) ?? "";
-    if (pattern.test(file)) files.add(file);
-  }
-  return [...files];
+  const own = path.basename(file);
+  return job.savedLoras[file] ?? (Object.values(job.savedLoras).includes(own) ? null : own);
 }
 
 /** Where a job is: its folder, the training folder it's in and that folder's profile. */
@@ -122,7 +134,7 @@ export interface JobRef {
   profileId: string;
 }
 
-/** A model's Hugging Face repo as a base model, with ai-toolkit's own text encoder and VAE. */
+/** A model's Hugging Face repo as a base model, with the repo's own text encoder and VAE. */
 const hfBase = (repo: string): BaseModel => ({ kind: "hf", repo, textEncoder: null, vae: null });
 
 /** Character and concept LoRAs need a trigger word. */
@@ -221,6 +233,16 @@ export class TrainingJobs {
     const p = (await this.presets()).find((x) => x.id === id);
     if (!p) throw new HttpError(400, `There's no "${id}" training preset.`, "preset");
     return p;
+  }
+
+  private optimizerCache: Record<string, Record<string, unknown>> | null = null;
+
+  /** OneTrainer's defaults per optimizer (presets/training/optimizers.json, ADR-0024 §4). */
+  async optimizers(): Promise<Record<string, Record<string, unknown>>> {
+    if (this.optimizerCache) return this.optimizerCache;
+    const file = path.join(this.presetsDir, "training", "optimizers.json");
+    this.optimizerCache = JSON.parse(await fs.readFile(file, "utf8")).optimizers ?? {};
+    return this.optimizerCache ?? {};
   }
 
   async concepts(): Promise<TrainingConcept[]> {
@@ -397,6 +419,7 @@ export class TrainingJobs {
         lib,
         path.join(ref.dir, "dataset", folder),
         settings.excludeSmall ? settings.trainingSize : null,
+        settings.defaultCaption,
       );
     }
     await this.patch(ref.dir, { datasets: [], partSettings, partBases });
@@ -503,8 +526,6 @@ export class TrainingJobs {
         "The LoRA's shape (type, rank, alpha, layers, start LoRA) stays once it has trained. Clone the job to change it.",
         "shape_fixed",
       );
-    const problem = settingsProblem(settings);
-    if (problem) throw new HttpError(400, problem, "settings");
     await this.patch(ref.dir, { settings });
   }
 
@@ -548,7 +569,7 @@ export class TrainingJobs {
         "source",
       );
     // Its text encoder and VAE are the job's own, whatever the base model is, where the loader
-    // takes one: a pick on its own (null is ai-toolkit's), else the one picked with the base
+    // takes one: a pick on its own (null is the base model's), else the one picked with the base
     // model, else the job's (another model starts without).
     const own = async (role: "textEncoder" | "vae", what: string) => {
       const pick = body[role];
@@ -566,8 +587,6 @@ export class TrainingJobs {
     const settings = swapped
       ? presetForJob(body.settings ?? startSettings(preset, concept, {}, tier), job)
       : job.settings;
-    const problem = settingsProblem(settings);
-    if (problem) throw new HttpError(400, problem, "settings");
     await this.patch(ref.dir, {
       preset: preset.id,
       concept: concept.id,
@@ -726,10 +745,7 @@ export class TrainingJobs {
       : pickTier(preset.tiers, null);
     if (tierId && !tier)
       throw new HttpError(400, `${preset.label} has no "${tierId}" memory setting.`, "tier");
-    // The parse fills a seed that wasn't sent with null (a new one each run): a new job's comes
-    // from startSettings unless the form sent one.
-    const { trainingSeed, ...rest } = body.settings;
-    const given = input.settings?.trainingSeed === undefined ? rest : { ...rest, trainingSeed };
+    const given = body.settings;
     const dir = path.join(main.path, body.name);
     if (await exists(dir))
       throw new HttpError(409, `${main.name} already has a "${body.name}" folder.`, "exists");
@@ -761,8 +777,6 @@ export class TrainingJobs {
         recursive: true,
         errorOnExist: true,
         force: false,
-        // Images and captions only: ai-toolkit's caches build again.
-        filter: (src) => !CACHE_FOLDER.test(src),
       });
     await fs.mkdir(path.join(dir, "dataset"), { recursive: true });
     // Library parts get their folder when they're copied in; the others start empty.
@@ -784,11 +798,10 @@ export class TrainingJobs {
   }
 
   /**
-   * Forget the job's runs, so it starts over (Restart training): output/ (LoRAs, optimizer
-   * state, samples) and logs/ (log, curves, config) move to the profile's trash as
+   * Forget the job's runs, so it starts over (Restart training): output/ (LoRAs, backups,
+   * samples, curves) and logs/ (log, config) move to the profile's trash as
    * `trash/training/<job>/run <time>/`, and the job is as it was before its first start. Its
-   * dataset (with ai-toolkit's caches) and settings stay. The caller makes sure it isn't running
-   * or queued.
+   * dataset, cache/ and settings stay. The caller makes sure it isn't running or queued.
    */
   async clearRun(ref: JobRef): Promise<void> {
     // The PC's own time, as the folder's name in the trash.
@@ -846,18 +859,29 @@ export class TrainingJobs {
 
   /* ── results ──────────────────────────────────────────────────────────── */
 
-  /** The samples in output/samples/, the newest of each step and prompt, by step then prompt. */
+  /**
+   * The samples in output/samples/<index> - <prompt>/, the newest of each step and prompt, by
+   * step then prompt. `file` is "<folder>/<file>".
+   */
   async samples(ref: JobRef): Promise<TrainingSample[]> {
-    const files = await fs
-      .readdir(path.join(ref.dir, "output", "samples"))
-      .catch(() => [] as string[]);
-    const newest = new Map<string, { file: string; time: number; step: number; index: number }>();
-    for (const file of files) {
-      const m = SAMPLE.exec(file);
-      if (!m) continue;
-      const s = { file, time: Number(m[1]), step: Number(m[2]), index: Number(m[3]) };
-      const had = newest.get(`${s.step}:${s.index}`);
-      if (!had || had.time < s.time) newest.set(`${s.step}:${s.index}`, s);
+    const root = path.join(ref.dir, "output", "samples");
+    const pattern = samplePattern(ref.name);
+    const newest = new Map<string, { file: string; time: string; step: number; index: number }>();
+    for (const dir of await fs.readdir(root).catch(() => [] as string[])) {
+      const d = SAMPLE_DIR.exec(dir);
+      if (!d) continue;
+      for (const file of await fs.readdir(path.join(root, dir)).catch(() => [] as string[])) {
+        const m = pattern.exec(file);
+        if (!m) continue;
+        const s = {
+          file: `${dir}/${file}`,
+          time: m[1] ?? "",
+          step: Number(m[2]),
+          index: Number(d[1]),
+        };
+        const had = newest.get(`${s.step}:${s.index}`);
+        if (!had || had.time < s.time) newest.set(`${s.step}:${s.index}`, s);
+      }
     }
     const base = `/api/training/jobs/${encodeURIComponent(ref.name)}/samples/`;
     return [...newest.values()]
@@ -878,36 +902,54 @@ export class TrainingJobs {
     return samples.find((s) => s.step === last?.step)?.thumb ?? null;
   }
 
-  /** Every LoRA the job saved, those still in output/ with their size, and which are saved. */
+  /** The step the job's last run ended at (the launcher's status.json), or null. */
+  private async lastStep(ref: JobRef): Promise<number | null> {
+    const status = await fs
+      .readFile(path.join(ref.dir, "logs", "status.json"), "utf8")
+      .then((text) => JSON.parse(text) as { step?: unknown })
+      .catch(() => null);
+    return typeof status?.step === "number" ? status.step : null;
+  }
+
+  /** Every LoRA the job saved (output/save/ and the final one), and which are saved. */
   async results(ref: JobRef): Promise<TrainingResults> {
     const loras = await this.lorasFolder(ref);
     const out = path.join(ref.dir, "output");
-    const pattern = checkpointPattern(ref.name);
     const job = await this.read(ref.dir).catch(() => null);
     const nameOf = job ? await this.loraNamer(ref, job) : (file: string) => file;
-    const log = await fs.readFile(path.join(ref.dir, "logs", "log.txt"), "utf8").catch(() => "");
-    const files = new Set([
-      ...savedInLog(log, ref.name),
-      ...(await fs.readdir(out).catch(() => [] as string[])).filter((f) => pattern.test(f)),
-    ]);
+    const files = [
+      finalLora(ref.name),
+      ...(await fs.readdir(path.join(out, "save")).catch(() => [] as string[])).map(
+        (f) => `save/${f}`,
+      ),
+    ];
+    const finalStep = await this.lastStep(ref);
     const checkpoints: TrainingCheckpoint[] = [];
     for (const file of files) {
-      const step = pattern.exec(file)?.[1];
+      const lora = loraOf(ref.name, file);
+      if (!lora) continue;
       const stat = await fs.stat(path.join(out, file)).catch(() => null);
-      const there = !!stat?.isFile();
+      if (!stat?.isFile()) continue;
       const kept = job ? keptName(job, file) : file;
       const saved = loras && kept ? await exists(path.join(loras, kept)) : false;
+      const final = lora === "final";
       checkpoints.push({
         file,
-        step: step ? Number(step) : null,
-        exists: there,
-        size: there && stat ? stat.size : null,
-        modifiedAt: there && stat ? stat.mtime.toISOString() : null,
+        step: final ? finalStep : lora.step,
+        epoch: final ? (job?.settings.epochs ?? null) : lora.epoch,
+        final,
+        size: stat.size,
+        modifiedAt: stat.mtime.toISOString(),
         saved,
         savedAs: saved && kept ? kept : nameOf(file),
       });
     }
-    checkpoints.sort((a, b) => (b.step ?? Infinity) - (a.step ?? Infinity));
+    checkpoints.sort(
+      (a, b) =>
+        Number(b.final) - Number(a.final) ||
+        (b.step ?? 0) - (a.step ?? 0) ||
+        b.modifiedAt.localeCompare(a.modifiedAt),
+    );
     return {
       samples: await this.samples(ref),
       checkpoints,
@@ -917,9 +959,16 @@ export class TrainingJobs {
 
   /** A sample's file, or its thumbnail `size` px wide (made once, kept in runtime/cache/). */
   async sampleFile(ref: JobRef, file: string, size: number | null): Promise<string> {
-    if (!SAMPLE.test(file))
+    const [dir, base, more] = file.split("/");
+    if (
+      !dir ||
+      !base ||
+      more !== undefined ||
+      !SAMPLE_DIR.test(dir) ||
+      !samplePattern(ref.name).test(base)
+    )
       throw new HttpError(400, "That isn't one of the job's samples.", "file");
-    const abs = resolveInside(path.join(ref.dir, "output", "samples"), file);
+    const abs = resolveInside(path.join(ref.dir, "output", "samples"), path.join(dir, base));
     const stat = await fs.stat(abs).catch(() => null);
     if (!stat) throw new HttpError(404, "That sample isn't there anymore.", "gone");
     return this.fileOrThumb(ref, abs, stat, size);
@@ -965,30 +1014,20 @@ export class TrainingJobs {
   }
 
   /**
-   * What names the job's LoRAs in the LoRAs folder (`savedLoraFile`): a checkpoint's steps are in
-   * its file name, the final one's are the steps its run trained (the last start's config, else
-   * the settings'), and epochs come from the job's datasets as they are now.
+   * What names the job's LoRAs in the LoRAs folder (`savedLoraFile`): a saved one's step and
+   * epochs are in its file name; the final one's are its run's last step and the job's epochs.
    */
   private async loraNamer(ref: JobRef, job: TrainingJobFile): Promise<(file: string) => string> {
     const pattern = job.settings.loraName;
-    if (!pattern) return (file) => file;
-    const concept = await this.concept(job.concept).catch(() => null);
-    const seen = jobEpochImages(await this.parts(ref.dir), concept?.flipX);
-    const config = await fs
-      .readFile(path.join(ref.dir, "logs", "config.json"), "utf8")
-      .then((text) => JSON.parse(text))
-      .catch(() => null);
-    const total =
-      Number(config?.config?.process?.[0]?.train?.steps) || trainSteps(job.settings, seen);
-    const stepOf = checkpointPattern(ref.name);
+    if (!pattern) return (file) => path.basename(file);
+    const finalStep = (await this.lastStep(ref)) ?? 0;
     return (file) => {
-      const step = stepOf.exec(file)?.[1];
-      const steps = step === undefined ? total : Number(step);
-      return savedLoraFile(pattern, file, {
-        name: ref.name,
-        steps,
-        epochs: stepEpochs(steps, job.settings, seen),
-      });
+      const lora = loraOf(ref.name, file);
+      const at =
+        lora === "final" || !lora
+          ? { steps: finalStep, epochs: job.settings.epochs }
+          : { steps: lora.step, epochs: lora.epoch };
+      return savedLoraFile(pattern, path.basename(file), { name: ref.name, ...at });
     };
   }
 
@@ -999,15 +1038,11 @@ export class TrainingJobs {
    * file: answers null when it's already saved, and refuses a name another file there has.
    */
   async copyToLoras(ref: JobRef, file: string): Promise<string | null> {
-    if (!checkpointPattern(ref.name).test(file))
-      throw new HttpError(400, `${file} isn't one of this job's LoRAs.`, "file");
+    const lora = loraOf(ref.name, file);
+    if (!lora) throw new HttpError(400, `${file} isn't one of this job's LoRAs.`, "file");
     const source = resolveInside(path.join(ref.dir, "output"), file);
     if (!(await exists(source)))
-      throw new HttpError(
-        404,
-        `${file} isn't there anymore: ai-toolkit keeps only the newest few checkpoints.`,
-        "gone",
-      );
+      throw new HttpError(404, `${file} isn't in the job's output/ folder any more.`, "gone");
     const dir = await this.lorasFolder(ref);
     if (!dir)
       throw new HttpError(409, "Add a models folder first (Settings → Folders).", "no_models");
@@ -1040,9 +1075,8 @@ export class TrainingJobs {
       await removePart(part.path).catch(() => undefined);
       throw error;
     }
-    const m = checkpointPattern(ref.name).exec(file);
     const info: Record<string, unknown> = {
-      description: `Trained in BlomboUI: ${ref.name}${m?.[1] ? `, step ${Number(m[1])}` : ""}.`,
+      description: `Trained in BlomboUI: ${ref.name}${lora === "final" ? "" : `, step ${lora.step}`}.`,
       "sd version": preset?.label ?? "",
     };
     if (job.triggerWord) info["activation text"] = job.triggerWord;
@@ -1051,7 +1085,7 @@ export class TrainingJobs {
       `${JSON.stringify(info, null, 2)}\n`,
     );
     // Read again: the runner writes job.json while the job trains.
-    if (name !== file)
+    if (name !== path.basename(file))
       await this.patch(ref.dir, {
         savedLoras: { ...(await this.read(ref.dir)).savedLoras, [file]: name },
       });

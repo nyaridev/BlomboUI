@@ -287,3 +287,12 @@ Build it in `src/client/ui/`, export from `ui/index.ts`, add every state to `fea
 - Don't hardcode node class types into the UI. Roles and bindings decide what appears.
 - Don't commit anything in `data/` or `runtime/`.
 - Don't hand-edit `.cursor/rules/*.mdc`; they're generated from `.claude/rules/`.
+- Don't reference, import or port anything from the old BlomboUI (v1): no importer, no copied code, no "ported from"
+  wording. Describe decisions on their own merits.
+
+## Commits
+
+- Commit each finished fix on your own once `npm run check` passes, one commit per fix, with only its files, and say
+  so. Don't ask "commit?". Push only when the owner says so.
+- Never bump the version (`package.json`, the Tauri config), add a changelog entry or tag a release until the owner
+  asks for one.

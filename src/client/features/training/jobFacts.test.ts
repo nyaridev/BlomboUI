@@ -68,19 +68,24 @@ describe("job facts", () => {
     expect(jobDate("not a date")).toBe("");
   });
 
-  it("groups jobs: worked on, not started, done; each newest first, empty ones left out", () => {
+  it("groups jobs by state: training on top, then waiting, not started, failed, stopped, done; each newest first, empty ones left out", () => {
     const list = [
       job({ name: "done-old", status: "done", createdAt: "2026-11-01T10:00:00.000Z" }),
       job({ name: "draft", status: "draft" }),
       job({ name: "done-new", status: "done" }),
       job({ name: "failed", status: "error" }),
       job({ name: "stopped", status: "stopped", createdAt: "2026-11-02T10:00:00.000Z" }),
+      job({ name: "waiting", status: "queued" }),
+      job({ name: "training", status: "running" }),
     ];
-    expect(jobGroups(list).map((g) => [g.id, g.jobs.map((j) => j.name)])).toEqual([
-      ["active", ["failed"]],
-      ["new", ["draft"]],
-      ["stopped", ["stopped"]],
-      ["done", ["done-new", "done-old"]],
+    const groups = jobGroups(list);
+    expect(groups.map((g) => [g.id, g.label, g.jobs.map((j) => j.name)])).toEqual([
+      ["running", null, ["training"]],
+      ["queued", "Waiting", ["waiting"]],
+      ["new", "Not started", ["draft"]],
+      ["error", "Failed", ["failed"]],
+      ["stopped", "Stopped", ["stopped"]],
+      ["done", "Done", ["done-new", "done-old"]],
     ]);
     expect(jobGroups([job({ status: "done" })]).map((g) => g.id)).toEqual(["done"]);
   });

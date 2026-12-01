@@ -61,24 +61,25 @@ export const newestFirst = (a: TrainingJob, b: TrainingJob): number =>
   b.job.createdAt.localeCompare(a.job.createdAt) || a.name.localeCompare(b.name);
 
 export interface JobGroup {
-  id: "active" | "new" | "stopped" | "done";
-  /** Null for the jobs being worked on, which head the list without a header. */
+  id: "running" | "queued" | "new" | "error" | "stopped" | "done";
+  /** Null for the job training now, which heads the list without a header. */
   label: string | null;
   jobs: TrainingJob[];
 }
 
 /**
- * The list's groups, each newest first: running, waiting and failed jobs on top, then Not started,
- * Stopped and Done. Only groups with jobs.
+ * The list's groups, one per state, each newest first: the job training now on top without a
+ * header, then Waiting, Not started, Failed, Stopped and Done. Only groups with jobs.
  */
 export function jobGroups(jobs: TrainingJob[]): JobGroup[] {
-  const groups: JobGroup[] = [
-    { id: "active", label: null, jobs: [] },
-    { id: "new", label: "Not started", jobs: [] },
-    { id: "stopped", label: "Stopped", jobs: [] },
-    { id: "done", label: "Done", jobs: [] },
-  ];
-  const at: Partial<Record<JobStatus, number>> = { draft: 1, stopped: 2, done: 3 };
-  for (const j of [...jobs].sort(newestFirst)) groups[at[j.job.status] ?? 0]?.jobs.push(j);
-  return groups.filter((g) => g.jobs.length);
+  const groups: Record<JobStatus, JobGroup> = {
+    running: { id: "running", label: null, jobs: [] },
+    queued: { id: "queued", label: "Waiting", jobs: [] },
+    draft: { id: "new", label: "Not started", jobs: [] },
+    error: { id: "error", label: "Failed", jobs: [] },
+    stopped: { id: "stopped", label: "Stopped", jobs: [] },
+    done: { id: "done", label: "Done", jobs: [] },
+  };
+  for (const j of [...jobs].sort(newestFirst)) groups[j.job.status].jobs.push(j);
+  return Object.values(groups).filter((g) => g.jobs.length);
 }

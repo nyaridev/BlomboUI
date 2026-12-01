@@ -263,8 +263,8 @@ export function DatasetList({
           className="shrink-0"
         />
       ) : null}
-      {/* Room around the rows, so a dragged row's outline isn't cut off by the scrolling. */}
-      <ul className="scroll-quiet -mx-1 flex min-h-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto px-1 py-0.5">
+      {/* Room around the rows, so a focused or dragged row's outline isn't cut off by the scrolling. */}
+      <ul className="scroll-quiet -m-1 flex min-h-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto p-1">
         {rows.map((r, i) => {
           if (!shown[i] || hidden[i]) return null;
           const item = items[i] as Sortable;

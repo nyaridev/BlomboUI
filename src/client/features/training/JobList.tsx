@@ -108,7 +108,8 @@ export function JobList({
 
   return (
     <>
-      <ul className="scroll-quiet flex min-h-0 flex-col gap-1.5 overflow-auto">
+      {/* Room around the rows, so the picked row's focus outline isn't cut off by the scrolling. */}
+      <ul className="scroll-quiet -m-1 flex min-h-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto p-1">
         {groups.map((g) => (
           <Fragment key={g.id}>
             {g.label ? (

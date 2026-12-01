@@ -326,6 +326,37 @@ describe("sidecarsFor", () => {
     await expect(models.renameFolder("vae", "fresh", "a/b")).rejects.toThrow(/without/);
   });
 
+  it("moves a model with its sidecars, or a whole folder, to the profile's trash", async () => {
+    await put("vae/gone/x.safetensors", "x");
+    await put("vae/gone/x.civitai.info", "{}");
+    await put("vae/gone/x_data/thumbs/global.jpg", await realPng(8, 8));
+    await put("vae/gone/xy.safetensors", "kept");
+    await put("vae/dir/sub/y.safetensors", "y");
+    await models.list(true);
+    const trash = path.join(profiles.dir(profiles.active ?? ""), "trash", "models");
+    const trashed = async () =>
+      (await fs.readdir(trash, { recursive: true }))
+        .map((f) => f.split(path.sep).slice(1).join("/"))
+        .filter((f) => f.endsWith(".safetensors") || f.endsWith(".info"));
+
+    await models.remove("vae/gone/x.safetensors");
+    expect(await fs.readdir(path.join(root, "vae", "gone"))).toEqual(["xy.safetensors"]);
+    expect(await trashed()).toEqual(
+      expect.arrayContaining(["vae/gone/x.civitai.info", "vae/gone/x.safetensors"]),
+    );
+    const ids = (await models.list()).models.map((m) => m.id);
+    expect(ids).not.toContain("vae/gone/x.safetensors");
+    expect(ids).toContain("vae/gone/xy.safetensors");
+
+    await models.removeFolder("vae", "dir");
+    expect(await fs.readdir(path.join(root, "vae"))).not.toContain("dir");
+    expect(await trashed()).toContain("vae/dir/sub/y.safetensors");
+    // The kind folder itself, and anything outside it, stay.
+    await expect(models.removeFolder("vae", "")).rejects.toThrow(/inside the kind folder/);
+    await expect(models.removeFolder("vae", "../loras")).rejects.toThrow();
+    expect(await fs.readdir(root)).toContain("loras");
+  });
+
   it("serves the full-size picture when it's an image, not a video", async () => {
     await put("vae/pic.safetensors", "x");
     await put("vae/pic_data/thumbs/global_raw.png", await realPng(64, 32));

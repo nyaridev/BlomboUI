@@ -34,6 +34,7 @@ import {
   Field,
   IconButton,
   KIND_STYLE,
+  type MenuEntry,
   ModelCard,
   MultiSelect,
   openContextMenu,
@@ -57,6 +58,7 @@ import { shownPicture, useScopePick } from "../scopes/pick";
 import { ScopeBar } from "../scopes/ScopeBar";
 import { openModelInfo, useModelMenu } from "./actions";
 import { useModelsNav } from "./nav";
+import { askRemove } from "./RemoveModelDialog";
 
 type Sort = "name" | "path" | "created" | "modified" | "size";
 type Order = "asc" | "desc";
@@ -193,6 +195,22 @@ export function LocalModels() {
     if (!m) return;
     const below = path.split("/").slice(lead).join("/");
     void api.openModelFolder(m.kind, below, m.root).catch((e: Error) => toast(e.message, "error"));
+  };
+  const removeFolder = (path: string) => {
+    const inside = found.filter((x) => inFolder(treeKey(x), path));
+    const m = inside[0];
+    const below = path.split("/").slice(lead).join("/");
+    if (!m || !below) return;
+    askRemove({
+      type: "folder",
+      kind: m.kind,
+      folder: below,
+      root: m.root,
+      models: inside.length,
+      onRemoved: () => {
+        if (folder === path || (folder && inFolder(folder, path))) setFolder(null);
+      },
+    });
   };
 
   const rescan = async () => {
@@ -361,6 +379,19 @@ export function LocalModels() {
                         icon: "folder-open",
                         onSelect: () => revealFolder(path),
                       },
+                      // A kind folder itself (All's top rows) stays.
+                      ...(path.split("/").length > lead
+                        ? [
+                            { type: "separator", id: "s" } satisfies MenuEntry,
+                            {
+                              id: "remove",
+                              label: "Move to trash…",
+                              icon: "trash",
+                              tone: "danger",
+                              onSelect: () => removeFolder(path),
+                            } satisfies MenuEntry,
+                          ]
+                        : []),
                     ])
               }
             />

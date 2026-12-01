@@ -273,6 +273,8 @@ export const RenameModelFolderBody = z.object({
   folder: z.string().min(1).max(400),
   name: ModelFileStem,
 });
+/** A folder below a kind folder to move to the profile's trash. */
+export const RemoveModelFolderBody = RenameModelFolderBody.omit({ name: true });
 
 /**
  * What the model info dialog saves into the model's A1111 .json (activation text, preferred

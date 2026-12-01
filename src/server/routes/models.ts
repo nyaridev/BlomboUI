@@ -4,6 +4,7 @@ import {
   type ModelHashes,
   ModelIdBody,
   MoveModelBody,
+  RemoveModelFolderBody,
   RenameModelBody,
   RenameModelFolderBody,
   SaveModelInfoBody,
@@ -101,6 +102,18 @@ export function modelRoutes(models: ModelService, lookup: ModelLookup) {
   r.post("/move", async (c) => {
     const body = await readJson(c, MoveModelBody);
     return c.json(await models.move(body.id, body.folder));
+  });
+
+  /** Into the profile's trash with its sidecars and pictures. */
+  r.post("/remove", async (c) => {
+    await models.remove((await readJson(c, ModelIdBody)).id);
+    return c.json({ ok: true });
+  });
+
+  r.post("/remove-folder", async (c) => {
+    const body = await readJson(c, RemoveModelFolderBody);
+    await models.removeFolder(body.kind, body.folder, body.root);
+    return c.json({ ok: true });
   });
 
   r.post("/reveal", async (c) => {

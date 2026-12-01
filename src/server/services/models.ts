@@ -6,8 +6,9 @@
  * A scan reads each folder once and only the small sidecar JSON files, so a thousand LoRAs list
  * quickly; the result is cached until a rename, a move or a rescan. Renaming or moving takes the
  * sidecars along. The model info dialog writes trigger words, strength and notes into the A1111
- * .json and replaces the picture (the old one goes to the profile's trash). Nothing is ever
- * deleted from the models folder.
+ * .json and replaces the picture (the old one goes to the profile's trash). Remove moves a model
+ * with its sidecars, or a folder, to the profile's trash. Nothing is ever deleted from the models
+ * folder.
  *
  * A profile can have several model folders (ADR-0017). They're scanned in order and a model's id
  * is its path inside its folder, as ComfyUI names it, so when two folders hold the same file the
@@ -509,6 +510,29 @@ export class ModelService {
     this.changed();
   }
 
+  /**
+   * Move a folder below a kind folder, with every model, sidecar and picture in it, to the
+   * profile's trash (`removed`). A kind folder itself stays.
+   */
+  async removeFolder(kind: ModelKind, folder: string, rootId?: string): Promise<void> {
+    if (!folder.replace(/[\\/.\s]/g, ""))
+      throw new HttpError(400, "Pick a folder inside the kind folder.", "no_folder");
+    const profileId = this.deps.profiles.active;
+    if (!profileId) throw new HttpError(409, "Open a profile first.", "no_profile");
+    const dir = await this.folderPath(kind, folder, rootId);
+    const list = await this.list();
+    const root = list.folders.find((f) => {
+      const rel = path.relative(f.path, dir);
+      return rel && !rel.startsWith("..") && !path.isAbsolute(rel);
+    });
+    if (!root) throw new HttpError(404, "That folder isn't in the models folders.", "no_folder");
+    await this.moveTogether(
+      [{ from: dir, to: path.join(this.removed(profileId), path.relative(root.path, dir)) }],
+      path.basename(dir),
+    );
+    this.changed();
+  }
+
   /** The file of a local model by kind and ComfyUI name, or null when it isn't in the folder. */
   async fileFor(kind: ModelKind, comfyName: string): Promise<string | null> {
     const list = await this.list();
@@ -689,6 +713,29 @@ export class ModelService {
     return this.moveAll(moves, entry, path.join(dir, newStem + path.extname(entry.model.file)));
   }
 
+  /** Move the model and its sidecars to the profile's trash (`removed`), under the path it had. */
+  async remove(id: string): Promise<void> {
+    const { entry, profileId } = await this.entry(id);
+    const dir = path.dirname(entry.abs);
+    const to = path.join(this.removed(profileId), path.relative(entry.root, dir));
+    await this.moveTogether(
+      [entry.model.file, ...entry.sidecars.all].map((file) => ({
+        from: path.join(dir, file),
+        to: path.join(to, file),
+      })),
+      entry.model.file,
+    );
+    this.changed();
+  }
+
+  /**
+   * Where one removal goes: trash/models/<time>/ and the path below the models folder
+   * ("loras/style/…"), so it can be put back by hand.
+   */
+  private removed(profileId: string): string {
+    return path.join(this.deps.profiles.dir(profileId), "trash", "models", Date.now().toString(36));
+  }
+
   /** Move the model and its sidecars to another folder inside the same kind folder. */
   async move(id: string, folder: string): Promise<LocalModel> {
     const { entry, root } = await this.entry(id);
@@ -708,6 +755,33 @@ export class ModelService {
     entry: Entry,
     newAbs: string,
   ): Promise<LocalModel> {
+    await this.moveTogether(moves, entry.model.file);
+    this.invalidate();
+    this.deps.onChanged();
+    const list = await this.list();
+    const id = toRel(path.relative(entry.root, newAbs));
+    const model = list.models.find((m) => m.id === id);
+    if (!model)
+      throw new HttpError(
+        500,
+        "The model moved but couldn't be found again. Rescan models.",
+        "lost",
+      );
+    this.deps.onRenamed?.(model.kind, [
+      { from: comfyNameOf(entry.model), to: comfyNameOf(model), folder: false },
+    ]);
+    return model;
+  }
+
+  /**
+   * Move files that belong together (a model and its sidecars), all or none: a taken target
+   * refuses before anything moves, and a failure puts back what already moved. `name` is what
+   * the error names.
+   */
+  private async moveTogether(
+    moves: Array<{ from: string; to: string }>,
+    name: string,
+  ): Promise<void> {
     for (const m of moves)
       if (
         path.resolve(m.from).toLowerCase() !== path.resolve(m.to).toLowerCase() &&
@@ -731,26 +805,11 @@ export class ModelService {
       throw new HttpError(
         409,
         code === "EBUSY" || code === "EPERM"
-          ? `"${entry.model.file}" is in use. Unload models in ComfyUI (header → VRAM menu), then try again.`
-          : `Couldn't move "${entry.model.file}": ${error instanceof Error ? error.message : error}`,
+          ? `"${name}" is in use. Unload models in ComfyUI (header → VRAM menu), then try again.`
+          : `Couldn't move "${name}": ${error instanceof Error ? error.message : error}`,
         "move_failed",
       );
     }
-    this.invalidate();
-    this.deps.onChanged();
-    const list = await this.list();
-    const id = toRel(path.relative(entry.root, newAbs));
-    const model = list.models.find((m) => m.id === id);
-    if (!model)
-      throw new HttpError(
-        500,
-        "The model moved but couldn't be found again. Rescan models.",
-        "lost",
-      );
-    this.deps.onRenamed?.(model.kind, [
-      { from: comfyNameOf(entry.model), to: comfyNameOf(model), folder: false },
-    ]);
-    return model;
   }
 }
 

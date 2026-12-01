@@ -17,6 +17,7 @@ import { useBridgeToasts } from "../features/generate/bridge";
 import { GenerateView } from "../features/generate/GenerateView";
 import { CivitaiPagePrompt } from "../features/models/civitai/open";
 import { ModelInfoDialog } from "../features/models/ModelInfoDialog";
+import { RemoveModelDialog } from "../features/models/RemoveModelDialog";
 import { ScopeFollower } from "../features/scopes/pick";
 import { Header, MobileNav } from "./header/Header";
 import { Palette } from "./Palette";
@@ -192,6 +193,7 @@ export function Shell() {
       <MobileNav profileId={profileId} view={view} />
       <Palette />
       <ModelInfoDialog />
+      <RemoveModelDialog />
       <ScopeFollower />
       <CivitaiPagePrompt />
     </div>

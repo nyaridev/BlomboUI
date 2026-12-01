@@ -501,6 +501,10 @@ export const api = {
     request<{ ok: true }>("POST", "/models/open-folder", { kind, folder, root }),
   renameModelFolder: (kind: ModelKind, folder: string, name: string, root?: string) =>
     request<{ ok: true }>("POST", "/models/rename-folder", { kind, folder, name, root }),
+  /** Into the profile's trash: a model with its sidecars, or a folder below a kind folder. */
+  removeModel: (id: string) => request<{ ok: true }>("POST", "/models/remove", { id }),
+  removeModelFolder: (kind: ModelKind, folder: string, root?: string) =>
+    request<{ ok: true }>("POST", "/models/remove-folder", { kind, folder, root }),
   saveModelInfo: (body: SaveModelInfoBody) => request<ModelDetails>("PATCH", "/models/info", body),
   /** `key`: "global" or the scope ids the picture is for (shared/scopes.ts → pictureKey). */
   setModelPicture: (id: string, image: Blob, key: string) =>

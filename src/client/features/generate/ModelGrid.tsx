@@ -73,6 +73,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { rescanModels } from "../../app/commands";
 import { openModelInfo, useModelMenu } from "../models/actions";
+import { askRemove } from "../models/RemoveModelDialog";
 import { useModelPicture } from "../scopes/pick";
 import { ScopeBar } from "../scopes/ScopeBar";
 import type { StripTarget } from "./blocks/ModelsStrip";
@@ -466,6 +467,21 @@ export function ModelGrid({
     });
   };
 
+  const removeFolder = (path: string) => {
+    const at = fromTree(path);
+    if (!kind || !at.folder) return;
+    askRemove({
+      type: "folder",
+      kind,
+      folder: at.folder,
+      root: at.root,
+      models: found.filter((i) => inFolder(treeKey(i), path)).length,
+      onRemoved: () => {
+        if (folder === path || (folder && inFolder(folder, path))) setFolder(null);
+      },
+    });
+  };
+
   const append = (text: string) => {
     if (!positive) {
       toast("This workflow has no prompt to add that to.", "warning");
@@ -766,6 +782,18 @@ export function ModelGrid({
                         label: "Rename…",
                         icon: "edit",
                         onSelect: () => renameFolder(path),
+                      } satisfies MenuEntry,
+                    ]
+                  : []),
+                ...(kind && fromTree(path).folder
+                  ? [
+                      { type: "separator", id: "s" } satisfies MenuEntry,
+                      {
+                        id: "remove",
+                        label: "Move to trash…",
+                        icon: "trash",
+                        tone: "danger",
+                        onSelect: () => removeFolder(path),
                       } satisfies MenuEntry,
                     ]
                   : []),

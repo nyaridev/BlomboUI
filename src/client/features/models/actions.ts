@@ -1,7 +1,8 @@
 /**
  * What you can do with a local model from anywhere: the model info dialog, favorites, Explorer,
- * File Info and its Civitai page, a main model's generation settings, and the right-click menu
- * built from them (`useModelMenu`), shared by Models → Local and the Generate pickers.
+ * File Info and its Civitai page, a main model's generation settings, Move to trash, and the
+ * right-click menu built from them (`useModelMenu`), shared by Models → Local and the Generate
+ * pickers.
  */
 import { api } from "@client/lib/api";
 import { useGoToView } from "@client/lib/hooks";
@@ -12,6 +13,7 @@ import { create } from "zustand";
 import { useFileInfoTarget } from "../fileinfo/state";
 import { applyModelSettings } from "../generate/applySettings";
 import { useCivitaiOpener } from "./civitai/open";
+import { askRemove } from "./RemoveModelDialog";
 
 /** Which model the info dialog shows (ModelInfoDialog, mounted in Shell). */
 export const useModelInfo = create<{ id: string | null }>(() => ({ id: null }));
@@ -115,6 +117,14 @@ export function useModelMenu() {
           void navigator.clipboard
             ?.writeText(comfyNameOf(m))
             .then(() => toast(`Copied "${comfyNameOf(m)}"`, "success")),
+      },
+      { type: "separator", id: "s3" },
+      {
+        id: "remove",
+        label: "Move to trash…",
+        icon: "trash",
+        tone: "danger",
+        onSelect: () => askRemove({ type: "model", model: m }),
       },
     ];
   };

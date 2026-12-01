@@ -190,6 +190,7 @@ describe("browsing", () => {
     ]);
     expect(images[0]?.meta?.prompt).toContain("community post 1");
     expect(images[1]?.meta).toBeNull();
+    // Explicit posts come too: Civitai answers only safe ones unless asked for every level.
     expect(images.slice(0, 5).map((i) => i.nsfw)).toEqual([false, false, false, true, false]);
     // Pages follow Civitai's cursor to the end (120 posts in the fake).
     const second = await o.services.civitai.communityImages(version?.id ?? 0, {

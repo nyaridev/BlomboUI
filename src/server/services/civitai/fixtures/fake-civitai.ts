@@ -664,31 +664,35 @@ export async function startFakeCivitai(opts: FakeCivitaiOptions = {}): Promise<F
                 newest ? total - 1 - (offset + k) : offset + k,
               )
             : [];
-        const items = picked.map((n) => ({
-          id: vid * 1000 + n,
-          url: `${base}/img/community-${vid}-${n}/original=true/${vid * 1000 + n}.jpeg`,
-          width: 832,
-          height: 1216,
-          type: "image",
-          nsfw: n % 9 === 3,
-          nsfwLevel: n % 9 === 3 ? "X" : "None",
-          username: `fan_${(n % 7) + 1}`,
-          postId: vid * 100 + n,
-          modelVersionIds: [vid],
-          meta:
-            // Like Civitai, only with withMeta=true.
-            url.searchParams.get("withMeta") === "true" && n % 2 === 0
-              ? {
-                  prompt: `${owner?.name}, community post ${n + 1}`,
-                  negativePrompt: "lowres",
-                  steps: 20 + n,
-                  cfgScale: 5,
-                  sampler: "DPM++ 2M",
-                  seed: 4242 + n,
-                  civitaiResources: [{ type: "lora", modelVersionId: vid, weight: 0.8 }],
-                }
-              : null,
-        }));
+        // Like Civitai: without every browsing level, only the safe posts come back.
+        const everyLevel = url.searchParams.get("browsingLevel") === "31";
+        const items = picked
+          .filter((n) => everyLevel || n % 9 !== 3)
+          .map((n) => ({
+            id: vid * 1000 + n,
+            url: `${base}/img/community-${vid}-${n}/original=true/${vid * 1000 + n}.jpeg`,
+            width: 832,
+            height: 1216,
+            type: "image",
+            nsfw: n % 9 === 3,
+            nsfwLevel: n % 9 === 3 ? "X" : "None",
+            username: `fan_${(n % 7) + 1}`,
+            postId: vid * 100 + n,
+            modelVersionIds: [vid],
+            meta:
+              // Like Civitai, only with withMeta=true.
+              url.searchParams.get("withMeta") === "true" && n % 2 === 0
+                ? {
+                    prompt: `${owner?.name}, community post ${n + 1}`,
+                    negativePrompt: "lowres",
+                    steps: 20 + n,
+                    cfgScale: 5,
+                    sampler: "DPM++ 2M",
+                    seed: 4242 + n,
+                    civitaiResources: [{ type: "lora", modelVersionId: vid, weight: 0.8 }],
+                  }
+                : null,
+          }));
         const next = !imageId && offset + limit < total ? String(offset + limit) : undefined;
         return json(res, 200, { items, metadata: next ? { nextCursor: next } : {} });
       }

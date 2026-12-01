@@ -274,6 +274,15 @@ export class CivitaiApi {
       : `${this.origin}/img`;
   }
 
+  /**
+   * Whether image requests ask for every browsing level. Civitai's images API answers only safe
+   * images without one (nsfw=true answers only the rest), and civitai.com would answer explicit
+   * ones too with it, so it's asked everywhere but civitai.com, the SFW site.
+   */
+  private everyLevel(): boolean {
+    return new URL(this.baseUrl).hostname.replace(/^www\./, "") !== "civitai.com";
+  }
+
   /** Civitai's lists of names: base models (all, and the ones its filter offers), types. */
   enums(): Promise<{ ActiveBaseModel?: unknown; BaseModel?: unknown }> {
     return this.get("/api/v1/enums", null, ENUMS_TTL);
@@ -302,13 +311,14 @@ export class CivitaiApi {
       withMeta: "true",
     });
     if (query.cursor) q.set("cursor", query.cursor);
+    if (this.everyLevel()) q.set("browsingLevel", String(ALL_LEVELS));
     return this.get(`/api/v1/images?${q}`, key, SEARCH_TTL);
   }
 
   /** One image by its id, with how it was made; null when Civitai has no such image. */
   async image(id: number, key: string | null): Promise<RawImage | null> {
     const page = await this.get<{ items?: RawImage[] }>(
-      `/api/v1/images?imageId=${id}&withMeta=true`,
+      `/api/v1/images?imageId=${id}&withMeta=true${this.everyLevel() ? `&browsingLevel=${ALL_LEVELS}` : ""}`,
       key,
       SEARCH_TTL,
     );

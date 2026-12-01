@@ -35,18 +35,18 @@ import {
 import { HttpError, readBodyToFile, readJson } from "../lib/http.ts";
 import { sendFile } from "../lib/send.ts";
 import { revealInFileManager } from "../services/system.ts";
-import {
-  AITK_PIN,
-  currentTrainer,
-  installFolderName,
-  listTrainerInstalls,
-  trainersRoot,
-} from "../services/training/aitk.ts";
 import type { TrainingHub } from "../services/training/hub.ts";
 import type { TrainerInstaller } from "../services/training/installer.ts";
 import type { JobRef, TrainingJobs } from "../services/training/jobs.ts";
 import { readLogTail } from "../services/training/logfile.ts";
 import { readCurves } from "../services/training/metrics.ts";
+import {
+  currentTrainer,
+  installFolderName,
+  listTrainerInstalls,
+  ONETRAINER_PIN,
+  trainersRoot,
+} from "../services/training/onetrainer.ts";
 import type { TrainingParts } from "../services/training/parts.ts";
 import type { TrainingRunner } from "../services/training/runner.ts";
 
@@ -75,7 +75,7 @@ export function trainingRoutes(deps: {
 
   r.get("/trainer", async (c) => {
     const body: TrainerStatus = {
-      pin: { version: AITK_PIN.version, commit: AITK_PIN.commit, folder: installFolderName() },
+      pin: { commit: ONETRAINER_PIN.commit, folder: installFolderName() },
       installs: await listTrainerInstalls(runtimeDir),
       install: installer.state(),
     };

@@ -15,7 +15,7 @@
     { "name": "M5 Hugging Face", "track": "ai-toolkit", "done": true, "description": "The key in Settings, the access check, base models downloaded on a job's first start." },
     { "name": "M6 More model presets and VRAM tiers", "track": "ai-toolkit", "done": true, "description": "The SDXL family, the other families with VRAM tiers, and Get base model." },
     { "name": "M7 Auto caption and Dataset prep", "track": "ai-toolkit", "done": true, "description": "Buttons on a dataset, through the existing batch presets." },
-    { "name": "O1 Install", "track": "OneTrainer", "done": false, "description": "LoRA training on OneTrainer (ADR-0024): the pinned OneTrainer installed in place of ai-toolkit." },
+    { "name": "O1 Install", "track": "OneTrainer", "done": true, "description": "LoRA training on OneTrainer (ADR-0024): the pinned OneTrainer installed in place of ai-toolkit." },
     { "name": "O2 Launcher and runner on SD 1.5", "track": "OneTrainer", "done": false, "description": "Launcher, job layout, config builder, runner, curves, fake trainer; SD 1.5 and alpha proofs." },
     { "name": "O3 Krea 2 and speed", "track": "OneTrainer", "done": false, "description": "The Krea 2 preset, the alpha proof, the comparison with the owner's LoRA and the speed table." },
     { "name": "O4 Settings and presets", "track": "OneTrainer", "done": false, "description": "Job and dataset settings in OneTrainer's terms, every preset and tier, base models, training presets." },

@@ -1,7 +1,7 @@
 /**
- * LoRA training (ADR-0023). BlomboUI installs a pinned ai-toolkit into
- * runtime/trainers/ai-toolkit/<version>-<short commit>/ and runs its trainer; these are the
- * shapes the install crosses the wire with. The server runs the steps and reports this state
+ * LoRA training (ADR-0024). BlomboUI installs a pinned OneTrainer into
+ * runtime/trainers/onetrainer/<short commit>/ and runs its trainer; these are the shapes the
+ * install crosses the wire with. The server runs the steps and reports this state
  * on the live bus (`install` topic, `trainer.install`); the UI only shows it.
  */
 import { z } from "zod";
@@ -13,7 +13,6 @@ export const TRAINER_INSTALL_STEPS = [
   "source",
   "torch",
   "requirements",
-  "extras",
   "verify",
 ] as const;
 export type TrainerInstallStepId = (typeof TRAINER_INSTALL_STEPS)[number];
@@ -21,14 +20,13 @@ export type TrainerInstallStepId = (typeof TRAINER_INSTALL_STEPS)[number];
 export const TRAINER_INSTALL_STEP_LABELS: Record<TrainerInstallStepId, string> = {
   tools: "Download the installer tool (uv)",
   python: "Set up Python",
-  source: "Download ai-toolkit",
+  source: "Download OneTrainer",
   torch: "Install PyTorch",
-  requirements: "Install ai-toolkit's packages",
-  extras: "Install the Windows extras (Triton, TorchCodec)",
+  requirements: "Install OneTrainer's packages",
   verify: "Check the install",
 };
 
-/** PyTorch CUDA builds ai-toolkit's pinned torch comes in; "auto" asks the NVIDIA driver. */
+/** PyTorch CUDA builds OneTrainer's pinned torch comes in; "auto" asks the NVIDIA driver. */
 export const CUDA_BUILDS = ["cu130", "cu126"] as const;
 export type CudaBuild = (typeof CUDA_BUILDS)[number];
 
@@ -48,7 +46,7 @@ export type TrainerInstallStep = z.infer<typeof TrainerInstallStep>;
 
 export const TrainerInstallState = z.object({
   state: z.enum(["idle", "running", "done", "error", "cancelled"]),
-  /** The install folder's name ("0.13.43-73c84b0"), once started. */
+  /** The install folder's name ("4d239422"), once started. */
   folder: z.string().nullable(),
   build: z.enum(CUDA_BUILDS).nullable(),
   steps: z.array(TrainerInstallStep),
@@ -81,7 +79,6 @@ export function idleTrainerInstall(): TrainerInstallState {
 
 /** What the installer writes once an install is checked: <install>/blombo/install.json. */
 export const TrainerInstallInfo = z.object({
-  version: z.string(),
   commit: z.string(),
   torch: z.string().nullable(),
   build: z.enum(CUDA_BUILDS),
@@ -89,7 +86,7 @@ export const TrainerInstallInfo = z.object({
 });
 export type TrainerInstallInfo = z.infer<typeof TrainerInstallInfo>;
 
-/** One folder under runtime/trainers/ai-toolkit/. */
+/** One folder under runtime/trainers/onetrainer/. */
 export const TrainerInstall = z.object({
   folder: z.string(),
   /** Null while unfinished (an install that stopped part way). */
@@ -100,8 +97,8 @@ export const TrainerInstall = z.object({
 export type TrainerInstall = z.infer<typeof TrainerInstall>;
 
 export const TrainerStatus = z.object({
-  /** The ai-toolkit version and commit this BlomboUI is pinned to. */
-  pin: z.object({ version: z.string(), commit: z.string(), folder: z.string() }),
+  /** The OneTrainer commit this BlomboUI is pinned to, and its install folder's name. */
+  pin: z.object({ commit: z.string(), folder: z.string() }),
   installs: z.array(TrainerInstall),
   install: TrainerInstallState,
 });

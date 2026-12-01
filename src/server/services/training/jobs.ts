@@ -75,9 +75,9 @@ import {
 import { HttpError } from "../../lib/http.ts";
 import { ThumbCache } from "../../lib/thumbs.ts";
 import type { ProfileService } from "../profiles.ts";
-import { trainerModelsDir } from "./aitk.ts";
 import { settingsProblem, startSettings } from "./config.ts";
 import { countImages, imageName, readDatasetSettings, TrainingDatasets } from "./datasets.ts";
+import { trainerModelsDir } from "./onetrainer.ts";
 import { SettingsPresets } from "./settingspresets.ts";
 
 /** ai-toolkit's cache folders in a part (latents, text embeddings). */

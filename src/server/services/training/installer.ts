@@ -1,17 +1,19 @@
 /**
- * Installs the pinned ai-toolkit (ADR-0023) into runtime/trainers/ai-toolkit/<folder>/, with
+ * Installs the pinned OneTrainer (ADR-0024) into runtime/trainers/onetrainer/<folder>/, with
  * progress on the live bus, the way ComfyInstaller installs a slot (ADR-0010):
  *
  *   tools         uv, shared with the slot installer (runtime/tools/uv/)
- *   python        a private Python 3.12 venv in the install folder
- *   source        the pinned commit's GitHub zip, unpacked into <folder>/ai-toolkit/
- *   torch         ai-toolkit's torch trio for the CUDA build the NVIDIA driver runs
- *   requirements  its requirements (git pins turned into zips) under torch constraints
- *   extras        Windows only: Triton, TorchCodec and the build helpers spec.py adds
- *   verify        import torch and ai-toolkit's `toolkit`; write blombo/install.json
+ *   python        a private Python 3.13 venv in the install folder
+ *   source        the pinned commit's GitHub zip, unpacked into <folder>/OneTrainer/
+ *   torch         OneTrainer's torch and torchvision for the CUDA build the NVIDIA driver runs
+ *   requirements  its CUDA and global requirements (git pins turned into zips) under torch
+ *                 constraints: all of them, GUI and cloud packages too, so the environment is
+ *                 the one OneTrainer's own install.bat makes
+ *   verify        import OneTrainer's trainer factory, run a CUDA matmul; write
+ *                 blombo/install.json
  *
- * Not ai-toolkit's own `manager install`: that also installs git, Node.js and its web UI.
- * Every step skips finished work, and <folder>/blombo/installing marks it unfinished until
+ * Not OneTrainer's own install.bat: that wants a system Python and git, and installs into the
+ * checkout. Every step skips finished work, and <folder>/blombo/installing marks it unfinished until
  * verify passes. Network and processes go through `InstallOps`, so tests use fakes.
  */
 import fs from "node:fs/promises";
@@ -40,12 +42,13 @@ import {
   uvLinkMode,
 } from "../comfy/uv.ts";
 import {
-  AITK_PIN,
   flattenRequirements,
   installFolderName,
+  ONETRAINER_PIN,
   PYTORCH_INDEX,
   parseDriverCuda,
   pickCudaBuild,
+  scmVersionEnv,
   sourceDir,
   sourceZipUrl,
   torchConstraints,
@@ -54,9 +57,22 @@ import {
   trainingCacheEnv,
   trainingTempDir,
   venvPython,
-} from "./aitk.ts";
+} from "./onetrainer.ts";
 
 const MAX_LOG = 200;
+
+/**
+ * Loads OneTrainer's trainer factory (it imports torch, diffusers, transformers, mgds and the
+ * optimizers) and multiplies on the GPU; prints "<torch> <cuda?> <sum>" last.
+ */
+const VERIFY = [
+  "import sys, torch",
+  "sys.path.insert(0, '.')",
+  "import modules.util.create",
+  "ok = torch.cuda.is_available()",
+  "s = float((torch.ones(64, 64, device='cuda') @ torch.ones(64, 64, device='cuda')).sum()) if ok else 0.0",
+  "print(torch.__version__, ok, s)",
+].join("; ");
 
 type Events = { state: (state: TrainerInstallState) => void; installed: (folder: string) => void };
 
@@ -87,12 +103,12 @@ export class TrainerInstaller extends Emitter<Events> {
 
   /** Start installing the pinned version; progress comes as events. */
   async start(body: Required<TrainerInstallBody>): Promise<void> {
-    if (this.running) throw new HttpError(409, "ai-toolkit is already being installed.", "busy");
+    if (this.running) throw new HttpError(409, "OneTrainer is already being installed.", "busy");
     const folder = installFolderName();
     const dir = path.join(trainersRoot(this.runtimeDir), folder);
     const unfinished = await exists(path.join(dir, "blombo", "installing"));
     if (!unfinished && (await exists(path.join(dir, "blombo", "install.json"))))
-      throw new HttpError(409, `ai-toolkit ${AITK_PIN.version} is already installed.`, "exists");
+      throw new HttpError(409, `OneTrainer ${folder} is already installed.`, "exists");
     const abort = new AbortController();
     this.abort = abort;
     this.current = { ...idleTrainerInstall(), state: "running", folder, startedAt: Date.now() };
@@ -176,7 +192,7 @@ export class TrainerInstaller extends Emitter<Events> {
         const venv = path.join(dir, ".venv");
         const code = await this.ops.run(
           uv,
-          ["venv", "--python", AITK_PIN.python, venv],
+          ["venv", "--python", ONETRAINER_PIN.python, venv],
           this.runOpts(dir, signal),
         );
         if (code !== 0) throw new Error(`Setting up Python failed (exit code ${code}).`);
@@ -184,14 +200,12 @@ export class TrainerInstaller extends Emitter<Events> {
       });
 
       await run("source", async () => {
-        if (await exists(path.join(src, "run.py"))) return "Already downloaded";
-        this.step("source", {
-          detail: `ai-toolkit ${AITK_PIN.version} (${AITK_PIN.commit.slice(0, 7)})`,
-        });
+        if (await exists(path.join(src, "scripts", "train.py"))) return "Already downloaded";
+        this.step("source", { detail: `OneTrainer ${installFolderName()}` });
         const zip = path.join(
           toolsDir(this.runtimeDir),
           "downloads",
-          `ai-toolkit-${AITK_PIN.commit}.zip`,
+          `onetrainer-${ONETRAINER_PIN.commit}.zip`,
         );
         await this.ops.download(
           sourceZipUrl(),
@@ -201,17 +215,14 @@ export class TrainerInstaller extends Emitter<Events> {
         );
         await extractTopFolder(zip, src);
         await fs.rm(zip, { force: true });
-        if (!(await exists(path.join(src, "run.py"))))
-          throw new Error("The ai-toolkit download didn't contain run.py.");
-        const version = await fs.readFile(path.join(src, "version.py"), "utf8").catch(() => "");
-        if (!version.includes(`"${AITK_PIN.version}"`))
-          this.log(`Note: version.py doesn't say ${AITK_PIN.version}; the pin may need a look.`);
+        if (!(await exists(path.join(src, "scripts", "train.py"))))
+          throw new Error("The OneTrainer download didn't contain scripts/train.py.");
         return null;
       });
 
       const opts = () => this.runOpts(dir, signal);
       await run("torch", async () => {
-        const pins = Object.entries(AITK_PIN.torch).map(([k, v]) => `${k}==${v}`);
+        const pins = Object.entries(ONETRAINER_PIN.torch).map(([k, v]) => `${k}==${v}`);
         await this.pip(
           uv,
           [
@@ -235,53 +246,38 @@ export class TrainerInstaller extends Emitter<Events> {
 
       await run("requirements", async () => {
         const reqs = path.join(dir, "blombo", "requirements.txt");
-        const text = await flattenRequirements(path.join(src, "requirements.txt"), (f) =>
-          fs.readFile(f, "utf8"),
-        );
+        const parts: string[] = [];
+        for (const file of ONETRAINER_PIN.requirements[build])
+          parts.push(
+            await flattenRequirements(path.join(src, file), (f) => fs.readFile(f, "utf8")),
+          );
+        const text = `${parts.join("\n")}\n`;
         await writeFileAtomic(reqs, text);
+        const o = opts();
         await this.pip(
           uv,
           ["pip", "install", "--python", python, "-r", reqs, ...pinned],
-          opts(),
+          { ...o, env: { ...o.env, ...scmVersionEnv(text) } },
           "requirements",
-        );
-        return null;
-      });
-
-      await run("extras", async () => {
-        if (this.ops.platform !== "win32") return "Only needed on Windows";
-        await this.pip(
-          uv,
-          ["pip", "install", "--python", python, "--upgrade", ...AITK_PIN.windowsExtras, ...pinned],
-          opts(),
-          "extras",
         );
         return null;
       });
 
       await run("verify", async () => {
         let out = "";
-        const code = await this.ops.run(
-          python,
-          [
-            "-c",
-            "import sys, torch; sys.path.insert(0, '.'); import toolkit; print(torch.__version__, torch.cuda.is_available())",
-          ],
-          {
-            ...this.runOpts(src, signal),
-            onLine: (l) => {
-              out = l;
-              this.log(l);
-            },
+        const code = await this.ops.run(python, ["-c", VERIFY], {
+          ...this.runOpts(src, signal),
+          onLine: (l) => {
+            out = l;
+            this.log(l);
           },
-        );
-        if (code !== 0) throw new Error("ai-toolkit didn't load in the new Python. See the log.");
+        });
+        if (code !== 0) throw new Error("OneTrainer didn't load in the new Python. See the log.");
         const [torch, cuda] = out.trim().split(/\s+/);
         if (cuda !== "True")
           this.log("Note: PyTorch can't see an NVIDIA GPU, so training won't start until it can.");
         await writeJsonAtomic(path.join(dir, "blombo", "install.json"), {
-          version: AITK_PIN.version,
-          commit: AITK_PIN.commit,
+          commit: ONETRAINER_PIN.commit,
           torch: torch ?? null,
           build,
           installedAt: new Date().toISOString(),
@@ -310,7 +306,7 @@ export class TrainerInstaller extends Emitter<Events> {
     }
   }
 
-  /** The CUDA build the NVIDIA driver can run (manager/spec.py's rule), from nvidia-smi. */
+  /** The CUDA build the NVIDIA driver can run (`pickCudaBuild`), from nvidia-smi. */
   private async detectBuild(dir: string, signal: AbortSignal): Promise<CudaBuild> {
     const lines: string[] = [];
     const smi = async (args: string[]) => {

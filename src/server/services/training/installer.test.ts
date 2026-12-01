@@ -7,14 +7,14 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { TrainerInstallState } from "../../../shared/training.ts";
 import type { InstallOps } from "../comfy/installer.ts";
 import type { UvRelease } from "../comfy/uv.ts";
+import { TrainerInstaller } from "./installer.ts";
 import {
-  AITK_PIN,
   currentTrainer,
   installFolderName,
   listTrainerInstalls,
+  ONETRAINER_PIN,
   trainersRoot,
-} from "./aitk.ts";
-import { TrainerInstaller } from "./installer.ts";
+} from "./onetrainer.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-trainer-"));
 afterAll(() => fs.rm(tmp, { recursive: true, force: true }));
@@ -26,15 +26,17 @@ const UV_TEST: UvRelease = {
   url: "https://example.invalid/uv-x86_64-pc-windows-msvc.zip",
   sha256: createHash("sha256").update(UV_ZIP).digest("hex"),
 };
-const top = `ai-toolkit-${AITK_PIN.commit}`;
+const top = `OneTrainer-${ONETRAINER_PIN.commit}`;
 const SOURCE_ZIP = zipSync({
-  [`${top}/run.py`]: enc("print('run')"),
-  [`${top}/version.py`]: enc(`VERSION = "${AITK_PIN.version}"\n`),
-  [`${top}/requirements.txt`]: enc("-r requirements_base.txt\nscipy==1.12.0\n"),
-  [`${top}/requirements_base.txt`]: enc(
-    "git+https://github.com/huggingface/diffusers.git@c943837899b16cbae2f619b8dd4f7bb6f07dd81a\n",
+  [`${top}/scripts/train.py`]: enc("print('train')"),
+  [`${top}/requirements-cuda.txt`]: enc(
+    "--extra-index-url https://download.pytorch.org/whl/cu130\ntorch==2.12.0+cu130\n",
   ),
-  [`${top}/toolkit/__init__.py`]: enc(""),
+  [`${top}/requirements-cuda-legacy.txt`]: enc("torch==2.12.0+cu126\n"),
+  [`${top}/requirements-global.txt`]: enc(
+    "scipy==1.15.3\n-e git+https://github.com/Nerogar/mgds.git@3a6994a#egg=mgds\n",
+  ),
+  [`${top}/modules/__init__.py`]: enc(""),
 });
 
 /** Fake network and processes; `smi` is what nvidia-smi prints (null: not installed). */
@@ -75,13 +77,12 @@ function fakeOps(opts: { smi?: string | null; caps?: string; failRequirements?: 
           calls.push(`reqs ${await fs.readFile(args[args.indexOf("-r") + 1] ?? "", "utf8")}`);
           if (opts.failRequirements) return 1;
         }
-        if (args.includes("--upgrade")) calls.push("extras");
         o.onLine("Downloading pkg (1MiB)");
         o.onLine("Downloaded pkg");
         return 0;
       }
       calls.push(`python in ${path.basename(o.cwd)}`);
-      o.onLine("2.13.0+cu130 True");
+      o.onLine("2.12.0+cu130 True 262144.0");
       return 0;
     },
   };
@@ -121,26 +122,25 @@ describe("TrainerInstaller", () => {
       "source:skipped",
       "torch:done",
       "requirements:done",
-      "extras:done",
       "verify:done",
     ]);
     expect(calls.filter((c) => c.startsWith("download"))).toEqual([]);
     const reqs = calls.find((c) => c.startsWith("reqs ")) ?? "";
-    expect(reqs).toContain(
-      "https://github.com/huggingface/diffusers/archive/c943837899b16cbae2f619b8dd4f7bb6f07dd81a.zip",
-    );
+    expect(reqs).toContain("torch==2.12.0+cu130");
+    expect(reqs).toContain("mgds @ https://github.com/Nerogar/mgds/archive/3a6994a.zip");
     expect(reqs).not.toContain("git+");
-    expect(calls).toContain("extras");
+    expect(reqs).not.toContain("index-url");
+    expect(reqs).not.toContain("cu126");
 
     const dir = path.join(trainersRoot(runtime), installFolderName());
     expect(await fs.readFile(path.join(dir, "blombo", "constraints.txt"), "utf8")).toContain(
-      "torch==2.13.0+cu130",
+      "torch==2.12.0+cu130",
     );
     expect(await currentTrainer(runtime)).toBe(dir);
     const [listed] = await listTrainerInstalls(runtime);
     expect(listed?.info).toMatchObject({
-      version: AITK_PIN.version,
-      torch: "2.13.0+cu130",
+      commit: ONETRAINER_PIN.commit,
+      torch: "2.12.0+cu130",
       build: "cu130",
     });
 

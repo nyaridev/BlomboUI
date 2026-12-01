@@ -1,9 +1,9 @@
 /**
- * Settings → Training (ADR-0023): the LoRA trainer, ai-toolkit. BlomboUI is pinned to one
- * version (a commit) and installs it into runtime/trainers/ai-toolkit/<version>-<commit>/ with
- * a progress view, like a ComfyUI slot. Progress comes over the live bus, so it survives a
+ * Settings → Training (ADR-0024): the LoRA trainer, OneTrainer. BlomboUI is pinned to one
+ * commit and installs it into runtime/trainers/onetrainer/<short commit>/ with a progress view,
+ * like a ComfyUI slot. Progress comes over the live bus, so it survives a
  * reload. A new version installs beside the old ones; removing old ones is up to you. Also the
- * profile's Hugging Face key, which reaches the trainer as HF_TOKEN (ADR-0023 §5).
+ * profile's Hugging Face key, which reaches the trainer as HF_TOKEN (ADR-0024 §6).
  */
 import { api } from "@client/lib/api";
 import { followTopic, useLive } from "@client/lib/live";
@@ -42,16 +42,15 @@ export function TrainingPage() {
         <Field
           label="Trainer"
           layout="left"
-          hint="ai-toolkit trains the LoRAs. Blombo installs the version it was checked with, so an update to ai-toolkit can't break training."
+          hint="OneTrainer trains the LoRAs. Blombo installs the version it was checked with, so an update to OneTrainer can't break training."
         >
           {current?.info ? (
             <Panel className="p-4">
               <PropertyList
                 items={[
-                  { label: "ai-toolkit", value: current.info.version },
                   {
-                    label: "Commit",
-                    value: current.info.commit.slice(0, 7),
+                    label: "OneTrainer",
+                    value: current.info.commit.slice(0, 8),
                     copy: current.info.commit,
                   },
                   { label: "PyTorch", value: current.info.torch ?? "unknown" },
@@ -71,7 +70,7 @@ export function TrainingPage() {
               {trainer.isLoading
                 ? "Checking…"
                 : pin
-                  ? `Not installed. Install ai-toolkit ${pin.version} below to train LoRAs.`
+                  ? `Not installed. Install OneTrainer ${pin.folder} below to train LoRAs.`
                   : "Couldn't check the trainer."}
             </span>
           )}
@@ -81,12 +80,12 @@ export function TrainingPage() {
         running ||
         (install && install.state !== "idle" && install.state !== "done") ? (
           <Field
-            label="Install ai-toolkit"
+            label="Install OneTrainer"
             layout="left"
-            hint="Downloads ai-toolkit, a private Python and PyTorch for your NVIDIA GPU. Plan on about 10 GB of disk and a few minutes."
+            hint="Downloads OneTrainer, a private Python and PyTorch for your NVIDIA GPU. Plan on about 10 GB of disk and a few minutes."
           >
             <Installer
-              version={pin?.version ?? ""}
+              version={pin?.folder ?? ""}
               state={install}
               hasUnfinished={installs.some((i) => i.current && !i.info)}
             />
@@ -197,7 +196,7 @@ function Installer({
             >
               {hasUnfinished || state?.state === "error" || state?.state === "cancelled"
                 ? "Install again"
-                : `Install ai-toolkit ${version}`}
+                : `Install OneTrainer ${version}`}
             </Button>
             <span className="text-xs text-fg-3">
               Steps that already finished are skipped, so an interrupted install picks up where it
@@ -211,9 +210,9 @@ function Installer({
           state={state.state}
           title={
             running
-              ? `Installing ai-toolkit into "${state.folder}"`
+              ? `Installing OneTrainer into "${state.folder}"`
               : state.state === "done"
-                ? `ai-toolkit is installed in "${state.folder}"`
+                ? `OneTrainer is installed in "${state.folder}"`
                 : state.state === "error"
                   ? "The install stopped with a problem"
                   : "The install was stopped"

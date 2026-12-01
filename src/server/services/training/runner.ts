@@ -30,18 +30,19 @@ import type {
 import { Emitter } from "../../lib/emitter.ts";
 import { readJsonFile, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
-import {
-  AITK_PIN,
-  currentTrainer,
-  sourceDir,
-  trainingCacheEnv,
-  trainingTempDir,
-  venvPython,
-} from "./aitk.ts";
 import { buildAitkConfig, settingsProblem } from "./config.ts";
 import type { TrainingHub } from "./hub.ts";
 import type { JobRef, TrainingJobs } from "./jobs.ts";
 import { LOG_CHUNK, readLogPiece, readLogTail } from "./logfile.ts";
+import {
+  currentTrainer,
+  installFolderName,
+  ONETRAINER_PIN,
+  sourceDir,
+  trainingCacheEnv,
+  trainingTempDir,
+  venvPython,
+} from "./onetrainer.ts";
 
 const POLL_MS = 1000;
 const STOP_GRACE_MS = 60_000;
@@ -574,7 +575,7 @@ export class TrainingRunner extends Emitter<Events> {
       finishedAt: null,
       trainer: this.opts.fakeTrainer
         ? null
-        : { version: AITK_PIN.version, commit: AITK_PIN.commit },
+        : { version: installFolderName(), commit: ONETRAINER_PIN.commit },
     });
     this.activeParts = parts;
     this.progress = {

@@ -30,7 +30,7 @@ import { ComfyInstaller } from "./services/comfy/installer.ts";
 import { NodePackInstaller } from "./services/comfy/nodepacks.ts";
 import { applyPackConfigs, readPackConfigs } from "./services/comfy/packconfig.ts";
 import { OWN_SLOT } from "./services/comfy/slots.ts";
-import { StatsSampler } from "./services/comfy/stats.ts";
+import { gpuMemoryTotal, StatsSampler } from "./services/comfy/stats.ts";
 import { ComfySupervisor } from "./services/comfy/supervisor.ts";
 import { CompareService } from "./services/compare.ts";
 import { DevInfoService } from "./services/devinfo.ts";
@@ -405,6 +405,8 @@ export function createServices(config: ServerConfig): Services {
     runtimeDir: config.runtimeDir,
     root: config.root,
     fakeTrainer: config.fakeTrainer,
+    // The fake trainer needs no GPU, so dev checks may start any tier.
+    gpuMemory: config.fakeTrainer ? undefined : gpuMemoryTotal,
     claimGpu: async () => {
       // shortcut: polls once a second while a Generate run finishes; use a JobQueue event if
       // that second ever matters.

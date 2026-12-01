@@ -105,6 +105,8 @@ Read at **master `4d239422`** (2026-07-20, "Merge pull request #1625"), the comm
   | Krea 2 | `#krea2 LoRA 16GB / 24GB.json`, and the owner's runs for the character type | 16, 24 GB |
 
   **Wan 2.2 and MOSS Image are removed:** OneTrainer has neither a preset nor a model type for them.
+
+  **Start refuses a tier bigger than the GPU** (`tierFits`, the card's memory read once with `nvidia-smi` at Start): on the 16 GB RTX 5080 the 24 GB Krea 2 tier filled 14.9 GB, failed its first step with `CUBLAS_STATUS_INTERNAL_ERROR`, and the NVIDIA driver logged errors and reset (2026-12-01). The message names the tier and the card's memory and says to pick a smaller tier. When the memory can't be read, any tier may start.
 - **LoRA types** (character, style, concept) keep the trigger-word rule and the sample prompt templates. ai-toolkit's timestep bias goes. A type's tuning is only what evidence gives: Krea 2's character is the owner's recipe (10 epochs, one part at 200 samples, constant with 200 warmup, 3e-4, weight decay 0.01); the rest start from OneTrainer's preset as is.
 
 ### 5. Settings: OneTrainer's, for the models that take them

@@ -67,7 +67,7 @@ const hub = {
   },
 };
 
-function makeRunner() {
+function makeRunner(gpuMemory?: number) {
   const runner = new TrainingRunner({
     jobs,
     hub,
@@ -75,6 +75,7 @@ function makeRunner() {
     root,
     fakeTrainer: true,
     claimGpu: async () => {},
+    gpuMemory: gpuMemory === undefined ? undefined : async () => gpuMemory,
   });
   const events: TrainingJob[] = [];
   runner.on("job", (j) => events.push(j));
@@ -1140,5 +1141,23 @@ describe("training jobs", () => {
       parts: [{ name: "nothing", repeats: 1 }],
     });
     await expect(makeRunner().runner.start(ref)).rejects.toThrow(/dataset is empty/);
+  });
+
+  it("won't start a VRAM tier bigger than the GPU", async () => {
+    const ref = await jobs.create({
+      name: "big_tier",
+      preset: "krea2",
+      concept: "character",
+      tier: "24gb",
+      triggerWord: "mcstyle",
+      parts: [{ name: "nothing", repeats: 1 }],
+    });
+    await expect(makeRunner(15.9).runner.start(ref)).rejects.toMatchObject({
+      status: 409,
+      code: "tier_too_big",
+    });
+    // A card that holds it gets past the check (to the next one: no images).
+    await expect(makeRunner(23.99).runner.start(ref)).rejects.toThrow(/dataset is empty/);
+    await jobs.trash(ref);
   });
 });

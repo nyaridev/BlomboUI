@@ -27,6 +27,7 @@ import {
   TrainingJobFile,
   TrainingPreset,
   TrainingTier,
+  tierFits,
 } from "../../../shared/training.ts";
 import {
   buildOneTrainerConfig,
@@ -461,6 +462,12 @@ describe("pickTier", () => {
     expect(pickTier(tiers, 15.9)?.id).toBe("low");
     expect(pickTier(tiers, null)?.id).toBe("low");
     expect(pickTier([], 24)).toBeNull();
+    // A tier the card can't hold isn't started (the runner asks tierFits).
+    const [big, low] = tiers as [TrainingTier, TrainingTier];
+    expect(tierFits(big, 15.9)).toBe(false);
+    expect(tierFits(big, 23.99)).toBe(true);
+    expect(tierFits(low, 4)).toBe(true);
+    expect(tierFits(big, null)).toBe(true);
   });
 
   it("gives every preset's tiers, biggest first, a smallest one any GPU reaches", () => {

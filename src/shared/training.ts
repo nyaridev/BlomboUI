@@ -973,6 +973,15 @@ export const TrainingTier = z.object({
 });
 export type TrainingTier = z.infer<typeof TrainingTier>;
 
+/**
+ * Whether a GPU with `vram` GiB can run `tier` (unknown memory: assume it can). A tier past the
+ * card's memory doesn't just fail: on a 16 GB card the 24 GB Krea 2 tier ran out at its first
+ * step and the NVIDIA driver reset (2026-12-01).
+ */
+export function tierFits(tier: TrainingTier, vram: number | null): boolean {
+  return vram === null || vram >= tier.minVram;
+}
+
 /** The biggest tier a GPU with `vram` GiB reaches, else the smallest; null without tiers. */
 export function pickTier(tiers: TrainingTier[], vram: number | null): TrainingTier | null {
   const bySize = [...tiers].sort((a, b) => b.minVram - a.minVram);

@@ -4,7 +4,7 @@
  * temperature). Without nvidia-smi it falls back to ComfyUI's /system_stats, which has VRAM
  * but no temperature.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import type { GpuStats, SystemStats } from "../../../shared/comfy.ts";
 import type { ComfySystemStats } from "./client.ts";
 
@@ -43,6 +43,25 @@ export function gpuFromComfy(stats: ComfySystemStats): GpuStats | null {
     tempC: null,
     load: null,
   };
+}
+
+/**
+ * The first NVIDIA GPU's memory in GiB, read once (`nvidia-smi`), or null without one. For checks
+ * that can't wait for the header's sampler, which runs only while a window is visible.
+ */
+export function gpuMemoryTotal(): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile(
+      "nvidia-smi",
+      ["--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+      { timeout: 5000, windowsHide: true },
+      (error, stdout) => {
+        // parseFloat stops at the line break, so only the first GPU's number is read.
+        const mib = Number.parseFloat(String(stdout));
+        resolve(error || !Number.isFinite(mib) ? null : mib / MIB_PER_GIB);
+      },
+    );
+  });
 }
 
 export class StatsSampler {

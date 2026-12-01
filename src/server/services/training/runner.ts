@@ -19,11 +19,12 @@ import { closeSync, openSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type {
-  JobPart,
-  JobProgress,
-  TrainingJob,
-  TrainingJobFile,
+import {
+  type JobPart,
+  type JobProgress,
+  type TrainingJob,
+  type TrainingJobFile,
+  tierFits,
 } from "../../../shared/training.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import { readJsonFile, writeJsonAtomic } from "../../lib/fsx.ts";
@@ -112,6 +113,8 @@ export interface RunnerOptions {
   fakeTrainer?: boolean;
   /** Resolves once ComfyUI's current run is done and its VRAM is freed. */
   claimGpu: () => Promise<void>;
+  /** The GPU's memory in GiB, or null when it can't be read (then any tier may start). */
+  gpuMemory?: () => Promise<number | null>;
 }
 
 /* ── the launcher's files ─────────────────────────────────────────────────── */
@@ -338,7 +341,19 @@ export class TrainingRunner extends Emitter<Events> {
   async start(ref: JobRef, { restart = false } = {}): Promise<void> {
     if (this.holds(ref.name))
       throw new HttpError(409, `"${ref.name}" is already running or waiting.`, "busy");
-    const { baseModel } = await this.opts.jobs.notDone(ref);
+    const { baseModel, preset: presetId, tier: tierId } = await this.opts.jobs.notDone(ref);
+    const tier = tierId
+      ? (await this.opts.jobs.preset(presetId)).tiers.find((t) => t.id === tierId)
+      : undefined;
+    if (tier) {
+      const vram = (await this.opts.gpuMemory?.()) ?? null;
+      if (vram !== null && !tierFits(tier, vram))
+        throw new HttpError(
+          409,
+          `The ${tier.label} tier needs about ${tier.minVram} GB of GPU memory and this GPU has ${Math.round(vram)} GB. Pick a smaller tier on the Model card, then start again.`,
+          "tier_too_big",
+        );
+    }
     const parts = await this.opts.jobs.parts(ref.dir);
     if (!parts.some((p) => p.images > 0))
       throw new HttpError(

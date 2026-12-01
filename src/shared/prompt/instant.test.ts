@@ -26,4 +26,17 @@ describe("withTriggers", () => {
     expect(withTriggers("", ["ink"], [])).toBe("ink");
     expect(withTriggers("a cat", [], [])).toBe("a cat");
   });
+  it("leaves out words the prompt already has, keeping the others", () => {
+    expect(withTriggers("Ink Style, a cat", ["ink style"], [])).toBe("Ink Style, a cat");
+    expect(withTriggers("a cat, mono", [], ["lineart, mono"])).toBe("a cat, mono, lineart");
+    expect(withTriggers("(ink_style:1.2), a cat", ["ink style, sketch"], [])).toBe(
+      "sketch, (ink_style:1.2), a cat",
+    );
+  });
+  it("matches whole words only", () => {
+    expect(withTriggers("pink hair", ["ink"], [])).toBe("ink, pink hair");
+  });
+  it("adds a word two LoRAs share once", () => {
+    expect(withTriggers("a cat", ["ink"], ["ink, mono"])).toBe("ink, a cat, mono");
+  });
 });

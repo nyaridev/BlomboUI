@@ -28,17 +28,41 @@ export function readInstantLoras(value: unknown): InstantLora[] {
   });
 }
 
-/** The prompt with trigger words joined in front and behind, comma-separated. */
+/** Lowercase, underscores as spaces, single spaces: "Ink_Style" and "ink  style" are one word. */
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[_\s]+/g, " ")
+    .trim();
+
+/** Whether the word is in the text as a whole phrase ("ink" isn't in "pink", but is in "(ink:1.2)"). */
+function mentions(text: string, word: string): boolean {
+  const escaped = normalize(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(normalize(text));
+}
+
+/**
+ * The prompt with trigger words joined in front and behind, comma-separated. Each entry may hold
+ * several words ("lineart, mono"); a word the prompt (or an earlier trigger) already has is left
+ * out, the others still go in.
+ */
 export function withTriggers(text: string, start: string[], end: string[]): string {
-  const join = (parts: string[]) =>
+  const clean = (p: string) =>
+    p
+      .trim()
+      .replace(/^,+|,+$/g, "")
+      .trim();
+  let seen = text;
+  const missing = (parts: string[]) =>
     parts
-      .map((p) =>
-        p
-          .trim()
-          .replace(/^,+|,+$/g, "")
-          .trim(),
-      )
-      .filter(Boolean)
-      .join(", ");
-  return join([join(start), text, join(end)]);
+      .flatMap((p) => p.split(","))
+      .map(clean)
+      .filter((w) => {
+        if (!w || mentions(seen, w)) return false;
+        seen += `, ${w}`;
+        return true;
+      });
+  const front = missing(start);
+  const back = missing(end);
+  return [front.join(", "), clean(text), back.join(", ")].filter(Boolean).join(", ");
 }

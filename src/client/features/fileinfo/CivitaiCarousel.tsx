@@ -354,6 +354,7 @@ export function CivitaiCarousel({
             alt: "",
             // The carousel's small picture is already loaded: it shows until the large one is.
             preview: im.thumb,
+            video: im.play,
             ...civitaiFullSize(im),
           }))}
           index={picked}

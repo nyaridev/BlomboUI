@@ -177,6 +177,7 @@ export function CommunityImages({
             alt: "",
             // The tile's small picture is already loaded: it shows until the large one is.
             preview: im.thumb,
+            video: im.play,
             ...civitaiFullSize(im),
           }))}
           index={Math.min(viewing, items.length - 1)}
@@ -321,6 +322,11 @@ function Tile({
           className="absolute inset-0 z-10 cursor-pointer rounded-lg focus-ring"
         />
       )}
+      {img.video ? (
+        <span className="pointer-events-none absolute right-1.5 bottom-1.5 z-20 grid h-5 w-5 place-items-center rounded-xs bg-black/60 text-white transition-opacity group-hover:opacity-0">
+          <Icon name="play" size={11} />
+        </span>
+      ) : null}
       {img.meta ? (
         <span
           title="Its poster shared how it was made"

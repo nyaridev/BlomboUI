@@ -10,6 +10,7 @@ import {
   civitaiKind,
   civitaiOriginal,
   civitaiPageUrl,
+  civitaiVideoVariant,
   compactCount,
   dateRangeProblem,
   feedQuery,
@@ -32,6 +33,13 @@ describe("civitai helpers", () => {
     );
     expect(civitaiImageVariant("https://image.civitai.com/acc/uuid/1.png", 96, false)).toBe(
       "https://image.civitai.com/acc/uuid/width=96/1.png",
+    );
+  });
+
+  it("rewrites a video to a playable MP4 at a width", () => {
+    const vid = "https://image.civitai.com/acc/8205d333/original=true/144133557.mp4";
+    expect(civitaiVideoVariant(vid, 1280)).toBe(
+      "https://image.civitai.com/acc/8205d333/transcode=true,width=1280,optimized=true/144133557.mp4",
     );
   });
 

@@ -104,6 +104,14 @@ export function civitaiRoutes(civitai: CivitaiService) {
     return sendFile(file, { type, cache: IMMUTABLE });
   });
 
+  // A video someone posted, played in the viewer: served in ranges, so it can seek.
+  r.get("/video", async (c) => {
+    const url = fromBase64Url(c.req.query("u") ?? "");
+    if (!url) throw new HttpError(400, "Which video? Pass ?u=.", "no_image");
+    const { file, type } = await civitai.images.get(url, true);
+    return sendFile(file, { type, cache: IMMUTABLE, range: c.req.header("range") });
+  });
+
   r.get("/history/views", (c) => c.json(civitai.views()));
   r.delete("/history/views", (c) => {
     civitai.clearViews();

@@ -10,6 +10,9 @@
  * An image with a `preview` (a small picture already loaded, such as a thumbnail) and its size
  * shows the preview at once, in the box the large picture will have, and swaps the large one into
  * the same element once it's downloaded and decoded: no empty wait, no jump, zoom and drag kept.
+ *
+ * An image with a `video` plays it (looped, with the browser's controls, the picture as its
+ * poster) instead; it doesn't zoom, so the wheel on it steps images.
  */
 
 import { useModalFocus } from "@client/lib/hooks";
@@ -33,6 +36,8 @@ export interface ViewerImage {
   /** The large picture's size in pixels, so the preview fills the box it will have. */
   width?: number | null;
   height?: number | null;
+  /** A video to play in the picture's place. */
+  video?: string | null;
 }
 
 /** Trackpads send small pixel steps: they add up to one image per this many pixels. */
@@ -83,7 +88,7 @@ export function ImageViewer({
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const [ready, setReady] = useState<string | null>(null);
-  const progressive = Boolean(image?.preview && image.width && image.height);
+  const progressive = Boolean(image?.preview && image.width && image.height && !image.video);
 
   // The stage's size, for the preview's box: read before the first paint, then on resize.
   useLayoutEffect(() => {
@@ -161,21 +166,38 @@ export function ImageViewer({
         }}
         onKeyDown={() => undefined}
       >
-        <img
-          ref={imgRef}
-          src={progressive && ready !== image.src ? image.preview : image.src}
-          alt={image.alt}
-          draggable={false}
-          onMouseDown={(e) => {
-            // Keep the browser's autoscroll from starting on a middle click.
-            if (e.button === 1) e.preventDefault();
-          }}
-          onAuxClick={middle}
-          {...handlers}
-          className="max-h-full max-w-full touch-none object-contain select-none"
-          // The large picture's box, so the preview fills it and the swap doesn't move.
-          style={{ ...(progressive ? boxFor(image, stage) : null), ...style }}
-        />
+        {image.video ? (
+          // biome-ignore lint/a11y/useMediaCaption: posted videos have no captions
+          <video
+            key={image.video}
+            src={image.video}
+            poster={image.preview ?? image.src}
+            aria-label={image.alt}
+            controls
+            autoPlay
+            loop
+            playsInline
+            onAuxClick={middle}
+            className="max-h-full max-w-full object-contain"
+            style={image.width && image.height ? boxFor(image, stage) : undefined}
+          />
+        ) : (
+          <img
+            ref={imgRef}
+            src={progressive && ready !== image.src ? image.preview : image.src}
+            alt={image.alt}
+            draggable={false}
+            onMouseDown={(e) => {
+              // Keep the browser's autoscroll from starting on a middle click.
+              if (e.button === 1) e.preventDefault();
+            }}
+            onAuxClick={middle}
+            {...handlers}
+            className="max-h-full max-w-full touch-none object-contain select-none"
+            // The large picture's box, so the preview fills it and the swap doesn't move.
+            style={{ ...(progressive ? boxFor(image, stage) : null), ...style }}
+          />
+        )}
       </div>
       {many ? (
         <>

@@ -2,22 +2,26 @@
  * The image proxy behind every Civitai picture Blombo shows: the client asks
  * /api/civitai/image?u=<url>, the server fetches the image once from Civitai's CDN, keeps it in
  * runtime/cache/civitai/images/ and serves it with immutable caching. Only Civitai's image hosts
- * may be fetched (checked at every redirect), only real image types are kept (a video or a page
- * is refused) and a few downloads run at a time.
+ * may be fetched (checked at every redirect), only real image types are kept (a page is refused)
+ * and a few downloads run at a time. Videos people posted come the same way, asked for as videos
+ * (`get(url, true)`: only MP4 or WebM kept), so the viewer can play them.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { exists, writeFileAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
-import { fetchFollow, RemoteError, readLimited, sniffImage } from "../../lib/remote.ts";
+import { fetchFollow, RemoteError, readLimited, sniffImage, sniffVideo } from "../../lib/remote.ts";
 
 const PARALLEL = 6;
 const MAX_BYTES = 20 * 1024 * 1024;
+/** A posted video at the viewer's size; Civitai's transcodes are a few MB. */
+const MAX_VIDEO = 100 * 1024 * 1024;
 /** An original file added to the gallery (big PNGs). */
 const MAX_ORIGINAL = 80 * 1024 * 1024;
 const MISS_MS = 5 * 60_000;
 const TIMEOUT_MS = 30_000;
+const VIDEO_TIMEOUT_MS = 120_000;
 
 /** Civitai's image hosts, on either site (and a fixed origin, for the fake one in checks). */
 export function imageHostAllowed(url: URL, civitaiOrigin: string): boolean {
@@ -58,13 +62,13 @@ export class ImageProxy {
     return path.join(this.dir, key.slice(0, 2), `${key}.img`);
   }
 
-  /** The cached file for an image URL (fetched on first use) and its type. */
-  async get(url: string): Promise<{ file: string; type: string }> {
+  /** The cached file for an image (or with `video`, a video) URL, fetched on first use, and its type. */
+  async get(url: string, video = false): Promise<{ file: string; type: string }> {
     if (!this.allowed(url)) throw new HttpError(400, "That image isn't from Civitai.", "bad_image");
     const file = this.fileFor(url);
     const pending = this.inflight.get(file);
     if (pending) return pending;
-    const job = this.load(url, file).finally(() => this.inflight.delete(file));
+    const job = this.load(url, file, video).finally(() => this.inflight.delete(file));
     this.inflight.set(file, job);
     return job;
   }
@@ -104,7 +108,12 @@ export class ImageProxy {
     return new Uint8Array(await fs.readFile((await this.get(url)).file));
   }
 
-  private async load(url: string, file: string): Promise<{ file: string; type: string }> {
+  private async load(
+    url: string,
+    file: string,
+    video: boolean,
+  ): Promise<{ file: string; type: string }> {
+    const sniff = video ? sniffVideo : sniffImage;
     if (await exists(file)) {
       const head = new Uint8Array(16);
       const handle = await fs.open(file, "r");
@@ -113,7 +122,7 @@ export class ImageProxy {
       } finally {
         await handle.close();
       }
-      const type = sniffImage(head);
+      const type = sniff(head);
       if (type) return { file, type };
     }
     const missed = this.misses.get(url);
@@ -124,8 +133,10 @@ export class ImageProxy {
     try {
       const res = await fetchFollow(url, {
         allow: (u) => imageHostAllowed(u, this.civitaiOrigin),
-        headers: { accept: "image/avif,image/webp,image/*;q=0.8" },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: {
+          accept: video ? "video/mp4,video/*;q=0.8" : "image/avif,image/webp,image/*;q=0.8",
+        },
+        signal: AbortSignal.timeout(video ? VIDEO_TIMEOUT_MS : TIMEOUT_MS),
         fetch: this.doFetch,
       });
       if (!res.ok) {
@@ -133,8 +144,8 @@ export class ImageProxy {
         this.misses.set(url, Date.now());
         throw new HttpError(404, "That image isn't available.", "no_image");
       }
-      const data = await readLimited(res, MAX_BYTES);
-      const type = sniffImage(data);
+      const data = await readLimited(res, video ? MAX_VIDEO : MAX_BYTES);
+      const type = sniff(data);
       if (!type) {
         this.misses.set(url, Date.now());
         throw new HttpError(415, "That isn't an image Blombo shows.", "not_image");

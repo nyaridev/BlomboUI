@@ -222,8 +222,10 @@ export const CivitaiImage = z.object({
   width: z.number().nullable(),
   height: z.number().nullable(),
   nsfw: z.boolean(),
-  /** A video on Civitai; Blombo shows its first frame. */
+  /** A video on Civitai: `thumb` and `full` are its first frame, `play` the video. */
   video: z.boolean(),
+  /** A video's file to play (an MP4 at the large size, through the proxy). */
+  play: z.string().nullable().default(null),
   /** Who posted it, when Civitai says (images saved before this have none). */
   by: z.string().nullable().default(null),
   meta: CivitaiImageMeta.nullable().default(null),
@@ -605,6 +607,18 @@ export function civitaiFullSize(img: { width: number | null; height: number | nu
 /** Blombo's image proxy URL for an (allowed) remote image. */
 export function proxiedImage(url: string): string {
   return `/api/civitai/image?u=${base64Url(url)}`;
+}
+
+/** A Civitai video's proxied address, played in the viewer. */
+export function proxiedVideo(url: string): string {
+  return `/api/civitai/video?u=${base64Url(url)}`;
+}
+
+/** A Civitai video as a playable MP4 at a width (its first frame is `civitaiImageVariant`'s). */
+export function civitaiVideoVariant(url: string, width: number): string {
+  return civitaiImageVariant(url, width, true)
+    .replace("anim=false,", "")
+    .replace(/\.jpeg$/, ".mp4");
 }
 
 export function base64Url(text: string): string {

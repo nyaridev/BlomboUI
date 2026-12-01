@@ -13,9 +13,11 @@ import {
   civitaiImageKey,
   civitaiImageVariant,
   civitaiKind,
+  civitaiVideoVariant,
   type LocalMark,
   NSFW_LEVEL,
   proxiedImage,
+  proxiedVideo,
 } from "../../../shared/civitai.ts";
 import type { LookupInfo } from "../../../shared/models.ts";
 import { blocksToText, htmlToBlocks, type RichBlock } from "../../../shared/richtext.ts";
@@ -93,6 +95,7 @@ export function image(
     height: typeof img.height === "number" ? img.height : null,
     nsfw: isNsfwImage(img),
     video,
+    play: video ? proxiedVideo(civitaiVideoVariant(img.url, FULL_WIDTH)) : null,
     by: str(img.username),
     meta: imageMeta(img.meta),
     key: civitaiImageKey(img.url),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromBase64Url } from "../../../shared/civitai.ts";
-import { card, description, type NormalizeContext } from "./normalize.ts";
+import { card, description, image, type NormalizeContext } from "./normalize.ts";
 
 const ctx: NormalizeContext = {
   allowed: () => true,
@@ -28,6 +28,23 @@ describe("card", () => {
     const thumb = new URL(ill.image?.thumb ?? "", "http://x").searchParams.get("u") ?? "";
     expect(fromBase64Url(thumb)).toContain("/ill.jpeg");
     expect(card(model, ctx, ["Pony"])).toMatchObject({ versionId: 30 });
+  });
+});
+
+describe("image", () => {
+  it("gives a video a file to play, and a picture none", () => {
+    const u = (proxied: string | null | undefined) =>
+      fromBase64Url(new URL(proxied ?? "", "http://x").searchParams.get("u") ?? "");
+    const vid = image(
+      { url: "https://image.civitai.com/a/k/original=true/v.mp4", type: "video" },
+      ctx,
+    );
+    expect(vid?.play).toMatch(/^\/api\/civitai\/video\?u=/);
+    expect(u(vid?.play)).toBe(
+      "https://image.civitai.com/a/k/transcode=true,width=1280,optimized=true/v.mp4",
+    );
+    expect(u(vid?.full)).toMatch(/anim=false.*\.jpeg$/);
+    expect(image(img("pic"), ctx)?.play).toBeNull();
   });
 });
 

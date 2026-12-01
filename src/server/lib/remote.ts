@@ -75,6 +75,14 @@ export async function readLimited(res: Response, max: number): Promise<Uint8Arra
   return out;
 }
 
+/** Video type from the first bytes (MP4, WebM), or null. */
+export function sniffVideo(b: Uint8Array): string | null {
+  if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70)
+    return sniffImage(b) ? null : "video/mp4";
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "video/webm";
+  return null;
+}
+
 /** Image type from the first bytes, or null when it isn't an image we serve. */
 export function sniffImage(bytes: Uint8Array): string | null {
   const b = bytes;

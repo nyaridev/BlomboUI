@@ -150,6 +150,7 @@ export function TrainingView() {
           onChange={setMode}
           label="Training views"
           full
+          className="shrink-0"
         />
         {mode === "datasets" ? (
           <DatasetList
@@ -159,7 +160,13 @@ export function TrainingView() {
           />
         ) : (
           <>
-            <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
+            {/* Fixed rows don't shrink: only the list below scrolls. */}
+            <Button
+              variant="primary"
+              icon="plus"
+              className="shrink-0"
+              onClick={() => setCreating(true)}
+            >
               New job
             </Button>
             <JobList

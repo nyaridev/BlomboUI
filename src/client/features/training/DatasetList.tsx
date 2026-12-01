@@ -239,7 +239,7 @@ export function DatasetList({
 
   return (
     <>
-      <div className="flex gap-2">
+      <div className="flex shrink-0 gap-2">
         <Button variant="primary" icon="plus" className="flex-1" onClick={() => setCreating(true)}>
           New dataset
         </Button>
@@ -260,6 +260,7 @@ export function DatasetList({
           onClear={() => setQuery("")}
           placeholder="Search datasets"
           aria-label="Search datasets"
+          className="shrink-0"
         />
       ) : null}
       {/* Room around the rows, so a dragged row's outline isn't cut off by the scrolling. */}

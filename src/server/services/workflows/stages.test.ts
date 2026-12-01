@@ -1382,7 +1382,7 @@ describe("controlnet", () => {
   });
 });
 
-describe("newer image models (Z-Image, MOSS-Image, Krea 2)", () => {
+describe("newer image models (Z-Image, MOSS-Image, Krea 2, Anima)", () => {
   const unit = {
     id: "pose",
     name: "Pose",
@@ -1397,6 +1397,8 @@ describe("newer image models (Z-Image, MOSS-Image, Krea 2)", () => {
     "moss-image",
     "krea2-turbo",
     "chroma",
+    "anima",
+    "anima-turbo",
     "noobai",
     "pony",
   ])

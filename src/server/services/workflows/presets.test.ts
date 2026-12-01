@@ -53,6 +53,8 @@ describe("built-in presets", async () => {
       "moss-image": "image",
       "krea2-turbo": "image",
       chroma: "image",
+      anima: "image",
+      "anima-turbo": "image",
       noobai: "image",
       pony: "image",
       ltx25: "video",

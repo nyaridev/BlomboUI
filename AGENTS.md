@@ -156,7 +156,7 @@ src/
 src-tauri/        Desktop shell: native window on --url, capability for localhost IPC; app-icon.svg is
                   the icon source (node tools/make-icons.ts)
 assets/brand/     README banners (light, dark) with the drawn wordmark
-presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turbo, zimage, moss-image, krea2-turbo,
+presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turbo, zimage, moss-image, krea2-turbo, anima, anima-turbo,
                   chroma; video: ltx25, wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
                   scail2-replace, minimax-h3-swap; batch: remove-background,
                   upscale, caption, dataset-prep: WD14 tags, or Qwen3-VL or JoyCaption GGUF captions) · stages/ (hires, adetailer, controlnet ×

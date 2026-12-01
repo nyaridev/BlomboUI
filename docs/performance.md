@@ -90,3 +90,37 @@ installed in the slot, so it wasn't measured.
 
 To repeat it: switch the backend in Settings → ComfyUI (it restarts ComfyUI), run the same
 workflow twice with a fixed seed, and compare the second run's segment times under the image.
+
+## LoRA training, Krea 2 (OneTrainer)
+
+Measured 2026-12-01 through BlomboUI (the Dev profile, Start in the Training tab) on an RTX 5080
+(16 GB), 93.6 GB RAM, OneTrainer 4d239422 (ADR-0024): Krea 2 from `krea/Krea-2-Raw`, LoRA rank 16
+alpha 1, batch 2, 512 px, `jenna_ortega_wednesday` (35 images) at 200 samples an epoch. The 16 GB
+tier is OneTrainer's `#krea2 LoRA 16GB.json`: transformer `INT_W8A8` with 30% offloaded, text
+encoder `FLOAT_8`, compile on, CUDNN attention. The owner's recipe is that preset with its own
+epochs, samples and weight decay, so the 16 GB preset and the recipe train at the same speed.
+Step times come from the TensorBoard events' wall times (`loss/train_step`), VRAM and memory from
+`nvidia-smi` and Windows' GPU counters once a second.
+
+| Run | Seconds a step (settled) | Start → first step | VRAM in use / peak | Save | Sample | Whole run |
+|---|---|---|---|---|---|---|
+| ai-toolkit 0.13.43, Under 24 GB tier (ADR-0023) | 5.65; 5.07 with cached captions; 3.75 at best | | | | | |
+| The owner's own OneTrainer install (same recipe) | about 1.5, saves included (99 steps every 147 s) | | | | | |
+| **BlomboUI, 16 GB tier / recipe, 10 epochs** | **1.04** median; 1.26 on average with saves and one sample | 117 s: 57 s starting and loading the model, 19 s caching, 30 s compiling the first step | 14.9 / 15.8 GB | 15–18 s an epoch | 62 s (one 1024 × 1024 picture, 28 steps) | **23.3 min** for 982 steps |
+| BlomboUI, same, Roblox Studio and another WebView app using the GPU | 1.73 median | 120 s | 15.1 / 15.8 GB | 18 s | | |
+| BlomboUI, 24 GB tier (no offload) on this 16 GB card | Doesn't fit: 14.9 GB, then a CUDA error at the first step and an NVIDIA driver reset. Start now refuses a tier bigger than the GPU | | | | | |
+
+VRAM includes about 1.2 GB the desktop used before the run. The trainer keeps about 5 GB in shared
+GPU memory throughout: the offloaded 30% of the transformer in pinned system memory, by design, at
+full speed. Its committed memory is about 46 GB from loading on and stays flat (Task Manager's
+Memory column shows the working set, about 26 GB). Sample now doesn't slow training: the steps
+after it ran at 1.015 s against 1.026 s before.
+
+Once, before a reboot, the same run slowed to 15–56 s a step, a fresh process too: the trainer got
+less real VRAM (12.7 GB) and its shared GPU memory kept growing, the GPU busy at low power, which
+is Windows paging GPU memory. Two orphaned Python workers from the day before were still alive and
+commit stood at 127 of 143 GB. After a reboot it never happened again. If training is suddenly
+many times slower, restart the PC before anything else.
+
+To repeat: make a Krea 2 job on the 16 GB tier with `jenna_ortega_wednesday` at 200 samples, Start,
+and read the step times from `output/tensorboard/*` (skip the first 20 steps: torch.compile).

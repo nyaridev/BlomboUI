@@ -1,6 +1,6 @@
 # ADR-0024: LoRA training with OneTrainer
 
-**Status:** Accepted (building: O1 and O2 done, O3 next)
+**Status:** Accepted (building: O1 to O3 done, O4 next)
 **Date:** 2026-12-01
 **Deciders:** nyaridev
 **Supersedes:** ADR-0023's choice of trainer (§1, §2, §4 and the ai-toolkit parts of §5 and §6). Its data model (training folders, jobs, datasets, the Training tab) stays, reshaped for OneTrainer.

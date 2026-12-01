@@ -263,8 +263,14 @@ export function renamedFile(planned: string, name: string): string {
   return stem ? `${stem}${ext}` : planned;
 }
 
-/** The first folder of a kind ("loras" for LoRAs, "diffusion_models" not "unet"). */
-export function kindFolder(kind: ModelKind): string {
+/**
+ * The first folder of a kind ("loras" for LoRAs, "diffusion_models" not "unet"). Detectors go
+ * where ComfyUI's detector list reads them: ultralytics/segm for a "-seg" file (Ultralytics'
+ * naming), else ultralytics/bbox.
+ */
+export function kindFolder(kind: ModelKind, fileName = ""): string {
+  if (kind === "ultralytics")
+    return /[-_]seg(m|ment)?\b/i.test(fileName) ? "ultralytics/segm" : "ultralytics/bbox";
   return MODEL_FOLDERS[kind][0] ?? kind;
 }
 

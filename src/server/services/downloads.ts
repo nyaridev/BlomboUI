@@ -365,7 +365,7 @@ export class DownloadQueue {
       ? null
       : "This profile has no models folder yet. Choose one in Settings → Folders.";
     if (body.source === "url") {
-      const kf = body.kind ? kindFolder(body.kind) : "";
+      const kf = body.kind ? kindFolder(body.kind, body.file) : "";
       const training = body.training ? (this.deps.training?.root ?? null) : null;
       const rel = body.training ?? `${kf}/${body.file}`;
       const into = body.training ? training : root;
@@ -489,7 +489,7 @@ export class DownloadQueue {
     const prefix = await this.authorPrefix(profileId, input.creator, settings, remember);
     const planned = planFileName(input, settings.naming, prefix);
     const file = body.name ? renamedFile(planned, body.name) : planned;
-    const kf = kind ? kindFolder(kind) : "";
+    const kf = kind ? kindFolder(kind, f.name) : "";
     const rel = [kf, folder, file].filter(Boolean).join("/");
     const abs = root && kind ? resolveInside(root, rel) : null;
     const sha256 = f.hashes?.SHA256?.toUpperCase() ?? null;

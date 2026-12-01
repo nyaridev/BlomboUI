@@ -68,6 +68,10 @@ describe("download destinations", () => {
     expect(categoryOf(["anime"])).toBeNull();
     expect(kindFolder("diffusion_models")).toBe("diffusion_models");
     expect(kindFolder("text_encoders")).toBe("text_encoders");
+    // Detectors only show in ComfyUI from bbox/ and segm/.
+    expect(kindFolder("ultralytics", "vagina-v4.2.pt.zip")).toBe("ultralytics/bbox");
+    expect(kindFolder("ultralytics", "person_yolov8m-seg.pt")).toBe("ultralytics/segm");
+    expect(kindFolder("ultralytics")).toBe("ultralytics/bbox");
   });
 
   it("parses catalog sizes", () => {

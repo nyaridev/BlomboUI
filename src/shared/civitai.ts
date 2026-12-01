@@ -74,7 +74,7 @@ const FILE_KINDS: Partial<Record<string, ModelKind>> = {
  * checkpoint files too, and lists only diffusion_models/.
  * shortcut: a hand-kept list of Civitai's names; add a base model when its workflow loads that way.
  */
-const DIFFUSION_BASES = /^(flux|krea|chroma|wan|qwen|moss)\b|^zimage|^minimax h3|^ltxv 2\.5/i;
+const DIFFUSION_BASES = /^(flux|krea|chroma|wan|qwen|moss|anima)\b|^zimage|^minimax h3|^ltxv 2\.5/i;
 
 /**
  * The models folder a Civitai type downloads into, or null when Blombo can't place it. The

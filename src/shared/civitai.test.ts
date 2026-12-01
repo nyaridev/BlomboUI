@@ -59,7 +59,13 @@ describe("civitai helpers", () => {
     expect(civitaiKind("Checkpoint", "Diffusion Model")).toBe("diffusion_models");
     expect(civitaiKind("Checkpoint", "VAE")).toBe("vae");
     // An all-in-one checkpoint of a base model that loads as a diffusion model goes there too.
-    for (const base of ["Krea 2 Turbo", "Flux.1 D", "ZImageTurbo", "Wan Video 2.2 TI2V-5B"])
+    for (const base of [
+      "Krea 2 Turbo",
+      "Flux.1 D",
+      "ZImageTurbo",
+      "Wan Video 2.2 TI2V-5B",
+      "Anima",
+    ])
       expect(civitaiKind("Checkpoint", "Model", base)).toBe("diffusion_models");
     for (const base of ["SDXL 1.0", "Illustrious", "LTXV 2.3", "Other", null])
       expect(civitaiKind("Checkpoint", "Model", base)).toBe("checkpoints");

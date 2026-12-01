@@ -20,7 +20,21 @@
     "kind": "diffusion_models",
     "model": "transformer.model_name"
   },
-  "parts": [],
+  "parts": [
+    {
+      "to": "hub",
+      "label": "Z-Image",
+      "repo": "Tongyi-MAI/Z-Image",
+      "include": [
+        "model_index.json",
+        "scheduler/",
+        "tokenizer/",
+        "text_encoder/",
+        "vae/",
+        "transformer/"
+      ]
+    }
+  ],
   "sample": {
     "width": 1024,
     "height": 1024,

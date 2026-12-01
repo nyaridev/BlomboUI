@@ -195,14 +195,14 @@ describe("buildOneTrainerConfig", () => {
         base: { model: file, textEncoder: null, vae: null },
       }).base_model_name,
     ).toBe(file);
-    const krea = preset("krea2");
-    const transformer = "C:/path/to/models/diffusion_models/krea.safetensors";
+    const zimage = preset("zimage");
+    const transformer = "C:/path/to/models/diffusion_models/z_image.safetensors";
     const config = build(
-      krea,
-      jobOf(krea, concept("style"), null, {}, { kind: "local", path: transformer }),
+      zimage,
+      jobOf(zimage, concept("style"), null, {}, { kind: "local", path: transformer }),
       { base: { model: transformer, textEncoder: null, vae: null } },
     );
-    expect(config.base_model_name).toBe("krea/Krea-2-Raw");
+    expect(config.base_model_name).toBe("Tongyi-MAI/Z-Image");
     expect(configValue(config, "transformer.model_name")).toBe(transformer);
   });
 
@@ -542,5 +542,72 @@ describe("mergeConfig", () => {
       a: { b: 1, c: [3] },
       d: null,
     });
+  });
+});
+
+describe("the Krea 2 recipe", () => {
+  // The owner's own OneTrainer run at the pin (Krea 2, rank 16, alpha 1, AdamW, INT_W8A8 with
+  // offload 0.3; fixtures/krea2-recipe.json, paths left out): a character job on the 16 GB tier,
+  // laid over OneTrainer's defaults, is that config but for how BlomboUI runs it.
+  const recipe = JSON.parse(
+    fs.readFileSync(new URL("./fixtures/krea2-recipe.json", import.meta.url), "utf8"),
+  ) as { train: Json; concept: Json };
+
+  /** Every key path where `a` and `b` differ. */
+  function differences(a: Json, b: Json, at = ""): string[] {
+    const out: string[] = [];
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const where = at ? `${at}.${k}` : k;
+      const x = a[k];
+      const y = b[k];
+      if (x && y && typeof x === "object" && typeof y === "object" && !Array.isArray(x))
+        out.push(...differences(x as Json, y as Json, where));
+      else if (JSON.stringify(x) !== JSON.stringify(y)) out.push(where);
+    }
+    return out;
+  }
+
+  it("builds the owner's config, apart from BlomboUI's backups, samples and paths", () => {
+    const krea = preset("krea2");
+    const tier = krea.tiers.find((t) => t.id === "16gb") ?? null;
+    const config = build(krea, jobOf(krea, concept("character"), tier, { samples: [] }));
+    const { concepts: built, ...rest } = mergeConfig(defaults.train, config) as Json & {
+      concepts: Json[];
+    };
+    const ignored = new Set([
+      // Paths and names.
+      "workspace_dir",
+      "cache_dir",
+      "output_model_destination",
+      "save_filename_prefix",
+      "concept_file_name",
+      "sample_definition_file_name",
+      "debug_dir",
+      "samples",
+      // Parts of OneTrainer's UI and cloud runs BlomboUI doesn't use.
+      "secrets",
+      "cloud",
+      "embedding",
+      "additional_embeddings",
+      "optimizer_defaults",
+    ]);
+    const train = Object.fromEntries(Object.entries(rest).filter(([k]) => !ignored.has(k)));
+    expect(differences(train, recipe.train).sort()).toEqual([
+      "continue_last_backup", // Continue training picks up the newest backup
+      "rolling_backup", // backups kept: 3
+      "sample_after", // no samples: the unit is NEVER either way
+      "samples_to_tensorboard",
+      "tensorboard", // OneTrainer's TensorBoard server; the event files are written either way
+    ]);
+    const part = mergeConfig(defaults.concept, built[0] ?? {});
+    const sameKeys = Object.fromEntries(Object.keys(recipe.concept).map((k) => [k, part[k]]));
+    expect(differences(sameKeys, recipe.concept).sort()).toEqual([
+      "balancing", // the dataset's own setting (200 samples in the owner's run)
+      "balancing_strategy",
+      // On in the owner's run at strength 0, which changes nothing.
+      "image.enable_random_brightness",
+      "image.enable_random_contrast",
+      "image.enable_random_saturation",
+    ]);
   });
 });

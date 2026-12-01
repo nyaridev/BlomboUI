@@ -24,7 +24,16 @@
     "kind": "checkpoints",
     "model": "base_model_name"
   },
-  "parts": [],
+  "parts": [
+    {
+      "to": "models",
+      "role": "model",
+      "label": "SDXL 1.0 base checkpoint",
+      "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+      "file": "sd_xl_base_1.0.safetensors",
+      "kind": "checkpoints"
+    }
+  ],
   "source": "SDXL/#sdxl 1.0 LoRA.json",
   "sample": {
     "width": 1024,

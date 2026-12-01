@@ -911,6 +911,15 @@ export class TrainingJobs {
     return typeof status?.step === "number" ? status.step : null;
   }
 
+  /** Whether the job's runs left weights: the final LoRA, a save or a backup (what Continue loads). */
+  async hasWeights(ref: Pick<JobRef, "dir" | "name">): Promise<boolean> {
+    const out = path.join(ref.dir, "output");
+    if (await exists(path.join(out, finalLora(ref.name)))) return true;
+    for (const sub of ["save", "backup"])
+      if ((await fs.readdir(path.join(out, sub)).catch(() => [])).length) return true;
+    return false;
+  }
+
   /** Every LoRA the job saved (output/save/ and the final one), and which are saved. */
   async results(ref: JobRef): Promise<TrainingResults> {
     const loras = await this.lorasFolder(ref);

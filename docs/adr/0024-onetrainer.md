@@ -39,7 +39,7 @@ Read at **master `4d239422`** (2026-07-20, "Merge pull request #1625"), the comm
 - **Concepts** (`ConceptConfig`) are OneTrainer's dataset settings: path, `balancing` with `REPEATS` or `SAMPLES`, `loss_weight`, `type` (`STANDARD`, `VALIDATION`, `PRIOR_PREDICTION`), variations, image augmentation (crop jitter; random or fixed flip, rotation, brightness, contrast, saturation, hue; resolution override) and text augmentation (tag shuffling, delimiter, kept tags, tag dropout with its modes, special tags and regex, random capitalization, lowercase). Captions: `prompt_source` `sample` (the image's `.txt`, one line picked at random), `concept` (one file) or `filename`.
 - **Layer filters:** `layer_filter` (comma-separated names, or regexes with `layer_filter_regex`) and `layer_filter_preset`.
 - **Model types** (`ModelType`): SD 1.5 (and inpainting), SD 2.x, SD 3 / 3.5, SDXL (and inpainting), Würstchen 2, Stable Cascade, PixArt Alpha / Sigma, FLUX.1 dev / fill, FLUX.2, Sana, Hunyuan Video, HiDream, Chroma, Qwen, Anima, Krea 2, Z-Image, Ernie, Ideogram 4. **No Wan 2.2 and no MOSS Image.** FLUX.2 covers Dev and Klein (the loader tells them apart by the transformer's head count).
-- **Base models:** `base_model_name` is a Hugging Face repo in diffusers layout or a local one; some loaders take single files per part (`transformer.model_name`, `vae.model_name`). Krea 2's loader reads tokenizer, scheduler and text encoder from the repo, and takes a single transformer file (`from_single_file` with the repo as config) and a VAE path.
+- **Base models:** `base_model_name` is a Hugging Face repo in diffusers layout or a local one; some loaders take single files per part (`transformer.model_name`, `vae.model_name`). Krea 2's loader reads tokenizer, scheduler and text encoder from the repo, and its code offers a single transformer file (`from_single_file` with the repo as config) and a VAE path. **At the pin that single-file path fails:** the pinned diffusers' `Krea2Transformer2DModel` has no `from_single_file` (a real start, 2026-12-01: `AttributeError` in `Krea2ModelLoader.__load_diffusers`); Chroma's, FLUX.2's and Z-Image's transformers and SD's UNet have it. The owner's runs all load the whole repo.
 - **Install** (`requirements*.txt`): Python 3.10–3.13 (the owner's venv is 3.13.6); torch 2.12.0 and torchvision 0.27.0, cu130 (`requirements-cuda.txt`) or cu126 (`requirements-cuda-legacy.txt`); triton-windows 3.7.0.post26; bitsandbytes 0.49.1; three git requirements as `-e git+…@<short sha>#egg=`: diffusers `1ffa423`, mgds `3a6994a`, Muon `f90a42b`.
 - **Speed settings in the owner's runs:** `compile: true` and `attention_mechanism: CUDNN` (the Krea 2 16 GB preset sets both), `train_dtype` and `output_dtype` bfloat16.
 
@@ -117,8 +117,9 @@ Read at **master `4d239422`** (2026-07-20, "Merge pull request #1625"), the comm
 ### 6. Base models
 
 - Hugging Face repos with the profile's key (`HF_TOKEN` in the environment, never `secrets.json`), the access check before a start as today.
-- A local file, with its own text encoder or VAE file only where that model's OneTrainer loader takes one (read per loader in O4). Krea 2: the transformer as a single file (the trainer cache's `krea-2-raw.safetensors` works) and a VAE; its tokenizer and text encoder always come from the repo.
-- **Get base model** lists the parts each loader reads, from the loaders' code.
+- A local file, with its own text encoder or VAE file only where that model's OneTrainer loader takes one (read per loader in O4). **Krea 2 takes no local file at the pin** (above): it trains from `krea/Krea-2-Raw` only, and ai-toolkit's `krea-2-raw.safetensors` in the trainer cache is no longer used.
+- **Get base model** lists what a job reads: SD 1.5 and SDXL a checkpoint (into the trainer's models folder; the repo's small configs come at the start); Krea 2, Chroma, FLUX.2 klein and Z-Image their repo's diffusers folders (`model_index.json`, `scheduler/`, `tokenizer/`, `text_encoder/`, `vae/`, `transformer/`) into the trainer's Hugging Face cache, through the download queue, so a first start doesn't sit on a hidden download of tens of GB. A local transformer file for Chroma, FLUX.2 or Z-Image reads the rest from the same files.
+- **A run that ends before it writes weights** (no save, backup or final LoRA: a model that won't load) leaves the job as never started (`startedAt` cleared), so its model and LoRA shape can still change; its log keeps the error.
 
 ### 7. No migration
 
@@ -144,7 +145,7 @@ Read at **master `4d239422`** (2026-07-20, "Merge pull request #1625"), the comm
 
 - AGENTS.md: golden rule 1, the commands (`--fake-trainer`), the architecture map (`services/training/`, `src/trainer/`), "Portable, no installer" (OneTrainer into `runtime/trainers/`).
 - ADR-0023 is marked superseded where it names ai-toolkit; its data model stands.
-- Disk: one more torch stack (several GB); OneTrainer reads Krea 2's text encoder from `krea/Krea-2-Raw`, a new download into the Hugging Face cache.
+- Disk: one more torch stack (several GB); Krea 2 trains from the whole `krea/Krea-2-Raw` repo (35.7 GB: transformer, text encoder, VAE), a new download into the trainer's Hugging Face cache; ai-toolkit's single `krea-2-raw.safetensors` (26 GB) can go.
 - What can go once O5 lands: `runtime/trainers/ai-toolkit/` (4.2 GB) and the ai-toolkit-only repos in `runtime/cache/training/huggingface/` (Qwen3-VL 4B, Qwen-Image VAE, the safety checker). The owner removes them; BlomboUI deletes nothing.
 - Not covered: fine-tunes, embeddings, video models, validation, masked training, multi-GPU, the cloud trainer.
 

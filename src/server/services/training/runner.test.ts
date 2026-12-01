@@ -277,11 +277,11 @@ describe("training jobs", () => {
   });
 
   it("trains a model's own file with its repo, and names a file that went missing", async () => {
-    const id = "diffusion_models/krea.safetensors";
+    const id = "diffusion_models/z_image.safetensors";
     const file = path.join(modelsDir, id);
     await write(file, "fake");
-    const ref = await jobs.create({ name: "files_v1", preset: "krea2", concept: "style" });
-    const same = { preset: "krea2", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
+    const ref = await jobs.create({ name: "files_v1", preset: "zimage", concept: "style" });
+    const same = { preset: "zimage", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
     // OneTrainer takes no text encoder file for it: a pick is left out.
     await jobs.setModel(ref, {
       ...same,
@@ -295,7 +295,7 @@ describe("training jobs", () => {
     expect(await jobs.missingBase(job)).toEqual(["model"]);
     await fs.rename(`${file}.moved`, file);
     // A repo is never missing.
-    await jobs.setModel(ref, { ...same, baseModel: { kind: "hf", repo: "krea/Krea-2-Raw" } });
+    await jobs.setModel(ref, { ...same, baseModel: { kind: "hf", repo: "Tongyi-MAI/Z-Image" } });
     expect(await jobs.missingBase(await jobs.read(ref.dir))).toEqual([]);
     await jobs.trash(ref);
   });
@@ -1115,6 +1115,20 @@ describe("training jobs", () => {
     expect(done.job.error).toBeNull();
     const config = JSON.parse(await fs.readFile(path.join(ref.dir, "logs", "config.json"), "utf8"));
     expect(config.lora_model_name).toBe("");
+  });
+
+  it("leaves a run that failed before writing weights as not started, so its model can change", async () => {
+    const ref = await newJob("no_weights", 1);
+    // Bigger than the dataset: the trainer stops before its first step.
+    await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, batchSize: 64 });
+    const run = makeRunner();
+    await run.runner.start(ref);
+    const failed = await run.until(ref.name, (j) => j.job.status === "error");
+    expect(failed.job.startedAt).toBeNull();
+    const job = await jobs.read(ref.dir);
+    await jobs.setModel(ref, { preset: job.preset, tier: job.tier, concept: job.concept });
+    await jobs.setSettings(ref, { ...(await jobs.read(ref.dir)).settings, rank: 8, batchSize: 1 });
+    expect((await jobs.read(ref.dir)).settings.rank).toBe(8);
   });
 
   it("won't start without images", async () => {

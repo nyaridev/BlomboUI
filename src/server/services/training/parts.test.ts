@@ -68,16 +68,21 @@ describe("Get base model", () => {
 
   it("asks for the key on a gated repo, and sends it only to Hugging Face", async () => {
     const { trainingParts: parts, downloads, profiles } = online.services;
-    await parts.download("krea2", 0);
-    const refused = await waitFor(() =>
-      downloads.snapshot().items.find((d) => d.name === "Krea 2 Raw model" && d.state === "error"),
-    );
-    expect(refused.error).toMatch(/needs your key/);
+    // Krea 2's repo part: the diffusers folders OneTrainer loads, one download a file.
+    const queued = await parts.download("krea2", 0);
+    expect(queued).toBeGreaterThan(1);
+    const krea = () =>
+      downloads.snapshot().items.filter((d) => d.name.startsWith("Krea 2 Raw · "));
+    const refused = await waitFor(() => {
+      const items = krea();
+      return items.length === queued && items.every((d) => d.state === "error") ? items : null;
+    });
+    expect(refused[0]?.error).toMatch(/needs your key/);
 
     await profiles.updateSecrets(online.profileId, {
       huggingface: { key: FAKE_HF_KEY, username: null, checkedAt: null },
     });
-    await downloads.resume(refused.id);
+    for (const d of refused) await downloads.resume(d.id);
     await settled("krea2", 0);
     const fetched = online.fake.requests.filter((r) => r.path.startsWith("/krea/"));
     expect(fetched.at(-1)?.auth).toBe(`Bearer ${FAKE_HF_KEY}`);

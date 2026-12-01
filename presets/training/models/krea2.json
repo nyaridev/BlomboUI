@@ -5,7 +5,6 @@
   "modelType": "KREA_2",
   "baseModels": [],
   "sources": [
-    "local",
     "hf"
   ],
   "hfRepo": "krea/Krea-2-Raw",
@@ -13,19 +12,19 @@
     "textEncoder": "krea/Krea-2-Raw",
     "vae": "krea/Krea-2-Raw"
   },
-  "pick": {
-    "kind": "diffusion_models",
-    "model": "transformer.model_name"
-  },
   "parts": [
     {
-      "to": "models",
-      "role": "model",
-      "label": "Krea 2 Raw model",
+      "to": "hub",
+      "label": "Krea 2 Raw",
       "repo": "krea/Krea-2-Raw",
-      "file": "raw.safetensors",
-      "kind": "diffusion_models",
-      "name": "krea-2-raw.safetensors"
+      "include": [
+        "model_index.json",
+        "scheduler/",
+        "tokenizer/",
+        "text_encoder/",
+        "vae/",
+        "transformer/"
+      ]
     }
   ],
   "sample": {

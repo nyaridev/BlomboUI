@@ -649,11 +649,15 @@ export class TrainingRunner extends Emitter<Events> {
           : st?.state === "error" && st.error
             ? st.error
             : `The trainer stopped unexpectedly. Last line of logs/log.txt: ${(await lastLogLine(path.join(a.dir, "logs", "log.txt"))) ?? "(empty)"}`;
+    // A run that ended before it wrote any weights (a model that wouldn't load) leaves the job as
+    // if it never started, so its model and LoRA shape can still change.
+    const unstarted = !done && !(await this.opts.jobs.hasWeights(a));
     const job = await this.opts.jobs
       .patch(a.dir, {
         status: done ? "done" : stopped ? "stopped" : "error",
         error,
         finishedAt: new Date().toISOString(),
+        ...(unstarted ? { startedAt: null } : {}),
       })
       .catch(() => null);
     this.active = null;

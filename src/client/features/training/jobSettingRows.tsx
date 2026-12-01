@@ -15,6 +15,7 @@ import { configValue, modelFacts, processDefaults } from "@shared/onetrainer";
 import {
   type EveryUnit,
   JobSettings,
+  sameSetting,
   type TrainingJob,
   type TrainingPreset,
 } from "@shared/training";
@@ -40,6 +41,13 @@ const OPTIONAL = new Set(
     (k) => JobSettings.shape[k].safeParse(null).success,
   ),
 );
+
+/**
+ * Whether settings differ from the model's values they'd go back to (unset counts as the model's).
+ * A reset shows only then: one that changes nothing on screen looks broken.
+ */
+export const differsFromModel = (values: unknown[], models: unknown[]): boolean =>
+  values.some((v, i) => !sameSetting(v ?? models[i], models[i]));
 
 export const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
@@ -87,16 +95,19 @@ export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefi
   const picked = <T,>(k: Key, value: T, fallback: T): T | null =>
     OPTIONAL.has(k) && value === fallback ? null : value;
 
-  /** A reset button for a setting that's set: back to the model's. */
-  const reset = (k: Key, shown: string) =>
-    !OPTIONAL.has(k) || draft[k] === null ? null : (
-      <IconButton
-        icon="undo"
-        size="xs"
-        label={`Use the model's (${shown})`}
-        onClick={() => set({ [k]: null } as Partial<JobSettings>)}
-      />
-    );
+  /** A reset button: the settings back to the model's (`shown`), unset. */
+  const resetButton = (keys: Key[], shown: string) => (
+    <IconButton
+      icon="undo"
+      size="xs"
+      label={`Use the model's (${shown})`}
+      onClick={() => set(Object.fromEntries(keys.map((k) => [k, null])) as Partial<JobSettings>)}
+    />
+  );
+
+  /** A reset for a setting that isn't the model's `model` (what the row shows when it's unset). */
+  const reset = (k: Key, shown: string, model: unknown) =>
+    OPTIONAL.has(k) && differsFromModel([draft[k]], [model]) ? resetButton([k], shown) : null;
 
   const num = (
     k: KeysOf<number | null>,
@@ -130,7 +141,7 @@ export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefi
         dim={o.disabled}
       >
         <span className="flex items-center gap-1">
-          {reset(k, `${fallback}${o.unit ? ` ${o.unit}` : ""}`)}
+          {reset(k, `${fallback}${o.unit ? ` ${o.unit}` : ""}`, o.fallback)}
           <NumberField
             label={label}
             value={Number((value * scale).toFixed(6))}
@@ -159,7 +170,7 @@ export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefi
   ): ReactNode => (
     <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} note={o.note}>
       <span className="flex items-center gap-1">
-        {reset(k, labels[fallback] ?? fallback)}
+        {reset(k, labels[fallback] ?? fallback, fallback)}
         <Select<T>
           size="sm"
           label={label}
@@ -184,7 +195,7 @@ export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefi
     return (
       <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip} active={on}>
         <span className="flex items-center gap-1">
-          {reset(k, fallback ? "on" : "off")}
+          {reset(k, fallback ? "on" : "off", fallback)}
           <Switch
             checked={on}
             onCheckedChange={(v) => set({ [k]: picked(k, v, fallback) })}
@@ -207,7 +218,7 @@ export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefi
   ) => (
     <Row key={k} label={label} tip={o.disabled && shapeLock ? shapeLock : tip}>
       <span className="flex items-center gap-1">
-        {reset(k, fallback || "every layer")}
+        {reset(k, fallback || "every layer", fallback)}
         <TextField
           size="sm"
           mono
@@ -235,8 +246,12 @@ export function useSettingRows(job: TrainingJob, preset: TrainingPreset | undefi
     return (
       <Row key={k} label={label} tip={tip}>
         <span className="flex items-center gap-1">
-          {k === "backupEvery"
-            ? reset(k, `${fallback.every} ${EVERY_LABELS[fallback.unit].toLowerCase()}`)
+          {k === "backupEvery" &&
+          differsFromModel([draft[k], draft[unitKey]], [fallback.every, fallback.unit])
+            ? resetButton(
+                [k, unitKey],
+                `${fallback.every} ${EVERY_LABELS[fallback.unit].toLowerCase()}`,
+              )
             : null}
           {unit !== "NEVER" ? (
             <NumberField

@@ -248,7 +248,7 @@ export function JobSettingsForm({
                 tip={shapeLock ?? "How the LoKr splits its weights. Auto is OneTrainer's pick."}
               >
                 <span className="flex items-center gap-1">
-                  {r.reset("lokrFactor", "Auto")}
+                  {r.reset("lokrFactor", "Auto", modelValue("lokr_decompose_factor", -1))}
                   <NumberField
                     label="LoKr factor (-1 is auto)"
                     value={draft.lokrFactor ?? modelValue("lokr_decompose_factor", -1)}
@@ -428,7 +428,7 @@ export function JobSettingsForm({
               tip="The same seed gives the same image order, crops and noise on every run, so two runs compare fairly. -1: OneTrainer's own."
             >
               <span className="flex items-center gap-1">
-                {r.reset("seed", "OneTrainer's")}
+                {r.reset("seed", "OneTrainer's", null)}
                 <NumberField
                   label="Seed (-1 is OneTrainer's)"
                   value={draft.seed ?? -1}
@@ -558,6 +558,7 @@ export function JobSettingsForm({
                     {r.reset(
                       "betas",
                       `${modelValue("optimizer.beta1", 0.9)}, ${modelValue("optimizer.beta2", 0.999)}`,
+                      [modelValue("optimizer.beta1", 0.9), modelValue("optimizer.beta2", 0.999)],
                     )}
                     {[0, 1].map((i) => {
                       const own: [number, number] = [

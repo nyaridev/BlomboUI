@@ -115,7 +115,7 @@ export function JobSampleSettings({
             <Field
               label="Skip first"
               tip="No samples for this many of them."
-              reset={reset("sampleSkipFirst", String(skipFirst))}
+              reset={reset("sampleSkipFirst", String(skipFirst), skipFirst)}
             >
               <NumberField
                 label="Skip first"
@@ -130,7 +130,7 @@ export function JobSampleSettings({
             <Field
               label="Format"
               tip="The sample pictures' file format."
-              reset={reset("sampleFormat", FORMAT_LABELS[format])}
+              reset={reset("sampleFormat", FORMAT_LABELS[format], format)}
             >
               <Select
                 size="sm"

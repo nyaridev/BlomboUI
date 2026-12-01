@@ -107,20 +107,27 @@ Step times come from the TensorBoard events' wall times (`loss/train_step`), VRA
 | ai-toolkit 0.13.43, Under 24 GB tier (ADR-0023) | 5.65; 5.07 with cached captions; 3.75 at best | | | | | |
 | The owner's own OneTrainer install (same recipe) | about 1.5, saves included (99 steps every 147 s) | | | | | |
 | **BlomboUI, 16 GB tier / recipe, 10 epochs** | **1.04** median; 1.26 on average with saves and one sample | 117 s: 57 s starting and loading the model, 19 s caching, 30 s compiling the first step | 14.9 / 15.8 GB | 15–18 s an epoch | 62 s (one 1024 × 1024 picture, 28 steps) | **23.3 min** for 982 steps |
-| BlomboUI, same, Roblox Studio and another WebView app using the GPU | 1.73 median | 120 s | 15.1 / 15.8 GB | 18 s | | |
+| BlomboUI, same, 2 epochs of 120 samples, other apps open (Roblox Studio and a WebView app used about half the GPU's 3D time, sampled just after this run) | 1.73 median | 120 s | 15.1 / 15.8 GB | 18 s | | |
 | BlomboUI, 24 GB tier (no offload) on this 16 GB card | Doesn't fit: 14.9 GB, then a CUDA error at the first step and an NVIDIA driver reset. Start now refuses a tier bigger than the GPU | | | | | |
 
-VRAM includes about 1.2 GB the desktop used before the run. The trainer keeps about 5 GB in shared
-GPU memory throughout: the offloaded 30% of the transformer in pinned system memory, by design, at
-full speed. Its committed memory is about 46 GB from loading on and stays flat (Task Manager's
-Memory column shows the working set, about 26 GB). Sample now doesn't slow training: the steps
-after it ran at 1.015 s against 1.026 s before.
+VRAM includes about 1.2 GB the desktop used before the run, so the 16 GB tier leaves under 1 GB
+of headroom on this card. The trainer holds about 13.4 GB dedicated and 5.1 GB shared GPU memory
+(the 2-epoch run's Windows counters; the 10-epoch run's per-process columns didn't log): the shared
+part is OneTrainer's layer offloading, which keeps the offloaded 30% of the transformer in pinned
+CPU memory (`LayerOffloadConductor`), at full speed. Its committed memory is about 46 GB from
+loading on and stays flat (Task Manager's Memory column shows the working set, about 26 GB).
+Sample now doesn't slow training: the steps after it ran at 1.015 s against 1.026 s before.
 
-Once, before a reboot, the same run slowed to 15–56 s a step, a fresh process too: the trainer got
-less real VRAM (12.7 GB) and its shared GPU memory kept growing, the GPU busy at low power, which
-is Windows paging GPU memory. Two orphaned Python workers from the day before were still alive and
-commit stood at 127 of 143 GB. After a reboot it never happened again. If training is suddenly
-many times slower, restart the PC before anything else.
+Once, before a reboot, the same run slowed to 15–56 s a step, a freshly started process too.
+Measured then: the trainer got less dedicated VRAM (12.7 GB instead of 13.4–14.1) while its shared
+GPU memory grew (5.2 → 6.1 GB); the GPU's 3D engine was 83% busy at 86–92 W and its copy engine
+idle; RAM paging was near zero. That is VRAM overcommitted and Windows moving GPU memory to system
+memory, so kernels read it over PCIe. The other processes on the NVIDIA adapter then reported
+38,086 MiB (`dwm`) and 9,691 MiB (Discord) of dedicated GPU memory, about 48 GB on a 16 GB card,
+and 45 GB of RAM was in use with no trainer running. After a reboot `dwm` held 533 MiB, Discord
+nothing, RAM 16–22 GB, and the run never slowed. So the trainer was squeezed out by the desktop's
+grown GPU allocations; what made `dwm` and Discord grow wasn't found. If training is suddenly many
+times slower, look at those two in Task Manager's GPU memory columns; a reboot cleared it.
 
 To repeat: make a Krea 2 job on the 16 GB tier with `jenna_ortega_wednesday` at 200 samples, Start,
 and read the step times from `output/tensorboard/*` (skip the first 20 steps: torch.compile).

@@ -1,6 +1,7 @@
 /**
- * The app frame for an open profile: header + views. Generate and Gallery stay mounted after
- * the first visit (hidden when inactive) so switching back is instant and keeps their state.
+ * The app frame for an open profile: header + views. Generate, Gallery and Models stay mounted
+ * after the first visit (hidden when inactive) so switching back is instant and keeps their state
+ * (Models: its tab, an open model page and every scroll position).
  */
 import { startLive } from "@client/lib/live";
 import { glide } from "@client/lib/motion";
@@ -26,7 +27,7 @@ import { useStartView } from "./startView";
 import { useTheme } from "./theme";
 import { useShortcuts } from "./useShortcuts";
 
-const KEEP_ALIVE: ViewId[] = ["generate", "gallery"];
+const KEEP_ALIVE: ViewId[] = ["generate", "gallery", "models"];
 
 // Views you don't open every session load after startup, when the window is idle, so startup
 // only pays for Generate and Gallery and a first visit doesn't wait for (and pop in after) its code.
@@ -38,7 +39,9 @@ function lazyView(load: () => Promise<{ default: ComponentType }>) {
   const Lazy = lazy(load);
   preload.push(() => load().then((m) => (Loaded = m.default)));
   return function View() {
-    return Loaded ? <Loaded /> : <Lazy />;
+    // Picked once per mount: switching from Lazy to Loaded later would remount a kept view.
+    const [Shown] = useState(() => Loaded ?? Lazy);
+    return <Shown />;
   };
 }
 
@@ -170,7 +173,7 @@ export function Shell() {
         {KEEP_ALIVE.map((v) =>
           visited.has(v) ? (
             <section key={v} hidden={view !== v} className="absolute inset-0" aria-label={v}>
-              {renderView(v)}
+              <Suspense fallback={null}>{renderView(v)}</Suspense>
             </section>
           ) : null,
         )}

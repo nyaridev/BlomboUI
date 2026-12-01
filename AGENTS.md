@@ -213,7 +213,7 @@ workflow's node at a port, in `stage.json`, `sourceModes()` in `services/workflo
 5. **User data is sacred.** Writes go through `lib/fsx.ts` (atomic, queued). Opening or viewing never modifies files. Profile folders, outputs, models and wildcards are the user's: delete means move to trash.
 6. **Paths from requests go through `resolveInside()`** and requests are validated with `readJson(c, Schema)`. Throw `HttpError` with a message that says what to do.
 7. **Push, don't poll.** Live state comes from the live bus once it exists. Don't add `setInterval` polling against the server.
-8. **Fast by default.** Virtualize anything that can hold hundreds of items. Subscribe to the smallest store slice. Keep Generate and Gallery mounted (Shell keep-alive).
+8. **Fast by default.** Virtualize anything that can hold hundreds of items. Subscribe to the smallest store slice. Keep Generate, Gallery and Models mounted (Shell keep-alive), so returning keeps their state and scroll.
 9. **Windows first.** Mind path separators, CRLF in `.bat`, and file locks (that's why writes retry).
 10. **Keep it typed and tested.** `npm run check` must pass. Pure logic gets Vitest tests next to it.
 

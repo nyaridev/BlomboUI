@@ -165,13 +165,14 @@ function OpenFile({ file, names }: { file: WildcardFile; names: string[] }) {
   }, [changed, file.path, profileId, qc]);
 
   // Ctrl+S saves wherever the focus is while a file is open (the raw editor handles its own
-  // first), and never opens the browser's Save page.
+  // first), and never opens the browser's Save page; not while Models is a hidden kept view.
+  const rootRef = useRef<HTMLDivElement>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "s") return;
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || rootRef.current?.closest("[hidden]")) return;
       if (e.target instanceof Element && e.target.closest("[role=dialog]")) return;
       e.preventDefault();
       void saveRef.current();
@@ -193,7 +194,7 @@ function OpenFile({ file, names }: { file: WildcardFile; names: string[] }) {
   }, [names, file.format, file.path, text]);
 
   return (
-    <div className="flex min-w-0 flex-1 max-lg:flex-col">
+    <div ref={rootRef} className="flex min-w-0 flex-1 max-lg:flex-col">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 max-lg:px-2">
           <IconButton

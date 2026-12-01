@@ -1,5 +1,5 @@
 /**
- * A job's Curves tab (ADR-0023 §6): one LineChart per metric ai-toolkit logs (loss, learning
+ * A job's Curves tab (ADR-0024): one LineChart per metric OneTrainer logs (loss, learning
  * rate…), never two on one axis, with a smoothing slider (for the loss; a schedule isn't
  * smoothed) and a log scale switch, kept for the session. While the job trains, the curves are
  * read again as its progress messages come in, at most every few seconds.

@@ -3,9 +3,9 @@
  * samples (JobSampleSettings). Samples: the sample pictures in a grid, steps down (newest first)
  * and samples across (their whole prompts on top), each opening in the image viewer, where the arrows step through that
  * sample's pictures; Ctrl, ⌘ or Shift + click (or a picture's corner box) picks two to compare.
- * LoRAs: every LoRA the job saved (the final one first), the ones ai-toolkit still keeps with Save
- * to LoRAs (into loras/trained/<job>/) and Try in Generate, the others without. New files arrive
- * as `training.files` messages, which refresh it.
+ * LoRAs: every LoRA the job saved (the final one first), each with Save to LoRAs (into
+ * loras/trained/<job>/) and Try in Generate. New files arrive as `training.files` messages,
+ * which refresh it.
  */
 import { tryTrainedLora } from "@client/features/generate/applySettings";
 import { Icon } from "@client/icons/Icon";

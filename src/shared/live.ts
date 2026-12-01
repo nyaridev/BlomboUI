@@ -84,7 +84,7 @@ export const ServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("install"), install: InstallState }),
   /** Custom node packs being installed into the managed slot. */
   z.object({ t: z.literal("nodes.install"), install: NodeInstallState }),
-  /** The LoRA trainer (ai-toolkit) being installed (ADR-0023). */
+  /** The LoRA trainer (OneTrainer) being installed (ADR-0024). */
   z.object({ t: z.literal("trainer.install"), install: TrainerInstallState }),
   /** A training job's state or progress changed. */
   z.object({ t: z.literal("training.job"), job: TrainingJob }),

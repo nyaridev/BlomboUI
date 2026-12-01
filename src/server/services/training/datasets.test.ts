@@ -455,7 +455,7 @@ describe("the dataset library", () => {
       const m = await sharp(path.join(dir, f)).metadata();
       return `${m.width}x${m.height}`;
     };
-    // No minimum: every image goes in, never scaled (ai-toolkit fits them to the job's resolution).
+    // No minimum: every image goes in, never scaled (OneTrainer fits them to the job's resolution).
     const all = path.join(tmp, "job-all");
     await datasets.copyInto(lib, all);
     expect(await sizeOf(all, "wide.png")).toBe("400x200");

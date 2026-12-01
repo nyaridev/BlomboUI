@@ -136,7 +136,7 @@ export const SETTINGS_PAGES: Array<{
     label: "Training",
     icon: "activity",
     group: "System",
-    keywords: "lora trainer ai-toolkit install pytorch cuda",
+    keywords: "lora trainer onetrainer install pytorch cuda",
   },
   {
     id: "shortcuts",

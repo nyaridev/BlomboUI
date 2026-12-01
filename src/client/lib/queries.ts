@@ -974,7 +974,7 @@ export function useTrainingDataset(name: string) {
   });
 }
 
-/** ai-toolkit's installs, the pinned version and the installer's state when the view opened. */
+/** OneTrainer's installs, the pinned commit and the installer's state when the view opened. */
 export function useTrainer() {
   return useQuery({ queryKey: qk.trainer, queryFn: api.trainer });
 }

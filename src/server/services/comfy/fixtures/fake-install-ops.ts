@@ -1,7 +1,7 @@
 /**
  * Fake network and processes for installers, used by the server's `--fake-comfy` dev flag:
  * GitHub source zips are made up on the spot (a custom node with an __init__.py and a
- * requirements.txt, or a stand-in ai-toolkit for the trainer installer), nvidia-smi and the
+ * requirements.txt, or a stand-in OneTrainer for the trainer installer), nvidia-smi and the
  * install check answer as an RTX 50 card on CUDA 13 would, and uv only prints what it would
  * do, a little slowly so progress shows.
  * Nothing is downloaded and no Python package is installed.
@@ -45,12 +45,13 @@ export function fakeInstallOps(stepMs = 250): InstallOps {
       await fs.writeFile(
         dest,
         zipSync(
-          repo === "ai-toolkit"
+          repo === "OneTrainer"
             ? {
-                [`${top}/run.py`]: enc("# fake ai-toolkit\n"),
-                [`${top}/version.py`]: enc('VERSION = "fake"\n'),
-                [`${top}/requirements.txt`]: enc("fake-package\n"),
-                [`${top}/toolkit/__init__.py`]: enc(""),
+                [`${top}/scripts/train.py`]: enc("# fake OneTrainer\n"),
+                [`${top}/requirements-cuda.txt`]: enc("fake-package\n"),
+                [`${top}/requirements-cuda-legacy.txt`]: enc("fake-package\n"),
+                [`${top}/requirements-global.txt`]: enc("fake-global\n"),
+                [`${top}/modules/__init__.py`]: enc(""),
               }
             : {
                 [`${top}/__init__.py`]: enc("NODE_CLASS_MAPPINGS = {}  # fake pack\n"),

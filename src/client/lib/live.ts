@@ -48,7 +48,7 @@ interface LiveState {
   install: InstallState | null;
   /** Custom node packs being installed for a stage (follows the same topic). */
   nodeInstall: NodeInstallState | null;
-  /** The LoRA trainer (ai-toolkit) being installed (follows the same topic). */
+  /** The LoRA trainer (OneTrainer) being installed (follows the same topic). */
   trainerInstall: TrainerInstallState | null;
   /** Training jobs as they last changed, by name (while the Training tab follows the topic). */
   trainingJobs: Record<string, TrainingJob>;

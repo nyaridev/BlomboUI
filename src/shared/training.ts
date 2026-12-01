@@ -111,7 +111,7 @@ export type TrainerStatus = z.infer<typeof TrainerStatus>;
  *   output/ (the LoRAs, samples/) · dataset/<part>_<repeats>/ (images + .txt captions)
  */
 
-/** A job's name: its folder, its LoRA's file name and ai-toolkit's job name. */
+/** A job's name: its folder, its LoRA's file name and OneTrainer's save prefix. */
 export const JobName = z
   .string()
   .regex(
@@ -303,7 +303,7 @@ const HfRepo = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
 
 /**
  * A text encoder and a VAE file of the job's own, where the preset's loader takes one (`pick`),
- * whatever the base model is; null is ai-toolkit's own.
+ * whatever the base model is; null is the base model's own.
  */
 const ownFiles = {
   textEncoder: z.string().min(1).nullable().default(null),
@@ -312,11 +312,11 @@ const ownFiles = {
 
 export const BaseModel = z.discriminatedUnion("kind", [
   /**
-   * A file from the models folders, passed to ai-toolkit as is: a checkpoint (SD 1.5, SDXL) or a
-   * diffusion model.
+   * A file from the models folders, passed to OneTrainer as is: a checkpoint (SD 1.5, SDXL) or a
+   * transformer file (`pick.model`).
    */
   z.object({ kind: z.literal("local"), path: z.string().min(1), ...ownFiles }),
-  /** The model's Hugging Face repo, which ai-toolkit downloads. */
+  /** The model's Hugging Face repo, read from the trainer's Hugging Face cache. */
   z.object({ kind: z.literal("hf"), repo: HfRepo, ...ownFiles }),
 ]);
 export type BaseModel = z.infer<typeof BaseModel>;
@@ -838,7 +838,7 @@ export const JobModelBody = z.object({
    */
   baseModel: BaseModelPick.optional(),
   /**
-   * The job's text encoder and VAE on their own, with any base model: null is ai-toolkit's own,
+   * The job's text encoder and VAE on their own, with any base model: null is the base model's own,
    * left out keeps the job's (another model starts without).
    */
   textEncoder: LocalFilePick.nullable().optional(),
@@ -1353,7 +1353,7 @@ export const DatasetImage = z.object({
 });
 export type DatasetImage = z.infer<typeof DatasetImage>;
 
-/** The size an image trains at before ai-toolkit fits it to the job's resolution: its crop's, else its own. */
+/** The size an image trains at before OneTrainer fits it to the job's resolution: its crop's, else its own. */
 export function trainedSize(image: {
   width: number | null;
   height: number | null;

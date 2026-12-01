@@ -95,7 +95,7 @@ export function TrainingView() {
         <EmptyState
           icon="activity"
           title="Install the trainer to train LoRAs"
-          text="Blombo trains LoRAs with ai-toolkit. Install it once from Settings → Training; it needs an NVIDIA GPU."
+          text="Blombo trains LoRAs with OneTrainer. Install it once from Settings → Training; it needs an NVIDIA GPU."
           action={
             <Button variant="primary" icon="download" onClick={() => openSettings("training")}>
               Set up training

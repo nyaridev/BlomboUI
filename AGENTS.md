@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0023 accepted and built; 0023 is LoRA training with ai-toolkit)
+- `docs/adr/`: decisions and why (0001–0024 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them
@@ -29,7 +29,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 | `node --expose-gc tools/bench-gallery.ts [--images 20000] [--dir runtime/bench-gallery] [--keep]` | Gallery benchmark: a throwaway library of ComfyUI-style PNGs, first index, resync, list and search latency, thumbnails and memory through the real routes. Numbers live in `docs/performance.md`. It only clears a folder it made |
 | `node src/server/services/comfy/fixtures/fake-comfy.ts --port 8297 --step-ms 120 [--output-directory DIR]` | A fake ComfyUI (no GPU): point a throwaway profile at it (external URL) to try Generate end to end. With an output directory it writes each image there (with metadata), so the gallery's live inserts work too. Its `/object_info` includes the Impact Pack, Impact Subpack and controlnet_aux nodes the stages use and the batch presets' nodes (with `--custom-nodes DIR`, only the packs whose folder is in DIR); it takes `/upload/image`, answers `GET /queue` (and tests can drop its sockets: `dropSockets()`), reports progress per sampler node (so stage segments show), keeps Preview Image results as temp images, returns tags for tagger nodes, and `/view` serves the images it wrote. With `--custom-nodes`, `/` is a stand-in ComfyUI page that loads custom nodes' web extensions (blombo-bridge) |
 | `node src/server/main.ts --dev … --fake-comfy` | Dev checks only: managed slots run the fake ComfyUI (with `--custom-nodes` on the slot's `custom_nodes/`), and custom node installs and the trainer install (Settings → Training) use fake downloads, a fake uv and a fake nvidia-smi (`services/comfy/fixtures/fake-install-ops.ts`). Make a slot by hand in the throwaway runtime (`comfyui/<slot>/ComfyUI/main.py` and `.venv/Scripts/python.exe`, both empty) to click through **Install** on a stage or batch notice. The slot gets blombo-bridge on start, so **Edit in ComfyUI** opens the fake ComfyUI page with the bridge's bar (Save to Blombo, Save as copy, Send to Blombo) |
-| `node src/server/main.ts --dev … --fake-trainer` | Dev checks only: training jobs run `services/training/fixtures/fake-trainer.ts` with Node instead of ai-toolkit (no GPU or Python): it writes the control row, curve data, checkpoints and samples like the real one, honors Stop, Save now and Sample now, and resumes from its newest checkpoint. `FAKE_TRAINER_STEP_MS` sets its pace (40 ms per step by default), `FAKE_TRAINER_SAVE_MS` makes Save now's saves take that long (the flag cleared first, as ai-toolkit does) |
+| `node src/server/main.ts --dev … --fake-trainer` | Dev checks only: training jobs run `services/training/fixtures/fake-trainer.ts` with Node instead of OneTrainer (no GPU or Python): it reads the OneTrainer config, writes `status.json`, OneTrainer's saves, samples, backups, TensorBoard event files and final LoRA under OneTrainer's names, honors `control.json` (Stop, a stop that saves, Save now, Sample now), and continues from its newest backup. `FAKE_TRAINER_STEP_MS` sets its pace (40 ms per step by default), `FAKE_TRAINER_SAVE_MS` makes a save take that long |
 | `node src/server/main.ts --dev --port 4391 --data <tmp> --runtime <tmp>` + `BLOMBO_API_PORT=4391 BLOMBO_WEB_PORT=4392 vite` | A second, throwaway dev instance (own profiles, slots and caches) next to one that's already running |
 | `node src/server/services/civitai/fixtures/fake-civitai.ts --port 8298 [--slow <bytes/s>] [--file-kb N]` | A fake Civitai and model catalog (API, images, 120 community posts per version, paged, by sort and period (none for versions ending in 3), ranged downloads, an early-access file, the site search that date ranges use, and `/api/v1/enums` with a few base models the built-in list lacks). Start the server with `--civitai http://127.0.0.1:8298 --catalog http://127.0.0.1:8298/catalog/model-list.json --huggingface http://127.0.0.1:8298` to browse and download without the real site (the last one answers the catalog's download counts and serves the training presets' Hugging Face files for Get base model); its API key is `FAKE_KEY` in that file |
 
@@ -42,12 +42,12 @@ src/
 │                 gallery · imageinfo · fileinfo · safetensors · models · scopes · basemodels (groups) · wildcards · install
 │                 civitai · richtext (HTML → safe blocks) · downloads (destinations) · manager
 │                 autocomplete (tag CSV, prompt context, formatting) · bridge (edit sessions)
-│                 dev (the Saved data view) · savepaths (Settings → Saving's path patterns) · aitk (ai-toolkit's base config, the merge, what an unset job setting comes to)
+│                 dev (the Saved data view) · savepaths (Settings → Saving's path patterns) · onetrainer (OneTrainer's model types, its defaults for a job's settings, which settings each model takes: modelFacts, config paths)
 │                 scripts (matrix / XY planner, thumbnails without UI) · batch (runner shapes)
 │                 compare (saved comparisons: every combination of any number of axes)
 │                 videoparts (a video input's window: its frames, parts, each part's window)
 │                 history (job log, usage stats, snippets, model marks)
-│                 training (LoRA training, ADR-0023: the trainer install's shapes)
+│                 training (LoRA training, ADR-0023 and ADR-0024: the trainer install's, jobs', presets' and datasets' shapes)
 │                 datasetgroups (the Training tab's dataset groups and order: rows, regrouping)
 │                 shortcuts (actions, defaults, combos)
 │                 salvage (read saved data value by value: clamp, default, drop one item)
@@ -82,10 +82,11 @@ src/
 │   │   ├── comfy/        supervisor · client · stats · paths · slots · installer (slots, progress)
 │   │   │                 nodepacks (stage custom nodes into a slot) · packconfig (presets/packs → packs' files) · uv (shared by both installers)
 │   │   │                 bridge (copy blombo-bridge into custom_nodes) · fixtures/fake-comfy(-page)
-│   │   ├── training/     aitk (the pinned ai-toolkit, paths, requirements and CUDA helpers) ·
-│   │   │                 installer (into runtime/trainers/ai-toolkit/<version>-<commit>/, ADR-0023) ·
+│   │   ├── training/     onetrainer (the pinned OneTrainer, paths, requirements as archive zips, CUDA
+│   │   │                 helpers, trainingCacheEnv) ·
+│   │   │                 installer (into runtime/trainers/onetrainer/<commit>/, ADR-0024) ·
 │   │   │                 jobs (job folders in the training folders: job.json, logs/, output/,
-│   │   │                 dataset/<part>_<repeats>/; clone, trash, Restart training (`clearRun`: output/ and logs/ to the trash, the job as before its first start), results (every LoRA saved, from the log), Save to LoRAs (under the job's File name, `loraName`: [name], [steps], [epochs]), library
+│   │   │                 dataset/<part>_<repeats>/; clone, trash, Restart training (`clearRun`: output/ and logs/ to the trash, the job as before its first start), results (every LoRA saved: output/save/ and the final one; samples from output/samples/), Save to LoRAs (under the job's File name, `loraName`: [name], [steps], [epochs]), library
 │   │   │                 rows copied in on the first start, their settings frozen into partSettings) ·
 │   │   │                 datasets (the _datasets/ library: images and their sizes, captions, stem
 │   │   │                 clashes, trash, copy-in, Auto rename (images to 1.png, 2.png…, JPEG and WebP converted to PNG and the originals deleted: `renumber`), each one's settings in its blombo-dataset.json, image crops in blombo-crops.json, copied in cropped, never scaled; images under its minimum size left out) ·
@@ -97,14 +98,14 @@ src/
 │   │   │                 fingerprint (pure: pHash, mirror hash, crop windows: candidates by shape) ·
 │   │   │                 likeness (pure: candidates judged on their colors, lined up) ·
 │   │   │                 hashindex (pure: 64-bit hashes filed by quarters, close ones found fast) ·
-│   │   │                 config (pure: job + preset → ai-toolkit config; a part's dataset settings
-│   │   │                 → its dataset entry, datasetEntry) ·
+│   │   │                 config (pure: job + preset + tier + LoRA type → OneTrainer config over its
+│   │   │                 defaults; a part's dataset settings → its concept, conceptEntry) ·
 │   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a
-│   │   │                 repo's commit and files) · parts (Get base model: a preset's parts, model files too, downloaded
-│   │   │                 into the trainer's cache through the download queue) ·
-│   │   │                 runner (one job at a time, queue, detached, control.db, reattach, GPU handoff,
-│   │   │                 the key only as HF_TOKEN) ·
-│   │   │                 metrics (loss_log.db → curves) · logfile (the log's tail and live pieces) ·
+│   │   │                 repo's commit and files) · parts (Get base model: a preset's checkpoint, or its repo's diffusers
+│   │   │                 folders into the trainer's Hugging Face cache, through the download queue) ·
+│   │   │                 runner (one job at a time, queue, detached, control.json / status.json, reattach, GPU handoff,
+│   │   │                 the key only as HF_TOKEN; a run that wrote no weights leaves the job unstarted) ·
+│   │   │                 metrics (TensorBoard event files → curves, every run's) · tfevents (reads and writes event records) · logfile (the log's tail and live pieces) ·
 │   │   │                 fixtures/fake-trainer
 │   │   ├── civitai/      api (cached client) · images (proxy) · normalize · fixtures/fake-civitai
 │   │   ├── gallery/      index (sync, search, favorites, trash, libraries) · meta · home ·
@@ -121,10 +122,9 @@ src/
 │                     emitter · imagemeta (header-only PNG/WebP/JPEG) · mediameta (MP4, FLAC, WAV) ·
 │                     exif · thumbs (sharp; video frames through ffmpeg when it's there) · ansi
 │                     grid (labeled script grids, sharp)
-├── trainer/      blombo_run.py: starts ai-toolkit's run.py with the curve log in the job's logs/,
-│                 resume finding the job's checkpoints in output/ and captions made by
-│                 blombo_captions.py (OneTrainer's tag dropout, shuffle and capitalization); blombo_extra.py: a
-│                 dataset's images past its whole repeats (a part's exact samples) (ADR-0023)
+├── trainer/      blombo_onetrainer.py: runs a job's OneTrainer config as train.py does, with
+│                 control.json (Stop, a stop that saves, Save now, Sample now), status.json (state, step,
+│                 epoch, speed) and the trigger word put in front of captions (ADR-0024)
 ├── client/       React 19 · Vite 8 · Tailwind 4 · TanStack Router/Query · Zustand · Motion ·
 │   │             Floating UI · CodeMirror 6
 │   ├── app/          router · Shell (keep-alive views) · header/ · theme · commands (actions the
@@ -133,7 +133,7 @@ src/
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the
 │   │                 Civitai and Hugging Face keys) · downloads ·
-│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs (JobList: fixed groups (running, waiting or failed, Not started, Stopped, Done; empty ones hidden), newest first in each, steps, epochs and date, a right-click menu; jobFacts; Stop asks whether to save first: StopJobDialog; Restart training, beside Continue training on a stopped or failed job, moves its earlier run to the trash and starts over: RestartJobDialog), each with Training (a dashboard, JobOverview: StatStrip numbers, its parts as cards with their first pictures (Add dataset, remove), its Model card (JobModelCard: model and GPU tier, type, base model (the model's Hugging Face repo until a file is picked, with Get base model; a text encoder and VAE file of its own where the model's loader takes one, with either base model, else a row saying where it comes from; a file that's gone shows red), trigger word; changeable until it trains; New job asks only for a name, preset, type and trigger word: NewJobDialog), its settings edited in JobSettingsForm (every setting ai-toolkit takes that isn't experimental, each for the models that take it: modelFacts; unset ones show the model's, shared/aitk.ts; rows in jobSettingRows; the edit not saved yet is kept outside the forms, jobDrafts, so a form that opens before a save lands starts from it), saved, applied, exported and imported as training presets (SettingsPresetsDialog); the picked part's settings for the job: JobPartSettings), Results (three views: Sample settings, how samples are made and the samples, each with its own prompt, size, seed and strength: JobSampleSettings; Samples, the pictures; LoRAs, every LoRA the job saved, the kept ones with Save to LoRAs into loras/trained/<job>/, each under the job's File name when it has one), Curves and Log; datasets
+│   │                 history (generations, downloads, Civitai) · training (the Training tab: jobs (JobList: fixed groups (running, waiting or failed, Not started, Stopped, Done; empty ones hidden), newest first in each, steps, epochs and date, a right-click menu; jobFacts; Stop asks whether to save first: StopJobDialog; Restart training, beside Continue training on a stopped or failed job, moves its earlier run to the trash and starts over: RestartJobDialog), each with Training (a dashboard, JobOverview: StatStrip numbers, its parts as cards with their first pictures (Add dataset, remove), its Model card (JobModelCard: model and GPU tier, type, base model (the model's Hugging Face repo until a file is picked, with Get base model; a text encoder and VAE file of its own where the model's loader takes one, with either base model, else a row saying where it comes from; a file that's gone shows red), trigger word; changeable until it trains; New job asks only for a name, preset, type and trigger word: NewJobDialog), its settings edited in JobSettingsForm (every setting OneTrainer takes that BlomboUI shows, each for the models that take it: modelFacts; unset ones show the model's, from its preset, tier and OneTrainer's optimizer defaults, shared/onetrainer.ts; rows in jobSettingRows; the edit not saved yet is kept outside the forms, jobDrafts, so a form that opens before a save lands starts from it), saved, applied, exported and imported as training presets (SettingsPresetsDialog); the picked part's settings for the job: JobPartSettings), Results (three views: Sample settings, how samples are made and the samples, each with its own prompt, size, seed and strength: JobSampleSettings; Samples, the pictures; LoRAs, every LoRA the job saved, the kept ones with Save to LoRAs into loras/trained/<job>/, each under the job's File name when it has one), Curves and Log; datasets
 │   │                 in groups (DatasetList), each a grid (DatasetGrid: whole pictures, a size slider, Ctrl/Shift + click
 │   │                 picks for the trash: DatasetPicks) or one image at a time with
 │   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared smallForTraining marks the images under its minimum size), its duplicates
@@ -164,9 +164,10 @@ presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turb
                   source-minimax-h3(-flf), source-*-extend and source-scail2-extend for video;
                   smooth (frame interpolation))
                   · layouts/ (default, swap: the character swaps, captions: Caption images and Dataset prep, upscale: Upscale images) · tags/ (starter list)
-                  · training/models/ (LoRA training presets per model: ai-toolkit's defaults for that arch, its VRAM
-                  tiers and tuning per LoRA type in `concepts`, ADR-0023)
-                  and training/concepts.json (the LoRA types, character, style, concept: timestep bias, trigger word, the prompt a first sample takes)
+                  · training/models/ (LoRA training presets per model, from OneTrainer's own preset files: its VRAM
+                  tiers and tuning per LoRA type in `concepts`, Krea 2's character the owner's recipe, ADR-0024)
+                  and training/concepts.json (the LoRA types, character, style, concept: trigger word, the prompts a first sample takes)
+                  · training/optimizers.json (OneTrainer's per-optimizer defaults, which a config sent headless lacks)
                   · packs/ (entries merged into installed packs' files before a slot starts: QwenVL's abliterated models)
 tools/            ensure-build · ensure-app · dev-window · sync-rules · make-icons · build-presets ·
                   bench-gallery
@@ -201,11 +202,11 @@ workflow's node at a port, in `stage.json`, `sourceModes()` in `services/workflo
 
 **Preview data:** only the Design Lab's sample prompt (`features/preview/mock.ts`) is still a sample. Never build new features on preview data.
 
-**Portable, no installer:** BlomboUI runs from the cloned folder through the launchers. Everything it writes stays in `data/` and `runtime/`; nothing goes to AppData or the registry (the desktop window keeps its WebView2 profile and size in `runtime/app/`). Only ComfyUI slots, and the custom node packs stages and batch presets need inside them (plus blombo-bridge), can be installed by the app, into `runtime/comfyui/`, and the LoRA trainer, ai-toolkit, into `runtime/trainers/` (ADR-0023). Batch results and Install bridge for your own ComfyUI write only where you pick.
+**Portable, no installer:** BlomboUI runs from the cloned folder through the launchers. Everything it writes stays in `data/` and `runtime/`; nothing goes to AppData or the registry (the desktop window keeps its WebView2 profile and size in `runtime/app/`). Only ComfyUI slots, and the custom node packs stages and batch presets need inside them (plus blombo-bridge), can be installed by the app, into `runtime/comfyui/`, and the LoRA trainer, OneTrainer, into `runtime/trainers/` (ADR-0024). Batch results and Install bridge for your own ComfyUI write only where you pick.
 
 ## Golden rules
 
-1. **ComfyUI is the engine for generating.** Graphs stay real ComfyUI graphs. Bind and patch them; never build a parallel engine. Training is the one exception: it runs a pinned ai-toolkit (ADR-0023), never a trainer of our own.
+1. **ComfyUI is the engine for generating.** Graphs stay real ComfyUI graphs. Bind and patch them; never build a parallel engine. Training is the one exception: it runs a pinned OneTrainer (ADR-0024) through a small launcher of ours, never a trainer of our own.
 2. **One schema per shape.** Anything that crosses the wire or lands on disk is a Zod schema in `src/shared/`. Never declare the same shape twice. Settings get one Zod field with a default.
 3. **Workflows and layouts are data.** A new workflow is a file, not code. A new parameter on the Generate screen is a binding + a layout block, not a new component.
 4. **Tokens only.** Raw colors exist only in `styles/tokens.css`. Use `ui/` components; a new control or variant isn't done until it's in the Design Lab.

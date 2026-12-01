@@ -71,8 +71,7 @@ describe("Get base model", () => {
     // Krea 2's repo part: the diffusers folders OneTrainer loads, one download a file.
     const queued = await parts.download("krea2", 0);
     expect(queued).toBeGreaterThan(1);
-    const krea = () =>
-      downloads.snapshot().items.filter((d) => d.name.startsWith("Krea 2 Raw · "));
+    const krea = () => downloads.snapshot().items.filter((d) => d.name.startsWith("Krea 2 Raw · "));
     const refused = await waitFor(() => {
       const items = krea();
       return items.length === queued && items.every((d) => d.state === "error") ? items : null;

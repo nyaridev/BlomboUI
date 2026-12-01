@@ -30,7 +30,7 @@ export function ratioLabel(width: number, height: number): string {
   return r >= 1 ? `${r.toFixed(2)}:1` : `1:${(1 / r).toFixed(2)}`;
 }
 
-/** Comma-separated tags (ai-toolkit shuffles and drops these), and words. */
+/** Comma-separated tags (OneTrainer shuffles and drops these), and words. */
 export function captionCounts(caption: string): { tags: number; words: number } {
   const text = caption.trim();
   if (!text) return { tags: 0, words: 0 };

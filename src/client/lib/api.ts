@@ -606,7 +606,7 @@ export const api = {
   nodeInstall: () => request<NodeInstallState>("GET", "/comfy/nodes"),
   comfySpeed: () => request<SpeedInfo>("GET", "/comfy/speed"),
 
-  /** LoRA training's trainer, ai-toolkit (ADR-0023). */
+  /** LoRA training's trainer, OneTrainer (ADR-0024). */
   trainer: () => request<TrainerStatus>("GET", "/training/trainer"),
   installTrainer: (body: TrainerInstallBody) =>
     request<TrainerInstallState>("POST", "/training/trainer/install", body),

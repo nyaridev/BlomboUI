@@ -180,7 +180,7 @@ export function JobPanel({
                 {p?.stopping === "save" ? "Stop now" : "Stop"}
               </Button>
             ) : status !== "done" ? (
-              // A stopped or failed run continues from its last checkpoint (ai-toolkit's resume),
+              // A stopped or failed run continues from its newest backup (continue_last_backup),
               // or starts over (RestartJobDialog).
               <>
                 <Button

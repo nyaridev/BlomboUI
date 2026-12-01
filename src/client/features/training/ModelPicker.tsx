@@ -73,7 +73,7 @@ export function ModelField({
   value: LocalFilePick | null;
   onChange: (value: LocalFilePick | null) => void;
   placeholder: string;
-  /** Can be left empty (ai-toolkit then takes its own). */
+  /** Can be left empty (the base model's own is used). */
   optional?: boolean;
 }) {
   const [open, setOpen] = useState(false);

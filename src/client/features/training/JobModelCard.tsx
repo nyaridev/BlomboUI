@@ -6,8 +6,7 @@
  * model's Hugging Face repo, which a new job and a new model start from; Get base model
  * (GetBaseModelDialog) downloads the model's files and uses the ones that are here. Text encoder
  * and VAE are rows of their own where the model's loader takes a file (`pick`), with either base
- * model: a file from the models folders, else the default (the checkpoint's, or the one ai-toolkit
- * downloads). One the loader takes no file for is a row too, with where it comes from (the
+ * model: a file from the models folders, else the default (the checkpoint's, or the repo's). One the loader takes no file for is a row too, with where it comes from (the
  * preset's `fixed`), so every model lists its three parts. A job that has trained keeps all of it (its checkpoints belong to the model); its trigger
  * word can still change. A file that isn't on disk any more (the overview's `missing`), or a base
  * model of a kind the model can't train from, shows red until the job is done.
@@ -201,7 +200,7 @@ export function JobModelCard({
           <Row
             key={role}
             label={PICKS[role]}
-            tip={`ai-toolkit takes no ${role === "vae" ? "VAE" : "text encoder"} file for ${preset.label}`}
+            tip={`OneTrainer takes no ${role === "vae" ? "VAE" : "text encoder"} file for ${preset.label}`}
           >
             <span className="w-52 truncate px-2.5 font-mono text-xs text-fg-2">
               {preset.fixed[role]}

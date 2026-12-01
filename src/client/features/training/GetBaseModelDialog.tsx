@@ -56,8 +56,8 @@ export function GetBaseModelDialog({
     void queryClient.invalidateQueries({ queryKey: qk.training(profileId), exact: true });
   }, [finished, profileId, preset.id]);
 
-  // A model's Use it also takes its text encoder and VAE when they're here: unpicked, ai-toolkit
-  // would download its own copy.
+  // A model's Use it also takes its text encoder and VAE when they're here: unpicked, the job
+  // would read the base model's own.
   const use = (part: TrainingPartStatus) => {
     const also = part.role === "model" ? (parts.data ?? []).filter((p) => p.role !== "model") : [];
     const files: Partial<Record<Role, LocalFilePick>> = {};

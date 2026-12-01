@@ -1,8 +1,8 @@
 /**
  * Hugging Face for training (ADR-0023 §5): the profile's key, checked with `whoami` and kept in
  * secrets.json, and whether that key can read a base model's repo, asked before a job starts.
- * ai-toolkit downloads the repo itself on the job's first start; the key reaches it only as
- * HF_TOKEN. Endpoints and error headers are the ones huggingface_hub 1.23 reads (`whoami`,
+ * OneTrainer reads the repo from the trainer's Hugging Face cache (Get base model fills it) and
+ * downloads what's missing on the job's start; the key reaches it only as HF_TOKEN. Endpoints and error headers are the ones huggingface_hub 1.23 reads (`whoami`,
  * `auth_check`, `hf_raise_for_status`).
  */
 import type { HuggingFaceAccount } from "../../../shared/training.ts";

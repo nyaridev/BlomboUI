@@ -1,6 +1,6 @@
 # ADR-0023: LoRA training with ai-toolkit
 
-**Status:** Accepted (built: M1 to M7 done)
+**Status:** Accepted (built: M1 to M7 done); the trainer superseded by [ADR-0024](0024-onetrainer.md) (OneTrainer in place of ai-toolkit). The training folder, jobs, datasets, Hugging Face key, views and Auto caption stay as decided here; what this ADR says about ai-toolkit, its launcher patches and its settings is history.
 **Date:** 2026-11-25 (training folder layout and repeats added 2026-11-26)
 **Deciders:** nyaridev
 

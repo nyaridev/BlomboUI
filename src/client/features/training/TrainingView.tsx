@@ -209,7 +209,6 @@ export function TrainingView() {
             <EmptyState
               icon="activity"
               title="No training jobs yet"
-              text="A job is a folder in your training folder: its logs, the trained LoRAs and its own copy of the dataset."
               action={
                 <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
                   New job

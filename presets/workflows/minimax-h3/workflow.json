@@ -10,7 +10,7 @@
   "parentId": null,
   "preset": {
     "id": "minimax-h3",
-    "version": 1
+    "version": 2
   },
   "bindings": [
     {

@@ -12,7 +12,16 @@
   "3": {
     "class_type": "VAELoader",
     "inputs": { "vae_name": "wan2.2_vae.safetensors" },
-    "_meta": { "title": "VAE" }
+    "_meta": {
+      "title": "VAE",
+      "models": [
+        {
+          "name": "wan2.2_vae.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/vae/wan2.2_vae.safetensors",
+          "directory": "vae"
+        }
+      ]
+    }
   },
   "4": {
     "class_type": "ModelSamplingSD3",

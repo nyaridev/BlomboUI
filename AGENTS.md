@@ -236,7 +236,7 @@ workflow's node at a port, in `stage.json`, `sourceModes()` in `services/workflo
 5. **Docs:** `docs/design-system.md` for a new UI pattern, `docs/workflows.md` for workflow format changes, this file for new commands or architecture, an ADR for a big decision.
 
 ### Add or change a built-in workflow preset
-1. Edit `presets/workflows/<id>/prompt.json` (a ComfyUI API graph; values in it are the defaults) and the name, family, description and `preset.version` in `workflow.json`.
+1. Edit `presets/workflows/<id>/prompt.json` (a ComfyUI API graph; values in it are the defaults) and the name, family, description and `preset.version` in `workflow.json`. Every model file ComfyUI-Manager's catalog lacks gets a download link on its loader node, `_meta.models` (`docs/workflows.md` → Model links).
 2. Run `node tools/build-presets.ts` to regenerate bindings, values and `graph.json`. The preset test fails if you forget.
 3. Bump `preset.version` when changing a shipped preset so profiles can be offered the update later.
 4. Its category in the workflows window's Built-in to add (image, video, character swap, utilities) is worked out from what it makes (`presetCategory` in `services/workflows/presets.ts`), and inside it it's listed under its `family`; add the new preset to that test's list.

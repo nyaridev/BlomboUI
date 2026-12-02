@@ -6,7 +6,14 @@
       "weight_dtype": "default"
     },
     "_meta": {
-      "title": "Diffusion model"
+      "title": "Diffusion model",
+      "models": [
+        {
+          "name": "z_image_turbo_bf16.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+          "directory": "diffusion_models"
+        }
+      ]
     }
   },
   "2": {
@@ -17,7 +24,14 @@
       "device": "default"
     },
     "_meta": {
-      "title": "Text encoder"
+      "title": "Text encoder",
+      "models": [
+        {
+          "name": "qwen_3_4b.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors",
+          "directory": "text_encoders"
+        }
+      ]
     }
   },
   "3": {

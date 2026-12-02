@@ -6,7 +6,14 @@
       "weight_dtype": "default"
     },
     "_meta": {
-      "title": "Diffusion model"
+      "title": "Diffusion model",
+      "models": [
+        {
+          "name": "Chroma1-HD-fp8mixed.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Chroma1-HD/resolve/main/split_files/diffusion_models/Chroma1-HD-fp8mixed.safetensors",
+          "directory": "diffusion_models"
+        }
+      ]
     }
   },
   "2": {

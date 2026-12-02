@@ -50,7 +50,14 @@
       ]
     },
     "_meta": {
-      "title": "4-step LoRA (high noise)"
+      "title": "4-step LoRA (high noise)",
+      "models": [
+        {
+          "name": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+          "directory": "loras"
+        }
+      ]
     }
   },
   "6": {
@@ -64,7 +71,14 @@
       ]
     },
     "_meta": {
-      "title": "4-step LoRA (low noise)"
+      "title": "4-step LoRA (low noise)",
+      "models": [
+        {
+          "name": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+          "directory": "loras"
+        }
+      ]
     }
   },
   "7": {

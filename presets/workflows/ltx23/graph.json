@@ -110,7 +110,14 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "LTXAVTextEncoderLoader"
+        "Node name for S&R": "LTXAVTextEncoderLoader",
+        "models": [
+          {
+            "name": "gemma_3_12B_it_fp4_mixed.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/ltx-2/resolve/main/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
+            "directory": "text_encoders"
+          }
+        ]
       },
       "widgets_values": [
         "gemma_3_12B_it_fp4_mixed.safetensors",

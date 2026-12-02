@@ -5,7 +5,14 @@
       "ckpt_name": "v1-5-pruned-emaonly.safetensors"
     },
     "_meta": {
-      "title": "Checkpoint"
+      "title": "Checkpoint",
+      "models": [
+        {
+          "name": "v1-5-pruned-emaonly.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/resolve/main/v1-5-pruned-emaonly.safetensors",
+          "directory": "checkpoints"
+        }
+      ]
     }
   },
   "3": {

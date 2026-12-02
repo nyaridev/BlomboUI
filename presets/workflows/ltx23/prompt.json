@@ -16,7 +16,16 @@
       "ckpt_name": "ltx-2.3-22b-distilled-fp8.safetensors",
       "device": "default"
     },
-    "_meta": { "title": "Text encoder" }
+    "_meta": {
+      "title": "Text encoder",
+      "models": [
+        {
+          "name": "gemma_3_12B_it_fp4_mixed.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/ltx-2/resolve/main/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
+          "directory": "text_encoders"
+        }
+      ]
+    }
   },
   "4": {
     "class_type": "CLIPTextEncode",

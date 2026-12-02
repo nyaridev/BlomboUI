@@ -5,7 +5,14 @@
       "ckpt_name": "NoobAI-XL-v1.1.safetensors"
     },
     "_meta": {
-      "title": "Checkpoint"
+      "title": "Checkpoint",
+      "models": [
+        {
+          "name": "NoobAI-XL-v1.1.safetensors",
+          "url": "https://huggingface.co/Laxhar/noobai-XL-1.1/resolve/main/NoobAI-XL-v1.1.safetensors",
+          "directory": "checkpoints"
+        }
+      ]
     }
   },
   "2": {

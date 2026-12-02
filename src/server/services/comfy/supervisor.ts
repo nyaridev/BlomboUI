@@ -86,7 +86,13 @@ type SupervisorEvents = {
   connected: () => void;
 };
 
-const PidFile = z.object({ pid: z.number().int(), port: z.number().int(), startedAt: z.string() });
+const PidFile = z.object({
+  pid: z.number().int(),
+  port: z.number().int(),
+  startedAt: z.string(),
+  /** The target it was started for (`JSON.stringify`): its model folders, outputs and flags. */
+  target: z.string().optional(),
+});
 
 const MAX_LOG_LINES = 2000;
 
@@ -360,6 +366,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
         pid: child.pid,
         port,
         startedAt,
+        target: JSON.stringify(target),
       }).catch(() => undefined);
 
     const stopTail = logFile ? tailLines(logFile, (text) => this.log("out", text)) : null;
@@ -486,6 +493,19 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     }
     if (gen !== this.generation) return true;
     if (!alive) {
+      await fs.rm(path.join(layout.stateDir, "comfy.pid"), { force: true }).catch(() => undefined);
+      return false;
+    }
+    // Profiles share slots: one started for another profile's model folders (or outputs, or
+    // flags) doesn't list this one's models. Start it again for this profile instead.
+    if (info.target !== JSON.stringify(target)) {
+      this.log(
+        "sys",
+        `ComfyUI (pid ${info.pid}) was started for other folders or settings; starting it again for this profile.`,
+      );
+      await killTree(info.pid);
+      for (let i = 0; i < 50 && isAlive(info.pid); i++)
+        await new Promise((resolve) => setTimeout(resolve, 200));
       await fs.rm(path.join(layout.stateDir, "comfy.pid"), { force: true }).catch(() => undefined);
       return false;
     }

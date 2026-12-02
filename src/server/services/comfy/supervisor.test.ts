@@ -229,6 +229,31 @@ describe("managed slot", () => {
     expect(second.status().state).toBe("stopped");
   });
 
+  it("starts again instead of re-adopting a ComfyUI left running for other model folders", async () => {
+    await makeSlot("shared");
+    const first = await supervisor({ keepAlive: true });
+    await first.applyProfile(profile({ mode: "managed", slot: "shared" }));
+    await until(first, "running");
+    const pid = first.status().pid;
+    await first.shutdown();
+
+    // Another profile on the same slot, with its own models folder.
+    const other = Profile.parse({
+      ...profile({ mode: "managed", slot: "shared" }),
+      folders: foldersFromPaths({
+        models: path.join(runtimeDir, "other-models"),
+        outputs: "",
+        wildcards: "",
+      }),
+    });
+    const second = await supervisor();
+    await second.applyProfile(other);
+    await until(second, "running");
+    expect(second.status().pid).not.toBe(pid);
+    expect(second.logs().some((l) => /started for other folders/.test(l.text))).toBe(true);
+    await second.stop();
+  });
+
   it("reports a missing slot instead of starting", async () => {
     const s = await supervisor();
     await s.applyProfile(profile({ mode: "managed", slot: "not-installed" }));

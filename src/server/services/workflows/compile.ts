@@ -12,7 +12,11 @@
 import type { InstantLora, TriggerAt } from "../../../shared/prompt/instant.ts";
 import { withTriggers } from "../../../shared/prompt/instant.ts";
 import { findLoraTags, stripLoraTags } from "../../../shared/prompt/loras.ts";
-import { expandPrompt, type WildcardResolver } from "../../../shared/prompt/wildcards.ts";
+import {
+  expandPrompt,
+  unfilledMessage,
+  type WildcardResolver,
+} from "../../../shared/prompt/wildcards.ts";
 import { rng } from "../../../shared/random.ts";
 import { type ApiPrompt, isApiLink, type ObjectInfo } from "../../../shared/workflow/graph.ts";
 import type { Binding, WorkflowManifest } from "../../../shared/workflow/manifest.ts";
@@ -144,6 +148,11 @@ export function compile(input: CompileInput): CompileResult {
     const expanded = expandPrompt(raw, random, input.wildcards);
     if (expanded.missing.length) {
       const message = `No wildcard file for ${expanded.missing.map((m) => `__${m}__`).join(", ")}. Add ${expanded.missing[0]}.txt to the profile's wildcards folder, or fix the name.`;
+      if (!input.report) throw new CompileError(message);
+      input.report(message);
+    }
+    if (expanded.unfilled.length) {
+      const message = unfilledMessage(expanded.unfilled);
       if (!input.report) throw new CompileError(message);
       input.report(message);
     }

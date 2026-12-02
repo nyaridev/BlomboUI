@@ -9,6 +9,7 @@
  * Bundled lists live in presets/tags/, the profile's own in data/profiles/<id>/tags/.
  */
 import { z } from "zod";
+import { scanWildcards } from "./prompt/wildcards.ts";
 
 export const SUGGESTION_KINDS = ["tag", "lora", "trigger", "wildcard"] as const;
 export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
@@ -249,9 +250,11 @@ export function tagWordCount(tag: string): number {
  */
 export function promptTags(text: string): string[] {
   const out: string[] = [];
-  const cleaned = text
+  let noWildcards = text;
+  for (const c of scanWildcards(text).reverse())
+    noWildcards = `${noWildcards.slice(0, c.from)},${noWildcards.slice(c.to)}`;
+  const cleaned = noWildcards
     .replace(/<[^>]*>/g, ",")
-    .replace(/__[^_\s][^\s,]*?__/g, ",")
     .replace(/\{[^}]*\}/g, ",")
     .replace(/\bBREAK\b/g, ",");
   for (const part of cleaned.split(/[,\n]/)) {
@@ -304,7 +307,8 @@ export function completeContext(text: string, pos: number): CompleteContext | nu
     return { mode: "lora", from: lora.index, query: typingLora ? "" : head };
   }
   if (/<[^>]*$/.test(before)) return null;
-  const wc = /__([^_\s,][^\s,]*)?$/.exec(before);
+  // Past "(" it's a value: tags complete there (the tag rules below stop at "(" and "|").
+  const wc = /__([^_\s,(][^\s,(]*)?$/.exec(before);
   if (wc) return { mode: "wildcard", from: wc.index, query: (wc[1] ?? "").replace(/_+$/, "") };
   let a = pos;
   while (a > 0 && !/[,\n(){}[\]|]/.test(before[a - 1] ?? "")) {

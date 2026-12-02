@@ -118,6 +118,8 @@ export const WildcardInfo = z.object({
   folder: z.string(),
   count: z.number().int(),
   sample: z.array(z.string()),
+  /** Its values by place, named by `$1(character)` in its lines (null: unnamed); empty: none. */
+  params: z.array(z.string().nullable()).default([]),
 });
 export type WildcardInfo = z.infer<typeof WildcardInfo>;
 /** How many entries Wildcard info lists. */

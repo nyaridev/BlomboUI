@@ -21,7 +21,11 @@
  */
 
 import { findLoraTags, stripLoraTags } from "../../../shared/prompt/loras.ts";
-import { expandPrompt, type WildcardResolver } from "../../../shared/prompt/wildcards.ts";
+import {
+  expandPrompt,
+  unfilledMessage,
+  type WildcardResolver,
+} from "../../../shared/prompt/wildcards.ts";
 import { partWindow } from "../../../shared/videoparts.ts";
 import { frameSteps } from "../../../shared/workflow/frame.ts";
 import {
@@ -300,6 +304,8 @@ function stageText(raw: string, ctx: StageContext, where: string): { text: strin
       throw new CompileError(
         `No wildcard file for ${expanded.missing.map((m) => `__${m}__`).join(", ")} in the ${where} prompt. Add ${expanded.missing[0]}.txt to the profile's wildcards folder, or fix the name.`,
       );
+    if (expanded.unfilled.length)
+      throw new CompileError(unfilledMessage(expanded.unfilled, ` in the ${where} prompt`));
     text = expanded.text;
   }
   const tags = findLoraTags(text);

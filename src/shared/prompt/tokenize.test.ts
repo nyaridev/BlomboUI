@@ -60,3 +60,22 @@ describe("estimateTokens", () => {
     expect(estimateTokens("a, b BREAK c").chunks).toBe(2);
   });
 });
+
+describe("tokenizePrompt: wildcard values", () => {
+  it("marks the call's own syntax and leaves its values their syntax", () => {
+    const text = "__w(Aqua \\(K\\) | (b:1.2))__";
+    const byPlace = tokenizePrompt(text)
+      .sort((a, b) => a.from - b.from)
+      .map((t) => `${t.type}:${text.slice(t.from, t.to)}`);
+    expect(byPlace).toEqual([
+      "wildcard:__w(",
+      "escape:\\(",
+      "escape:\\)",
+      "wildcard:|",
+      "paren:(",
+      "weight::1.2",
+      "paren:)",
+      "wildcard:)__",
+    ]);
+  });
+});

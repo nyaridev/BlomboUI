@@ -4,6 +4,7 @@
  * on the profile's wildcard files (server) and the open workflow's prompts (client).
  */
 import { z } from "zod";
+import { allWildcardCalls } from "./wildcards.ts";
 
 export const RenameChange = z.object({
   kind: z.enum(["lora", "wildcard"]),
@@ -44,7 +45,8 @@ export function renameName(
 }
 
 const LORA_TAG = /<lora:([^:>]+)((?::[^>]*)?)>/gi;
-const WILDCARD = /__([A-Za-z0-9][^\s{}|]*?)__/g;
+/** A name a rename may touch (not one built from a {a|b} choice). */
+const WILDCARD_NAME = /^[A-Za-z0-9][^{}|]*$/;
 
 /** The text with every full reference to the renamed LoRA or wildcard (or folder) updated. */
 export function renameRefs(text: string, c: RenameChange): string {
@@ -53,8 +55,12 @@ export function renameRefs(text: string, c: RenameChange): string {
       const next = renameName(name, c, true);
       return next === null ? tag : `<lora:${next}${rest}>`;
     });
-  return text.replace(WILDCARD, (ref, name: string) => {
-    const next = renameName(name, c);
-    return next === null ? ref : `__${next}__`;
-  });
+  // Only the name changes; values stay as typed (names inside them are renamed too).
+  let out = text;
+  for (const call of allWildcardCalls(text).sort((a, b) => b.nameFrom - a.nameFrom)) {
+    if (!WILDCARD_NAME.test(call.name)) continue;
+    const next = renameName(call.name, c);
+    if (next !== null) out = out.slice(0, call.nameFrom) + next + out.slice(call.nameTo);
+  }
+  return out;
 }

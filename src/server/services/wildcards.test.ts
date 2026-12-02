@@ -154,6 +154,15 @@ describe("several wildcard folders", () => {
     await expect(folders.info("nope")).rejects.toThrow(/No wildcard named/);
   });
 
+  it("names a wildcard's values from its lines and the YAML keys it passes them to", async () => {
+    await fs.writeFile(
+      path.join(second, "wall.yaml"),
+      "wall: |\n  __wall-lib/forest($1 | $2)__\nwall-lib:\n  forest: |\n    $1(character) under $2(sky)\n",
+    );
+    expect((await folders.info("wall")).params).toEqual(["character", "sky"]);
+    expect((await folders.info("animals")).params).toEqual([]);
+  });
+
   it("renames a picker's wildcard and folder, and updates full references", async () => {
     await fs.mkdir(path.join(second, "zoo"), { recursive: true });
     await fs.writeFile(path.join(second, "zoo", "cats.txt"), "tabby");

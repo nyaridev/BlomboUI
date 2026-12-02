@@ -57,3 +57,10 @@ describe("nudgeWeight", () => {
     expect(nudge("a, |, b", 0.1)).toBeNull();
   });
 });
+
+describe("nudgeWeight: wildcard values", () => {
+  it("weights the value at the cursor, not the call's parentheses", () => {
+    const text = "__w(Aqua | blue)__";
+    expect(nudgeWeight(text, 6, 6, 0.05)?.text).toBe("__w((Aqua:1.05) | blue)__");
+  });
+});

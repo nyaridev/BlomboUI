@@ -10,6 +10,7 @@
  */
 
 import { WEIGHT_TAIL } from "./tokenize.ts";
+import { allWildcardCalls, wildcardArgAt } from "./wildcards.ts";
 
 export interface WeightEdit {
   text: string;
@@ -40,9 +41,11 @@ function escaped(text: string, i: number): boolean {
 function enclosingParens(text: string, from: number, to: number): [number, number] | null {
   const stack: number[] = [];
   const pairs: Array<[number, number]> = [];
+  // A wildcard's "(a | b)" holds its values, not a weight.
+  const calls = new Set(allWildcardCalls(text).flatMap((c) => [c.open, c.close]));
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if ((c !== "(" && c !== ")") || escaped(text, i)) continue;
+    if ((c !== "(" && c !== ")") || escaped(text, i) || calls.has(i)) continue;
     if (c === "(") stack.push(i);
     else {
       const open = stack.pop();
@@ -73,12 +76,16 @@ function nudgeLora(text: string, from: number, to: number, delta: number): Weigh
   return null;
 }
 
-/** The tag around the cursor: between the nearest boundaries, trimmed. */
+/** The tag around the cursor: between the nearest boundaries (or a wildcard value's), trimmed. */
 function tagAt(text: string, pos: number): [number, number] | null {
+  const value = wildcardArgAt(text, pos);
+  const arg = value?.call.args[value.index];
+  const lo = arg?.from ?? 0;
+  const hi = arg?.to ?? text.length;
   let a = pos;
-  while (a > 0 && !BOUNDARY.test(text[a - 1] ?? "")) a--;
+  while (a > lo && !BOUNDARY.test(text[a - 1] ?? "")) a--;
   let b = pos;
-  while (b < text.length && !BOUNDARY.test(text[b] ?? "")) b++;
+  while (b < hi && !BOUNDARY.test(text[b] ?? "")) b++;
   while (a < b && /\s/.test(text[a] ?? "")) a++;
   while (b > a && /\s/.test(text[b - 1] ?? "")) b--;
   return b > a ? [a, b] : null;

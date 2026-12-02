@@ -11,7 +11,7 @@
  */
 import { findLoraTags } from "./loras.ts";
 import { estimateTokens, tokenizePrompt, WEIGHT_TAIL } from "./tokenize.ts";
-import { findWildcards } from "./wildcards.ts";
+import { findWildcards, scanWildcards } from "./wildcards.ts";
 
 export interface ExplainedTag {
   text: string;
@@ -117,7 +117,13 @@ export function explainPrompt(text: string): PromptExplanation {
     (m[1] as string).split("|").map((s) => s.trim()),
   );
   // Blank LoRA tags so their colons and numbers don't read as weights.
-  const blanked = text.replace(/<lora:[^>]*>/gi, (m) => " ".repeat(m.length));
+  let blanked = text.replace(/<lora:[^>]*>/gi, (m) => " ".repeat(m.length));
+  // A wildcard's values read as one tag, its name, so "(a | b)" isn't taken for emphasis.
+  for (const c of scanWildcards(blanked))
+    if (c.open !== null) {
+      const ref = `__${c.name}__`;
+      blanked = blanked.slice(0, c.from) + ref.padEnd(c.to - c.from) + blanked.slice(c.to);
+    }
   const w = weights(blanked);
   const chunks: ExplainedChunk[] = [];
   let offset = 0;

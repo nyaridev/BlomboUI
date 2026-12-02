@@ -28,6 +28,7 @@ import {
   findWildcards,
   type WildcardResolver,
   wildcardLines,
+  wildcardParams,
 } from "../../shared/prompt/wildcards.ts";
 import {
   flattenYamlWildcards,
@@ -509,6 +510,17 @@ export class WildcardFolders {
    * YAML keys), with its entry count and the first few entries.
    */
   async info(name: string): Promise<WildcardInfo> {
+    const found = await this.definition(name);
+    // The lines it picks from, and the ones those use, name its values ($1(character)).
+    const resolve = await loadWildcards(
+      this.folders.map((f) => f.path),
+      [`__${found.name}__`],
+    );
+    return { ...found, params: wildcardParams(found.name, resolve) };
+  }
+
+  /** Where a wildcard is defined, its entry count and the first few. */
+  private async definition(name: string): Promise<Omit<WildcardInfo, "params">> {
     const rel = name.replace(/\\/g, "/");
     for (const f of this.folders) {
       const root = f.path.trim();

@@ -452,6 +452,12 @@ const GUIDE: Array<{ syntax: string; example: string; meaning: ReactNode }> = [
       "A random line from that file in your wildcards folder, picked per image from the seed.",
   },
   {
+    syntax: "__wildcard(a | b)__",
+    example: "__wallpaper(Aqua \\(Konosuba\\) | blue)__",
+    meaning:
+      "The same, with values: the line's $1 becomes the first, $2 the second. A line names them as $1(character), and passes them on as __other($1)__.",
+  },
+  {
     syntax: "{a|b|c}",
     example: "a {red|blue|green} dress",
     meaning: "One of the options, picked per image like a wildcard.",

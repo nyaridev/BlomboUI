@@ -35,29 +35,31 @@ import {
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
-  MatchDecorator,
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { allWildcardCalls } from "@shared/prompt/wildcards";
 import type { WildcardFormat } from "@shared/wildcards";
 import { useEffect, useRef } from "react";
 import { parseDocument } from "yaml";
 
-const REF = /__([^\s_][^\s]*?)__/g;
-
-const refMatcher = new MatchDecorator({
-  regexp: REF,
-  decoration: () => Decoration.mark({ class: "cm-wc-ref" }),
-});
+/** Every __wildcard__ and __wildcard(a | b)__, values included (the shared scanner). */
+function refDecorations(view: EditorView): DecorationSet {
+  const mark = Decoration.mark({ class: "cm-wc-ref" });
+  return Decoration.set(
+    allWildcardCalls(view.state.doc.toString()).map((c) => mark.range(c.from, c.to)),
+    true,
+  );
+}
 const refHighlight = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     constructor(view: EditorView) {
-      this.decorations = refMatcher.createDeco(view);
+      this.decorations = refDecorations(view);
     }
     update(u: ViewUpdate) {
-      this.decorations = refMatcher.updateDeco(u, this.decorations);
+      if (u.docChanged) this.decorations = refDecorations(u.view);
     }
   },
   { decorations: (v) => v.decorations },
@@ -153,15 +155,15 @@ export function lintWildcards(
       });
   }
   if (known.size)
-    for (const m of text.matchAll(REF)) {
-      const name = m[1] ?? "";
+    for (const c of allWildcardCalls(text)) {
+      const name = c.name;
       // Lines in comments don't count.
-      const lineStart = text.lastIndexOf("\n", m.index) + 1;
-      if (text.slice(lineStart, m.index).trimStart().startsWith("#")) continue;
+      const lineStart = text.lastIndexOf("\n", c.from) + 1;
+      if (text.slice(lineStart, c.from).trimStart().startsWith("#")) continue;
       if (!known.has(name))
         out.push({
-          from: m.index,
-          to: m.index + m[0].length,
+          from: c.from,
+          to: c.to,
           severity: "warning",
           message: `No wildcard named "${name}". Create ${name}.txt, or add the key to a YAML file.`,
         });

@@ -93,3 +93,14 @@ describe("formatting", () => {
     expect(shortCount(512)).toBe("512");
   });
 });
+
+describe("wildcard values", () => {
+  it("completes tags inside a wildcard's values", () => {
+    expect(completeContext("__wall(aq", 9)).toEqual({ mode: "tag", from: 7, query: "aq" });
+    expect(completeContext("__wall(a | bl", 13)).toEqual({ mode: "tag", from: 11, query: "bl" });
+  });
+
+  it("leaves a call with values out of the prompt's tags", () => {
+    expect(promptTags("__wall(Aqua | blue)__, long hair")).toEqual(["long_hair"]);
+  });
+});

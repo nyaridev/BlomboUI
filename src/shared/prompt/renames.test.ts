@@ -51,3 +51,12 @@ describe("renames", () => {
     ).toBe("__actors__");
   });
 });
+
+describe("renameRefs: wildcard values", () => {
+  it("renames the name and names inside values, keeping the values as typed", () => {
+    const c = { kind: "wildcard", from: "chars", to: "people", folder: false } as const;
+    expect(renameRefs("__chars(Aqua \\(K\\) |  __chars__ )__", c)).toBe(
+      "__people(Aqua \\(K\\) |  __people__ )__",
+    );
+  });
+});

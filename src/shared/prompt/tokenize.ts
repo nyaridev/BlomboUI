@@ -6,10 +6,13 @@
  *   \( \) \[ \]                  literal brackets
  *   <lora:name>  <lora:name:0.8> LoRA with optional strength
  *   __path/name__                wildcard
+ *   __path/name(a | b)__         wildcard with values for its $1, $2
  *   {red|blue}                   one of the options, picked per image (like a wildcard)
  *   BREAK                        start a new 75-token chunk
  * Unbalanced brackets and malformed LoRA tags are reported as `invalid`.
  */
+
+import { allWildcardCalls } from "./wildcards.ts";
 
 export type TokenType =
   | "paren"
@@ -35,7 +38,6 @@ export interface Token {
 
 const LORA = /<lora:([^:>]*)(?::([^>]*))?>/gi;
 const LORA_OPEN = /<lora:[^>]*$/gim;
-const WILDCARD = /__([^\s_][^\s]*?)__/g;
 const BREAK = /\bBREAK\b/g;
 /** An innermost {…|…} group (the braces and bars are marked; what's inside keeps its syntax). */
 const CHOICE = /\{[^{}]*\|[^{}]*\}/g;
@@ -90,10 +92,21 @@ export function tokenizePrompt(text: string): Token[] {
     });
     cover(m.index, m.index + m[0].length);
   }
-  for (const m of text.matchAll(WILDCARD)) {
-    if (covered[m.index]) continue;
-    tokens.push({ from: m.index, to: m.index + m[0].length, type: "wildcard" });
-    cover(m.index, m.index + m[0].length);
+  // A call's own "__name(", "|" and ")__" are the wildcard; its values keep their syntax.
+  for (const c of allWildcardCalls(text)) {
+    if (covered[c.from]) continue;
+    const parts: Array<[number, number]> =
+      c.open === null || c.close === null
+        ? [[c.from, c.to]]
+        : [
+            [c.from, c.open + 1],
+            ...c.bars.map((b): [number, number] => [b, b + 1]),
+            [c.close, c.to],
+          ];
+    for (const [from, to] of parts) {
+      tokens.push({ from, to, type: "wildcard" });
+      cover(from, to);
+    }
   }
   for (const m of text.matchAll(CHOICE)) {
     if (covered[m.index]) continue;

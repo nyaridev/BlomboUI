@@ -45,6 +45,23 @@ describe("compile", () => {
     expect(prompt["3"]?.inputs.steps).toBe(25);
   });
 
+  it("fills a wildcard's values, and stops when one is missing", () => {
+    const { prompt, manifest, values } = setup("sd15-api");
+    const wall = (name: string) => (name === "wall" ? ["wallpaper of $1(character)"] : undefined);
+    const run = (text: string) =>
+      compile({
+        manifest,
+        prompt,
+        values: { ...values, "prompt.positive": text },
+        seed: 1,
+        wildcards: wall,
+        loraFiles: LORAS,
+        filenamePrefix: "x",
+      });
+    expect(run("__wall(Aqua)__").texts["prompt.positive"]).toBe("wallpaper of Aqua");
+    expect(() => run("__wall__")).toThrow(/No value for __wall__ \$1 \(character\)/);
+  });
+
   it("is deterministic per seed", () => {
     const { prompt, manifest, values } = setup("sd15-api");
     const run = (seed: number) =>

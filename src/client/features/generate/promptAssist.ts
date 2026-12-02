@@ -21,7 +21,9 @@ import { type Extension, Prec } from "@codemirror/state";
 import { EditorView, keymap, type Rect, ViewPlugin } from "@codemirror/view";
 import { completeContext, formatTag, type Suggestion } from "@shared/autocomplete";
 import { nudgeWeight } from "@shared/prompt/weight";
+import { wildcardArgAt } from "@shared/prompt/wildcards";
 import type { AutocompleteSettings } from "@shared/settings";
+import { addWildcardValues, wildcardHint } from "./wildcardAssist";
 
 export interface AssistSettings {
   autocomplete: AutocompleteSettings;
@@ -51,12 +53,17 @@ interface SuggestionCompletion extends Completion {
   suggestion: Suggestion;
 }
 
-function insertText(s: Suggestion, ac: AutocompleteSettings, after: string): string {
+function insertText(
+  s: Suggestion,
+  ac: AutocompleteSettings,
+  after: string,
+  inValue: boolean,
+): string {
   let text = s.kind === "tag" || s.kind === "trigger" ? formatTag(s.text, ac) : s.text;
   if (s.kind === "lora" && ac.insertTriggers && s.triggers?.length)
     text += `, ${s.triggers.join(", ")}`;
-  // A comma after the tag, unless one is already there.
-  if (ac.appendComma && !/^\s*,/.test(after)) text += ", ";
+  // A comma after the tag, unless one is already there or it's a wildcard's value.
+  if (ac.appendComma && !inValue && !/^\s*,/.test(after)) text += ", ";
   return text;
 }
 
@@ -98,12 +105,16 @@ function source(get: () => AssistSettings | null) {
       suggestion: sug,
       apply: (view, _completion, from, to) => {
         const after = view.state.sliceDoc(to, to + 3);
-        const text = insertText(sug, ac, after);
+        const inValue = wildcardArgAt(view.state.doc.toString(), from) !== null;
+        const text = insertText(sug, ac, after, inValue);
         view.dispatch({
           changes: { from, to, insert: text },
           selection: { anchor: from + text.length },
           userEvent: "input.complete",
         });
+        // A wildcard that takes values becomes __name(a | b)__ once we know what it takes.
+        if (sug.kind === "wildcard")
+          void addWildcardValues(view, from, sug.text, text.length, sug.label);
       },
     }));
     // The server already ranked them; keep its order while typing narrows the list.
@@ -243,6 +254,14 @@ export const assistTheme = EditorView.theme({
   // A gap between the list and the picture beside it.
   ".cm-completionInfo.cm-completionInfo-right": { marginLeft: "8px" },
   ".cm-completionInfo.cm-completionInfo-left": { marginRight: "8px" },
+  // Which value of a __wildcard(a | b)__ the text cursor is on (wildcardAssist).
+  ".cm-tooltip.cm-wc-hint": {
+    padding: "3px 8px",
+    fontFamily: "var(--font-mono)",
+    fontSize: "12px",
+    color: "var(--fg-3)",
+  },
+  ".cm-wc-hint-on": { color: "var(--syn-wildcard)", fontWeight: "600" },
   ".cm-ac-picture": {
     display: "block",
     width: "200px",
@@ -335,6 +354,7 @@ export function promptAssist(get: () => AssistSettings | null): Extension[] {
       ]),
     ),
     hoverSelects,
+    wildcardHint,
     assistTheme,
   ];
 }

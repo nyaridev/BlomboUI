@@ -41,7 +41,7 @@ The server runs the install (`services/comfy/installer.ts`) and publishes its st
 - The uv package cache in `runtime/tools/uv-cache/` makes a second slot much faster; deleting it is safe.
 - Packages are **hardlinked** from that cache into the slot's venv (`UV_LINK_MODE=hardlink`, uv's own default on Windows), so they take disk space once: the real-ComfyUI check measured 7.3 GB of cache next to a 6.3 GB venv when installs copied. Both folders are in `runtime/`, so they're normally on one drive; before each install `uvLinkMode()` tries a link between them and uses copies when it fails (a folder junctioned to another drive, a filesystem without hardlinks), and the install log says which. Consequences of sharing: deleting the cache frees only what no slot uses, Explorer counts linked files in both folders, and a file edited in place inside the venv changes the cached copy too (uv never does this; a hand-edited venv is on its own).
 - The custom node installer for stages (ADR-0013) reuses this setup: uv and its environment live in `services/comfy/uv.ts`, and packs go into the slot's `custom_nodes/` with the slot's Python.
-- Not covered yet: updating an installed slot, choosing other CUDA versions or ROCm, and installing blombo-bridge (ADR-0009) into new slots.
+- Not covered yet: updating an installed slot, CUDA builds other than 13.0 and 12.8 (Update below), ROCm, and installing blombo-bridge (ADR-0009) into new slots.
 
 ## Update (CUDA 13.0)
 

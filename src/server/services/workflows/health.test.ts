@@ -131,6 +131,36 @@ describe("checkHealth", () => {
     ]);
   });
 
+  it("takes a link from the built-in preset's canvas when the installed copy lacks it", () => {
+    const prompt: ApiPrompt = {
+      "1": { class_type: "UpscaleModelLoader", inputs: { model_name: "linked.pth" } },
+    };
+    const presetGraph = {
+      nodes: [
+        {
+          id: 1,
+          type: "UpscaleModelLoader",
+          properties: {
+            models: [
+              {
+                name: "linked.pth",
+                url: "https://huggingface.co/o/r/resolve/main/linked.pth",
+                directory: "upscale_models",
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const h = checkHealth({ ...base(prompt, { nodes: [{ id: 1 }] }), presetGraph });
+    expect(h.models[0]?.download).toEqual({
+      source: "url",
+      url: "https://huggingface.co/o/r/resolve/main/linked.pth",
+      host: "huggingface.co",
+    });
+    expect(h.rebuild).toBe(false);
+  });
+
   it("asks for a rebuild when the canvas has nodes the import left out and ComfyUI knows them", () => {
     const prompt: ApiPrompt = { "1": { class_type: "KSampler", inputs: {} } };
     const graph = {

@@ -21,6 +21,7 @@ import type { ManagerCatalog } from "./manager.ts";
 import type { NodeMap } from "./nodemap.ts";
 import { uiToApi } from "./workflows/convert.ts";
 import { type CatalogFile, checkHealth } from "./workflows/health.ts";
+import { readPreset } from "./workflows/presets.ts";
 import { resync } from "./workflows/resync.ts";
 import type { WorkflowService } from "./workflows/store.ts";
 import { foldSwitches } from "./workflows/switches.ts";
@@ -35,6 +36,7 @@ export interface WorkflowCheckDeps {
   known: () => Promise<NodePack[]>;
   /** The Hugging Face origin (the fake one in checks); huggingface.co is always allowed. */
   huggingface: string | null;
+  presetsDir: string;
 }
 
 const AGAIN = "Check the workflow again: what it needs has changed.";
@@ -74,6 +76,10 @@ export class WorkflowCheck {
     const folded = foldSwitches(prompt);
     const dropped = new Set(ids.filter((n) => !folded[n]));
     const graph = (await workflows.graph(id)) as { nodes?: { id?: unknown }[] } | null;
+    // An installed preset keeps the canvas it was added with; links added to it later count too.
+    const presetGraph = manifest.preset
+      ? (await readPreset(this.deps.presetsDir, manifest.preset.id).catch(() => null))?.graph
+      : null;
     return checkHealth({
       prompt: folded,
       graph:
@@ -86,6 +92,7 @@ export class WorkflowCheck {
       catalog,
       linkAllowed: (u) =>
         (u.protocol === "https:" && u.host === "huggingface.co") || u.origin === hf,
+      presetGraph,
     });
   }
 

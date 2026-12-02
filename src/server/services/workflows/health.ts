@@ -44,6 +44,8 @@ export interface HealthInput {
   catalog: CatalogFile[];
   /** Hosts a workflow's model links may point at. */
   linkAllowed: (url: URL) => boolean;
+  /** The built-in preset's canvas the workflow came from: links it gained after the install. */
+  presetGraph?: unknown;
 }
 
 interface CanvasNode {
@@ -215,7 +217,7 @@ export function checkHealth(input: HealthInput): WorkflowHealth {
   return {
     checked: true,
     ...missingPacks(input, nodes, subgraphs),
-    models: missingModels(input, nodes),
+    models: missingModels(input, [...nodes, ...canvasNodes(input.presetGraph).nodes]),
     rebuild: needsRebuild(input, nodes, subgraphs),
   };
 }

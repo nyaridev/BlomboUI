@@ -624,6 +624,7 @@ export function createServices(config: ServerConfig): Services {
     nodeMap: new NodeMap({ catalogUrl: config.catalogUrl, cacheDir: cache("manager") }),
     known: () => knownPacks(),
     huggingface: config.huggingfaceUrl,
+    presetsDir: config.presetsDir,
   });
 
   return {

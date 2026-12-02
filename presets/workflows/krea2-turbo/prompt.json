@@ -6,7 +6,14 @@
       "weight_dtype": "default"
     },
     "_meta": {
-      "title": "Diffusion model"
+      "title": "Diffusion model",
+      "models": [
+        {
+          "name": "krea2_turbo_fp8_scaled.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/diffusion_models/krea2_turbo_fp8_scaled.safetensors",
+          "directory": "diffusion_models"
+        }
+      ]
     }
   },
   "2": {
@@ -17,7 +24,14 @@
       "device": "default"
     },
     "_meta": {
-      "title": "Text encoder"
+      "title": "Text encoder",
+      "models": [
+        {
+          "name": "qwen3vl_4b_fp8_scaled.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+          "directory": "text_encoders"
+        }
+      ]
     }
   },
   "3": {
@@ -26,7 +40,14 @@
       "vae_name": "qwen_image_vae.safetensors"
     },
     "_meta": {
-      "title": "VAE"
+      "title": "VAE",
+      "models": [
+        {
+          "name": "qwen_image_vae.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/vae/qwen_image_vae.safetensors",
+          "directory": "vae"
+        }
+      ]
     }
   },
   "5": {

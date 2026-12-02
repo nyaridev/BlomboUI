@@ -22,6 +22,8 @@ describe("number helpers", () => {
     expect(snap(0.1 + 0.2, 0.1, 0, 1)).toBe(0.3);
     expect(snap(7.26, 0.5, 1, 30)).toBe(7.5);
     expect(snap(99, 1, 1, 50)).toBe(50);
+    // A Primitive Float's limits (±2^63) don't swallow the value.
+    expect(snap(30, 0.1, -9223372036854776000, 9223372036854776000)).toBe(30);
     expect(snap(65, 8, 64, 2048)).toBe(64);
   });
 

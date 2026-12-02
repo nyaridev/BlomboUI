@@ -21,7 +21,9 @@ export function decimalsOf(step: number): number {
 
 /** Snap to the step grid anchored at `min`, then clamp. Avoids 0.30000000000000004. */
 export function snap(value: number, step: number, min: number, max: number): number {
-  const snapped = step > 0 ? Math.round((value - min) / step) * step + min : value;
+  // ComfyUI's primitives say ±2^63: counting steps from there loses the value to rounding.
+  const from = Math.abs(min / step) < 2 ** 40 ? min : 0;
+  const snapped = step > 0 ? Math.round((value - from) / step) * step + from : value;
   return Number(clamp(snapped, min, max).toFixed(decimalsOf(step)));
 }
 

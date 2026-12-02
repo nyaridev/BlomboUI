@@ -1110,7 +1110,7 @@ export async function unpackModels(zip: string, target: string): Promise<Unpacke
   const entries: Entry[] = [];
   try {
     await readZip(zip, (entryName) => {
-      const name = entryName.split(/[\/]/).pop() ?? "";
+      const name = entryName.split(/[/]/).pop() ?? "";
       if (!MODEL_EXTS.has(path.extname(name).toLowerCase()) || /[<>:"|?*\0]|^\./.test(name))
         return null;
       const e: Entry = {

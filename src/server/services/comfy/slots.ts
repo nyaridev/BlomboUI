@@ -135,15 +135,25 @@ export async function findLocal(runtimeDir: string, folder: string): Promise<Slo
   };
 }
 
-async function slotTorch(stateDir: string): Promise<SlotLayout["torch"]> {
+/** blombo/slot.json, written by the installer ({} when it isn't there or can't be read). */
+async function slotMeta(stateDir: string): Promise<{ variant?: unknown; torch?: unknown }> {
   try {
-    const meta = JSON.parse(await fs.readFile(path.join(stateDir, "slot.json"), "utf8")) as {
-      variant?: unknown;
-    };
-    return meta.variant === "cpu" || meta.variant === "cuda" ? meta.variant : null;
+    const meta: unknown = JSON.parse(await fs.readFile(path.join(stateDir, "slot.json"), "utf8"));
+    return meta && typeof meta === "object" ? meta : {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+async function slotTorch(stateDir: string): Promise<SlotLayout["torch"]> {
+  const { variant } = await slotMeta(stateDir);
+  return variant === "cpu" || variant === "cuda" ? variant : null;
+}
+
+/** The PyTorch version a slot's slot.json records ("2.11.0+cu128"), or null. */
+export async function slotTorchVersion(stateDir: string): Promise<string | null> {
+  const { torch } = await slotMeta(stateDir);
+  return typeof torch === "string" ? torch : null;
 }
 
 /** Installed slot names (folders with ComfyUI/main.py that aren't mid-install). */

@@ -19,6 +19,11 @@
  * also how a pack whose import failed for a missing package gets fixed. An external ComfyUI
  * is the user's: Blombo says what to install there and changes nothing.
  *
+ * Switching a managed slot's PyTorch to another CUDA build (`switchTorch`) runs the same way:
+ * stop ComfyUI, `torch` reinstalls torch, torchvision and torchaudio at the versions the slot has
+ * from that build's index, checks PyTorch sees the GPU and records it in slot.json, then the
+ * pip-only packs built against CUDA (`pipFor`) that are in the slot get that build's wheels.
+ *
  * Network and processes go through `InstallOps` (as in the slot installer), ComfyUI through
  * `NodePackComfy`, so tests run the whole flow with fakes.
  */
@@ -29,15 +34,26 @@ import {
   idleNodeInstall,
   type NodeInstallState,
   type NodeInstallStep,
+  TORCH_BUILD_LABELS,
+  type TorchBuild,
+  torchBuildOf,
 } from "../../../shared/install.ts";
 import type { ObjectInfo } from "../../../shared/workflow/graph.ts";
+import { pipLines } from "../../../shared/workflow/packs.ts";
 import type { NodePack } from "../../../shared/workflow/stages.ts";
 import { stripAnsi } from "../../lib/ansi.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import { exists, movePath, readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
-import { defaultOps, type InstallOps, type RunOptions } from "./installer.ts";
-import { findLocal, findSlot, type SlotLayout } from "./slots.ts";
+import {
+  defaultOps,
+  driverCuda,
+  type InstallOps,
+  pickTorchBuild,
+  type RunOptions,
+  torchIndex,
+} from "./installer.ts";
+import { findLocal, findSlot, type SlotLayout, slotTorchVersion } from "./slots.ts";
 import {
   ensureUv,
   extractTopFolder,
@@ -94,7 +110,19 @@ interface Planned {
   folder: string;
   /** Set once the folder is in custom_nodes/. */
   dir: string | null;
+  /** A pip-only pack a PyTorch switch found isn't in the slot: nothing to install or check. */
+  absent?: boolean;
 }
+
+/** A Python package's name as pip compares it ("Llama_CPP.python" → "llama-cpp-python"). */
+const pipName = (line: string) =>
+  (line.split(/\s*(?:==|@|\s)\s*/)[0] ?? "").toLowerCase().replace(/[-_.]+/g, "-");
+
+/** cu130 wheels start at PyTorch 2.9. */
+const cu130Missing = (version: string) => {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  return major * 100 + minor < 209;
+};
 
 class Cancelled extends Error {}
 
@@ -193,6 +221,79 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
   }
 
   /**
+   * Switch the active profile's managed slot to PyTorch for another CUDA build (see the top).
+   * Refused before anything stops when the slot already has it, isn't one of Blombo's own NVIDIA
+   * slots, or the driver runs a CUDA older than the build needs.
+   */
+  async switchTorch(build: TorchBuild): Promise<void> {
+    if (this.running) throw new HttpError(409, "Custom nodes are already being installed.", "busy");
+    const target = this.deps.comfy.target();
+    if (!target) throw new HttpError(409, "Open a profile first.", "no_profile");
+    if (target.mode === "external" || target.dir)
+      throw new HttpError(
+        409,
+        "Blombo only switches PyTorch in the ComfyUI installs it made (Install ComfyUI below).",
+        "not_managed",
+      );
+    const blocked = this.deps.blocked();
+    if (blocked) throw new HttpError(409, blocked, "blocked");
+    const lookup = await findSlot(this.deps.runtimeDir, target.slot);
+    if (!lookup.ok) throw new HttpError(409, lookup.reason, "no_slot");
+    const { layout } = lookup;
+    if (layout.torch === "cpu")
+      throw new HttpError(
+        409,
+        "This slot has PyTorch for the CPU. Install a new slot for NVIDIA GPUs instead.",
+        "cpu_slot",
+      );
+    const label = TORCH_BUILD_LABELS[build];
+    if (torchBuildOf(await slotTorchVersion(layout.stateDir)) === build)
+      throw new HttpError(409, `This slot already has PyTorch for ${label}.`, "same_build");
+    if (build === "cu130") {
+      const cuda = await driverCuda(this.ops, {
+        cwd: layout.dir,
+        env: uvEnv(this.deps.runtimeDir, this.linkMode),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (pickTorchBuild(cuda).build !== "cu130")
+        throw new HttpError(
+          409,
+          `Your NVIDIA driver runs CUDA ${cuda}, too old for PyTorch's ${label} build. Update the NVIDIA driver (580 or newer), then switch again.`,
+          "old_driver",
+        );
+    }
+    if (this.running) throw new HttpError(409, "Custom nodes are already being installed.", "busy");
+
+    const packs: Planned[] = [];
+    for (const pack of await this.deps.known())
+      if (pack.pip?.length && pack.pipFor && !packs.some((p) => p.pack.url === pack.url))
+        packs.push({ pack, folder: packFolder(pack), dir: null });
+    const wasRunning = this.deps.comfy.running();
+    const abort = new AbortController();
+    this.abort = abort;
+    this.current = {
+      ...idleNodeInstall(),
+      state: "running",
+      slot: target.slot,
+      packs: packs.map((p) => p.pack.url),
+      build,
+      steps: plannedSteps(packs, wasRunning, build),
+      startedAt: Date.now(),
+    };
+    this.emitNow();
+    void this.install(
+      target.slot,
+      layout.dir,
+      layout.comfyDir,
+      layout.python,
+      packs,
+      wasRunning,
+      abort.signal,
+      build,
+    );
+  }
+
+  /**
    * Before one of Blombo's own slots starts: installs the packs every slot gets (ComfyUI-GGUF)
    * that aren't in its custom_nodes/ yet, with the usual progress. ComfyUI isn't running, so
    * nothing stops or restarts. A failure is shown and the slot starts anyway; the next start
@@ -279,6 +380,8 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
     packs: Planned[],
     wasRunning: boolean,
     signal: AbortSignal,
+    /** Switch the slot's PyTorch to this CUDA build first (`switchTorch`). */
+    torch: TorchBuild | null = null,
   ): Promise<void> {
     const comfy = this.deps.comfy;
     const customNodes = path.join(comfyDir, "custom_nodes");
@@ -320,22 +423,41 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
         });
 
       let uv = "";
-      let constraints: string | null | undefined;
+      const getUv = async (id: string) =>
+        (uv ||= await ensureUv(this.deps.runtimeDir, this.ops, signal, (f) =>
+          this.step(id, { progress: f, detail: "Getting uv" }, false),
+        ));
+      // What the slot's Python has, read by the torch step: a switch skips packs it lacks. An
+      // object, like `at`, so TypeScript doesn't narrow it to null.
+      const slotHas: { names: Set<string> | null } = { names: null };
+      if (torch)
+        await run("torch", async () => {
+          const lines = (await this.freeze(await getUv("torch"), python, slotDir, signal)) ?? [];
+          slotHas.names = new Set(lines.map(pipName));
+          await this.switchTorchBuild(uv, python, slotDir, lines, torch, signal);
+          return null;
+        });
+
+      // Pinned after a switch, so they hold the new build.
+      let pinned: { file: string | null; build: TorchBuild | null } | undefined;
       for (const p of packs)
         await run(`packages:${p.folder}`, async () => {
-          // A pip-only pack (SageAttention) installs its pinned lines; uv checks their hashes.
-          const req = p.pack.pip?.length
+          const pip = Boolean(p.pack.pip?.length);
+          if (pip && slotHas.names && !slotHas.names.has(pipName(p.pack.pip?.[0] ?? ""))) {
+            p.absent = true;
+            return "Not in this ComfyUI";
+          }
+          // A pip-only pack (SageAttention) installs its pinned lines for the slot's CUDA build;
+          // uv checks their hashes.
+          const req = pip
             ? path.join(slotDir, "blombo", `${p.folder}.requirements.txt`)
             : path.join(p.dir as string, "requirements.txt");
-          if (p.pack.pip?.length) await writeFileAtomic(req, `${p.pack.pip.join("\n")}\n`);
-          else if (!(await exists(req))) return "No requirements.txt";
-          uv ||= await ensureUv(this.deps.runtimeDir, this.ops, signal, (f) =>
-            this.step(`packages:${p.folder}`, { progress: f, detail: "Getting uv" }, false),
-          );
-          if (constraints === undefined)
-            constraints = await this.pinTorch(uv, python, slotDir, signal);
+          if (!pip && !(await exists(req))) return "No requirements.txt";
+          await getUv(`packages:${p.folder}`);
+          pinned ??= await this.pinTorch(uv, python, slotDir, signal);
+          if (pip) await writeFileAtomic(req, `${pipLines(p.pack, pinned.build).join("\n")}\n`);
           const args = ["pip", "install", "--python", python, "-r", req];
-          if (constraints) args.push("-c", constraints);
+          if (pinned.file) args.push("-c", pinned.file);
           await runPip(this.ops, uv, args, this.runOpts(slotDir, signal), (progress, detail) =>
             this.step(`packages:${p.folder}`, { progress, detail: detail.slice(0, 120) }, false),
           );
@@ -360,7 +482,7 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
           if (!up) return "ComfyUI isn't running";
           const info = await comfy.objectInfo();
           if (!info) return "ComfyUI isn't running";
-          const failed = packs.filter((p) => p.pack.nodes.some((n) => !info[n]));
+          const failed = packs.filter((p) => !p.absent && p.pack.nodes.some((n) => !info[n]));
           if (failed.length)
             throw new Error(
               `ComfyUI didn't load ${failed.map((p) => p.pack.name).join(", ")}. Open ComfyUI's log from the status menu to see why (often a package that failed to install), then install again.`,
@@ -368,7 +490,9 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
           return null;
         });
       } else {
-        note = "ComfyUI loads them the next time it starts.";
+        note = torch
+          ? "ComfyUI uses it the next time it starts."
+          : "ComfyUI loads them the next time it starts.";
       }
 
       this.current = { ...this.current, state: "done", note, finishedAt: Date.now() };
@@ -449,17 +573,13 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
     return dest;
   }
 
-  /**
-   * A constraints file holding torch, torchvision and torchaudio at the versions in the slot,
-   * so uv refuses a pack that would replace them instead of quietly installing a CPU build.
-   * Null when they can't be read (a hand-made slot): the install goes on without it.
-   */
-  private async pinTorch(
+  /** `uv pip freeze` of the slot's Python, or null when it can't be read. */
+  private async freeze(
     uv: string,
     python: string,
     slotDir: string,
     signal: AbortSignal,
-  ): Promise<string | null> {
+  ): Promise<string[] | null> {
     const lines: string[] = [];
     const code = await this.ops
       .run(uv, ["pip", "freeze", "--python", python], {
@@ -467,21 +587,110 @@ export class NodePackInstaller extends Emitter<NodePackEvents> {
         onLine: (l) => lines.push(l.trim()),
       })
       .catch(() => 1);
-    if (code !== 0) return null;
+    return code === 0 ? lines : null;
+  }
+
+  /**
+   * A constraints file holding torch, torchvision and torchaudio at the versions in the slot,
+   * so uv refuses a pack that would replace them instead of quietly installing a CPU build, and
+   * the CUDA build they are. File null when they can't be read (a hand-made slot): the install
+   * goes on without it.
+   */
+  private async pinTorch(
+    uv: string,
+    python: string,
+    slotDir: string,
+    signal: AbortSignal,
+  ): Promise<{ file: string | null; build: TorchBuild | null }> {
+    const lines = (await this.freeze(uv, python, slotDir, signal)) ?? [];
     const pins = lines.filter((l) => PINNED.has(l.split("==")[0]?.toLowerCase() ?? ""));
-    if (!pins.length) return null;
+    const build = torchBuildOf(pins.find((l) => l.startsWith("torch=="))?.split("==")[1]);
+    if (!pins.length) return { file: null, build };
     const file = path.join(slotDir, "blombo", "constraints.txt");
     await writeFileAtomic(file, `${pins.join("\n")}\n`);
-    return file;
+    return { file, build };
+  }
+
+  /**
+   * torch, torchvision and torchaudio at the versions in `frozen`, for `build`, from its index;
+   * then PyTorch must load and see the GPU. slot.json gets the version that's there either way,
+   * so Settings shows the build the slot really has.
+   */
+  private async switchTorchBuild(
+    uv: string,
+    python: string,
+    slotDir: string,
+    frozen: string[],
+    build: TorchBuild,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const label = TORCH_BUILD_LABELS[build];
+    const pins = frozen
+      .map((l) => l.split("=="))
+      .filter(([name]) => PINNED.has(name?.toLowerCase() ?? ""))
+      .map(([name = "", version = ""]) => ({ name, base: version.split("+")[0] ?? "" }));
+    const torch = pins.find((p) => p.name.toLowerCase() === "torch");
+    if (!torch) throw new Error("PyTorch isn't in this ComfyUI's Python. Reinstall the slot.");
+    if (build === "cu130" && cu130Missing(torch.base))
+      throw new Error(
+        `PyTorch ${torch.base} has no ${label} build (it starts at 2.9). Install a new slot with ${label} instead.`,
+      );
+    this.step("torch", { detail: `PyTorch ${torch.base} for ${label}` });
+    const args = ["pip", "install", "--python", python];
+    for (const p of pins) args.push(`${p.name}==${p.base}+${build}`);
+    args.push("--index-url", torchIndex(build));
+    try {
+      await runPip(this.ops, uv, args, this.runOpts(slotDir, signal), (progress, detail) =>
+        this.step("torch", { progress, detail: detail.slice(0, 120) }, false),
+      );
+    } catch (error) {
+      if (signal.aborted) throw error;
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)} If it says no version matches, PyTorch ${torch.base} has no ${label} build: install a new slot with ${label} instead.`,
+      );
+    }
+
+    let out = "";
+    const code = await this.ops
+      .run(python, ["-c", "import torch; print(torch.__version__, torch.cuda.is_available())"], {
+        ...this.runOpts(slotDir, signal),
+        onLine: (l) => {
+          out = l;
+          this.log(l);
+        },
+      })
+      .catch(() => 1);
+    const [version, cuda] = out.trim().split(/\s+/);
+    if (code === 0 && version) await recordTorch(slotDir, version);
+    if (code !== 0) throw new Error("PyTorch didn't load after the switch. Switch again.");
+    if (cuda !== "True")
+      throw new Error(
+        `PyTorch for ${label} can't see the GPU. Update the NVIDIA driver, or switch back to the other build.`,
+      );
   }
 }
 
-function plannedSteps(packs: Planned[], wasRunning: boolean): NodeInstallStep[] {
+/** The PyTorch version in a managed slot's slot.json, after a switch. */
+async function recordTorch(slotDir: string, torch: string): Promise<void> {
+  const file = path.join(slotDir, "blombo", "slot.json");
+  const meta: unknown = await fs
+    .readFile(file, "utf8")
+    .then((t) => JSON.parse(t))
+    .catch(() => ({}));
+  await writeJsonAtomic(file, { ...(meta && typeof meta === "object" ? meta : {}), torch });
+}
+
+function plannedSteps(
+  packs: Planned[],
+  wasRunning: boolean,
+  torch: TorchBuild | null = null,
+): NodeInstallStep[] {
   return [
     ...packs
       .filter((p) => !p.pack.pip?.length)
       .map((p) => step(`download:${p.folder}`, `Download ${p.pack.name}`)),
     ...(wasRunning ? [step("stop", "Stop ComfyUI")] : []),
+    ...(torch ? [step("torch", `Install PyTorch for ${TORCH_BUILD_LABELS[torch]}`)] : []),
     ...packs.map((p) => step(`packages:${p.folder}`, `Install ${p.pack.name}'s packages`)),
     ...(wasRunning
       ? [step("restart", "Start ComfyUI again"), step("verify", "Check the nodes loaded")]

@@ -5,9 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPresetManifest } from "../../../../tools/build-presets.ts";
+import { TORCH_BUILDS } from "../../../shared/install.ts";
 import { allBlocks, blockChildren, LayoutDocument } from "../../../shared/layout/schema.ts";
 import { ObjectInfo } from "../../../shared/workflow/graph.ts";
 import { resolveBind, whenHolds } from "../../../shared/workflow/manifest.ts";
+import { type NodePack, pipLines } from "../../../shared/workflow/packs.ts";
 import { createConfig, parseFlags } from "../../config.ts";
 import { readPackConfigs } from "../comfy/packconfig.ts";
 import { ProfileService } from "../profiles.ts";
@@ -141,6 +143,13 @@ describe("built-in presets", async () => {
         ["ComfyUI-JoyCaption", ["JC_GGUF_adv"], false],
         ["llama-cpp-python (vision)", ["AILab_QwenVL_GGUF", "JC_GGUF_adv"], true],
       ]);
+      // A pinned wheel for each CUDA build a slot can have.
+      const vision = manifest.packs.find((p) => p.pip);
+      for (const build of [null, ...TORCH_BUILDS]) {
+        const [line = ""] = pipLines(vision as NodePack, build);
+        expect(line).toContain(`%2B${build ?? "cu128"}-cp312`);
+        expect(line).toMatch(/--hash=sha256:[0-9a-f]{64}$/);
+      }
     }
   });
 

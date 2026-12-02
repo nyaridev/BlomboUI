@@ -28,7 +28,12 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export function fakeInstallOps(stepMs = 250): InstallOps {
+/**
+ * `torch` is the PyTorch the fake Python has; installing `torch==<version>` (a CUDA build
+ * switch) changes it, and freeze and the import check report it.
+ */
+export function fakeInstallOps(stepMs = 250, torch = "2.13.0+cu130"): InstallOps {
+  let installed = torch;
   return {
     // Not win32: uv is "on PATH", so nothing downloads uv either.
     platform: "linux",
@@ -67,14 +72,19 @@ export function fakeInstallOps(stepMs = 250): InstallOps {
         return 0;
       }
       if (args[0] === "-c") {
-        opts.onLine("2.13.0+cu130 True");
+        opts.onLine(`${installed} True`);
         return 0;
       }
       if (args[1] === "freeze") {
-        opts.onLine("torch==2.8.0+cu128");
+        const build = installed.split("+")[1] ?? "cpu";
+        opts.onLine(`torch==${installed}`);
+        opts.onLine(`torchvision==0.26.0+${build}`);
+        opts.onLine(`sageattention==2.2.0+${build}torch2.10.0andhigher.post6`);
         return 0;
       }
       if (args[1] === "install") {
+        const pin = args.find((a) => a.startsWith("torch=="));
+        if (pin) installed = pin.slice("torch==".length);
         for (const pkg of ["fake-package", "fake-dependency", "another-one"]) {
           opts.onLine(`Downloading ${pkg} (1.2MiB)`);
           await wait(stepMs * 2, opts.signal);

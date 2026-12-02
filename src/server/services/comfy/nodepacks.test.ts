@@ -51,9 +51,24 @@ async function makeRuntime(name: string): Promise<{ runtime: string; comfyDir: s
   return { runtime, comfyDir };
 }
 
-/** Fake GitHub zips and a fake uv: records what ran, never touches the network or pip. */
-function fakeOps(opts: { failPip?: string; hang?: boolean } = {}) {
+/**
+ * Fake GitHub zips and a fake uv: records what ran, never touches the network or pip. `torch`
+ * is the PyTorch the slot has (installing `torch==…` changes it), `smi` nvidia-smi's header,
+ * `sage` whether SageAttention is installed, `gpu` what the import check says.
+ */
+function fakeOps(
+  opts: {
+    failPip?: string;
+    hang?: boolean;
+    torch?: string;
+    smi?: string;
+    sage?: boolean;
+    gpu?: boolean;
+  } = {},
+) {
   const calls: string[] = [];
+  const installs: string[][] = [];
+  let torch = opts.torch ?? "2.8.0+cu128";
   const ops: InstallOps = {
     platform: "win32",
     // uv is already in runtime/tools; nothing downloads it.
@@ -82,14 +97,27 @@ function fakeOps(opts: { failPip?: string; hang?: boolean } = {}) {
       return "c".repeat(40);
     },
     async run(command, args, o) {
-      calls.push(`run ${path.basename(command)} ${args.slice(0, 2).join(" ")}`);
+      calls.push(`run ${path.basename(command)} ${args.slice(0, 2).join(" ")}`.trimEnd());
+      if (path.basename(command) === "nvidia-smi") {
+        o.onLine(opts.smi ?? "| NVIDIA-SMI 617.42   CUDA UMD Version: 13.4 |");
+        return 0;
+      }
+      if (args[0] === "-c") {
+        o.onLine(`${torch} ${(opts.gpu ?? true) ? "True" : "False"}`);
+        return 0;
+      }
       if (args[1] === "freeze") {
+        const build = torch.split("+")[1];
         o.onLine("numpy==2.1.0");
-        o.onLine("torch==2.8.0+cu128");
-        o.onLine("torchvision==0.23.0+cu128");
+        o.onLine(`torch==${torch}`);
+        o.onLine(`torchvision==0.23.0+${build}`);
+        if (opts.sage) o.onLine("sageattention @ https://example.invalid/sageattention.whl");
         return 0;
       }
       if (args[1] === "install") {
+        installs.push(args);
+        const pin = args.find((a) => a.startsWith("torch=="));
+        if (pin) torch = pin.slice("torch==".length);
         calls.push(`  -r ${path.basename(path.dirname(args[5] ?? ""))} -c ${args.includes("-c")}`);
         o.onLine("Downloading ultralytics (1.0MiB)");
         if (opts.hang)
@@ -104,7 +132,7 @@ function fakeOps(opts: { failPip?: string; hang?: boolean } = {}) {
       return 0;
     },
   };
-  return { ops, calls };
+  return { ops, calls, installs };
 }
 
 /** A fake ComfyUI that loads the packs' nodes when it starts after they're installed. */
@@ -386,6 +414,145 @@ describe("NodePackInstaller", () => {
     const done = finished(installer);
     installer.cancel();
     await done;
+  });
+});
+
+describe("switching a slot's PyTorch build", () => {
+  /** A pip-only CUDA pack the slot doesn't have, with nodes ComfyUI won't list. */
+  const LLAMA: NodePack = {
+    name: "llama-cpp-python (vision)",
+    url: "https://github.com/JamePeng/llama-cpp-python",
+    nodes: ["AILab_QwenVL_GGUF"],
+    ref: REF_A,
+    folder: "llama-cpp-python",
+    pip: [`llama-cpp-python @ https://example.invalid/cu128.whl --hash=sha256:${"1".repeat(64)}`],
+    pipFor: {
+      cu130: [
+        `llama-cpp-python @ https://example.invalid/cu130.whl --hash=sha256:${"2".repeat(64)}`,
+      ],
+    },
+  };
+
+  async function cudaSlot(name: string, torch: string) {
+    const made = await makeRuntime(name);
+    const meta = path.join(path.dirname(made.comfyDir), "blombo", "slot.json");
+    await fs.mkdir(path.dirname(meta), { recursive: true });
+    await fs.writeFile(meta, JSON.stringify({ comfyui: "v0.9.9", torch, variant: "cuda" }));
+    return { ...made, meta };
+  }
+
+  const switcher = (runtime: string, comfy: NodePackComfy, ops: InstallOps) =>
+    new NodePackInstaller({
+      runtimeDir: runtime,
+      comfy,
+      ops,
+      known: async () => [IMPACT, SAGE_PACK, LLAMA, SAGE_PACK],
+      blocked: () => null,
+    });
+
+  it("reinstalls the same PyTorch for CUDA 13.0, then the CUDA packs the slot has", async () => {
+    const { runtime, comfyDir, meta } = await cudaSlot("switch", "2.11.0+cu128");
+    const { ops, installs } = fakeOps({ torch: "2.11.0+cu128", sage: true });
+    const { comfy, events } = fakeComfy(comfyDir);
+    const installer = switcher(runtime, comfy, ops);
+    const done = finished(installer);
+    await installer.switchTorch("cu130");
+    const state = await done;
+
+    expect(state.error).toBeNull();
+    expect(state.build).toBe("cu130");
+    expect(state.steps.map((s) => [s.id, s.state, s.detail])).toEqual([
+      ["stop", "done", null],
+      ["torch", "done", null],
+      ["packages:SageAttention", "done", null],
+      ["packages:llama-cpp-python", "skipped", "Not in this ComfyUI"],
+      ["restart", "done", null],
+      ["verify", "done", null],
+    ]);
+    expect(events).toEqual(["stop", "start"]);
+    expect(installs[0]).toEqual(
+      expect.arrayContaining([
+        "torch==2.11.0+cu130",
+        "torchvision==0.23.0+cu130",
+        "--index-url",
+        "https://download.pytorch.org/whl/cu130",
+      ]),
+    );
+    const blombo = path.join(path.dirname(comfyDir), "blombo");
+    const sage = await fs.readFile(path.join(blombo, "SageAttention.requirements.txt"), "utf8");
+    expect(sage.split("\n").filter(Boolean)).toEqual(SAGE_PACK.pipFor?.cu130);
+    const constraints = await fs.readFile(path.join(blombo, "constraints.txt"), "utf8");
+    expect(constraints).toContain("torch==2.11.0+cu130");
+    expect(JSON.parse(await fs.readFile(meta, "utf8"))).toMatchObject({
+      torch: "2.11.0+cu130",
+      variant: "cuda",
+      comfyui: "v0.9.9",
+    });
+
+    // And back: the default (CUDA 12.8) wheels.
+    const back = finished(installer);
+    await installer.switchTorch("cu128");
+    expect((await back).error).toBeNull();
+    const again = await fs.readFile(path.join(blombo, "SageAttention.requirements.txt"), "utf8");
+    expect(again.split("\n").filter(Boolean)).toEqual(SAGE_PACK.pip);
+  });
+
+  it("refuses before stopping anything: same build, old driver, CPU slot, own folder", async () => {
+    const { runtime, comfyDir, meta } = await cudaSlot("switch-refuse", "2.11.0+cu130");
+    const { comfy, events } = fakeComfy(comfyDir);
+    await expect(
+      switcher(runtime, comfy, fakeOps().ops).switchTorch("cu130"),
+    ).rejects.toMatchObject({ status: 409, message: expect.stringContaining("already") });
+
+    const old = fakeOps({ smi: "| Driver Version: 570.86   CUDA Version: 12.8 |" });
+    await fs.writeFile(meta, JSON.stringify({ torch: "2.11.0+cu128", variant: "cuda" }));
+    await expect(switcher(runtime, comfy, old.ops).switchTorch("cu130")).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("CUDA 12.8, too old"),
+    });
+
+    await fs.writeFile(meta, JSON.stringify({ torch: "2.11.0+cpu", variant: "cpu" }));
+    await expect(
+      switcher(runtime, comfy, fakeOps().ops).switchTorch("cu130"),
+    ).rejects.toMatchObject({ status: 409, message: expect.stringContaining("CPU") });
+
+    const own: NodePackComfy = {
+      ...comfy,
+      target: () => ({ mode: "managed", slot: "own", dir: "C:/x" }),
+    };
+    await expect(switcher(runtime, own, fakeOps().ops).switchTorch("cu130")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(events).toEqual([]);
+  });
+
+  it("fails without a CUDA 13 wheel or a GPU, and starts ComfyUI again either way", async () => {
+    const tooOld = await cudaSlot("switch-old-torch", "2.8.0+cu128");
+    const first = fakeComfy(tooOld.comfyDir);
+    const a = switcher(tooOld.runtime, first.comfy, fakeOps({ torch: "2.8.0+cu128" }).ops);
+    const doneA = finished(a);
+    await a.switchTorch("cu130");
+    const stateA = await doneA;
+    expect(stateA.state).toBe("error");
+    expect(stateA.error).toMatch(/PyTorch 2\.8\.0 has no CUDA 13\.0 build/);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(first.events).toEqual(["stop", "start"]);
+
+    const noGpu = await cudaSlot("switch-no-gpu", "2.11.0+cu128");
+    const second = fakeComfy(noGpu.comfyDir);
+    const b = switcher(
+      noGpu.runtime,
+      second.comfy,
+      fakeOps({ torch: "2.11.0+cu128", gpu: false }).ops,
+    );
+    const doneB = finished(b);
+    await b.switchTorch("cu130");
+    const stateB = await doneB;
+    expect(stateB.error).toMatch(/can't see the GPU/);
+    // slot.json says what's really there, so Settings offers the way back.
+    expect(JSON.parse(await fs.readFile(noGpu.meta, "utf8")).torch).toBe("2.11.0+cu130");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(second.events).toEqual(["stop", "start"]);
   });
 });
 

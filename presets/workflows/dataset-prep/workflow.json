@@ -10,7 +10,7 @@
   "parentId": null,
   "preset": {
     "id": "dataset-prep",
-    "version": 6
+    "version": 7
   },
   "bindings": [
     {
@@ -494,7 +494,12 @@
       "folder": "llama-cpp-python",
       "pip": [
         "llama-cpp-python @ https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.49-cu128-win-20260831/llama_cpp_python-0.3.49%2Bcu128-cp312-cp312-win_amd64.whl --hash=sha256:8f8f41e7d735754a294dd9ec35412d60e596d497c95f8f13ae09935bd98b8205"
-      ]
+      ],
+      "pipFor": {
+        "cu130": [
+          "llama-cpp-python @ https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.49-cu130-win-20260831/llama_cpp_python-0.3.49%2Bcu130-cp312-cp312-win_amd64.whl --hash=sha256:3dad21d8319c623efda2de3f8afd44a1f07e1b78aad3b7348359211f595ed713"
+        ]
+      }
     }
   ],
   "createdAt": "2026-10-20T00:00:00.000Z",

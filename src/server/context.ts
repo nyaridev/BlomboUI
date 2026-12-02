@@ -458,7 +458,8 @@ export function createServices(config: ServerConfig): Services {
   ];
   const nodePacks = new NodePackInstaller({
     runtimeDir: config.runtimeDir,
-    ops: config.fakeComfy ? fakeInstallOps() : undefined,
+    // A slot on CUDA 12.8, so dev checks can switch it to 13.0.
+    ops: config.fakeComfy ? fakeInstallOps(undefined, "2.11.0+cu128") : undefined,
     known: () => knownPacks(),
     blocked: () => {
       if (installer.running) return "ComfyUI is being installed. Wait for it to finish.";

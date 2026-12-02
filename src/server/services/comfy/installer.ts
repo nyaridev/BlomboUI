@@ -6,7 +6,8 @@
  *   python        a private Python 3.12 venv in the slot (uv downloads a standalone Python into
  *                 runtime/tools/python/, so nothing touches the system Python)
  *   comfyui       the ComfyUI release zip from GitHub, unpacked into <slot>/ComfyUI/
- *   torch         PyTorch for NVIDIA GPUs (CUDA 12.8) or CPU only
+ *   torch         PyTorch for NVIDIA GPUs (CUDA 13.0 when the driver runs it, else 12.8;
+ *                 `pickTorchBuild`) or CPU only
  *   requirements  ComfyUI's requirements.txt
  *   verify        import torch in the new Python and write blombo/slot.json
  *
@@ -25,12 +26,14 @@ import {
   releaseTag,
   SlotName,
   slotForRelease,
-  type TorchVariant,
+  TORCH_BUILD_LABELS,
+  type TorchBuild,
 } from "../../../shared/install.ts";
 import { stripAnsi } from "../../lib/ansi.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import { exists, writeFileAtomic, writeJsonAtomic } from "../../lib/fsx.ts";
 import { HttpError } from "../../lib/http.ts";
+import { parseDriverCuda } from "../training/onetrainer.ts";
 import { slotsRoot } from "./slots.ts";
 import {
   ensureUv,
@@ -49,10 +52,36 @@ export { extractTopFolder };
 
 const MAX_LOG = 200;
 const PYTHON_VERSION = "3.12";
-const TORCH_INDEX: Record<TorchVariant, string> = {
-  cuda: "https://download.pytorch.org/whl/cu128",
-  cpu: "https://download.pytorch.org/whl/cpu",
-};
+
+/** PyTorch's package index for a CUDA build, or the CPU one. */
+export function torchIndex(build: TorchBuild | "cpu"): string {
+  return `https://download.pytorch.org/whl/${build}`;
+}
+
+/** The driver's CUDA version from nvidia-smi ("13.4"), or null when it didn't say. */
+export async function driverCuda(
+  ops: InstallOps,
+  opts: Omit<RunOptions, "onLine">,
+): Promise<string | null> {
+  const lines: string[] = [];
+  const code = await ops
+    .run("nvidia-smi", [], { ...opts, onLine: (l) => lines.push(l) })
+    .catch(() => -1);
+  return code === 0 ? parseDriverCuda(lines.join("\n")) : null;
+}
+
+/**
+ * The CUDA build a new NVIDIA slot gets: cu130 when the driver runs CUDA 13 or doesn't say,
+ * else cu128 (which still runs, without Comfy Kitchen's CUDA kernels).
+ */
+export function pickTorchBuild(cuda: string | null): { build: TorchBuild; note: string | null } {
+  const [major = 13] = (cuda ?? "").split(".").filter(Boolean).map(Number);
+  if (major >= 13) return { build: "cu130", note: null };
+  return {
+    build: "cu128",
+    note: `Your NVIDIA driver runs CUDA ${cuda}, so PyTorch for CUDA 12.8 is installed. Quantized models (NVFP4, INT8, 4-bit) need CUDA 13 to run fast: update the NVIDIA driver (580 or newer), then switch the slot to CUDA 13.0 in Settings → ComfyUI.`,
+  };
+}
 
 export interface RunOptions {
   cwd: string;
@@ -266,8 +295,19 @@ export class ComfyInstaller extends Emitter<InstallerEvents> {
       });
 
       await run("torch", async () => {
+        let build: TorchBuild | null =
+          body.torch === "cuda" && body.build !== "auto" ? body.build : null;
+        if (body.torch === "cuda" && !build) {
+          const cuda = await driverCuda(this.ops, this.runOpts(slotDir, signal));
+          const pick = pickTorchBuild(cuda);
+          build = pick.build;
+          this.log(`NVIDIA driver: CUDA ${cuda ?? "unknown"} · installing PyTorch for ${build}.`);
+          if (pick.note) this.log(pick.note);
+        }
+        this.current = { ...this.current, build };
+        this.step("torch", { detail: build ? TORCH_BUILD_LABELS[build] : "CPU only" });
         const args = ["pip", "install", "--python", python, "torch", "torchvision", "torchaudio"];
-        args.push("--index-url", TORCH_INDEX[body.torch]);
+        args.push("--index-url", torchIndex(build ?? "cpu"));
         await this.pip(uv, args, slotDir, "torch", signal);
         return null;
       });

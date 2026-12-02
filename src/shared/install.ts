@@ -24,9 +24,27 @@ export const INSTALL_STEP_LABELS: Record<InstallStepId, string> = {
   verify: "Check the install",
 };
 
-/** PyTorch builds: NVIDIA GPUs (CUDA 12.8) or CPU only (slow, for machines without one). */
+/** PyTorch builds: NVIDIA GPUs or CPU only (slow, for machines without one). */
 export const TORCH_VARIANTS = ["cuda", "cpu"] as const;
 export type TorchVariant = (typeof TORCH_VARIANTS)[number];
+
+/**
+ * The CUDA builds of PyTorch a slot can have. ComfyUI turns Comfy Kitchen's CUDA kernels off
+ * below CUDA 13, so quantized models (NVFP4, INT8, 4-bit) run on a slow fallback with cu128.
+ */
+export const TORCH_BUILDS = ["cu130", "cu128"] as const;
+export type TorchBuild = (typeof TORCH_BUILDS)[number];
+
+export const TORCH_BUILD_LABELS: Record<TorchBuild, string> = {
+  cu130: "CUDA 13.0",
+  cu128: "CUDA 12.8",
+};
+
+/** The CUDA build in a PyTorch version ("2.11.0+cu128" → "cu128"), or null (CPU, unknown). */
+export function torchBuildOf(version: string | null | undefined): TorchBuild | null {
+  const local = version?.split("+")[1];
+  return (TORCH_BUILDS as readonly string[]).includes(local ?? "") ? (local as TorchBuild) : null;
+}
 
 export const SlotName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, "Invalid slot name");
 
@@ -34,6 +52,8 @@ export const InstallBody = z.object({
   /** Empty: the slot is named after the release it installs ("0.43.0"). */
   slot: z.union([SlotName, z.literal("")]).default(""),
   torch: z.enum(TORCH_VARIANTS).default("cuda"),
+  /** For NVIDIA GPUs: "auto" takes CUDA 13.0 when the driver runs it, else 12.8. */
+  build: z.enum(["auto", ...TORCH_BUILDS]).default("auto"),
   /** "latest", or a ComfyUI release ("v0.43.0", or "0.43.0" without the v). */
   version: z.string().trim().max(40).default("latest"),
 });
@@ -63,6 +83,8 @@ export const InstallState = z.object({
   state: z.enum(["idle", "running", "done", "error", "cancelled"]),
   slot: z.string().nullable(),
   torch: z.enum(TORCH_VARIANTS).nullable(),
+  /** The CUDA build being installed, once picked. */
+  build: z.enum(TORCH_BUILDS).nullable(),
   /** The ComfyUI release being installed, once known. */
   version: z.string().nullable(),
   steps: z.array(InstallStep),
@@ -80,6 +102,7 @@ export function idleInstall(): InstallState {
     state: "idle",
     slot: null,
     torch: null,
+    build: null,
     version: null,
     steps: INSTALL_STEPS.map((id) => ({ id, state: "pending", progress: null, detail: null })),
     startedAt: null,
@@ -91,9 +114,15 @@ export function idleInstall(): InstallState {
 
 export const SlotsResponse = z.object({
   slots: z.array(z.string()),
+  /** Each slot's PyTorch version as its slot.json says ("2.11.0+cu128"), null when unknown. */
+  torch: z.record(z.string(), z.string().nullable()),
   install: InstallState,
 });
 export type SlotsResponse = z.infer<typeof SlotsResponse>;
+
+/** Reinstall the profile's managed slot's PyTorch (same version) for another CUDA build. */
+export const TorchSwitchBody = z.object({ build: z.enum(TORCH_BUILDS) });
+export type TorchSwitchBody = z.infer<typeof TorchSwitchBody>;
 
 /* ── custom node packs ───────────────────────────────────────────────────────
  * Installing the custom node packs a stage needs into the profile's managed slot
@@ -121,6 +150,8 @@ export const NodeInstallState = z.object({
   slot: z.string().nullable(),
   /** Repository URLs of the packs in this install. */
   packs: z.array(z.string()),
+  /** Set when this run switches the slot's PyTorch to that CUDA build. */
+  build: z.enum(TORCH_BUILDS).nullable(),
   steps: z.array(NodeInstallStep),
   startedAt: z.number().nullable(),
   finishedAt: z.number().nullable(),
@@ -137,6 +168,7 @@ export function idleNodeInstall(): NodeInstallState {
     state: "idle",
     slot: null,
     packs: [],
+    build: null,
     steps: [],
     startedAt: null,
     finishedAt: null,

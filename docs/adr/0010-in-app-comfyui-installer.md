@@ -42,3 +42,10 @@ The server runs the install (`services/comfy/installer.ts`) and publishes its st
 - Packages are **hardlinked** from that cache into the slot's venv (`UV_LINK_MODE=hardlink`, uv's own default on Windows), so they take disk space once: the real-ComfyUI check measured 7.3 GB of cache next to a 6.3 GB venv when installs copied. Both folders are in `runtime/`, so they're normally on one drive; before each install `uvLinkMode()` tries a link between them and uses copies when it fails (a folder junctioned to another drive, a filesystem without hardlinks), and the install log says which. Consequences of sharing: deleting the cache frees only what no slot uses, Explorer counts linked files in both folders, and a file edited in place inside the venv changes the cached copy too (uv never does this; a hand-edited venv is on its own).
 - The custom node installer for stages (ADR-0013) reuses this setup: uv and its environment live in `services/comfy/uv.ts`, and packs go into the slot's `custom_nodes/` with the slot's Python.
 - Not covered yet: updating an installed slot, choosing other CUDA versions or ROCm, and installing blombo-bridge (ADR-0009) into new slots.
+
+## Update (CUDA 13.0)
+
+ComfyUI turns off comfy_kitchen's CUDA kernels on a PyTorch older than CUDA 13, so quantized models (NVFP4, INT8, SVDQuant) fall back to slow Python code on a CUDA 12.8 slot.
+
+- **torch** now asks `nvidia-smi` for the driver's CUDA and installs from PyTorch's `cu130` index when it's 13 or newer, else `cu128` with a note to update the driver. Settings can pick either build instead (`InstallBody.build`).
+- **Switching** an installed slot is a run of the custom node installer (ADR-0013, `NodePackInstaller.switchTorch`): it reinstalls the same torch, torchvision and torchaudio versions from the other index, checks PyTorch sees the GPU, records the version in `slot.json`, and reinstalls the pip-only packs that ship a wheel per CUDA build (`NodePack.pipFor`). PyTorch's `cu130` index starts at torch 2.9, so an older slot can't switch up; it needs a new slot.

@@ -6,7 +6,7 @@ import { zipSync } from "fflate";
 import { afterAll, describe, expect, it } from "vitest";
 import { type InstallState, releaseTag, slotForRelease } from "../../../shared/install.ts";
 import { stripAnsi } from "../../lib/ansi.ts";
-import { ComfyInstaller, extractTopFolder, type InstallOps } from "./installer.ts";
+import { ComfyInstaller, extractTopFolder, type InstallOps, pickTorchBuild } from "./installer.ts";
 import { findSlot } from "./slots.ts";
 import {
   ensureUv,
@@ -32,9 +32,15 @@ const UV_TEST: UvRelease = {
   sha256: createHash("sha256").update(UV_ZIP).digest("hex"),
 };
 
-/** Fake network and processes: downloads write fixture zips, `uv venv` makes a python.exe. */
-function fakeOps(opts: { failTorch?: boolean; hang?: boolean; uv?: UvRelease } = {}) {
+/**
+ * Fake network and processes: downloads write fixture zips, `uv venv` makes a python.exe.
+ * `smi` is nvidia-smi's header (null: it doesn't answer); `args` keeps every command line.
+ */
+function fakeOps(
+  opts: { failTorch?: boolean; hang?: boolean; uv?: UvRelease; smi?: string | null } = {},
+) {
   const calls: string[] = [];
+  const lines: string[][] = [];
   const ops: InstallOps = {
     platform: "win32",
     uv: opts.uv ?? UV_TEST,
@@ -60,8 +66,18 @@ function fakeOps(opts: { failTorch?: boolean; hang?: boolean; uv?: UvRelease } =
       throw new Error("not used");
     },
     async run(command, args, o) {
-      const what = path.basename(command) === "uv.exe" ? args.slice(0, 2).join(" ") : "python";
+      const name = path.basename(command);
+      const what =
+        name === "uv.exe" ? args.slice(0, 2).join(" ") : name === "nvidia-smi" ? name : "python";
       calls.push(`run ${what}`);
+      lines.push(args);
+      if (what === "nvidia-smi") {
+        if (opts.smi === null) return 1;
+        o.onLine(
+          opts.smi ?? "| NVIDIA-SMI 617.42   KMD Version: 617.42   CUDA UMD Version: 13.4 |",
+        );
+        return 0;
+      }
       if (args[0] === "venv") {
         const py = path.join(args[3] ?? "", "Scripts", "python.exe");
         await fs.mkdir(path.dirname(py), { recursive: true });
@@ -80,7 +96,7 @@ function fakeOps(opts: { failTorch?: boolean; hang?: boolean; uv?: UvRelease } =
       return 0;
     },
   };
-  return { ops, calls };
+  return { ops, calls, args: lines };
 }
 
 function waitFor(
@@ -100,16 +116,17 @@ function waitFor(
 describe("ComfyUI installer", () => {
   it("installs a slot the supervisor can start", async () => {
     const runtime = path.join(tmp, "a");
-    const { ops, calls } = fakeOps();
+    const { ops, calls, args } = fakeOps();
     const installer = new ComfyInstaller(runtime, ops);
     const installed: string[] = [];
     installer.on("installed", (slot) => installed.push(slot));
     const done = waitFor(installer, ["done", "error"]);
-    await installer.start({ slot: "latest", torch: "cuda", version: "latest" });
+    await installer.start({ slot: "latest", torch: "cuda", build: "auto", version: "latest" });
     const state = await done;
     expect(state.error).toBeNull();
     expect(state.state).toBe("done");
     expect(state.version).toBe("v0.9.9");
+    expect(state.build).toBe("cu130");
     expect(state.steps.every((s) => s.state === "done")).toBe(true);
     expect(installed).toEqual(["latest"]);
     expect(calls).toEqual([
@@ -117,10 +134,14 @@ describe("ComfyUI installer", () => {
       "run venv --python",
       "release latest",
       "download comfy",
+      "run nvidia-smi",
       "run pip install",
       "run pip install",
       "run python",
     ]);
+    expect(args.find((a) => a.includes("torch"))).toContain(
+      "https://download.pytorch.org/whl/cu130",
+    );
     const lookup = await findSlot(runtime, "latest");
     expect(lookup.ok).toBe(true);
     const meta = JSON.parse(
@@ -128,8 +149,37 @@ describe("ComfyUI installer", () => {
     );
     expect(meta).toMatchObject({ comfyui: "v0.9.9", torch: "2.8.0+cu128", variant: "cuda" });
     await expect(
-      installer.start({ slot: "latest", torch: "cuda", version: "latest" }),
+      installer.start({ slot: "latest", torch: "cuda", build: "auto", version: "latest" }),
     ).rejects.toThrow(/already installed/);
+  });
+
+  it("installs CUDA 12.8 on an older driver, and a picked build without asking the driver", async () => {
+    const old = fakeOps({
+      smi: "| NVIDIA-SMI 570.86   Driver Version: 570.86   CUDA Version: 12.8 |",
+    });
+    const first = new ComfyInstaller(path.join(tmp, "old-driver"), old.ops);
+    const done = waitFor(first, ["done", "error"]);
+    await first.start({ slot: "s", torch: "cuda", build: "auto", version: "latest" });
+    const state = await done;
+    expect(state.build).toBe("cu128");
+    expect(state.log.some((l) => l.includes("update the NVIDIA driver"))).toBe(true);
+    expect(old.args.find((a) => a.includes("torch"))).toContain(
+      "https://download.pytorch.org/whl/cu128",
+    );
+
+    const picked = fakeOps({ smi: null });
+    const second = new ComfyInstaller(path.join(tmp, "picked"), picked.ops);
+    const ok = waitFor(second, ["done", "error"]);
+    await second.start({ slot: "s", torch: "cuda", build: "cu128", version: "latest" });
+    expect((await ok).build).toBe("cu128");
+    expect(picked.calls).not.toContain("run nvidia-smi");
+  });
+
+  it("picks CUDA 13.0 unless the driver says it runs an older CUDA", () => {
+    expect(pickTorchBuild("13.4").build).toBe("cu130");
+    expect(pickTorchBuild(null)).toEqual({ build: "cu130", note: null });
+    expect(pickTorchBuild("12.8").build).toBe("cu128");
+    expect(pickTorchBuild("12.8").note).toMatch(/12\.8/);
   });
 
   it("names a slot after the release when no name is given, and looks it up once", async () => {
@@ -137,15 +187,15 @@ describe("ComfyUI installer", () => {
     const { ops, calls } = fakeOps();
     const installer = new ComfyInstaller(runtime, ops);
     const done = waitFor(installer, ["done", "error"]);
-    await installer.start({ slot: "", torch: "cpu", version: "0.9.9" });
+    await installer.start({ slot: "", torch: "cpu", build: "auto", version: "0.9.9" });
     const state = await done;
     expect(state.error).toBeNull();
     expect(state.slot).toBe("0.9.9");
     expect(calls.filter((c) => c.startsWith("release"))).toEqual(["release v0.9.9"]);
     expect((await findSlot(runtime, "0.9.9")).ok).toBe(true);
-    await expect(installer.start({ slot: "", torch: "cpu", version: "latest" })).rejects.toThrow(
-      /"0.9.9" is already installed/,
-    );
+    await expect(
+      installer.start({ slot: "", torch: "cpu", build: "auto", version: "latest" }),
+    ).rejects.toThrow(/"0.9.9" is already installed/);
     expect(releaseTag("0.43.0")).toBe("v0.43.0");
     expect(releaseTag(" ")).toBe("latest");
     expect(releaseTag("v0.43.0")).toBe("v0.43.0");
@@ -157,7 +207,7 @@ describe("ComfyUI installer", () => {
     const failing = fakeOps({ failTorch: true });
     const installer = new ComfyInstaller(runtime, failing.ops);
     const failed = waitFor(installer, ["done", "error"]);
-    await installer.start({ slot: "s1", torch: "cpu", version: "v0.9.9" });
+    await installer.start({ slot: "s1", torch: "cpu", build: "auto", version: "v0.9.9" });
     const state = await failed;
     expect(state.state).toBe("error");
     expect(state.error).toMatch(/Installing packages failed/);
@@ -170,7 +220,7 @@ describe("ComfyUI installer", () => {
     const retry = fakeOps();
     const again = new ComfyInstaller(runtime, retry.ops);
     const done = waitFor(again, ["done", "error"]);
-    await again.start({ slot: "s1", torch: "cpu", version: "v0.9.9" });
+    await again.start({ slot: "s1", torch: "cpu", build: "auto", version: "v0.9.9" });
     const resumed = await done;
     expect(resumed.state).toBe("done");
     expect(resumed.steps.filter((s) => s.state === "skipped").map((s) => s.id)).toEqual([
@@ -186,7 +236,7 @@ describe("ComfyUI installer", () => {
     const { ops, calls } = fakeOps({ uv: { ...UV_TEST, sha256: "0".repeat(64) } });
     const installer = new ComfyInstaller(runtime, ops);
     const done = waitFor(installer, ["done", "error"]);
-    await installer.start({ slot: "s3", torch: "cpu", version: "latest" });
+    await installer.start({ slot: "s3", torch: "cpu", build: "auto", version: "latest" });
     const state = await done;
     expect(state.state).toBe("error");
     expect(state.error).toMatch(/didn't match its checksum/);
@@ -216,7 +266,7 @@ describe("ComfyUI installer", () => {
       });
     });
     const stopped = waitFor(installer, ["cancelled", "error", "done"]);
-    await installer.start({ slot: "s2", torch: "cuda", version: "latest" });
+    await installer.start({ slot: "s2", torch: "cuda", build: "auto", version: "latest" });
     await torchStarted;
     installer.cancel();
     const state = await stopped;
@@ -273,7 +323,7 @@ describe("ComfyUI installer", () => {
       },
     });
     const done = waitFor(installer, ["done", "error"]);
-    await installer.start({ slot: "linked", torch: "cpu", version: "latest" });
+    await installer.start({ slot: "linked", torch: "cpu", build: "auto", version: "latest" });
     const state = await done;
     expect(state.state).toBe("done");
     expect(modes.length).toBeGreaterThan(2);

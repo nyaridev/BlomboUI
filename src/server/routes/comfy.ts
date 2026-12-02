@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Hono } from "hono";
 import {
   CheckComfyFolderBody,
@@ -8,12 +9,17 @@ import {
   type SamplerLists,
 } from "../../shared/comfy.ts";
 import { MODEL_KINDS, type ModelKind } from "../../shared/constants.ts";
-import { InstallBody, NodeInstallBody, type SlotsResponse } from "../../shared/install.ts";
+import {
+  InstallBody,
+  NodeInstallBody,
+  type SlotsResponse,
+  TorchSwitchBody,
+} from "../../shared/install.ts";
 import { nodeInputs } from "../../shared/workflow/graph.ts";
 import { HttpError, readJson } from "../lib/http.ts";
 import type { ComfyInstaller } from "../services/comfy/installer.ts";
 import type { NodePackInstaller } from "../services/comfy/nodepacks.ts";
-import { findLocal, listSlots } from "../services/comfy/slots.ts";
+import { findLocal, listSlots, slotsRoot, slotTorchVersion } from "../services/comfy/slots.ts";
 import type { ComfySupervisor } from "../services/comfy/supervisor.ts";
 import { KSAMPLER } from "../services/workflows/nodes.ts";
 
@@ -36,10 +42,21 @@ export function comfyRoutes(
 ) {
   const r = new Hono();
 
-  /** Installed managed slots and the installer's state. */
+  /** Installed managed slots, each one's PyTorch, and the installer's state. */
   r.get("/slots", async (c) => {
-    const body: SlotsResponse = { slots: await listSlots(runtimeDir), install: installer.state() };
+    const slots = await listSlots(runtimeDir);
+    const torch: SlotsResponse["torch"] = {};
+    for (const slot of slots)
+      torch[slot] = await slotTorchVersion(path.join(slotsRoot(runtimeDir), slot, "blombo"));
+    const body: SlotsResponse = { slots, torch, install: installer.state() };
     return c.json(body);
+  });
+
+  /** Reinstall the profile's managed slot's PyTorch for another CUDA build (`nodes` progress). */
+  r.post("/torch", async (c) => {
+    const body = await readJson(c, TorchSwitchBody);
+    await nodePacks.switchTorch(body.build);
+    return c.json(nodePacks.state(), 202);
   });
 
   /** Check a folder the user picked for their own ComfyUI (read-only). */

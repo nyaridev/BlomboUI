@@ -95,7 +95,13 @@ import type {
   Snippet,
   UsageStats,
 } from "@shared/history";
-import type { InstallBody, InstallState, NodeInstallState, SlotsResponse } from "@shared/install";
+import type {
+  InstallBody,
+  InstallState,
+  NodeInstallState,
+  SlotsResponse,
+  TorchBuild,
+} from "@shared/install";
 import type { GenerateBody, GenerateResponse, Job, QueueSnapshot } from "@shared/jobs";
 import type { ClearedLeftovers, LeftoverReport } from "@shared/leftovers";
 import type { AppError } from "@shared/live";
@@ -625,6 +631,8 @@ export const api = {
   installComfy: (body: InstallBody) => request<InstallState>("POST", "/comfy/install", body),
   cancelInstall: () => request<InstallState>("POST", "/comfy/install/cancel"),
   nodeInstall: () => request<NodeInstallState>("GET", "/comfy/nodes"),
+  /** Reinstalls the open profile's slot's PyTorch for another CUDA build (a node install run). */
+  switchTorch: (build: TorchBuild) => request<NodeInstallState>("POST", "/comfy/torch", { build }),
   comfySpeed: () => request<SpeedInfo>("GET", "/comfy/speed"),
 
   /** LoRA training's trainer, OneTrainer (ADR-0024). */

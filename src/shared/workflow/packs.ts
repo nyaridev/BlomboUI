@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TORCH_BUILDS, type TorchBuild } from "../install.ts";
 
 /**
  * A custom node pack a stage graph or a built-in batch workflow needs, with the classes it
@@ -25,8 +26,18 @@ export const NodePack = z.object({
     .optional(),
   /** Pinned requirement lines (with `--hash`) installed instead of a repository. */
   pip: z.array(z.string()).optional(),
+  /**
+   * `pip` for a slot whose PyTorch is that CUDA build (wheels built against CUDA). A pack with
+   * these is reinstalled when the slot switches builds.
+   */
+  pipFor: z.partialRecord(z.enum(TORCH_BUILDS), z.array(z.string())).optional(),
 });
 export type NodePack = z.infer<typeof NodePack>;
+
+/** The pip lines a pip-only pack installs into a slot with this CUDA build. */
+export function pipLines(pack: NodePack, build: TorchBuild | null): string[] {
+  return (build && pack.pipFor?.[build]) || pack.pip || [];
+}
 
 /**
  * Entries Blombo merges into a JSON file in an installed pack's folder before one of its slots

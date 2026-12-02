@@ -34,11 +34,13 @@ export function NodesNotice({
 
   const packs = problem.packs ?? [];
   const installable = managed && packs.length > 0 && (onInstall || packs.every((p) => p.ref));
-  // The installer's latest run, if it was for (some of) these packs in this profile's slot.
+  // The installer's latest run, if it was for (some of) these packs in this profile's slot
+  // (a PyTorch switch reinstalls packs too, but it isn't this notice's install).
   const ours =
     managed &&
     install &&
     install.state !== "idle" &&
+    !install.build &&
     install.slot === slot &&
     packs.some((p) => install.packs.includes(p.url))
       ? install

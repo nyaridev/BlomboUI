@@ -6,6 +6,8 @@
  * The bridge row says whether blombo-bridge (Edit in ComfyUI, ADR-0009) is loaded, and installs
  * it into a ComfyUI you run yourself. Speed picks the attention a ComfyUI Blombo starts uses
  * (`profile.launch`; saving restarts it) and installs SageAttention like a custom node pack.
+ * PyTorch shows the slot's CUDA build and switches it to the other one; the switch is a run of
+ * the custom node installer (`NodeInstallState.build`), so its progress comes from there.
  */
 import { Icon, type IconName } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -15,6 +17,7 @@ import {
   useBridgeStatus,
   useComfySlots,
   useComfySpeed,
+  useNodeInstall,
   useUpdateProfile,
 } from "@client/lib/queries";
 import {
@@ -33,9 +36,13 @@ import type { BridgeStatus } from "@shared/bridge";
 import {
   INSTALL_STEP_LABELS,
   type InstallState,
+  type NodeInstallState,
   releaseTag,
   slotForRelease,
-  type TorchVariant,
+  TORCH_BUILD_LABELS,
+  TORCH_BUILDS,
+  type TorchBuild,
+  torchBuildOf,
 } from "@shared/install";
 import type { Profile } from "@shared/profile";
 import {
@@ -179,6 +186,19 @@ export function ComfyPage({ profile }: { profile: Profile | undefined }) {
         </Field>
       ) : null}
 
+      {profile?.comfy.mode === "managed" && installed.includes(profile.comfy.slot) ? (
+        <Field
+          label="PyTorch"
+          layout="left"
+          hint="CUDA 13.0 runs quantized models (NVFP4, INT8, SVDQuant) fast and needs NVIDIA driver 580 or newer. Switching downloads PyTorch again and restarts ComfyUI."
+        >
+          <TorchRow
+            slot={profile.comfy.slot}
+            version={slots.data?.torch[profile.comfy.slot] ?? null}
+          />
+        </Field>
+      ) : null}
+
       <Field
         label="Blombo bridge"
         layout="left"
@@ -262,12 +282,81 @@ function SpeedRow({ profile }: { profile: Profile }) {
           problem={{
             code: "missing_nodes",
             message:
-              "SageAttention isn't in this ComfyUI. Install adds it and Triton (about 70 MB, pinned builds for CUDA 12.8) and restarts ComfyUI.",
+              "SageAttention isn't in this ComfyUI. Install adds it and Triton (about 70 MB) and restarts ComfyUI.",
             packs: [SAGE_PACK],
           }}
         />
       ) : null}
     </div>
+  );
+}
+
+/** The slot's PyTorch build, and Switch to the other one. */
+function TorchRow({ slot, version }: { slot: string; version: string | null }) {
+  const initial = useNodeInstall();
+  const live = useLive((s) => s.nodeInstall);
+  const install = live ?? initial.data ?? null;
+  const [starting, setStarting] = useState(false);
+  const current = torchBuildOf(version);
+  const cpu = version?.endsWith("+cpu") ?? false;
+  const run = install?.build && install.slot === slot && install.state !== "idle" ? install : null;
+
+  const start = async (build: TorchBuild) => {
+    setStarting(true);
+    try {
+      useLive.setState({ nodeInstall: await api.switchTorch(build) });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div className="flex max-w-[560px] flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge>{current ? TORCH_BUILD_LABELS[current] : cpu ? "CPU" : "Unknown"}</Badge>
+        {version ? <span className="font-mono text-2xs text-fg-3">{version}</span> : null}
+        {cpu
+          ? null
+          : TORCH_BUILDS.filter((b) => b !== current).map((b) => (
+              <Button
+                key={b}
+                size="sm"
+                icon="refresh"
+                loading={starting}
+                disabled={install?.state === "running"}
+                onClick={() => void start(b)}
+              >
+                Switch to {TORCH_BUILD_LABELS[b]}
+              </Button>
+            ))}
+      </div>
+      {run ? <TorchProgress install={run} /> : null}
+    </div>
+  );
+}
+
+function TorchProgress({ install }: { install: NodeInstallState }) {
+  const label = install.build ? TORCH_BUILD_LABELS[install.build] : "";
+  return (
+    <InstallProgress
+      state={install.state}
+      title={
+        install.state === "running"
+          ? `Switching "${install.slot}" to PyTorch for ${label}`
+          : install.state === "done"
+            ? `"${install.slot}" has PyTorch for ${label}`
+            : install.state === "error"
+              ? "The switch stopped with a problem"
+              : "The switch was stopped"
+      }
+      subtitle={install.note ?? undefined}
+      error={install.error}
+      steps={install.steps}
+      log={install.log}
+      onStop={api.cancelNodeInstall}
+    />
   );
 }
 
@@ -361,7 +450,7 @@ function Installer({ installed, state }: { installed: string[]; state: InstallSt
   const [version, setVersion] = useState("latest");
   // Empty: the server names the slot after the release it installs ("latest" → "0.43.0").
   const [slot, setSlot] = useState("");
-  const [torch, setTorch] = useState<TorchVariant>("cuda");
+  const [torch, setTorch] = useState<"auto" | TorchBuild | "cpu">("auto");
   const [starting, setStarting] = useState(false);
   const running = state?.state === "running";
   const tag = releaseTag(version);
@@ -373,7 +462,8 @@ function Installer({ installed, state }: { installed: string[]; state: InstallSt
     try {
       const s = await api.installComfy({
         slot: slot.trim(),
-        torch,
+        torch: torch === "cpu" ? "cpu" : "cuda",
+        build: torch === "cpu" ? "auto" : torch,
         version: tag,
       });
       useLive.setState({ install: s });
@@ -417,11 +507,13 @@ function Installer({ installed, state }: { installed: string[]; state: InstallSt
               )}
             </Field>
             <Field label="PyTorch for">
-              <Select<TorchVariant>
+              <Select
                 value={torch}
                 onChange={setTorch}
                 options={[
-                  { value: "cuda", label: "NVIDIA GPU", hint: "CUDA 12.8" },
+                  { value: "auto", label: "NVIDIA GPU", hint: "CUDA 13.0 or 12.8" },
+                  { value: "cu130", label: "NVIDIA GPU, CUDA 13.0", hint: "driver 580+" },
+                  { value: "cu128", label: "NVIDIA GPU, CUDA 12.8", hint: "older drivers" },
                   { value: "cpu", label: "CPU only", hint: "slow" },
                 ]}
               />
@@ -466,7 +558,11 @@ function Progress({ state }: { state: InstallState }) {
               : "The install was stopped"
       }
       subtitle={
-        state.torch ? `PyTorch for ${state.torch === "cuda" ? "NVIDIA GPUs" : "CPU"}` : undefined
+        state.build
+          ? `PyTorch for ${TORCH_BUILD_LABELS[state.build]}`
+          : state.torch
+            ? `PyTorch for ${state.torch === "cuda" ? "NVIDIA GPUs" : "CPU"}`
+            : undefined
       }
       error={state.error}
       steps={state.steps.map((s) => ({ ...s, label: INSTALL_STEP_LABELS[s.id] }))}

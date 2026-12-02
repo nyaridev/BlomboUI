@@ -52,11 +52,14 @@ export const SpeedInfo = z.object({
 });
 export type SpeedInfo = z.infer<typeof SpeedInfo>;
 
+const TRITON =
+  "triton-windows==3.7.1.post27 --hash=sha256:01ede775b102c91acc89fc6946b946451f966cb64856c650d244d37ea3bbdee5 --hash=sha256:b739bd7d39f919280294d8af172a90aa2f17a4377bfbca2ea30a8afae61d5eaa --hash=sha256:f5406230d7dbf6965bc4051fcad27b81c39ba4a4bfde06f494dd7ff4eb325a9e --hash=sha256:e8ed215c02afc85a81f0097196f8bebdf6f68085f1bc0fe8771b9a74783f15ab --hash=sha256:b4b581bc56ea75321c404f0ef9f08aff0369cd05c4e5811a57c86bfe4e532938";
+
 /**
- * SageAttention for Windows (woct0rdho's builds) with the Triton it needs, pinned by hash: CUDA
- * 12.8, PyTorch 2.10 and newer, any Python 3.10+ (abi3); triton-windows 3.7 goes with PyTorch
- * 2.11. `ref` is the release tag's commit.
- * shortcut: Windows + CUDA 12.8 only; add other wheels when a slot uses another PyTorch build.
+ * SageAttention for Windows (woct0rdho's builds) with the Triton it needs, pinned by hash: one
+ * wheel per CUDA build, PyTorch 2.10 and newer, any Python 3.10+ (abi3); triton-windows 3.7 goes
+ * with PyTorch 2.11. `ref` is the release tag's commit.
+ * shortcut: Windows only; add Linux wheels when a slot runs there.
  */
 export const SAGE_PACK: NodePack = {
   name: "SageAttention",
@@ -65,6 +68,12 @@ export const SAGE_PACK: NodePack = {
   nodes: [],
   pip: [
     "sageattention @ https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows.post6/sageattention-2.2.0%2Bcu128torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl --hash=sha256:103e06df49486daa87c3338bf2490ada2b074da1422f2b90566a8f2f81a6b76e",
-    "triton-windows==3.7.1.post27 --hash=sha256:01ede775b102c91acc89fc6946b946451f966cb64856c650d244d37ea3bbdee5 --hash=sha256:b739bd7d39f919280294d8af172a90aa2f17a4377bfbca2ea30a8afae61d5eaa --hash=sha256:f5406230d7dbf6965bc4051fcad27b81c39ba4a4bfde06f494dd7ff4eb325a9e --hash=sha256:e8ed215c02afc85a81f0097196f8bebdf6f68085f1bc0fe8771b9a74783f15ab --hash=sha256:b4b581bc56ea75321c404f0ef9f08aff0369cd05c4e5811a57c86bfe4e532938",
+    TRITON,
   ],
+  pipFor: {
+    cu130: [
+      "sageattention @ https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows.post6/sageattention-2.2.0%2Bcu130torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl --hash=sha256:1635283f5c01ec3cda58a784d0d7eabbcaffaf9511d1b263db4750e1ed7958bb",
+      TRITON,
+    ],
+  },
 };

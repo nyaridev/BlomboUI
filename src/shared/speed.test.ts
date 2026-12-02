@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { TORCH_BUILDS } from "./install.ts";
 import { Profile } from "./profile.ts";
 import { ComfyLaunch, launchArgs, SAGE_PACK } from "./speed.ts";
-import { NodePack } from "./workflow/packs.ts";
+import { NodePack, pipLines } from "./workflow/packs.ts";
 
 describe("launch options", () => {
   it("turns the attention and Triton choices into ComfyUI's flags", () => {
@@ -19,8 +20,12 @@ describe("launch options", () => {
     expect(profile.launch).toEqual({ attention: "default", triton: false });
   });
 
-  it("keeps SageAttention a valid, pinned pip-only pack", () => {
+  it("keeps SageAttention a valid, pinned pip-only pack with a wheel per CUDA build", () => {
     expect(NodePack.parse(SAGE_PACK)).toEqual(SAGE_PACK);
-    for (const line of SAGE_PACK.pip ?? []) expect(line).toMatch(/--hash=sha256:[0-9a-f]{64}/);
+    for (const build of [null, ...TORCH_BUILDS]) {
+      const lines = pipLines(SAGE_PACK, build);
+      for (const line of lines) expect(line).toMatch(/--hash=sha256:[0-9a-f]{64}/);
+      expect(lines[0]).toContain(build ?? "cu128");
+    }
   });
 });

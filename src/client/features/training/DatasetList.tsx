@@ -299,8 +299,8 @@ export function DatasetList({
                     />
                   }
                 />
-                {/* An empty group's slot: a dataset dragged onto it goes in. */}
-                {!inside && !searching && !folded(r.group) ? (
+                {/* An empty group's slot, only during a drag: a dataset dragged onto it goes in. */}
+                {dragging && !inside && !searching && !folded(r.group) ? (
                   <div className="mx-2 mt-0.5 mb-1 h-6 rounded-md border border-dashed border-line" />
                 ) : null}
               </li>

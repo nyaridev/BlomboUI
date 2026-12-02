@@ -19,6 +19,10 @@
     { "name": "O2 Launcher and runner on SD 1.5", "track": "OneTrainer", "done": true, "description": "Launcher, job layout, config builder, runner, curves, fake trainer; SD 1.5 and alpha proofs." },
     { "name": "O3 Krea 2 and speed", "track": "OneTrainer", "done": true, "description": "The Krea 2 preset, the alpha proof, the comparison with the owner's LoRA and the speed table." },
     { "name": "O4 Settings and presets", "track": "OneTrainer", "done": true, "description": "Job and dataset settings in OneTrainer's terms, every preset and tier, base models, training presets." },
-    { "name": "O5 ai-toolkit out", "track": "OneTrainer", "done": true, "description": "The rest of ai-toolkit removed, the Dev profile's jobs updated by hand, docs updated." }
+    { "name": "O5 ai-toolkit out", "track": "OneTrainer", "done": true, "description": "The rest of ai-toolkit removed, the Dev profile's jobs updated by hand, docs updated." },
+    { "name": "S1 Audio output", "track": "Songs", "done": false, "description": "Audio as a third medium (ADR-0025): results, saving, Generate's player, the fake ComfyUI." },
+    { "name": "S2 Text to song", "track": "Songs", "done": false, "description": "The yue2 preset on ComfyUI's native YuE2 nodes, and a real song on the Dev profile." },
+    { "name": "S3 Score editing", "track": "Songs", "done": false, "description": "The score a run sang shown under the song, Edit score and Use my score." },
+    { "name": "S4 Cover", "track": "Songs", "done": false, "description": "The yue2-cover preset, an audio input, the audio_encoders kind and a real cover." }
   ]
 }

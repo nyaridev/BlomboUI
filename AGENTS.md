@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0024 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer)
+- `docs/adr/`: decisions and why (0001–0024 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer; 0025, songs with YuE2, accepted and being built)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them
@@ -158,7 +158,7 @@ src-tauri/        Desktop shell: native window on --url, capability for localhos
 assets/brand/     README banners (light, dark) with the drawn wordmark
 presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turbo, zimage, moss-image, krea2-turbo, anima, anima-turbo,
                   chroma; video: ltx25, wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
-                  scail2-replace, minimax-h3-swap; batch: remove-background,
+                  scail2-replace, minimax-h3-swap; songs: yue2, yue2-cover; batch: remove-background,
                   upscale, caption, dataset-prep: WD14 tags, or Qwen3-VL or JoyCaption GGUF captions) · stages/ (hires, adetailer, controlnet ×
                   checkpoint/diffusion; source, and source-wan22(-fun), source-wan22-14b(-flf), source-ltx2(-flf),
                   source-minimax-h3(-flf), source-*-extend and source-scail2-extend for video;

@@ -89,12 +89,20 @@ export function StagePlayer({ image }: { image: GalleryImage }) {
       />
     );
   if (image.media === "audio")
-    return <AudioCard key={image.id} src={fileUrl(image)} name={image.name} />;
+    return <AudioCard key={image.id} src={fileUrl(image)} name={image.name} autoPlay />;
   return null;
 }
 
-/** A song or other sound with its player (the lightbox, Generate's box). */
-export function AudioCard({ src, name }: { src: string; name: string }) {
+/** A song or other sound with its player (the lightbox plays it, Generate's box waits). */
+export function AudioCard({
+  src,
+  name,
+  autoPlay = false,
+}: {
+  src: string;
+  name: string;
+  autoPlay?: boolean;
+}) {
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-line bg-surface p-6 shadow-pop">
       <span className="grid h-16 w-16 place-items-center rounded-xl bg-accent/15 text-accent-ink">
@@ -102,7 +110,7 @@ export function AudioCard({ src, name }: { src: string; name: string }) {
       </span>
       <span className="max-w-full truncate text-sm font-medium text-fg">{name}</span>
       {/* biome-ignore lint/a11y/useMediaCaption: generated audio has no captions */}
-      <audio src={src} controls autoPlay className="w-full" />
+      <audio src={src} controls autoPlay={autoPlay} className="w-full" />
     </div>
   );
 }

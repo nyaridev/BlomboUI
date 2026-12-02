@@ -47,7 +47,7 @@ export const GGUF_LOADERS: Record<string, string> = {
 export const SEED_INPUTS = ["seed", "noise_seed"];
 
 /** Text inputs of prompt encoders, in preference order (CLIPTextEncodeSDXL has text_g/text_l). */
-export const TEXT_INPUTS = ["text", "text_g", "prompt", "positive", "string", "value"];
+export const TEXT_INPUTS = ["text", "text_g", "prompt", "positive", "string", "value", "style"];
 
 /** Inputs that pass conditioning through modifier nodes (ControlNet apply, combine, area…). */
 export const CONDITIONING_PASS = ["conditioning", "conditioning_to", "conditioning_1", "cond"];

@@ -53,6 +53,11 @@ export const ParamBlock = z.object({
   title: z.string().max(40).optional(),
   /** A switch shown as buttons: the labels of its off and on sides. */
   choices: z.tuple([z.string().max(40), z.string().max(40)]).optional(),
+  /**
+   * A text parameter that takes the text the workflow's last run showed (its text output: the
+   * score a song sang, ADR-0025): a button with this label puts it in, and sets `also` too.
+   */
+  fill: z.object({ label: z.string().max(40), also: LayoutWhen.optional() }).optional(),
   ...common,
 });
 export const FeatureBlock = z.object({

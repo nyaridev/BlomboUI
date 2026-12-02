@@ -462,6 +462,26 @@ describe("job queue against a ComfyUI", () => {
     }
   });
 
+  it("makes a song: keeps the saved audio, and sings your own score without writing one", async () => {
+    await installPreset(config.presetsDir, workflows, "yue2");
+    const score = "X:1\nK:C\nCDEF|";
+    const res = await queue.enqueue({
+      workflowId: "yue2",
+      values: { "sampler.steps": 2, "n7.switch": true, "n6.value": score },
+      count: 1,
+      loop: false,
+    });
+    const [job] = await settled(res.jobs.map((j) => j.id));
+    expect(job?.state).toBe("done");
+    expect(job?.images).toEqual([expect.objectContaining({ type: "output", node: "15" })]);
+    expect(job?.images[0]?.filename).toMatch(/\.wav$/);
+    const sent = fake.prompts.at(-1)?.prompt ?? {};
+    // Use my score folds the switch: the score writer isn't sent at all.
+    expect(Object.values(sent).some((n) => n.class_type === "YuE2GenerateABC")).toBe(false);
+    expect(sent["8"]?.inputs.source).toEqual(["6", 0]);
+    expect(sent["6"]?.inputs.value).toBe(score);
+  });
+
   it("cancels: interrupts the running image and drops the queue", async () => {
     const res = await queue.enqueue({
       workflowId: "sd15",

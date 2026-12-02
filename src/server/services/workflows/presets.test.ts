@@ -11,7 +11,7 @@ import { resolveBind, whenHolds } from "../../../shared/workflow/manifest.ts";
 import { createConfig, parseFlags } from "../../config.ts";
 import { readPackConfigs } from "../comfy/packconfig.ts";
 import { ProfileService } from "../profiles.ts";
-import { outputRoles } from "./analyze.ts";
+import { workflowMedia } from "./analyze.ts";
 import { compile, withValues } from "./compile.ts";
 import { installPreset, listPresets, presetCategory, presetSummaries } from "./presets.ts";
 import { WorkflowService } from "./store.ts";
@@ -64,6 +64,7 @@ describe("built-in presets", async () => {
       "minimax-h3": "video",
       "scail2-replace": "swap",
       "minimax-h3-swap": "swap",
+      yue2: "audio",
       "remove-background": "utility",
       upscale: "utility",
       caption: "utility",
@@ -249,21 +250,23 @@ describe("built-in presets", async () => {
 
       it("has the roles its screen uses, and a canvas", () => {
         const roles = preset.manifest.bindings.map((b) => b.role);
-        const video = outputRoles(preset.prompt, info).has("output.video");
+        const media = workflowMedia(preset.prompt, info);
         // A character swap takes its size, length and frame rate from the video it reads.
         const swap = roles.includes("video.input");
         const needed =
           preset.manifest.kind === "batch"
             ? ["image.input"]
-            : swap
-              ? ["prompt.positive", "sampler.seed", "image.input", "video.input"]
-              : [
-                  "prompt.positive",
-                  "sampler.seed",
-                  "latent.width",
-                  // A distilled video model samples on a fixed schedule: no steps.
-                  ...(video ? ["latent.length", "video.fps"] : ["sampler.steps"]),
-                ];
+            : media === "audio"
+              ? ["prompt.positive", "sampler.seed", "sampler.steps"]
+              : swap
+                ? ["prompt.positive", "sampler.seed", "image.input", "video.input"]
+                : [
+                    "prompt.positive",
+                    "sampler.seed",
+                    "latent.width",
+                    // A distilled video model samples on a fixed schedule: no steps.
+                    ...(media === "video" ? ["latent.length", "video.fps"] : ["sampler.steps"]),
+                  ];
         for (const role of needed) expect(roles).toContain(role);
         if (preset.manifest.kind === "generate")
           expect(roles.some((r) => r === "model.checkpoint" || r === "model.unet")).toBe(true);

@@ -1,0 +1,136 @@
+{
+  "format": "blombo.layout/1",
+  "id": "song",
+  "name": "Song",
+  "regions": {
+    "models": [
+      {
+        "type": "feature",
+        "feature": "loaded-models",
+        "id": "models"
+      }
+    ],
+    "prompt": [
+      {
+        "type": "feature",
+        "feature": "prompts",
+        "id": "prompts"
+      }
+    ],
+    "actions": [
+      {
+        "type": "feature",
+        "feature": "generate-actions",
+        "id": "actions"
+      }
+    ],
+    "params": [
+      {
+        "type": "card",
+        "id": "card-song",
+        "title": "Song",
+        "icon": "wave",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-lyrics",
+            "bind": "id:n3.value",
+            "span": 12
+          },
+          {
+            "type": "param",
+            "id": "p-length",
+            "bind": "id:n9.value",
+            "span": 12
+          },
+          {
+            "type": "feature",
+            "feature": "seed",
+            "id": "seed"
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "id": "card-score",
+        "title": "Score",
+        "icon": "edit",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-own-score",
+            "bind": "id:n7.switch",
+            "control": "segmented",
+            "choices": [
+              "YuE2 writes it",
+              "Use mine"
+            ],
+            "label": "hidden",
+            "span": 12
+          },
+          {
+            "type": "param",
+            "id": "p-score",
+            "bind": "id:n6.value",
+            "span": 12,
+            "fill": {
+              "label": "Edit the last song's score",
+              "also": {
+                "bind": "id:n7.switch",
+                "is": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "id": "card-render",
+        "title": "Render",
+        "icon": "activity",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-sampler",
+            "bind": "role:sampler.name",
+            "control": "select",
+            "span": 4
+          },
+          {
+            "type": "param",
+            "id": "p-scheduler",
+            "bind": "role:sampler.scheduler",
+            "control": "select",
+            "span": 4
+          },
+          {
+            "type": "param",
+            "id": "p-steps",
+            "bind": "role:sampler.steps",
+            "control": "slider",
+            "span": 4
+          },
+          {
+            "type": "param",
+            "id": "p-cfg",
+            "bind": "role:sampler.cfg",
+            "control": "slider",
+            "span": 12
+          }
+        ]
+      },
+      {
+        "type": "params-rest",
+        "id": "rest",
+        "title": "More from this workflow"
+      }
+    ],
+    "stage": [
+      {
+        "type": "feature",
+        "feature": "image-stage",
+        "id": "stage"
+      }
+    ]
+  }
+}

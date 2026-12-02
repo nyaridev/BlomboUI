@@ -37,6 +37,7 @@ describe("layouts", () => {
       "default",
       "captions",
       "swap",
+      "song",
       "upscale",
     ]);
   });

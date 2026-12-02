@@ -3,8 +3,10 @@
  * piece a layout block's `control` picks: same binding, different control.
  */
 import { cn } from "@client/lib/cn";
+import { useLive } from "@client/lib/live";
 import { formatNumber } from "@client/lib/number";
 import {
+  Button,
   Checkbox,
   Chip,
   Field,
@@ -23,10 +25,11 @@ import {
   controlFamily,
   type ParamBlock,
 } from "@shared/layout/schema";
-import type { Binding } from "@shared/workflow/manifest";
+import { type Binding, resolveBind } from "@shared/workflow/manifest";
 import { useChoiceFilter } from "../hiddenChoices";
 import { modelDisplayName, samplerGroup, samplerLabel, schedulerLabel } from "../labels";
-import { useValue } from "../state";
+import { useValue, useValues } from "../state";
+import { useBindings } from "../workflow";
 import { MediaParam } from "./MediaParam";
 import { OutputSize, VideoPlan } from "./VideoWindow";
 
@@ -280,9 +283,62 @@ function ValueControl({ binding, block }: { binding: Binding; block: ParamBlock 
     typeof value === "string" ? value : value === undefined || value === null ? "" : String(value);
   const input =
     style === "textarea" || (!block.control && binding.multiline) ? (
-      <TextArea value={text} onChange={(e) => setValue(e.target.value)} />
+      <TextArea value={text} mono={!!block.fill} onChange={(e) => setValue(e.target.value)} />
     ) : (
       <TextField value={text} onChange={(e) => setValue(e.target.value)} size={size} />
     );
-  return label ? <Field label={label}>{input}</Field> : input;
+  const fill = block.fill ? <FillFromRun fill={block.fill} onFill={setValue} /> : null;
+  if (!label)
+    return fill ? (
+      <div className="flex flex-col gap-1.5">
+        {fill}
+        {input}
+      </div>
+    ) : (
+      input
+    );
+  return (
+    <Field label={label} action={fill}>
+      {input}
+    </Field>
+  );
+}
+
+/** The text the open workflow's newest finished run showed (its last text output), or null. */
+function useLastRunText(): string | null {
+  const workflowId = useValues((s) => s.workflowId);
+  return useLive((s) => {
+    const job = s.queue.jobs.find(
+      (j) => j.workflowId === workflowId && j.state === "done" && j.texts.length > 0,
+    );
+    return job?.texts.at(-1) ?? null;
+  });
+}
+
+/** A block's `fill`: puts the last run's text in, and sets the block's `also` binding with it. */
+function FillFromRun({
+  fill,
+  onFill,
+}: {
+  fill: NonNullable<ParamBlock["fill"]>;
+  onFill: (text: string) => void;
+}) {
+  const text = useLastRunText();
+  const also = resolveBind(useBindings(), fill.also?.bind ?? "");
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="edit"
+      disabled={text === null}
+      title={text === null ? "Make one first: a run's text shows up here" : undefined}
+      onClick={() => {
+        if (text === null) return;
+        onFill(text);
+        if (also && fill.also) useValues.getState().setValue(also.id, fill.also.is);
+      }}
+    >
+      {fill.label}
+    </Button>
+  );
 }

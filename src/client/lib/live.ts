@@ -358,6 +358,8 @@ function onJson(text: string): void {
         predicate: (q) => q.queryKey[2] === "facets",
       });
       void queryClient.invalidateQueries({ queryKey: qk.modelsAll });
+      // The workflow carries ComfyUI's choices, which mark a model card as missing.
+      void queryClient.invalidateQueries({ queryKey: ["workflow"] });
       // A downloaded detector or ControlNet model can fix a stage.
       void queryClient.invalidateQueries({ queryKey: ["stage-report"] });
       void queryClient.invalidateQueries({ queryKey: ["batch-check"] });

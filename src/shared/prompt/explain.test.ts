@@ -46,6 +46,16 @@ describe("explainPrompt", () => {
     expect(e.issues).toEqual([]);
   });
 
+  it("reads a wildcard with values as one tag, without weights from its parentheses", () => {
+    const e = explainPrompt("__wall(Aqua | blue)__, long hair");
+    expect(e.wildcards).toEqual(["wall"]);
+    expect(e.chunks[0]?.tags.map((t) => [t.text, t.weight])).toEqual([
+      ["__wall__", 1],
+      ["long hair", 1],
+    ]);
+    expect(e.issues).toEqual([]);
+  });
+
   it("reports syntax problems", () => {
     expect(explainPrompt("(oops, <lora:>").issues).toEqual([
       '"(" is never closed',

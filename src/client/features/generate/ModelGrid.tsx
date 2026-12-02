@@ -66,6 +66,7 @@ import {
   swapLoraTag,
 } from "@shared/prompt/loras";
 import { type RenameChange, renameName, renameRefs } from "@shared/prompt/renames";
+import { allWildcardCalls, findWildcards } from "@shared/prompt/wildcards";
 import type { WildcardStat } from "@shared/wildcards";
 import type { Binding } from "@shared/workflow/manifest";
 import { useQueryClient } from "@tanstack/react-query";
@@ -294,12 +295,13 @@ export function ModelGrid({
     () => new Set([...findLoraTags(prompt), ...instant].map((t) => t.name.toLowerCase())),
     [prompt, instant],
   );
+  const wildcardsInPrompt = useMemo(() => new Set(findWildcards(prompt)), [prompt]);
   const isSelected = (item: Item) => {
     if (browse) return false;
     if (picks) return picks.value.includes(item.id);
     if (tab === "loras")
       return inPrompt.has(tagName(item.id).toLowerCase()) || inPrompt.has(item.name.toLowerCase());
-    if (tab === "wildcards") return prompt.includes(`__${item.id}__`);
+    if (tab === "wildcards") return wildcardsInPrompt.has(item.id);
     return selectedValue === item.id;
   };
   // What the workflow uses (the eye keeps it first and past the search and base models). Taken
@@ -507,10 +509,11 @@ export function ModelGrid({
     }
     const swapTag =
       tab === "loras" && target?.kind === "lora" ? findLoraTags(prompt)[target.index] : undefined;
+    // The held tile's call (values and all); a swap changes only its name.
     const swapWildcard =
       tab === "wildcards" && target?.kind === "wildcard" && target.name
-        ? `__${target.name}__`
-        : null;
+        ? allWildcardCalls(prompt).find((c) => c.name === target.name)
+        : undefined;
     if (tab === "loras") {
       const name = tagName(item.id);
       // A LoRA in use comes off again: its instant entry, or its tags and the words picking added.
@@ -559,11 +562,11 @@ export function ModelGrid({
       if (asInstant) setInstant([...instant, { name, strength: item.local?.weight ?? 1 }]);
       else append(tag(item.local?.weight ?? 1));
     } else if (tab === "wildcards") {
-      if (swapWildcard && positive && prompt.includes(swapWildcard)) {
-        if (swapWildcard === `__${item.id}__`) return;
+      if (swapWildcard && positive) {
+        if (swapWildcard.name === item.id) return;
         setValue(
           positive.id,
-          prompt.replace(swapWildcard, () => `__${item.id}__`),
+          prompt.slice(0, swapWildcard.nameFrom) + item.id + prompt.slice(swapWildcard.nameTo),
         );
         onTarget(null);
         return;

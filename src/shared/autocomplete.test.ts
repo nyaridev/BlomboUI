@@ -100,6 +100,15 @@ describe("wildcard values", () => {
     expect(completeContext("__wall(a | bl", 13)).toEqual({ mode: "tag", from: 11, query: "bl" });
   });
 
+  it("offers nothing once the closing __ of a call with values is typed", () => {
+    expect(completeContext("x, __wall(Aqua)__", 17)).toBeNull();
+    expect(completeContext("x, __wall(Aqua)__ __co", 22)).toEqual({
+      mode: "wildcard",
+      from: 18,
+      query: "co",
+    });
+  });
+
   it("leaves a call with values out of the prompt's tags", () => {
     expect(promptTags("__wall(Aqua | blue)__, long hair")).toEqual(["long_hair"]);
   });

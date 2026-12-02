@@ -44,13 +44,13 @@ import type { WildcardFormat } from "@shared/wildcards";
 import { useEffect, useRef } from "react";
 import { parseDocument } from "yaml";
 
-/** Every __wildcard__ and __wildcard(a | b)__, values included (the shared scanner). */
+/** Every __wildcard__ and __wildcard(a | b)__ on screen (the shared scanner; big packs stay fast). */
 function refDecorations(view: EditorView): DecorationSet {
   const mark = Decoration.mark({ class: "cm-wc-ref" });
-  return Decoration.set(
-    allWildcardCalls(view.state.doc.toString()).map((c) => mark.range(c.from, c.to)),
-    true,
+  const ranges = view.visibleRanges.flatMap(({ from, to }) =>
+    allWildcardCalls(view.state.sliceDoc(from, to), from).map((c) => mark.range(c.from, c.to)),
   );
+  return Decoration.set(ranges, true);
 }
 const refHighlight = ViewPlugin.fromClass(
   class {
@@ -59,7 +59,7 @@ const refHighlight = ViewPlugin.fromClass(
       this.decorations = refDecorations(view);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged) this.decorations = refDecorations(u.view);
+      if (u.docChanged || u.viewportChanged) this.decorations = refDecorations(u.view);
     }
   },
   { decorations: (v) => v.decorations },

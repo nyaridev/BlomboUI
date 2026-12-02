@@ -309,6 +309,8 @@ export function completeContext(text: string, pos: number): CompleteContext | nu
   if (/<[^>]*$/.test(before)) return null;
   // Past "(" it's a value: tags complete there (the tag rules below stop at "(" and "|").
   const wc = /__([^_\s,(][^\s,(]*)?$/.exec(before);
+  // The "__" that just closed a call with values ends it; nothing to complete.
+  if (wc && scanWildcards(before).some((c) => c.open !== null && c.to === pos)) return null;
   if (wc) return { mode: "wildcard", from: wc.index, query: (wc[1] ?? "").replace(/_+$/, "") };
   let a = pos;
   while (a > 0 && !/[,\n(){}[\]|]/.test(before[a - 1] ?? "")) {

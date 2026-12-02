@@ -65,6 +65,7 @@ describe("built-in presets", async () => {
       "scail2-replace": "swap",
       "minimax-h3-swap": "swap",
       yue2: "audio",
+      "yue2-cover": "audio",
       "remove-background": "utility",
       upscale: "utility",
       caption: "utility",
@@ -210,9 +211,12 @@ describe("built-in presets", async () => {
         b.type === "param" ? [b.bind, ...(b.when ? [b.when.bind] : [])] : [],
       );
       const missing = binds.filter((bind) => !resolveBind(manifest.bindings, bind));
-      // Captions' training size is Dataset prep's; the swaps' layout serves two graphs.
+      // Captions' training size is Dataset prep's; the swaps' layout serves two graphs; the
+      // Song layout's song to cover is the cover's.
       const allowed = (bind: string) =>
-        (manifest.id === "caption" && bind.startsWith("id:n6.")) || manifest.layout === "swap";
+        (manifest.id === "caption" && bind.startsWith("id:n6.")) ||
+        manifest.layout === "swap" ||
+        (manifest.id === "yue2" && bind === "role:audio.input");
       expect(missing.filter((bind) => !allowed(bind))).toEqual([]);
     }
   });

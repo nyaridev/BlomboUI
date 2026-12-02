@@ -20,6 +20,7 @@ export const MODEL_INPUTS: Record<string, ModelKind> = {
   control_net_name: "controlnet",
   model_name: "upscale_models",
   embedding_name: "embeddings",
+  audio_encoder_name: "audio_encoders",
 };
 
 /** ComfyUI's If/Else Switch: one set to a value is decided before the run (`switches.ts`). */
@@ -127,6 +128,8 @@ export const CAPTION_CHAT_TAIL = /\s*(?:\b(?:USER|ASSISTANT):|(?:^|\n)\s*Note:)[
 export const IMAGE_INPUT_CLASSES = new Set(["LoadImage"]);
 /** Video inputs (role video.input): ComfyUI's Load Video, without object_info. */
 export const VIDEO_INPUT_CLASSES = new Set(["LoadVideo"]);
+/** Audio inputs (role audio.input): ComfyUI's Load Audio, without object_info. */
+export const AUDIO_INPUT_CLASSES = new Set(["LoadAudio"]);
 
 /** The small graph that previews a ControlNet map: load the image, preview the result. */
 export const LOAD_IMAGE = "LoadImage";

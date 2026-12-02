@@ -25,6 +25,7 @@ import type {
 import { ROLE_LABELS, type Role, type WorkflowMedia } from "../../../shared/workflow/roles.ts";
 import type { Port } from "../../../shared/workflow/stages.ts";
 import {
+  AUDIO_INPUT_CLASSES,
   AUDIO_OUTPUT_CLASSES,
   AV_SPLIT_INPUT,
   CONDITIONING_PASS,
@@ -532,6 +533,7 @@ function bindingType(
   if (role === "sampler.seed") return "seed";
   if (role === "image.input") return "image";
   if (role === "video.input") return "video";
+  if (role === "audio.input") return "audio";
   if (
     MODEL_INPUTS[ref.input] &&
     !OWN_MODEL_LIST_CLASSES.has(g.classOf(ref.node)) &&
@@ -731,6 +733,14 @@ export function analyze(prompt: ApiPrompt, objectInfo: ObjectInfo | null): Analy
     const upload = Boolean(spec && typeof spec === "object" && "image_upload" in spec);
     if (IMAGE_INPUT_CLASSES.has(g.classOf(id)) || upload)
       add({ node: id, input: "image" }, "image.input", named(id));
+  }
+  // An audio input (a song to cover).
+  for (const id of g.ids()) {
+    if (typeof g.inputs(id).audio !== "string") continue;
+    const spec = objectInfo?.[g.classOf(id)]?.input.required?.audio?.[1];
+    const upload = Boolean(spec && typeof spec === "object" && "audio_upload" in spec);
+    if (AUDIO_INPUT_CLASSES.has(g.classOf(id)) || upload)
+      add({ node: id, input: "audio" }, "audio.input", named(id));
   }
   // A video input, and where in it the workflow starts (an image batch slice of its frames).
   for (const id of g.ids()) {

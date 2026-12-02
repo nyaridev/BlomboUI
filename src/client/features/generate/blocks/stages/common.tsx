@@ -99,6 +99,7 @@ export const MANAGER_CATEGORY: Record<ModelKind, StoreCategory> = {
   embeddings: "other",
   ultralytics: "detectors",
   sams: "detectors",
+  audio_encoders: "other",
 };
 
 const MANAGER_QUERY: Partial<Record<ModelKind, string>> = {

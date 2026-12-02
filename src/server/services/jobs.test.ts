@@ -482,6 +482,31 @@ describe("job queue against a ComfyUI", () => {
     expect(sent["6"]?.inputs.value).toBe(score);
   });
 
+  it("covers a song: uploads it, transcribes its melody and sings it", async () => {
+    await installPreset(config.presetsDir, workflows, "yue2-cover");
+    const wav = new Uint8Array(64);
+    wav.set(new TextEncoder().encode("RIFF"), 0);
+    wav.set(new TextEncoder().encode("WAVE"), 8);
+    await expect(stages.addAudio(new Uint8Array([1, 2, 3]), "x.txt", "upload")).rejects.toThrow(
+      /FLAC, WAV, MP3 or OGG/,
+    );
+    const song = await stages.addAudio(wav, "old song.wav", "upload");
+    expect(song.file).toMatch(/^[a-f0-9]{16}\.wav$/);
+    const res = await queue.enqueue({
+      workflowId: "yue2-cover",
+      values: { "sampler.steps": 2, "audio.input": song.file },
+      count: 1,
+      loop: false,
+    });
+    const [job] = await settled(res.jobs.map((j) => j.id));
+    expect(job?.state).toBe("done");
+    expect(fake.uploads).toContain(`blombo/${song.file}`);
+    const sent = fake.prompts.at(-1)?.prompt ?? {};
+    expect(sent["16"]?.inputs.audio).toBe(`blombo/${song.file}`);
+    expect(sent["8"]?.inputs.source).toEqual(["5", 0]);
+    expect(sent["5"]?.class_type).toBe("SheetSage2AudioToABC");
+  });
+
   it("cancels: interrupts the running image and drops the queue", async () => {
     const res = await queue.enqueue({
       workflowId: "sd15",

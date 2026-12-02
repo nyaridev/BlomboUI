@@ -1,6 +1,6 @@
 /**
- * A workflow's own picture or video input (a Load Image or Load Video node: the character and the
- * video of a character swap). The file is kept with the stage files in the profile, and the value
+ * A workflow's own picture, video or audio input (a Load Image, Load Video or Load Audio node: the
+ * character and the video of a character swap, the song a cover sings). The file is kept with the stage files in the profile, and the value
  * is its name; the queue sends it to ComfyUI's input folder before each run. A value that isn't
  * one of Blombo's files is a name in ComfyUI's input folder, shown as it is.
  */
@@ -11,22 +11,54 @@ import type { Binding } from "@shared/workflow/manifest";
 import { isStageFile } from "@shared/workflow/stages";
 import { useRef, useState } from "react";
 import { useValue } from "../state";
-import { GalleryPicker, useLastOutput, useLastVideo } from "./stages/images";
+import { GalleryPicker, useLastMedia, useLastOutput } from "./stages/images";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** What each kind of input takes, and where its file comes from. */
+const KINDS = {
+  image: {
+    accept: "image/png,image/jpeg,image/webp",
+    drop: "Drop an image or click to pick one",
+    noLast: "Generate something first",
+    icon: "image",
+    upload: api.uploadStageImage,
+    gallery: api.stageImageFromGallery,
+    output: api.stageImageFromOutput,
+  },
+  video: {
+    accept: "video/mp4",
+    drop: "Drop a video or click to pick one",
+    noLast: "Generate a video first",
+    icon: "play",
+    upload: api.uploadStageVideo,
+    gallery: api.stageVideoFromGallery,
+    output: api.stageVideoFromOutput,
+  },
+  audio: {
+    accept: "audio/flac,audio/wav,audio/mpeg,audio/ogg,.flac,.wav,.mp3,.ogg",
+    drop: "Drop a song or click to pick one",
+    noLast: "Generate a song first",
+    icon: "wave",
+    upload: api.uploadStageAudio,
+    gallery: api.stageAudioFromGallery,
+    output: api.stageAudioFromOutput,
+  },
+} as const;
 
 export function MediaParam({ binding, label }: { binding: Binding; label?: string }) {
   const [value, setValue] = useValue<unknown>(binding.id);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const replaceInput = useRef<HTMLInputElement>(null);
-  const video = binding.type === "video";
+  const kind = binding.type === "video" || binding.type === "audio" ? binding.type : "image";
+  const video = kind === "video";
+  const k = KINDS[kind];
   const lastImage = useLastOutput();
-  const lastVideo = useLastVideo();
-  const last = video ? lastVideo : lastImage;
+  const lastMedia = useLastMedia(kind === "audio" ? "audio" : "video");
+  const last = kind === "image" ? lastImage : lastMedia;
   const file = typeof value === "string" ? value : "";
   const ours = isStageFile(file);
-  const accept = video ? "video/mp4" : "image/png,image/jpeg,image/webp";
   // A picture's size from the loaded image; a video's from the server (it knows its frame rate).
   const [picture, setPicture] = useState<{ w: number; h: number; file: string } | null>(null);
   const info = useStageVideoInfo(video ? file : "").data;
@@ -45,8 +77,7 @@ export function MediaParam({ binding, label }: { binding: Binding; label?: strin
       setBusy(false);
     }
   };
-  const upload = (f: File) =>
-    void add(() => (video ? api.uploadStageVideo(f, f.name) : api.uploadStageImage(f, f.name)));
+  const upload = (f: File) => void add(() => k.upload(f, f.name));
 
   return (
     <Field label={label ?? binding.label}>
@@ -58,6 +89,14 @@ export function MediaParam({ binding, label }: { binding: Binding; label?: strin
                 <span className="absolute inset-0 grid place-items-center p-2 text-center text-2xs text-fg-3">
                   In ComfyUI's input folder
                 </span>
+              ) : kind === "audio" ? (
+                // biome-ignore lint/a11y/useMediaCaption: songs have no captions
+                <audio
+                  src={stageImageUrl(file)}
+                  controls
+                  preload="metadata"
+                  className="absolute inset-x-2 top-1/2 w-[calc(100%-1rem)] -translate-y-1/2"
+                />
               ) : video ? (
                 <video
                   src={stageImageUrl(file)}
@@ -103,20 +142,12 @@ export function MediaParam({ binding, label }: { binding: Binding; label?: strin
             </div>
           </div>
         ) : (
-          <DropZone
-            iconOnly
-            busy={busy}
-            accept={accept}
-            title={
-              video ? "Drop a video or click to pick one" : "Drop an image or click to pick one"
-            }
-            onFile={upload}
-          />
+          <DropZone iconOnly busy={busy} accept={k.accept} title={k.drop} onFile={upload} />
         )}
         <input
           ref={replaceInput}
           type="file"
-          accept={accept}
+          accept={k.accept}
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -136,16 +167,11 @@ export function MediaParam({ binding, label }: { binding: Binding; label?: strin
           </Button>
           <Button
             size="sm"
-            icon={video ? "play" : "image"}
+            icon={k.icon}
             className="flex-1"
             disabled={busy || !last}
-            title={last ? undefined : video ? "Generate a video first" : "Generate something first"}
-            onClick={() =>
-              last &&
-              void add(() =>
-                video ? api.stageVideoFromOutput(last) : api.stageImageFromOutput(last),
-              )
-            }
+            title={last ? undefined : k.noLast}
+            onClick={() => last && void add(() => k.output(last))}
           >
             Last output
           </Button>
@@ -153,10 +179,10 @@ export function MediaParam({ binding, label }: { binding: Binding; label?: strin
         <GalleryPicker
           open={picking}
           onOpenChange={setPicking}
-          media={video ? "video" : "image"}
+          media={kind}
           onPick={(id) => {
             setPicking(false);
-            void add(() => (video ? api.stageVideoFromGallery(id) : api.stageImageFromGallery(id)));
+            void add(() => k.gallery(id));
           }}
         />
       </div>

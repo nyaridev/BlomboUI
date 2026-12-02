@@ -174,7 +174,13 @@ import type {
   WorkflowManifest,
   WorkflowSummary,
 } from "@shared/workflow/manifest";
-import type { StageImage, StageReport, StageVideo, StageVideoInfo } from "@shared/workflow/stages";
+import type {
+  StageAudio,
+  StageImage,
+  StageReport,
+  StageVideo,
+  StageVideoInfo,
+} from "@shared/workflow/stages";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -325,6 +331,17 @@ export const api = {
     request<StageVideo>("POST", "/stages/videos/gallery", { id }),
   stageVideoFromOutput: (ref: ComfyFileRef) =>
     request<StageVideo>("POST", "/stages/videos/output", ref),
+  uploadStageAudio: (file: Blob, filename: string) =>
+    request<StageAudio>(
+      "POST",
+      `/stages/audio?filename=${encodeURIComponent(filename)}`,
+      undefined,
+      file,
+    ),
+  stageAudioFromGallery: (id: number) =>
+    request<StageAudio>("POST", "/stages/audio/gallery", { id }),
+  stageAudioFromOutput: (ref: ComfyFileRef) =>
+    request<StageAudio>("POST", "/stages/audio/output", ref),
   previewMap: (file: string, preprocessor: string, resolution: number) =>
     request<ComfyFileRef>("POST", "/stages/preview", { file, preprocessor, resolution }),
 

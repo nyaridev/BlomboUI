@@ -14,6 +14,7 @@ import { STAGES, type StageId } from "../../shared/workflow/roles.ts";
 import {
   isStageFile,
   readStages,
+  type StageAudio,
   type StageImage,
   type StageReport,
   type StageVideo,
@@ -22,7 +23,7 @@ import {
 import { exists, writeFileIfAbsent } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
 import { readImageHeadBytes } from "../lib/imagemeta.ts";
-import { readMediaBytes, readMediaHead } from "../lib/mediameta.ts";
+import { audioFormat, readMediaBytes, readMediaHead } from "../lib/mediameta.ts";
 import type { ComfyClient, ComfyWsMessage } from "./comfy/client.ts";
 import type { ComfySupervisor } from "./comfy/supervisor.ts";
 import type { GalleryService } from "./gallery/index.ts";
@@ -170,6 +171,41 @@ export class StageService {
 
   async addVideoFromOutput(ref: ComfyFileRef): Promise<StageVideo> {
     return this.addVideo(await this.fetchOutput(ref), ref.filename, "output");
+  }
+
+  /** A song for a workflow's audio input (a cover's): FLAC, WAV, MP3 or OGG, named by content. */
+  async addAudio(
+    bytes: Uint8Array,
+    label: string,
+    source: StageAudio["source"],
+  ): Promise<StageAudio> {
+    if (bytes.byteLength === 0) throw new HttpError(400, "The file is empty.", "empty");
+    if (bytes.byteLength > MAX_VIDEO_BYTES)
+      throw new HttpError(413, "That song is too large (512 MB max).", "too_large");
+    const format = audioFormat(bytes.subarray(0, 12));
+    if (!format) throw new HttpError(400, "Use a FLAC, WAV, MP3 or OGG file.", "not_audio");
+    const head = await readMediaBytes(
+      async (pos, length) => bytes.subarray(pos, Math.min(bytes.byteLength, pos + length)),
+      bytes.byteLength,
+    );
+    const file = `${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.${format}`;
+    await writeFileIfAbsent(path.join(this.inputsDir(), file), bytes);
+    return {
+      file,
+      source,
+      label: label.replace(/[\\/]/g, "_").slice(0, 200) || file,
+      duration: head.duration,
+    };
+  }
+
+  async addAudioFromGallery(id: number): Promise<StageAudio> {
+    const file = await this.deps.gallery.filePath(id);
+    const bytes = new Uint8Array(await fs.readFile(file));
+    return this.addAudio(bytes, path.basename(file), "gallery");
+  }
+
+  async addAudioFromOutput(ref: ComfyFileRef): Promise<StageAudio> {
+    return this.addAudio(await this.fetchOutput(ref), ref.filename, "output");
   }
 
   private async fetchOutput(ref: ComfyFileRef): Promise<Uint8Array> {

@@ -21,6 +21,8 @@ export const BindingType = z.enum([
   "image",
   /** A Load Video node's file (role video.input). */
   "video",
+  /** A Load Audio node's file (role audio.input): a song to cover. */
+  "audio",
   /** A LoRA stack node (role lora.stack). Its value is filled from <lora:…> tags at run time. */
   "loras",
 ]);

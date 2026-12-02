@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readMediaBytes, textFromComment } from "./mediameta.ts";
+import { audioFormat, readMediaBytes, textFromComment } from "./mediameta.ts";
 import { byteRange } from "./send.ts";
 
 const enc = new TextEncoder();
@@ -128,6 +128,18 @@ describe("readMediaBytes", () => {
     const data = cat(enc.encode("data"), u32(8000, true), new Uint8Array(8000));
     const wav = cat(enc.encode("RIFF"), u32(0, true), enc.encode("WAVE"), fmt, data);
     expect((await read(wav)).duration).toBe(0.5);
+  });
+
+  it("tells the audio formats Load Audio takes from their first bytes", () => {
+    const head = (...parts: (string | number[])[]) =>
+      cat(...parts.map((p) => (typeof p === "string" ? enc.encode(p) : new Uint8Array(p))));
+    expect(audioFormat(head("fLaC", [0, 0, 0, 34]))).toBe("flac");
+    expect(audioFormat(head("RIFF", [0, 0, 0, 0], "WAVE"))).toBe("wav");
+    expect(audioFormat(head("OggS", [0, 2]))).toBe("ogg");
+    expect(audioFormat(head("ID3", [4, 0]))).toBe("mp3");
+    expect(audioFormat(head([0xff, 0xfb, 0x90, 0x64]))).toBe("mp3");
+    expect(audioFormat(head("RIFF", [0, 0, 0, 0], "AVI "))).toBeNull();
+    expect(audioFormat(head([0x89], "PNG"))).toBeNull();
   });
 
   it("leaves other files and broken comments empty", async () => {

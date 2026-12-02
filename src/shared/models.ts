@@ -37,6 +37,7 @@ export const MODEL_FOLDERS: Record<ModelKind, string[]> = {
   embeddings: ["embeddings"],
   sams: ["sams"],
   ultralytics: ["ultralytics"],
+  audio_encoders: ["audio_encoders"],
 };
 
 /** The name ComfyUI lists a local model under (its path inside the kind folder). */

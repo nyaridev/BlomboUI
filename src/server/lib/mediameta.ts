@@ -235,6 +235,18 @@ export async function readMediaHead(file: string): Promise<MediaHead> {
   }
 }
 
+/** The audio format a file's first bytes say, or null: what Load Audio takes (ADR-0025). */
+export function audioFormat(head: Uint8Array): "flac" | "wav" | "mp3" | "ogg" | null {
+  const tag = (o: number) => latin1.decode(head.subarray(o, o + 4));
+  if (tag(0) === "fLaC") return "flac";
+  if (tag(0) === "RIFF" && tag(8) === "WAVE") return "wav";
+  if (tag(0) === "OggS") return "ogg";
+  // An ID3 tag, or an MPEG audio frame's sync bits.
+  if (tag(0).startsWith("ID3") || (head[0] === 0xff && ((head[1] ?? 0) & 0xe0) === 0xe0))
+    return "mp3";
+  return null;
+}
+
 /** The same over any reader (tests, bytes in memory). */
 export async function readMediaBytes(readAt: ReadAt, size: number): Promise<MediaHead> {
   const sig = await readAt(0, 12);

@@ -33,6 +33,12 @@
         "children": [
           {
             "type": "param",
+            "id": "p-audio-input",
+            "bind": "role:audio.input",
+            "span": 12
+          },
+          {
+            "type": "param",
             "id": "p-lyrics",
             "bind": "id:n3.value",
             "span": 12
@@ -62,7 +68,7 @@
             "bind": "id:n7.switch",
             "control": "segmented",
             "choices": [
-              "YuE2 writes it",
+              "New score",
               "Use mine"
             ],
             "label": "hidden",

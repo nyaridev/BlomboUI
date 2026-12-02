@@ -756,10 +756,10 @@ export class JobQueue extends Emitter<QueueEvents> {
       stages.controlnet.enabled ||
       stages.smooth.enabled;
     const controlFiles = stageImageFiles(stages);
-    // The workflow's own picture and video inputs that are files kept with the stage files.
+    // The workflow's own picture, video and audio inputs that are files kept with the stage files.
     const inputFiles = run.manifest.bindings.flatMap((b) => {
       const v = run.values[b.id];
-      return (b.type === "image" || b.type === "video") && isStageFile(v)
+      return (b.type === "image" || b.type === "video" || b.type === "audio") && isStageFile(v)
         ? [{ id: b.id, file: v }]
         : [];
     });

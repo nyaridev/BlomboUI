@@ -26,6 +26,7 @@ export const KIND_STYLE: Record<CardKind, { label: string; icon: IconName; color
   embeddings: { label: "Embedding", icon: "hash", color: "yellow" },
   sams: { label: "SAM", icon: "face-scan", color: "red" },
   ultralytics: { label: "Detector", icon: "face-scan", color: "red" },
+  audio_encoders: { label: "Audio encoder", icon: "wave", color: "blue" },
   wildcards: { label: "Wildcard", icon: "wildcards", color: "cyan" },
 };
 

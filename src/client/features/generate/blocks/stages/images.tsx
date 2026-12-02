@@ -49,17 +49,19 @@ export function useLastOutput() {
   });
 }
 
-/** The newest finished run's saved video, or null. */
-export function useLastVideo() {
+/** The newest finished run's saved video or song, or null. */
+export function useLastMedia(media: "video" | "audio") {
   return useLive((s) => {
     for (const j of s.queue.jobs)
       if (j.state === "done") {
-        const video = j.images.find((i) => i.type === "output" && mediaOf(i.filename) === "video");
-        if (video) return video;
+        const file = j.images.find((i) => i.type === "output" && mediaOf(i.filename) === media);
+        if (file) return file;
       }
     return null;
   });
 }
+
+export const useLastVideo = () => useLastMedia("video");
 
 /**
  * Adding a stage image three ways: a file, the gallery, the last output. Put `picker` (the file
@@ -203,23 +205,30 @@ export function GalleryPicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (id: number) => void;
-  media?: "image" | "video";
+  media?: "image" | "video" | "audio";
 }) {
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={media === "video" ? "Pick a video" : "Pick an image"}
-      width={1180}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange} title={PICK_TITLES[media].pick} width={1180}>
       {open ? <PickerBody media={media} onPick={onPick} /> : null}
     </Dialog>
   );
 }
 
+const PICK_TITLES = {
+  image: { pick: "Pick an image", empty: "No images yet" },
+  video: { pick: "Pick a video", empty: "No videos yet" },
+  audio: { pick: "Pick a song", empty: "No songs yet" },
+};
+
 const noop = () => undefined;
 
-function PickerBody({ media, onPick }: { media: "image" | "video"; onPick: (id: number) => void }) {
+function PickerBody({
+  media,
+  onPick,
+}: {
+  media: "image" | "video" | "audio";
+  onPick: (id: number) => void;
+}) {
   const [q, setQ] = useState("");
   const [model, setModel] = useState<string | null>(null);
   const [lora, setLora] = useState<string | null>(null);
@@ -315,7 +324,7 @@ function PickerBody({ media, onPick }: { media: "image" | "video"; onPick: (id: 
         <EmptyState
           className="flex-1"
           icon="gallery"
-          title={filtered ? "No matches" : media === "video" ? "No videos yet" : "No images yet"}
+          title={filtered ? "No matches" : PICK_TITLES[media].empty}
         />
       ) : (
         <div className="-mx-5 -mb-5 flex min-h-0 flex-1 flex-col">

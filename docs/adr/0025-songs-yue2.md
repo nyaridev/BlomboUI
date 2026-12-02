@@ -1,6 +1,6 @@
 # ADR-0025: Songs: audio workflows with YuE2
 
-**Status:** Accepted
+**Status:** Accepted (built)
 **Date:** 2026-12-02
 **Deciders:** nyaridev
 

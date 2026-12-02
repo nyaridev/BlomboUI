@@ -49,6 +49,7 @@ export const MODEL_KINDS = [
   "embeddings",
   "sams",
   "ultralytics",
+  "audio_encoders",
 ] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 

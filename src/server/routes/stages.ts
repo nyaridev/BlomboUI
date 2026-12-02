@@ -52,6 +52,24 @@ export function stageRoutes(stages: StageService) {
     return c.json(await stages.addVideoFromOutput(ref), 201);
   });
 
+  /** Songs a workflow's audio input reads (a cover's): raw file body, the gallery, ComfyUI's output. */
+  r.post("/audio", async (c) => {
+    const bytes = await readBody(c, MAX_VIDEO_BYTES, "Pick a song under 512 MB.");
+    return c.json(await stages.addAudio(bytes, c.req.query("filename") ?? "song", "upload"), 201);
+  });
+
+  r.post("/audio/gallery", async (c) => {
+    const body = await readJson(c, GalleryImageBody);
+    return c.json(await stages.addAudioFromGallery(body.id), 201);
+  });
+
+  r.post("/audio/output", async (c) => {
+    const ref = await readJson(c, ComfyFileRef);
+    if (/[\\/]|\.\./.test(ref.filename) || /\.\./.test(ref.subfolder))
+      throw new HttpError(400, "Invalid song path.", "bad_ref");
+    return c.json(await stages.addAudioFromOutput(ref), 201);
+  });
+
   /** Images are named by their content, so the URL never changes meaning. */
   r.get("/images/:file", async (c) =>
     sendFile(await stages.inputPath(c.req.param("file")), { cache: IMMUTABLE }),

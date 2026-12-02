@@ -78,7 +78,7 @@ function numberPresets(b: Binding): number[] {
 
 export function ParamControl({ binding, block }: { binding: Binding; block: ParamBlock }) {
   // A picture or video input is a file well, whatever the block's style.
-  if (binding.type === "image" || binding.type === "video")
+  if (binding.type === "image" || binding.type === "video" || binding.type === "audio")
     return (
       <MediaParam
         binding={binding}
@@ -331,7 +331,7 @@ function FillFromRun({
       variant="ghost"
       icon="edit"
       disabled={text === null}
-      title={text === null ? "Make one first: a run's text shows up here" : undefined}
+      title={text === null ? "Generate first" : undefined}
       onClick={() => {
         if (text === null) return;
         onFill(text);

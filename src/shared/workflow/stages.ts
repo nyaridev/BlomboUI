@@ -222,7 +222,7 @@ export const StageImage = z.object({
 export type StageImage = z.infer<typeof StageImage>;
 
 /** The name of a file Blombo keeps with the stage files (named by its content). */
-export const STAGE_FILE = /^[a-f0-9]{16}\.(png|jpg|webp|mp4)$/;
+export const STAGE_FILE = /^[a-f0-9]{16}\.(png|jpg|webp|mp4|flac|wav|mp3|ogg)$/;
 export const isStageFile = (name: unknown): name is string =>
   typeof name === "string" && STAGE_FILE.test(name);
 
@@ -236,6 +236,17 @@ export const StageVideo = StageImage.extend({
   fps: z.number().nullable().default(null),
 });
 export type StageVideo = z.infer<typeof StageVideo>;
+
+/** A song a workflow's audio input reads (a cover's, ADR-0025), kept with the stage images. */
+export const StageAudio = z.object({
+  file: z.string().regex(/^[a-f0-9]{16}\.(flac|wav|mp3|ogg)$/),
+  source: StageImage.shape.source,
+  /** Original file name, for the UI. */
+  label: z.string().max(200),
+  /** Seconds, when the file says. */
+  duration: z.number().nullable().default(null),
+});
+export type StageAudio = z.infer<typeof StageAudio>;
 
 /** GET /api/stages/videos/:file/info: what a stage video is, for a workflow's video input. */
 export const StageVideoInfo = StageVideo.pick({

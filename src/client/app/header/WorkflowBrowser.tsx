@@ -54,6 +54,7 @@ const CATEGORIES: Array<{ id: PresetCategory; label: string; icon: IconName }> =
   { id: "image", label: "Image", icon: "image" },
   { id: "video", label: "Video", icon: "play" },
   { id: "swap", label: "Character swap", icon: "face-scan" },
+  { id: "audio", label: "Songs", icon: "wave" },
   { id: "utility", label: "Utilities", icon: "stack" },
 ];
 

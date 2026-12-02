@@ -36,6 +36,7 @@ export const ROLES = [
   "output.image",
   "output.text",
   "output.video",
+  "output.audio",
   "port.MODEL",
   "port.CLIP",
   "port.VAE",
@@ -81,10 +82,14 @@ export const ROLE_LABELS: Partial<Record<Role, string>> = {
   "output.image": "Filename prefix",
   "output.text": "Text output",
   "output.video": "Video output",
+  "output.audio": "Audio output",
 };
 
-/** What a workflow makes: still images, or video (it has an `output.video` node). */
-export const WORKFLOW_MEDIA = ["image", "video"] as const;
+/**
+ * What a workflow makes: video (it has an `output.video` node), audio (an `output.audio` node,
+ * ADR-0025), else still images.
+ */
+export const WORKFLOW_MEDIA = ["image", "video", "audio"] as const;
 export type WorkflowMedia = (typeof WORKFLOW_MEDIA)[number];
 
 /**

@@ -863,7 +863,7 @@ export class JobQueue extends Emitter<QueueEvents> {
       const entry = (await api.history(run.job.promptId))[run.job.promptId];
       const texts: string[] = [];
       for (const [node, out] of Object.entries(entry?.outputs ?? {})) {
-        for (const img of out.images ?? []) {
+        for (const img of [...(out.images ?? []), ...(out.audio ?? [])]) {
           const parsed = JobImageSchema.safeParse({ ...img, node });
           if (parsed.success) this.addImage(run, parsed.data);
         }
@@ -919,9 +919,10 @@ export class JobQueue extends Emitter<QueueEvents> {
         break;
       }
       case "executed": {
-        const output = d.output as { images?: unknown[] } | null | undefined;
+        const output = d.output as { images?: unknown[]; audio?: unknown[] } | null | undefined;
         run.job.texts.push(...outputTexts(output));
-        for (const img of output?.images ?? []) {
+        // Save Audio reports its files as `audio`; they're results like images and videos.
+        for (const img of [...(output?.images ?? []), ...(output?.audio ?? [])]) {
           const parsed = JobImageSchema.safeParse({
             ...(img as object),
             node: String(d.node ?? ""),

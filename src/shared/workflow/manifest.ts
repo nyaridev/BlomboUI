@@ -142,7 +142,7 @@ export type WorkflowSummary = z.infer<typeof WorkflowSummary>;
  * batch runners are utilities, a video made from a video is a character swap, then video, then
  * image (services/workflows/presets.ts → presetCategory).
  */
-export const PRESET_CATEGORIES = ["image", "video", "swap", "utility"] as const;
+export const PRESET_CATEGORIES = ["image", "video", "swap", "audio", "utility"] as const;
 export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
 
 export const PresetSummary = z.object({

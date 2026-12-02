@@ -14,6 +14,7 @@
  * (RunInfo) comes after it, kept while the next run goes. The column scrolls with the page.
  * Everything comes from the live bus: queue snapshots, step progress and binary preview frames.
  */
+import { AudioCard } from "@client/features/gallery/media";
 import { Icon } from "@client/icons/Icon";
 import { cn } from "@client/lib/cn";
 import { type LivePreview, useLive } from "@client/lib/live";
@@ -21,7 +22,7 @@ import { openWindow } from "@client/lib/platform";
 import { useSettings } from "@client/lib/queries";
 import { IconButton, ImageStrip, ImageViewer, RunBar, Spinner, Tooltip } from "@client/ui";
 import { comfyViewUrl } from "@shared/comfy";
-import { mediaOf } from "@shared/gallery";
+import { type MediaKind, mediaOf } from "@shared/gallery";
 import { averageRate, formatDuration } from "@shared/history";
 import type { Job, JobImage } from "@shared/jobs";
 import { PreviewSettings } from "@shared/settings";
@@ -36,14 +37,20 @@ interface Result {
   /** File name for the new tab's title. */
   name: string;
   job: Job;
-  video: boolean;
+  media: MediaKind;
   /** ComfyUI's file, for the gallery's marks (a script's grid has none). */
   file: JobImage | null;
 }
 
-/** A still of a result: a video's first frame (no controls), else the picture. */
+/** A still of a result: a video's first frame (no controls), a song's mark, else the picture. */
 function Still({ r, className, alt = "" }: { r: Result; className: string; alt?: string }) {
-  return r.video ? (
+  if (r.media === "audio")
+    return (
+      <span className={`${className} grid place-items-center bg-accent/15 text-accent-ink`}>
+        <Icon name="wave" size={18} />
+      </span>
+    );
+  return r.media === "video" ? (
     <video src={r.url} muted preload="metadata" className={className} aria-label={alt} />
   ) : (
     <img src={r.url} alt={alt} loading="lazy" className={className} />
@@ -76,7 +83,7 @@ function resultsOf(job: Job): Result[] {
         url: job.file.url,
         name: job.file.path.split(/[\\/]/).pop() ?? "grid.png",
         job,
-        video: false,
+        media: "image",
         file: null,
       },
     ];
@@ -87,7 +94,7 @@ function resultsOf(job: Job): Result[] {
       url: comfyViewUrl(image),
       name: image.filename,
       job,
-      video: mediaOf(image.filename) === "video",
+      media: mediaOf(image.filename),
       file: image,
     }));
 }
@@ -171,7 +178,7 @@ export function ImageStage() {
   );
   const current = results.length ? (results[selected ? index : results.length - 1] ?? null) : null;
   // Only a picture can be a workflow's thumbnail.
-  const shownUrl = current && !current.video ? current.url : null;
+  const shownUrl = current?.media === "image" ? current.url : null;
   useEffect(() => useShownImage.setState({ url: shownUrl }), [shownUrl]);
   const [viewing, setViewing] = useState(false);
 
@@ -233,7 +240,11 @@ export function ImageStage() {
               />
             ) : null}
           </>
-        ) : current?.video ? (
+        ) : current?.media === "audio" ? (
+          <div className="absolute inset-0 grid place-items-center p-4">
+            <AudioCard key={current.key} src={current.url} name={current.name} />
+          </div>
+        ) : current?.media === "video" ? (
           <video
             key={current.key}
             src={current.url}
@@ -327,7 +338,7 @@ export function ImageStage() {
 
       {current ? <RunInfo jobId={current.job.id} file={current.file} /> : null}
 
-      {viewing && current && !current.video ? (
+      {viewing && current?.media === "image" ? (
         <ImageViewer
           images={results.map((r) => ({
             key: r.key,

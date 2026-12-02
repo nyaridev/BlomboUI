@@ -15,7 +15,7 @@ import {
 } from "@client/ui";
 import { allBlocks, type Block, type CardBlock, type TabsBlock } from "@shared/layout/schema";
 import { type Binding, resolveBind, whenHolds } from "@shared/workflow/manifest";
-import type { StageId } from "@shared/workflow/roles";
+import type { StageId, WorkflowMedia } from "@shared/workflow/roles";
 import { type SourceMode, STAGE_LABELS, sourceModeLabel } from "@shared/workflow/stages";
 import { type ReactNode, useMemo, useState } from "react";
 import { ParamControl, styleFor } from "./blocks/ParamControl";
@@ -71,8 +71,8 @@ interface RenderContext {
   placed: Set<string>;
   /** A batch workflow: its input image comes from the runner, and Generate-only blocks hide. */
   batch: boolean;
-  /** A video workflow: Smooth motion applies to it; Hires fix, ADetailer and ControlNet don't. */
-  video: boolean;
+  /** What the workflow makes: which stages apply to it (`stageFits`). */
+  media: WorkflowMedia;
   /** Blocks whose `when` doesn't hold for the values on screen. */
   off: Set<string>;
   /** Rendering a card's children: feature blocks leave out their own card. */
@@ -160,7 +160,7 @@ function StageBlock({ stage }: { stage: StageId }) {
 
 function renderBlock(block: Block, ctx: RenderContext): ReactNode {
   if (batchSkips(block, ctx)) return null;
-  if (block.type === "stage" && !stageFits(block.stage, ctx.video)) return null;
+  if (block.type === "stage" && !stageFits(block.stage, ctx.media)) return null;
   switch (block.type) {
     case "param": {
       // A block for a parameter this workflow doesn't have shows nothing.
@@ -225,8 +225,9 @@ type PassBlock = TabsBlock["children"][number];
 
 /** Stages a tab can turn on and off (upscale has no package yet). */
 const TAB_STAGES = ["controlnet", "hires", "adetailer", "smooth"] as const;
-/** Smooth motion is for video workflows only, the others for images only. */
-const stageFits = (stage: StageId, video: boolean) => (stage === "smooth") === video;
+/** Smooth motion is for video workflows only, the others for images only; songs take none. */
+const stageFits = (stage: StageId, media: WorkflowMedia) =>
+  media !== "audio" && (stage === "smooth") === (media === "video");
 type TabStage = (typeof TAB_STAGES)[number];
 const isTabStage = (stage: StageId): stage is TabStage =>
   (TAB_STAGES as readonly string[]).includes(stage);
@@ -239,7 +240,7 @@ function PassTabs({ block, ctx }: { block: TabsBlock; ctx: RenderContext }) {
       !batchSkips(c, ctx) &&
       (c.type === "card"
         ? cardChildren(c, ctx).length > 0
-        : isTabStage(c.stage) && stageFits(c.stage, ctx.video)),
+        : isTabStage(c.stage) && stageFits(c.stage, ctx.media)),
   );
   // A lone First pass keeps its tab: its menu is the only place the mode is picked.
   const lone = passes[0];
@@ -349,13 +350,13 @@ function PassTabsView({ passes, ctx }: { passes: PassBlock[]; ctx: RenderContext
 export function ParamsColumn({ batch = false }: { batch?: boolean }) {
   const doc = useLayout((s) => s.doc);
   const bindings = useBindings();
-  const video = useSourceModes().media === "video";
+  const media = useSourceModes().media;
   const blocks = doc?.regions.params ?? [];
   const off = useOffBlocks(blocks, bindings);
   const ctx: RenderContext = {
     bindings,
     off,
-    video,
+    media,
     placed: placedBindingIds(blocks, bindings),
     batch,
   };

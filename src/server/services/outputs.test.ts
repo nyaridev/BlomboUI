@@ -66,6 +66,18 @@ describe("outputs", () => {
     expect(copyHead.text.workflow).toBe(meta.workflow);
   });
 
+  it("leaves songs and videos as ComfyUI saved them, even past the JPEG copy's size", async () => {
+    settings = Settings.parse({ saving: { format: "webp", jpegCopy: { overKb: 256 } } });
+    settings.saving.jpegCopy.overKb = 0;
+    const dir = path.join(out, "yue2", "images", "2026-11-06");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "blombo_00001_.flac"), Buffer.alloc(2048, 1));
+    const ref = { filename: "blombo_00001_.flac", subfolder: "yue2/images/2026-11-06" };
+    const saved = await saver.process("p", vars, { ...ref, type: "output", node: "9" });
+    expect(saved.filename).toBe("blombo_00001_.flac");
+    expect(await fs.readdir(dir)).toEqual(["blombo_00001_.flac"]);
+  });
+
   it("puts stopped runs' images and grids where their patterns say", async () => {
     settings = Settings.parse({
       saving: {

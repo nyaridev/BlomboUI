@@ -89,6 +89,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".css": "text/css",
   ".html": "text/html; charset=utf-8",
   ".png": "image/png",
+  ".wav": "audio/wav",
 };
 
 /** The extension URLs ComfyUI's page imports: every .js in a custom node's web folder. */
@@ -131,6 +132,30 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   "base64",
 );
+
+/**
+ * A short sine tone as 16-bit mono WAV. shortcut: ComfyUI's Save Audio writes FLAC, which Node
+ * can't encode; a WAV plays and indexes the same, so the fake saves that.
+ */
+function toneWav(seconds: number, rate = 8000): Buffer {
+  const samples = Math.round(seconds * rate);
+  const out = Buffer.alloc(44 + samples * 2);
+  out.write("RIFF", 0, "latin1");
+  out.writeUInt32LE(36 + samples * 2, 4);
+  out.write("WAVEfmt ", 8, "latin1");
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20); // PCM
+  out.writeUInt16LE(1, 22); // mono
+  out.writeUInt32LE(rate, 24);
+  out.writeUInt32LE(rate * 2, 28);
+  out.writeUInt16LE(2, 32);
+  out.writeUInt16LE(16, 34);
+  out.write("data", 36, "latin1");
+  out.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++)
+    out.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + i * 2);
+  return out;
+}
 
 /** A small solid-color PNG with tEXt chunks, like ComfyUI's SaveImage writes. */
 function pngWithText(
@@ -274,8 +299,11 @@ export function startFakeComfy(
     const saveId = Object.keys(job.prompt).find(
       (id) => "filename_prefix" in (job.prompt[id]?.inputs ?? {}),
     );
+    // A save node fed audio (Save Audio) saves a song; its results go under `audio`.
+    const audio = Array.isArray(job.prompt[saveId ?? ""]?.inputs.audio);
+    const ext = audio ? ".wav" : ".png";
     let images = [
-      { filename: `ComfyUI_${promptId.slice(0, 5)}_00001_.png`, subfolder: "", type: "output" },
+      { filename: `ComfyUI_${promptId.slice(0, 5)}_00001_${ext}`, subfolder: "", type: "output" },
     ];
     if (outputDir && saveId) {
       const save = job.prompt[saveId];
@@ -291,7 +319,7 @@ export function startFakeComfy(
       let filename = "";
       do {
         counter++;
-        filename = `${base}_${String(counter).padStart(5, "0")}_.png`;
+        filename = `${base}_${String(counter).padStart(5, "0")}_${ext}`;
       } while (fs.existsSync(path.join(dir, filename)));
       const latent = Object.values(job.prompt).find(
         (n) => "width" in n.inputs && "height" in n.inputs,
@@ -303,10 +331,14 @@ export function startFakeComfy(
         ?.extra_pnginfo;
       for (const [k, v] of Object.entries(extra ?? {})) text[k] = JSON.stringify(v);
       const hue = (counter * 47) % 255;
-      fs.writeFileSync(path.join(dir, filename), pngWithText(w, h, [hue, 120, 255 - hue], text));
+      fs.writeFileSync(
+        path.join(dir, filename),
+        audio ? toneWav(1 + (counter % 3)) : pngWithText(w, h, [hue, 120, 255 - hue], text),
+      );
       images = [{ filename, subfolder, type: "output" }];
     }
-    if (saveId || Object.keys(outputs).length === 0) outputs[saveId ?? "9"] = { images };
+    if (saveId || Object.keys(outputs).length === 0)
+      outputs[saveId ?? "9"] = audio ? { audio: images } : { images };
     history[promptId] = { outputs, status: { status_str: "success", completed: true } };
     active.delete(promptId);
     for (const [node, output] of Object.entries(outputs))

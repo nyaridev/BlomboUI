@@ -94,6 +94,14 @@ export const IMAGE_OUTPUT_CLASSES = new Set([
  */
 export const VIDEO_OUTPUT_CLASSES = new Set(["SaveVideo", "SaveWEBM", "VHS_VideoCombine"]);
 
+/** Audio outputs recognized without object_info. With it, an output node that takes an `audio` link. */
+export const AUDIO_OUTPUT_CLASSES = new Set([
+  "SaveAudio",
+  "SaveAudioMP3",
+  "SaveAudioOpus",
+  "SaveAudioAdvanced",
+]);
+
 /**
  * Keys of a node's UI output that hold text worth keeping: WD14 Tagger shows "tags", show-text
  * nodes and most captioners show "text". The batch runner writes them as sidecar .txt files.

@@ -21,7 +21,7 @@ import type { ComfySupervisor } from "../services/comfy/supervisor.ts";
 import type { LayoutService } from "../services/layouts.ts";
 import type { StageService } from "../services/stages.ts";
 import type { WorkflowCheck } from "../services/workflowcheck.ts";
-import { outputRoles, refreshBindings } from "../services/workflows/analyze.ts";
+import { refreshBindings, workflowMedia } from "../services/workflows/analyze.ts";
 import { exportBundle } from "../services/workflows/bundle.ts";
 import { importWorkflow } from "../services/workflows/import.ts";
 import { installPreset, presetSummaries } from "../services/workflows/presets.ts";
@@ -99,9 +99,7 @@ export function workflowRoutes(
     const manifest = await withLiveChoices(await workflows.get(c.req.param("id")));
     const layoutDoc = await layouts.resolve(manifest);
     const prompt = await workflows.prompt(manifest.id);
-    const media = outputRoles(prompt, await supervisor.objectInfo()).has("output.video")
-      ? "video"
-      : "image";
+    const media = workflowMedia(prompt, await supervisor.objectInfo());
     const detail: WorkflowDetail = {
       ...manifest,
       layoutDoc,

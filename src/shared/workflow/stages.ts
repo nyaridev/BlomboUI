@@ -272,9 +272,10 @@ export const SOURCE_MODE_LABELS: Record<SourceMode, string> = {
   firstLast: "First and last frame",
 };
 
-/** A mode's name for a workflow: starting from nothing is Text to video for video. */
+/** A mode's name for a workflow: starting from nothing is Text to video (or song) there. */
 export function sourceModeLabel(mode: SourceMode, media: WorkflowMedia): string {
-  return mode === "txt2img" && media === "video" ? "Text to video" : SOURCE_MODE_LABELS[mode];
+  if (mode !== "txt2img" || media === "image") return SOURCE_MODE_LABELS[mode];
+  return media === "video" ? "Text to video" : "Text to song";
 }
 
 /** The modes every image workflow has; video ones come from the packages that fit. */

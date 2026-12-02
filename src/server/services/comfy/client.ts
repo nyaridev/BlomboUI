@@ -301,11 +301,10 @@ export interface ComfySystemStats {
   }>;
 }
 
+type ComfyOutputFile = { filename: string; subfolder?: string; type?: string };
+
 export interface ComfyHistoryEntry {
-  outputs?: Record<
-    string,
-    { images?: Array<{ filename: string; subfolder?: string; type?: string }> }
-  >;
+  outputs?: Record<string, { images?: ComfyOutputFile[]; audio?: ComfyOutputFile[] }>;
   status?: { status_str?: string; completed?: boolean; messages?: unknown[] };
 }
 

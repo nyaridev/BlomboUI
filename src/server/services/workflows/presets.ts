@@ -12,7 +12,7 @@ import {
 } from "../../../shared/workflow/manifest.ts";
 import { StagePackage } from "../../../shared/workflow/stages.ts";
 import { HttpError } from "../../lib/http.ts";
-import { outputRoles } from "./analyze.ts";
+import { workflowMedia } from "./analyze.ts";
 import type { LoadedStage } from "./stages.ts";
 import type { WorkflowService } from "./store.ts";
 
@@ -89,8 +89,9 @@ export async function listStagePackages(presetsDir: string): Promise<LoadedStage
 /** Where a preset is listed (PRESET_CATEGORIES): from its kind, its outputs and its inputs. */
 export function presetCategory({ manifest, prompt }: Preset): PresetCategory {
   if (manifest.kind === "batch") return "utility";
-  // Video detection reads the graph alone, so it works while ComfyUI is down.
-  if (!outputRoles(prompt, null).has("output.video")) return "image";
+  // Detection reads the graph alone, so it works while ComfyUI is down.
+  const media = workflowMedia(prompt, null);
+  if (media !== "video") return media;
   return manifest.bindings.some((b) => b.role === "video.input") ? "swap" : "video";
 }
 

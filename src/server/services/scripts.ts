@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { ModelKind } from "../../shared/constants.ts";
-import { workflowFolder } from "../../shared/gallery.ts";
+import { mediaOf, workflowFolder } from "../../shared/gallery.ts";
 import type { GenerateBody, GenerateResponse, Job, JobImage } from "../../shared/jobs.ts";
 import type { ServerMessage } from "../../shared/live.ts";
 import { mainFolder } from "../../shared/profile.ts";
@@ -237,7 +237,7 @@ export class ScriptService {
     if (stopped && !opts.onCancel) return;
     const images = jobs.flatMap((j) =>
       j.state === "done" || (j.state === "interrupted" && opts.includeInterrupted)
-        ? j.images.filter((i) => i.type === "output")
+        ? j.images.filter((i) => i.type === "output" && mediaOf(i.filename) === "image")
         : [],
     );
     if (images.length < 2) return;

@@ -22,9 +22,10 @@ import type {
   Finding,
   WorkflowKind,
 } from "../../../shared/workflow/manifest.ts";
-import { ROLE_LABELS, type Role } from "../../../shared/workflow/roles.ts";
+import { ROLE_LABELS, type Role, type WorkflowMedia } from "../../../shared/workflow/roles.ts";
 import type { Port } from "../../../shared/workflow/stages.ts";
 import {
+  AUDIO_OUTPUT_CLASSES,
   AV_SPLIT_INPUT,
   CONDITIONING_PASS,
   FPS_INPUTS,
@@ -122,7 +123,12 @@ export class GraphView {
   isOutput(id: string): boolean {
     const def = this.info?.[this.classOf(id)];
     if (def) return def.output_node === true;
-    return IMAGE_OUTPUT_CLASSES.has(this.classOf(id)) || VIDEO_OUTPUT_CLASSES.has(this.classOf(id));
+    const type = this.classOf(id);
+    return (
+      IMAGE_OUTPUT_CLASSES.has(type) ||
+      VIDEO_OUTPUT_CLASSES.has(type) ||
+      AUDIO_OUTPUT_CLASSES.has(type)
+    );
   }
 
   /** An output node that saves a video (it takes a `video` link, or is a known video saver). */
@@ -130,6 +136,14 @@ export class GraphView {
     return (
       this.isOutput(id) &&
       (isApiLink(this.inputs(id).video) || VIDEO_OUTPUT_CLASSES.has(this.classOf(id)))
+    );
+  }
+
+  /** An output node that saves audio (it takes an `audio` link, or is a known audio saver). */
+  makesAudio(id: string): boolean {
+    return (
+      this.isOutput(id) &&
+      (isApiLink(this.inputs(id).audio) || AUDIO_OUTPUT_CLASSES.has(this.classOf(id)))
     );
   }
 
@@ -464,13 +478,16 @@ export function refreshBindings(
   });
 }
 
-export type OutputRole = Extract<Role, "output.image" | "output.text" | "output.video">;
+export type OutputRole = Extract<
+  Role,
+  "output.image" | "output.text" | "output.video" | "output.audio"
+>;
 
 /**
  * What a graph's output nodes make: `output.image` for one that takes images (Save Image,
  * Preview Image…), `output.text` for one that shows text (a caption or tags; needs object_info),
- * `output.video` for one that saves a video. The batch runner decides what it writes from these;
- * Generate treats a workflow with a video output as a video workflow.
+ * `output.video` for one that saves a video, `output.audio` for one that saves audio. The batch
+ * runner decides what it writes from these; Generate goes by `workflowMedia`.
  */
 export function outputRoles(prompt: ApiPrompt, info: ObjectInfo | null): Set<OutputRole> {
   const g = new GraphView(prompt, info);
@@ -480,8 +497,15 @@ export function outputRoles(prompt: ApiPrompt, info: ObjectInfo | null): Set<Out
     if (isApiLink(g.inputs(id).images)) roles.add("output.image");
     if (g.showsText(id)) roles.add("output.text");
     if (g.makesVideo(id)) roles.add("output.video");
+    if (g.makesAudio(id)) roles.add("output.audio");
   }
   return roles;
+}
+
+/** What a workflow makes: video when an output saves one, else audio when one does, else images. */
+export function workflowMedia(prompt: ApiPrompt, info: ObjectInfo | null): WorkflowMedia {
+  const roles = outputRoles(prompt, info);
+  return roles.has("output.video") ? "video" : roles.has("output.audio") ? "audio" : "image";
 }
 
 /** Sampler passes in a graph: the progress bar splits into this many segments. */

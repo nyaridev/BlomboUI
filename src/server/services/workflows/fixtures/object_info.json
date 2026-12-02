@@ -6683,5 +6683,611 @@
     "python_module": "custom_nodes.ComfyUI-JoyCaption",
     "category": "🧪AILab/📝JoyCaption",
     "output_node": false
+  },
+  "SaveAudio": {
+    "input": {
+      "required": {
+        "audio": ["AUDIO", {}],
+        "filename_prefix": ["STRING", { "default": "audio/ComfyUI", "multiline": false }]
+      },
+      "hidden": { "prompt": ["PROMPT"], "extra_pnginfo": ["EXTRA_PNGINFO"] }
+    },
+    "input_order": {
+      "required": ["audio", "filename_prefix"],
+      "hidden": ["prompt", "extra_pnginfo"]
+    },
+    "is_input_list": false,
+    "output": ["AUDIO"],
+    "output_is_list": [false],
+    "output_name": ["audio"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SaveAudio",
+    "display_name": "Save Audio (FLAC) (DEPRECATED)",
+    "description": "",
+    "python_module": "comfy_extras.nodes_audio",
+    "category": "audio",
+    "output_node": true,
+    "deprecated": true,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["export flac"],
+    "essentials_category": "Audio",
+    "has_intermediate_output": false
+  },
+  "SaveAudioMP3": {
+    "input": {
+      "required": {
+        "audio": ["AUDIO", {}],
+        "filename_prefix": ["STRING", { "default": "audio/ComfyUI", "multiline": false }],
+        "quality": [
+          "COMBO",
+          { "default": "V0", "multiselect": false, "options": ["V0", "128k", "320k"] }
+        ]
+      },
+      "hidden": { "prompt": ["PROMPT"], "extra_pnginfo": ["EXTRA_PNGINFO"] }
+    },
+    "input_order": {
+      "required": ["audio", "filename_prefix", "quality"],
+      "hidden": ["prompt", "extra_pnginfo"]
+    },
+    "is_input_list": false,
+    "output": ["AUDIO"],
+    "output_is_list": [false],
+    "output_name": ["audio"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SaveAudioMP3",
+    "display_name": "Save Audio (MP3) (DEPRECATED)",
+    "description": "",
+    "python_module": "comfy_extras.nodes_audio",
+    "category": "audio",
+    "output_node": true,
+    "deprecated": true,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["export mp3"],
+    "essentials_category": "Audio",
+    "has_intermediate_output": false
+  },
+  "SaveAudioOpus": {
+    "input": {
+      "required": {
+        "audio": ["AUDIO", {}],
+        "filename_prefix": ["STRING", { "default": "audio/ComfyUI", "multiline": false }],
+        "quality": [
+          "COMBO",
+          {
+            "default": "128k",
+            "multiselect": false,
+            "options": ["64k", "96k", "128k", "192k", "320k"]
+          }
+        ]
+      },
+      "hidden": { "prompt": ["PROMPT"], "extra_pnginfo": ["EXTRA_PNGINFO"] }
+    },
+    "input_order": {
+      "required": ["audio", "filename_prefix", "quality"],
+      "hidden": ["prompt", "extra_pnginfo"]
+    },
+    "is_input_list": false,
+    "output": ["AUDIO"],
+    "output_is_list": [false],
+    "output_name": ["audio"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SaveAudioOpus",
+    "display_name": "Save Audio (Opus) (DEPRECATED)",
+    "description": "",
+    "python_module": "comfy_extras.nodes_audio",
+    "category": "audio",
+    "output_node": true,
+    "deprecated": true,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["export opus"],
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "SaveAudioAdvanced": {
+    "input": {
+      "required": {
+        "audio": ["AUDIO", { "tooltip": "The audio to save." }],
+        "filename_prefix": [
+          "STRING",
+          {
+            "tooltip": "The prefix for the file to save. May include formatting tokens such as %date:yyyy-MM-dd%.",
+            "default": "audio/ComfyUI",
+            "multiline": false
+          }
+        ],
+        "format": [
+          "COMFY_DYNAMICCOMBO_V3",
+          {
+            "tooltip": "The file format in which to save the audio.",
+            "options": [
+              { "key": "flac", "inputs": { "required": {} } },
+              {
+                "key": "mp3",
+                "inputs": {
+                  "required": {
+                    "quality": [
+                      "COMBO",
+                      { "default": "V0", "multiselect": false, "options": ["V0", "128k", "320k"] }
+                    ]
+                  }
+                }
+              },
+              {
+                "key": "opus",
+                "inputs": {
+                  "required": {
+                    "quality": [
+                      "COMBO",
+                      {
+                        "default": "128k",
+                        "multiselect": false,
+                        "options": ["64k", "96k", "128k", "192k", "320k"]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hidden": { "prompt": ["PROMPT"], "extra_pnginfo": ["EXTRA_PNGINFO"] }
+    },
+    "input_order": {
+      "required": ["audio", "filename_prefix", "format"],
+      "hidden": ["prompt", "extra_pnginfo"]
+    },
+    "is_input_list": false,
+    "output": ["AUDIO"],
+    "output_is_list": [false],
+    "output_name": ["audio"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SaveAudioAdvanced",
+    "display_name": "Save Audio (Advanced)",
+    "description": "Saves the input audio to your ComfyUI output directory.",
+    "python_module": "comfy_extras.nodes_audio",
+    "category": "audio",
+    "output_node": true,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": [
+      "save audio",
+      "export audio",
+      "output audio",
+      "write audio",
+      "flac",
+      "mp3",
+      "opus"
+    ],
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "PreviewAudio": {
+    "input": {
+      "required": { "audio": ["AUDIO", {}] },
+      "hidden": { "prompt": ["PROMPT"], "extra_pnginfo": ["EXTRA_PNGINFO"] }
+    },
+    "input_order": { "required": ["audio"], "hidden": ["prompt", "extra_pnginfo"] },
+    "is_input_list": false,
+    "output": ["AUDIO"],
+    "output_is_list": [false],
+    "output_name": ["audio"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "PreviewAudio",
+    "display_name": "Preview Audio",
+    "description": "Preview the audio without saving it to the ComfyUI output directory.",
+    "python_module": "comfy_extras.nodes_audio",
+    "category": "audio",
+    "output_node": true,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["preview", "preview audio", "play audio"],
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "PrimitiveStringMultiline": {
+    "input": { "required": { "value": ["STRING", { "multiline": true }] } },
+    "input_order": { "required": ["value"] },
+    "is_input_list": false,
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["STRING"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "PrimitiveStringMultiline",
+    "display_name": "Text (Multiline)",
+    "description": "",
+    "python_module": "comfy_extras.nodes_primitive",
+    "category": "utilities/primitive",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["text", "string", "text box", "prompt"],
+    "essentials_category": "Basics",
+    "has_intermediate_output": false
+  },
+  "PrimitiveString": {
+    "input": { "required": { "value": ["STRING", { "multiline": false }] } },
+    "input_order": { "required": ["value"] },
+    "is_input_list": false,
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["STRING"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "PrimitiveString",
+    "display_name": "Text",
+    "description": "",
+    "python_module": "comfy_extras.nodes_primitive",
+    "category": "utilities/primitive",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["text", "string", "text box", "prompt"],
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "YuE2GenerateABC": {
+    "input": {
+      "required": {
+        "clip": ["CLIP", {}],
+        "style": ["STRING", { "multiline": true, "dynamicPrompts": true }],
+        "lyrics": ["STRING", { "multiline": true, "dynamicPrompts": true }],
+        "seed": [
+          "INT",
+          { "default": 0, "min": 0, "max": 18446744073709551615, "control_after_generate": true }
+        ],
+        "mode": [
+          "COMBO",
+          {
+            "tooltip": "full: generates melody and chords; melody: generates melody only, recommended for covers.",
+            "multiselect": false,
+            "options": ["full", "melody"]
+          }
+        ],
+        "max_abc_tokens": ["INT", { "advanced": true, "default": 8192, "min": 1, "max": 20000 }],
+        "temperature": [
+          "FLOAT",
+          { "advanced": true, "default": 0.7, "min": 0.0, "max": 5.0, "step": 0.05 }
+        ],
+        "top_p": [
+          "FLOAT",
+          { "advanced": true, "default": 0.9, "min": 0.01, "max": 1.0, "step": 0.01 }
+        ],
+        "top_k": ["INT", { "advanced": true, "default": 30, "min": 1, "max": 32768 }],
+        "repetition_penalty": [
+          "FLOAT",
+          { "advanced": true, "default": 1.005, "min": 0.01, "max": 10.0, "step": 0.005 }
+        ],
+        "penalty_window": [
+          "INT",
+          {
+            "tooltip": "Number of recent ABC tokens used to penalize repetition.",
+            "advanced": true,
+            "default": 100,
+            "min": 1,
+            "max": 20000
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": [
+        "clip",
+        "style",
+        "lyrics",
+        "seed",
+        "mode",
+        "max_abc_tokens",
+        "temperature",
+        "top_p",
+        "top_k",
+        "repetition_penalty",
+        "penalty_window"
+      ]
+    },
+    "is_input_list": false,
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["abc"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "YuE2GenerateABC",
+    "display_name": "YuE2 Generate ABC",
+    "description": "Generates the ABC notation of a song from style and lyrics. Connect abc to YuE2 Generate Music node.",
+    "python_module": "comfy_extras.nodes_yue2",
+    "category": "model/conditioning/yue2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "YuE2GenerateMusic": {
+    "input": {
+      "required": {
+        "clip": ["CLIP", {}],
+        "style": ["STRING", { "multiline": true, "dynamicPrompts": true }],
+        "lyrics": ["STRING", { "multiline": true, "dynamicPrompts": true }],
+        "abc": [
+          "STRING",
+          {
+            "tooltip": "Connect the ABC generator or supply an edited score. Leave empty to use off mode automatically.",
+            "default": "",
+            "multiline": true
+          }
+        ],
+        "seed": [
+          "INT",
+          { "default": 0, "min": 0, "max": 18446744073709551615, "control_after_generate": true }
+        ],
+        "mode": [
+          "COMBO",
+          {
+            "tooltip": "full: generates melody and chords; melody: generates melody only, recommended for covers.",
+            "multiselect": false,
+            "options": ["full", "melody"]
+          }
+        ],
+        "max_duration": [
+          "FLOAT",
+          {
+            "tooltip": "Maximum duration in seconds. Automatically reduced for long prompts; generation can stop earlier.",
+            "default": 360.0,
+            "min": 0.04,
+            "max": 900.0,
+            "step": 0.04
+          }
+        ],
+        "temperature": [
+          "FLOAT",
+          { "advanced": true, "default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05 }
+        ],
+        "top_p": [
+          "FLOAT",
+          { "advanced": true, "default": 0.95, "min": 0.01, "max": 1.0, "step": 0.01 }
+        ],
+        "top_k": ["INT", { "advanced": true, "default": 100, "min": 1, "max": 32768 }],
+        "repetition_penalty": [
+          "FLOAT",
+          { "advanced": true, "default": 1.2, "min": 0.01, "max": 10.0, "step": 0.01 }
+        ]
+      },
+      "optional": {
+        "cfg_scale": [
+          "FLOAT",
+          {
+            "tooltip": "Autoregressive guidance for style and lyrics. 1.0 disables CFG, matching the ABC workflow. Use 1.01 to match the original off-mode guidance.",
+            "advanced": true,
+            "default": 1.0,
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": [
+        "clip",
+        "style",
+        "lyrics",
+        "abc",
+        "seed",
+        "mode",
+        "max_duration",
+        "temperature",
+        "top_p",
+        "top_k",
+        "repetition_penalty"
+      ],
+      "optional": ["cfg_scale"]
+    },
+    "is_input_list": false,
+    "output": ["CONDITIONING", "FLOAT"],
+    "output_is_list": [false, false],
+    "output_name": ["CONDITIONING", "seconds"],
+    "output_tooltips": [null, null],
+    "output_matchtypes": null,
+    "name": "YuE2GenerateMusic",
+    "display_name": "YuE2 Generate Music",
+    "description": "Generates music tokens and acoustic conditioning from style, lyrics, and an ABC notation. Provide the generated seconds to the Empty YuE2 Latent Audio node. An empty ABC input ignores the selected mode.",
+    "python_module": "comfy_extras.nodes_yue2",
+    "category": "model/conditioning/yue2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "EmptyYuE2LatentAudio": {
+    "input": {
+      "required": {
+        "seconds": ["FLOAT", { "default": 120.0, "min": 0.04, "max": 1000.0, "step": 0.04 }],
+        "batch_size": ["INT", { "default": 1, "min": 1, "max": 4096 }]
+      }
+    },
+    "input_order": { "required": ["seconds", "batch_size"] },
+    "is_input_list": false,
+    "output": ["LATENT"],
+    "output_is_list": [false],
+    "output_name": ["LATENT"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "EmptyYuE2LatentAudio",
+    "display_name": "Empty YuE2 Latent Audio",
+    "description": "",
+    "python_module": "comfy_extras.nodes_yue2",
+    "category": "model/latent/yue2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "LoadAudio": {
+    "input": {
+      "required": {
+        "audio": [
+          "COMBO",
+          { "multiselect": false, "options": ["reference.flac"], "audio_upload": true }
+        ]
+      }
+    },
+    "input_order": { "required": ["audio"] },
+    "is_input_list": false,
+    "output": ["AUDIO"],
+    "output_is_list": [false],
+    "output_name": ["AUDIO"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "LoadAudio",
+    "display_name": "Load Audio",
+    "description": "",
+    "python_module": "comfy_extras.nodes_audio",
+    "category": "audio",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["import audio", "open audio", "audio file"],
+    "essentials_category": "Audio",
+    "has_intermediate_output": false
+  },
+  "AudioEncoderLoader": {
+    "input": {
+      "required": {
+        "audio_encoder_name": [
+          "COMBO",
+          { "multiselect": false, "options": ["sheetsage2_bf16.safetensors"] }
+        ]
+      }
+    },
+    "input_order": { "required": ["audio_encoder_name"] },
+    "is_input_list": false,
+    "output": ["AUDIO_ENCODER"],
+    "output_is_list": [false],
+    "output_name": ["AUDIO_ENCODER"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "AudioEncoderLoader",
+    "display_name": "Load Audio Encoder",
+    "description": "",
+    "python_module": "comfy_extras.nodes_audio_encoder",
+    "category": "model/loaders",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "SheetSage2AudioToABC": {
+    "input": {
+      "required": {
+        "audio_encoder": ["AUDIO_ENCODER", {}],
+        "audio": ["AUDIO", {}],
+        "mode": [
+          "COMBO",
+          {
+            "tooltip": "full: generates melody and chords; melody: generates melody only, recommended for covers.",
+            "multiselect": false,
+            "options": ["melody", "full"]
+          }
+        ]
+      }
+    },
+    "input_order": { "required": ["audio_encoder", "audio", "mode"] },
+    "is_input_list": false,
+    "output": ["STRING"],
+    "output_is_list": [true],
+    "output_name": ["abc"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SheetSage2AudioToABC",
+    "display_name": "SheetSage2 Audio to ABC",
+    "description": "Transcribes vocal and instrumental melodies from music into ABC notation. Connect abc output to YuE2 Generate Music node and use the matching mode.",
+    "python_module": "comfy_extras.nodes_audio_encoder",
+    "category": "model/conditioning/yue2",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "SeedNode": {
+    "input": {
+      "required": {
+        "seed": ["INT", { "min": 0, "max": 9223372036854775807, "control_after_generate": "fixed" }]
+      }
+    },
+    "input_order": { "required": ["seed"] },
+    "is_input_list": false,
+    "output": ["INT"],
+    "output_is_list": [false],
+    "output_name": ["seed"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "SeedNode",
+    "display_name": "Seed",
+    "description": "",
+    "python_module": "comfy_extras.nodes_seed",
+    "category": "utilities",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": ["seed", "random"],
+    "essentials_category": null,
+    "has_intermediate_output": false
   }
 }

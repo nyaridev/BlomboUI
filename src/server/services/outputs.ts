@@ -12,6 +12,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { mediaOf } from "../../shared/gallery.ts";
 import type { JobImage } from "../../shared/jobs.ts";
 import { mainFolder } from "../../shared/profile.ts";
 import { comfyPrefix, nextNumber, type PathVars, resolvePattern } from "../../shared/savepaths.ts";
@@ -59,7 +60,8 @@ export class OutputSaver {
    * Returns the image as the job should know it (a converted one has its new name).
    */
   async process(profileId: string, vars: PathVars, image: JobImage): Promise<JobImage> {
-    if (image.type !== "output") return image;
+    // Only stills are converted or copied; videos and songs stay as ComfyUI saved them.
+    if (image.type !== "output" || mediaOf(image.filename) !== "image") return image;
     const out = await this.outputs(profileId);
     if (!out) return image;
     let file: string;

@@ -11,6 +11,7 @@ import {
   findLoraStack,
   outputRoles,
   refreshBindings,
+  workflowMedia,
 } from "./analyze.ts";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -217,6 +218,23 @@ describe("graph helpers", () => {
     // Without object_info only the known image outputs show; text needs the node's definition.
     expect([...outputRoles(preset("upscale"), null)]).toEqual(["output.image"]);
     expect([...outputRoles(preset("caption"), null)]).toEqual([]);
+  });
+
+  it("knows a workflow that saves audio makes songs (ADR-0025)", () => {
+    const song = ApiPrompt.parse({
+      "1": { class_type: "EmptyYuE2LatentAudio", inputs: { seconds: 30, batch_size: 1 } },
+      "2": { class_type: "VAEDecodeAudio", inputs: { samples: ["1", 0], vae: ["3", 2] } },
+      "3": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "yue2.safetensors" } },
+      "4": {
+        class_type: "SaveAudioAdvanced",
+        inputs: { audio: ["2", 0], filename_prefix: "audio/x", format: "flac" },
+      },
+    });
+    for (const i of [info, null]) {
+      expect([...outputRoles(song, i)]).toEqual(["output.audio"]);
+      expect(workflowMedia(song, i)).toBe("audio");
+    }
+    expect(workflowMedia(load("sd15-api"), info)).toBe("image");
   });
 });
 

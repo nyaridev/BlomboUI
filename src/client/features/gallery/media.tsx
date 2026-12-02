@@ -89,15 +89,20 @@ export function StagePlayer({ image }: { image: GalleryImage }) {
       />
     );
   if (image.media === "audio")
-    return (
-      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-line bg-surface p-6 shadow-pop">
-        <span className="grid h-16 w-16 place-items-center rounded-xl bg-accent/15 text-accent-ink">
-          <Icon name="wave" size={28} />
-        </span>
-        <span className="max-w-full truncate text-sm font-medium text-fg">{image.name}</span>
-        {/* biome-ignore lint/a11y/useMediaCaption: generated audio has no captions */}
-        <audio key={image.id} src={fileUrl(image)} controls autoPlay className="w-full" />
-      </div>
-    );
+    return <AudioCard key={image.id} src={fileUrl(image)} name={image.name} />;
   return null;
+}
+
+/** A song or other sound with its player (the lightbox, Generate's box). */
+export function AudioCard({ src, name }: { src: string; name: string }) {
+  return (
+    <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-line bg-surface p-6 shadow-pop">
+      <span className="grid h-16 w-16 place-items-center rounded-xl bg-accent/15 text-accent-ink">
+        <Icon name="wave" size={28} />
+      </span>
+      <span className="max-w-full truncate text-sm font-medium text-fg">{name}</span>
+      {/* biome-ignore lint/a11y/useMediaCaption: generated audio has no captions */}
+      <audio src={src} controls autoPlay className="w-full" />
+    </div>
+  );
 }

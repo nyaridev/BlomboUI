@@ -964,6 +964,7 @@ export function sourceModes(
   values: Record<string, unknown> = {},
 ): SourceMode[] {
   if (media === "image") return [...IMAGE_SOURCE_MODES];
+  if (media === "audio") return ["txt2img"];
   // Decide its switches as a run would (the H3 swap's Fast / Quality picks a sampler after
   // sampling), so the ports are the ones the run's graph has.
   const graph = structuredClone(prompt);

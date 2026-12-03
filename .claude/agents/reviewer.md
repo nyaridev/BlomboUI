@@ -14,6 +14,6 @@ Check, in this order:
 4. **ComfyUI boundaries.** No class-type checks outside the analyzer; UI driven by bindings and roles; values kept on re-sync.
 5. **Design system.** No raw colors outside `tokens.css`; controls from `@client/ui`; new controls present in the Design Lab; icon-only buttons labelled; copy follows `docs/design-system.md`.
 6. **Performance.** Narrow store selectors; virtualized long lists; no polling loops against the server; no heavy work on the event loop.
-7. **Docs and rules.** `AGENTS.md`, `docs/*`, ADRs and `.claude/rules` updated when behavior or structure changed; `npm run rules:sync` run.
+7. **Docs and rules.** `AGENTS.md`, `docs/*`, ADRs and `.claude/rules` updated when behavior or structure changed.
 
 Run `npm run check` and include its result. If everything is fine, say so in one line.

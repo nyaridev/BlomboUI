@@ -22,8 +22,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test && node tools/sync-rules.ts --check",
-    "rules:sync": "node tools/sync-rules.ts"
+    "check": "npm run typecheck && npm run lint && npm run test"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

@@ -80,7 +80,7 @@ BlomboUI-new/
 │   ├── layouts/       built-in Generate layouts (default)
 │   └── tags/          the bundled starter tag list for prompt autocomplete
 ├── src-tauri/         desktop shell
-├── tools/             ensure-build · ensure-app · sync-rules · dev-window · make-icons · build-presets
+├── tools/             ensure-build · ensure-app · dev-window · make-icons · build-presets
 ├── docs/              architecture · design-system · workflows · adr/
 ├── data/              (gitignored) profiles.json + profiles/<id>/
 └── runtime/           (gitignored) comfyui/<slot>/, tools/, cache/, logs/, app/

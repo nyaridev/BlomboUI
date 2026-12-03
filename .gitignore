@@ -13,6 +13,8 @@ src-tauri/icons/ios/
 # Anchored to the repo root, so a source folder named data/ or runtime/ isn't ignored too.
 /data/
 /runtime/
+# files the project no longer uses, kept for the owner to clear
+/_dump/
 
 # OS / editor noise
 .DS_Store

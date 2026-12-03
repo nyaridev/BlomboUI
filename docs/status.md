@@ -2,7 +2,7 @@
 
 **All phases are built** and merged into `main` (Phases 0–5 plus a final pass of review fixes,
 performance, accessibility and contrast work). This is release **1.0.0**: everything has tests (`npm run check`:
-typecheck, lint, 443 tests, rules sync) and was clicked through against a **fake ComfyUI and a fake
+typecheck, lint, 443 tests) and was clicked through against a **fake ComfyUI and a fake
 Civitai**; on 2026-10-21 the parts that need a real ComfyUI were run on one too (see below).
 
 ## Verified

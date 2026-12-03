@@ -2,7 +2,7 @@
 
 BlomboUI is a local, profile-based studio for **ComfyUI**. ComfyUI generates; BlomboUI gives it profiles, importable workflows, a Generate screen laid out per workflow, a gallery, model management (local, Civitai, ComfyUI Manager), wildcards and helpers. It runs in the browser (`start-web.bat`) or a desktop window (`start-app.bat`, Tauri).
 
-This file is the source of truth for every coding agent (Claude Code, Cursor, Codex…). Area rules live in `.claude/rules/` and are mirrored to `.cursor/rules/`. Specs:
+This file is the source of truth for every coding agent (Claude Code, Cursor, Codex…). Area rules live in `.claude/rules/`. Specs:
 
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
@@ -21,9 +21,8 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 | `start-app.bat` / `npm run start:app` | Same, in the Tauri window (builds it once; needs Rust) |
 | `start-dev.bat` / `npm run dev` | API on :4381 (`tools/dev-server.ts`: restarts when a `.ts`/`.json` file in `src/server` or `src/shared` really changes, not when one is only read) + Vite on :4382 with HMR. The first `--dev` start makes the **Dev profile** (`DEV_PROFILE_ID`, every built-in workflow, its models, outputs and wildcards folders in `runtime/dev/`), which is listed only in dev mode |
 | `npm run dev:app` | Dev mode inside the desktop window |
-| `npm run check` | **typecheck + lint + tests + rules sync check. Run before you finish** |
+| `npm run check` | **typecheck + lint + tests. Run before you finish** |
 | `npm run typecheck` / `lint` / `format` / `test` | Individually (TypeScript 7, Biome, Vitest) |
-| `npm run rules:sync` | Regenerate `.cursor/rules/*.mdc` from `.claude/rules/*.md` |
 | `node tools/make-icons.ts` | Regenerate desktop icons from `src-tauri/app-icon.svg` |
 | `node tools/build-presets.ts [--comfy <url>]` | Rebuild built-in presets' bindings and `graph.json` from their `prompt.json` |
 | `node --expose-gc tools/bench-gallery.ts [--images 20000] [--dir runtime/bench-gallery] [--keep]` | Gallery benchmark: a throwaway library of ComfyUI-style PNGs, first index, resync, list and search latency, thumbnails and memory through the real routes. Numbers live in `docs/performance.md`. It only clears a folder it made |
@@ -169,7 +168,7 @@ presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turb
                   and training/concepts.json (the LoRA types, character, style, concept: trigger word, the prompts a first sample takes)
                   · training/optimizers.json (OneTrainer's per-optimizer defaults, which a config sent headless lacks)
                   · packs/ (entries merged into installed packs' files before a slot starts: QwenVL's abliterated models)
-tools/            ensure-build · ensure-app · dev-window · sync-rules · make-icons · build-presets ·
+tools/            ensure-build · ensure-app · dev-window · make-icons · build-presets ·
                   bench-gallery
 data/             (gitignored) profiles.json + profiles/<id>/   ← user data, never commit
 runtime/          (gitignored) ComfyUI slots, tools, caches, logs, app/ (desktop window data)
@@ -286,7 +285,7 @@ Build it in `src/client/ui/`, export from `ui/index.ts`, add every state to `fea
 - Don't add a second settings store, a second database per profile, or a cloud service / telemetry.
 - Don't hardcode node class types into the UI. Roles and bindings decide what appears.
 - Don't commit anything in `data/` or `runtime/`.
-- Don't hand-edit `.cursor/rules/*.mdc`; they're generated from `.claude/rules/`.
+- Don't copy the rules for other tools (`.cursor/rules/` and the like): `.claude/rules/` is the only place they live.
 - Don't reference, import or port anything from the old BlomboUI (v1): no importer, no copied code, no "ported from"
   wording. Describe decisions on their own merits.
 

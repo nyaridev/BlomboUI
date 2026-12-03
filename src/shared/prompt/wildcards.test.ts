@@ -321,6 +321,17 @@ describe("named values", () => {
     expect(seen).toEqual(new Set(["", "rest: unknown $scen"]));
   });
 
+  it("takes a default that is a wildcard, picked when the call is made", () => {
+    const files: Record<string, string[]> = {
+      d: ["$x(X=__color__) and $x, __t/a/x(who: $x, n: 2)__"],
+      color: ["red"],
+      ...tree,
+    };
+    const r = expandPrompt("__d__", rng(1), (name) => files[name]);
+    expect(r.errors).toEqual([]);
+    expect(r.text).toBe("red and red, x red 2");
+  });
+
   it("names the values in the hint, with defaults", () => {
     expect(wildcardParams("solo", res)).toEqual([
       "Subject",

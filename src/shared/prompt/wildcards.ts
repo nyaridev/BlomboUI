@@ -87,8 +87,6 @@ export const MAX_EXPANDED_CHARS = 50_000;
 export const MAX_WILDCARD_DEPTH = 30;
 /** An innermost {…|…} group: no nested braces inside. */
 const CHOICE = /\{([^{}]*\|[^{}]*)\}/g;
-/** `$1` or `$1(character)` in a wildcard's line. */
-const PLACEHOLDER = /\$([1-9]\d?)(?:\(([^()\n]*)\))?/g;
 /** A value that is only a placeholder, `$1` or `$1(character)`: it passes the caller's value on. */
 const PASSED = /^\$([1-9]\d?)(?:\([^()\n]*\))?$/;
 /** `$name` or `$1`. A name never takes in "__", which ends the call it's in. */
@@ -101,11 +99,11 @@ const QUOTE_START = /^\s*(?:[A-Za-z_]\w*:\s+)?$/;
 const RANGE = /^(-?\d+)\s*:\s*(-?\d+)$/;
 const SPACE = /\s/;
 /** A value passed on, as a token in text that's still being expanded (private-use characters). */
-const VALUE_TOKEN = /(\d+)/g;
-const ONLY_VALUE_TOKEN = /^(\d+)$/;
+const VALUE_TOKEN = /\uE000(\d+)\uE001/g;
+const ONLY_VALUE_TOKEN = /^\uE000(\d+)\uE001$/;
 /** Which file's values a call was written in, put in front of the call's name. */
-const SCOPE_TOKEN = /(\d+)/g;
-const LEADING_SCOPE_TOKEN = /^(\d+)/;
+const SCOPE_TOKEN = /\uE002(\d+)\uE003/g;
+const LEADING_SCOPE_TOKEN = /^\uE002(\d+)\uE003/;
 
 /**
  * Every wildcard call in `text`, left to right, not overlapping. A name starts after "__" with
@@ -443,7 +441,8 @@ export function expandPrompt(
   const scopes: Scope[] = [];
   const declared = new Map<string, WildcardParam[]>();
 
-  const token = (value: string, param: string) => `${tokens.push({ value, param }) - 1}`;
+  const token = (value: string, param: string) =>
+    `\uE000${tokens.push({ value, param }) - 1}\uE001`;
   const untoken = (s: string) =>
     s.replace(SCOPE_TOKEN, "").replace(VALUE_TOKEN, (_all, i: string) => tokens[+i]?.value ?? "");
   const note = (list: string[], what: string) => {
@@ -540,7 +539,8 @@ export function expandPrompt(
           if (m) missingValue(name, m[1] as string, undefined);
         }
     const edits: Array<[number, number, string]> = [];
-    for (const r of lineRefs(line)) {
+    const refs = lineRefs(line);
+    for (const r of refs) {
       if (r.numbered) {
         if (slots === null && r.label === null) continue;
         const v = slots?.[Number(r.name) - 1];
@@ -552,10 +552,13 @@ export function expandPrompt(
       if (v !== undefined) edits.push([r.from, r.to, token(v, r.name)]);
       else if (scope.strict) note(errors, `${name}: unknown $${r.name}`);
     }
-    // The line's calls remember whose values they were written with, for `(*)` and errors.
+    // The line's calls remember whose values they were written with, for `(*)` and errors. A
+    // call in a declaration's parentheses is its default, replaced along with it.
     if (scope.strict) {
       const id = scopes.push(scope) - 1;
-      for (const c of allWildcardCalls(line)) edits.push([c.nameFrom, c.nameFrom, `${id}`]);
+      for (const c of allWildcardCalls(line))
+        if (!refs.some((r) => c.from > r.from && c.from < r.to))
+          edits.push([c.nameFrom, c.nameFrom, `\uE002${id}\uE003`]);
     }
     let out = line;
     for (const [from, to, insert] of edits.sort((a, b) => b[0] - a[0] || b[1] - a[1]))
@@ -609,7 +612,7 @@ export function expandPrompt(
         const name = untoken(raw);
         const lines = resolve(name);
         if (!lines || lines.length === 0) {
-          const bad = raw.includes("") ? badPath(raw, caller?.root ?? name) : null;
+          const bad = raw.includes("\uE000") ? badPath(raw, caller?.root ?? name) : null;
           note(bad ? errors : missing, bad ?? name);
           next += typed;
           continue;
@@ -680,11 +683,11 @@ export function wildcardParams(name: string, resolve: WildcardResolver): Array<s
     seen.add(key);
     const top = (i: number) => (toTop ? (toTop[i] ?? null) : i);
     for (const line of resolve(n) ?? []) {
-      for (const m of line.matchAll(PLACEHOLDER)) {
-        const i = top(Number(m[1]) - 1);
+      for (const r of lineRefs(line)) {
+        const i = r.numbered ? top(Number(r.name) - 1) : null;
         if (i === null) continue;
         while (labels.length <= i) labels.push(null);
-        const label = m[2]?.trim();
+        const label = r.label?.trim();
         if (label && !labels[i]) labels[i] = label;
       }
       for (const c of allWildcardCalls(line)) {

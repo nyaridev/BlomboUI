@@ -121,6 +121,13 @@ export const WorkflowDetail = WorkflowManifest.extend({
 });
 export type WorkflowDetail = z.infer<typeof WorkflowDetail>;
 
+/**
+ * For choices of nodes that download their own models (Qwen-VL, JoyCaption…): binding id → the
+ * choices already in ComfyUI's folder. Bindings left out aren't such choices, or can't be checked.
+ */
+export const DownloadedChoices = z.record(z.string(), z.array(z.string()));
+export type DownloadedChoices = z.infer<typeof DownloadedChoices>;
+
 /** One row in the workflow picker. */
 export const WorkflowSummary = WorkflowManifest.pick({
   id: true,

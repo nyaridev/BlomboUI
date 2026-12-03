@@ -80,7 +80,9 @@ src/
 │   │                 folder, tables, an image's raw metadata; its /api/dev routes exist in dev mode only)
 │   │   ├── comfy/        supervisor · client · stats · paths · slots · installer (slots, progress)
 │   │   │                 nodepacks (stage custom nodes into a slot; switch a slot's PyTorch CUDA build: `POST /api/comfy/torch`) · packconfig (presets/packs → packs' files) · uv (shared by both installers)
-│   │   │                 bridge (copy blombo-bridge into custom_nodes) · fixtures/fake-comfy(-page)
+│   │   │                 bridge (copy blombo-bridge into custom_nodes) · choicefiles (which choices of
+│   │   │                 nodes that download their own models are in the ComfyUI folder: the pickers'
+│   │   │                 Downloaded group, `GET /api/workflows/:id/downloaded`) · fixtures/fake-comfy(-page)
 │   │   ├── training/     onetrainer (the pinned OneTrainer, paths, requirements as archive zips, CUDA
 │   │   │                 helpers, trainingCacheEnv) ·
 │   │   │                 installer (into runtime/trainers/onetrainer/<commit>/, ADR-0024) ·

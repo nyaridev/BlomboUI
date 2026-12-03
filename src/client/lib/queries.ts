@@ -46,6 +46,9 @@ export const qk = {
   /** Workflow data belongs to the open profile; the id keeps profiles from sharing a cache. */
   workflows: (profileId: string | null) => ["workflows", profileId] as const,
   workflow: (profileId: string | null, id: string | null) => ["workflow", profileId, id] as const,
+  /** Choices of self-downloading nodes that are on disk; a finished run may have added one. */
+  downloadedChoices: (profileId: string | null, id: string | null) =>
+    ["downloaded-choices", profileId, id] as const,
   /** Model lists come from ComfyUI and change when it rescans. */
   models: (kind: ModelKind) => ["models", kind] as const,
   samplers: ["comfy", "samplers"] as const,
@@ -260,6 +263,15 @@ export function useWorkflow(id: string | null) {
     enabled: profileId !== null && id !== null,
     // Values are edited locally and saved in the background; refetching would fight the editor.
     staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+export function useDownloadedChoices(id: string | null) {
+  const profileId = useSession((s) => s.profileId);
+  return useQuery({
+    queryKey: qk.downloadedChoices(profileId, id),
+    queryFn: () => api.downloadedChoices(id as string),
+    enabled: profileId !== null && id !== null,
   });
 }
 

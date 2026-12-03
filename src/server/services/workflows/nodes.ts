@@ -33,6 +33,48 @@ export const SWITCH_NODE = "ComfySwitchNode";
 export const OWN_MODEL_LIST_CLASSES = new Set(["AILab_QwenVL_GGUF", "AILab_QwenVL"]);
 
 /**
+ * Where a choice's file is once the node has downloaded it, as each pack looks for it. Paths are
+ * from the ComfyUI folder.
+ * - `anywhere`: the choice is a file name (a clash adds " (repo)"), found anywhere below `dir`.
+ * - `catalog`: the choice is a key of `key` in the pack's JSON files; the last part of its `name`
+ *   is the file in `dir`.
+ * - `named`: the choice plus each of `ext` are files in `dir`.
+ */
+export type ChoiceFiles =
+  | { kind: "anywhere"; dir: string }
+  | { kind: "catalog"; dir: string; lists: string[]; key: string }
+  | { kind: "named"; dir: string; ext: string[] };
+
+const JOYCAPTION: ChoiceFiles = {
+  kind: "catalog",
+  dir: "models/LLM/GGUF",
+  lists: [
+    "custom_nodes/ComfyUI-JoyCaption/jc_data.json",
+    "custom_nodes/ComfyUI-JoyCaption/custom_models.json",
+  ],
+  key: "gguf_models",
+};
+
+/** Nodes that download the model a choice names on their first run: input → where it lands. */
+export const SELF_DOWNLOADING: Record<string, { input: string; files: ChoiceFiles }> = {
+  AILab_QwenVL_GGUF: { input: "model_name", files: { kind: "anywhere", dir: "models/LLM" } },
+  JC_GGUF: { input: "model", files: JOYCAPTION },
+  JC_GGUF_adv: { input: "model", files: JOYCAPTION },
+  "WD14Tagger|pysssss": {
+    input: "model",
+    files: {
+      kind: "named",
+      dir: "custom_nodes/ComfyUI-WD14-Tagger/models",
+      ext: [".onnx", ".csv"],
+    },
+  },
+  SeedVR2LoadDiTModel: {
+    input: "model",
+    files: { kind: "named", dir: "models/SEEDVR2", ext: [""] },
+  },
+};
+
+/**
  * Core loaders and the ComfyUI-GGUF loader that reads the same inputs from .gguf files
  * (`gguf.ts` picks one by the file a run uses).
  */

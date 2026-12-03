@@ -5,6 +5,7 @@
 import { cn } from "@client/lib/cn";
 import { useLive } from "@client/lib/live";
 import { formatNumber } from "@client/lib/number";
+import { useDownloadedChoices } from "@client/lib/queries";
 import {
   Button,
   Checkbox,
@@ -29,7 +30,7 @@ import { type Binding, resolveBind } from "@shared/workflow/manifest";
 import { useChoiceFilter } from "../hiddenChoices";
 import { modelDisplayName, samplerGroup, samplerLabel, schedulerLabel } from "../labels";
 import { useValue, useValues } from "../state";
-import { useBindings } from "../workflow";
+import { useActiveWorkflowId, useBindings } from "../workflow";
 import { MediaParam } from "./MediaParam";
 import { OutputSize, VideoPlan } from "./VideoWindow";
 
@@ -106,6 +107,8 @@ function ValueControl({ binding, block }: { binding: Binding; block: ParamBlock 
         ? "scheduler"
         : null,
   );
+  // Choices of nodes that download their own models: the ones already there come first.
+  const downloaded = useDownloadedChoices(useActiveWorkflowId()).data?.[binding.id];
   const size = block.size ?? "md";
   const label = block.label === "hidden" ? undefined : (block.title ?? binding.label);
   const min = binding.min ?? 0;
@@ -225,6 +228,19 @@ function ValueControl({ binding, block }: { binding: Binding; block: ParamBlock 
         </div>
       );
     } else {
+      const have = downloaded ? new Set(downloaded) : null;
+      const items = options.map((o) => ({
+        value: o,
+        label: optionLabel(binding, o),
+        group: have
+          ? have.has(o)
+            ? "Downloaded"
+            : "Not downloaded"
+          : binding.role === "sampler.name"
+            ? samplerGroup(o)
+            : undefined,
+      }));
+      if (have) items.sort((a, b) => Number(!have.has(a.value)) - Number(!have.has(b.value)));
       control = (
         <Select
           value={v}
@@ -232,11 +248,7 @@ function ValueControl({ binding, block }: { binding: Binding; block: ParamBlock 
           size={size}
           label={binding.label}
           className="w-full"
-          options={options.map((o) => ({
-            value: o,
-            label: optionLabel(binding, o),
-            group: binding.role === "sampler.name" ? samplerGroup(o) : undefined,
-          }))}
+          options={items}
         />
       );
     }

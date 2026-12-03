@@ -260,8 +260,11 @@ function onJson(text: string): void {
       // A run left the queue: the job log, stats and prompt history have a new row.
       const before = new Map(s.queue.jobs.map((j) => [j.id, j.state]));
       const live = (state: string | undefined) => state === "queued" || state === "running";
-      if (msg.queue.jobs.some((j) => !live(j.state) && live(before.get(j.id))))
+      // A node may have downloaded the model it ran with.
+      if (msg.queue.jobs.some((j) => !live(j.state) && live(before.get(j.id)))) {
         void queryClient.invalidateQueries({ queryKey: ["history"] });
+        void queryClient.invalidateQueries({ queryKey: ["downloaded-choices"] });
+      }
       useLive.setState({
         queue: msg.queue,
         progress: running && s.progress?.jobId === running.id ? s.progress : null,

@@ -7,6 +7,7 @@ import {
   HealthInstallBody,
 } from "../../shared/workflow/health.ts";
 import {
+  type DownloadedChoices,
   DuplicateWorkflowBody,
   PatchValuesBody,
   UpdateWorkflowBody,
@@ -17,6 +18,8 @@ import type { ServerConfig } from "../config.ts";
 import { HttpError, readBody, readJson } from "../lib/http.ts";
 import { IMMUTABLE, sendFile } from "../lib/send.ts";
 import type { BridgeService } from "../services/bridge.ts";
+import { downloadedChoices } from "../services/comfy/choicefiles.ts";
+import { findLocal, findSlot } from "../services/comfy/slots.ts";
 import type { ComfySupervisor } from "../services/comfy/supervisor.ts";
 import type { LayoutService } from "../services/layouts.ts";
 import type { StageService } from "../services/stages.ts";
@@ -113,6 +116,25 @@ export function workflowRoutes(
       ),
     };
     return c.json(detail);
+  });
+
+  /** Which choices of self-downloading nodes are in ComfyUI's folder; none for an address. */
+  r.get("/:id/downloaded", async (c) => {
+    const manifest = await withLiveChoices(await workflows.get(c.req.param("id")));
+    const { slot, dir } = supervisor.status();
+    const lookup = dir
+      ? await findLocal(config.runtimeDir, dir)
+      : slot
+        ? await findSlot(config.runtimeDir, slot)
+        : null;
+    const result: DownloadedChoices = lookup?.ok
+      ? await downloadedChoices(
+          lookup.layout.comfyDir,
+          await workflows.prompt(manifest.id),
+          manifest.bindings,
+        )
+      : {};
+    return c.json(result);
   });
 
   /** A .blombo bundle of the workflow (download). */

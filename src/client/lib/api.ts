@@ -172,6 +172,7 @@ import type {
 } from "@shared/wildcards";
 import type { HealthInstallBody, WorkflowHealth } from "@shared/workflow/health";
 import type {
+  DownloadedChoices,
   ImportResult,
   PatchValuesBody,
   PresetSummary,
@@ -267,6 +268,8 @@ export const api = {
 
   workflows: () => request<WorkflowSummary[]>("GET", "/workflows"),
   workflow: (id: string) => request<WorkflowDetail>("GET", `/workflows/${id}`),
+  downloadedChoices: (id: string) =>
+    request<DownloadedChoices>("GET", `/workflows/${id}/downloaded`),
   presets: () => request<PresetSummary[]>("GET", "/workflows/presets"),
   installPreset: (id: string) =>
     request<WorkflowManifest>("POST", `/workflows/presets/${id}/install`),

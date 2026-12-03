@@ -13,3 +13,4 @@ alwaysApply: false
 - Reading saved data that may be hand-edited or old: `salvage(schema, value)` (`salvage.ts`) keeps every valid value and fixes or defaults only the bad ones. Don't `safeParse` and fall back to all defaults.
 - Vocabulary (ports, themes, accents, model kinds, views, roles, stages, control styles) is declared once and imported everywhere. Don't re-declare string unions in features.
 - Pure logic here (prompt tokenizer, layout resolution, manifest helpers) gets Vitest tests next to it.
+- **Wildcard syntax** (`prompt/wildcards.ts`, one parser): an old prompt gives the same text for a seed. New syntax applies only where a call opts in: commas as separators, `name: value`, `(*)`, quotes and `3:5` ranges are read only when the called file declares named values (`$level(Level=1)`) or the call passes `*` or `name: value`. Any other call splits at `|` only, as it always did, and its `$word` text stays text.

@@ -25,10 +25,14 @@ import {
 import type { ProfileFolder } from "../../shared/profile.ts";
 import { type RenameChange, renameRefs } from "../../shared/prompt/renames.ts";
 import {
+  declaredParams,
   findWildcards,
+  MAX_WILDCARD_DEPTH,
   type WildcardResolver,
+  wildcardChildren,
   wildcardLines,
   wildcardParams,
+  wildcardPattern,
 } from "../../shared/prompt/wildcards.ts";
 import {
   flattenYamlWildcards,
@@ -159,34 +163,78 @@ export async function yamlWildcards(root: string): Promise<Map<string, string[]>
   return out;
 }
 
-/** Load every wildcard the texts use (and the ones those use) into a resolver. */
+/**
+ * Load every wildcard the texts use (and the ones those use) into a resolver. A name built from
+ * values (`k2/pose/$focus/$level`) loads every name under its folder that it can become, and the
+ * resolver lists those folders, so an error can say which values there are. `values: false`
+ * skips those, for a lookup that only needs a file's own lines.
+ * shortcut: rereads every file each run (a big pack is ~2000 small files); cache by mtime if
+ * runs get slow.
+ */
 export async function loadWildcards(
   folders: readonly string[],
   texts: string[],
   overrides: Record<string, string[]> = {},
+  { values = true }: { values?: boolean } = {},
 ): Promise<WildcardResolver> {
   const found = new Map<string, string[]>(Object.entries(overrides));
   const roots = folders.map((r) => r.trim()).filter(Boolean);
   if (!roots.length) return (name) => found.get(name);
   const yaml: Array<Map<string, string[]> | null> = roots.map(() => null);
+  /** Every name under a folder, in all the roots: .txt files and YAML keys. */
+  const under = new Map<string, string[]>();
+  const namesUnder = async (folder: string): Promise<string[]> => {
+    const had = under.get(folder);
+    if (had) return had;
+    const names = new Set<string>();
+    for (let i = 0; i < roots.length; i++) {
+      const root = roots[i] as string;
+      const dir = path.resolve(root, folder);
+      const inside = path.relative(root, dir);
+      if (inside.startsWith("..") || path.isAbsolute(inside)) continue;
+      await walkFiles(dir, (abs) => {
+        if (wildcardFormat(abs) === "txt")
+          names.add(txtWildcardName(toRel(path.relative(root, abs))));
+      });
+      yaml[i] ??= await yamlWildcards(root);
+      for (const key of yaml[i]?.keys() ?? [])
+        if (!folder || key.startsWith(`${folder}/`)) names.add(key);
+    }
+    const list = [...names];
+    under.set(folder, list);
+    return list;
+  };
   const used = [...texts, ...Object.values(overrides).flat()].flatMap(findWildcards);
   let pending = [...new Set(used)];
-  for (let depth = 0; pending.length && depth < 10; depth++) {
+  for (let depth = 0; pending.length && depth < MAX_WILDCARD_DEPTH; depth++) {
     const next: string[] = [];
+    // A level's .txt files are read 64 at a time: a pack that passes values on reads a thousand.
+    const read = new Map<string, Array<string | null>>();
+    const toRead = [...new Set(pending)].filter((n) => !found.has(n) && !wildcardPattern(n));
+    for (let i = 0; i < toRead.length; i += 64)
+      await Promise.all(
+        toRead.slice(i, i + 64).map(async (name) => {
+          const texts = roots.map((root) => {
+            const file = fileFor(root, name);
+            return file ? fs.readFile(file, "utf8").catch(() => null) : null;
+          });
+          read.set(name, await Promise.all(texts));
+        }),
+      );
     for (const name of pending) {
       if (found.has(name)) continue;
+      const built = wildcardPattern(name);
+      if (built) {
+        if (values)
+          for (const n of await namesUnder(built.folder)) if (built.pattern.test(n)) next.push(n);
+        continue;
+      }
       let lines: string[] | null = null;
       // Each folder in order: its .txt file, then its YAML keys. The first that has it wins.
       for (let i = 0; i < roots.length && lines === null; i++) {
         const root = roots[i] as string;
-        const file = fileFor(root, name);
-        if (file) {
-          try {
-            lines = wildcardLines(await fs.readFile(file, "utf8"));
-          } catch {
-            lines = null;
-          }
-        }
+        const text = read.get(name)?.[i];
+        if (text !== undefined && text !== null) lines = wildcardLines(text);
         if (lines === null) {
           yaml[i] ??= await yamlWildcards(root);
           lines = yaml[i]?.get(name) ?? null;
@@ -199,10 +247,16 @@ export async function loadWildcards(
     }
     pending = next;
   }
-  return (name) => {
+  const resolve: WildcardResolver = (name) => {
     const lines = found.get(name);
     return lines?.length ? lines : undefined;
   };
+  resolve.list = (folder) => {
+    const known = [...under.values()].flat();
+    for (const [n, lines] of found) if (lines.length) known.push(n);
+    return wildcardChildren(known, folder);
+  };
+  return resolve;
 }
 
 /**
@@ -511,16 +565,24 @@ export class WildcardFolders {
    */
   async info(name: string): Promise<WildcardInfo> {
     const found = await this.definition(name);
-    // The lines it picks from, and the ones those use, name its values ($1(character)).
+    // The lines it picks from, and the ones those use, name its values ($1(character)); a file
+    // that names its values ($level(Level=1)) says it all itself, so paths built from values
+    // aren't followed.
     const resolve = await loadWildcards(
       this.folders.map((f) => f.path),
       [`__${found.name}__`],
+      {},
+      { values: false },
     );
-    return { ...found, params: wildcardParams(found.name, resolve) };
+    return {
+      ...found,
+      params: wildcardParams(found.name, resolve),
+      names: declaredParams(resolve(found.name) ?? []).map((p) => p.name),
+    };
   }
 
   /** Where a wildcard is defined, its entry count and the first few. */
-  private async definition(name: string): Promise<Omit<WildcardInfo, "params">> {
+  private async definition(name: string): Promise<Omit<WildcardInfo, "params" | "names">> {
     const rel = name.replace(/\\/g, "/");
     for (const f of this.folders) {
       const root = f.path.trim();

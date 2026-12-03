@@ -16,6 +16,7 @@ import {
   expandPrompt,
   unfilledMessage,
   type WildcardResolver,
+  wildcardErrorsMessage,
 } from "../../../shared/prompt/wildcards.ts";
 import { rng } from "../../../shared/random.ts";
 import { type ApiPrompt, isApiLink, type ObjectInfo } from "../../../shared/workflow/graph.ts";
@@ -153,6 +154,11 @@ export function compile(input: CompileInput): CompileResult {
     }
     if (expanded.unfilled.length) {
       const message = unfilledMessage(expanded.unfilled);
+      if (!input.report) throw new CompileError(message);
+      input.report(message);
+    }
+    if (expanded.errors.length) {
+      const message = wildcardErrorsMessage(expanded.errors);
       if (!input.report) throw new CompileError(message);
       input.report(message);
     }

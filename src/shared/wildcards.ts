@@ -118,8 +118,13 @@ export const WildcardInfo = z.object({
   folder: z.string(),
   count: z.number().int(),
   sample: z.array(z.string()),
-  /** Its values by place, named by `$1(character)` in its lines (null: unnamed); empty: none. */
+  /**
+   * Its values by place, named by `$1(character)` in its lines (null: unnamed); a file that names
+   * its values lists those with defaults ("Subject", "Level=1"). Empty: none.
+   */
   params: z.array(z.string().nullable()).default([]),
+  /** The names of `params` when the file names its values (`$level(Level=1)` → level); else empty. */
+  names: z.array(z.string()).default([]),
 });
 export type WildcardInfo = z.infer<typeof WildcardInfo>;
 /** How many entries Wildcard info lists. */

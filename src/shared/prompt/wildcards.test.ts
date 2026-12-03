@@ -5,9 +5,12 @@ import {
   findWildcards,
   MAX_EXPANDED_CHARS,
   scanWildcards,
+  type WildcardResolver,
   wildcardArgAt,
+  wildcardChildren,
   wildcardLines,
   wildcardParams,
+  wildcardPattern,
 } from "./wildcards.ts";
 
 const files: Record<string, string[]> = {
@@ -207,6 +210,170 @@ describe("wildcardParams", () => {
   it("names values from the lines, and from wildcards a line passes them to", () => {
     expect(wildcardParams("wall", res)).toEqual(["character", "place"]);
     expect(wildcardParams("plain", res)).toEqual([]);
+  });
+});
+
+describe("named values", () => {
+  // t.txt and its folder t/ share a name, as t/a.txt and t/a/ do.
+  const tree: Record<string, string[]> = {
+    t: ["$who(Who) lvl $n(Level=1): __t/$pick(who: $who, n: $n)__ $pick(Pick=a)"],
+    "t/a": ["A sees $who at $n, __t/a/x(*)__"],
+    "t/b": ["B __t/a/x(*, n: 9)__"],
+    "t/a/x": ["x $who $n"],
+    twice: ["$1 and $1"],
+    old: ["$1 costs $price"],
+    cash: ["$cash bill"],
+    rest: ["at the $scene", "the $scen"],
+    w: ["x", "x", "y"],
+    solo: [
+      "__k2/focus/$focus(subject: $subject(Subject), level: $level(Level=1), naked: $naked(Naked=false), style: $style(Style=any), photo: $photo(Photo=auto), focus: $focus(Focus=full))__",
+    ],
+  };
+  const res: WildcardResolver = (name) => tree[name];
+  res.list = (folder) => wildcardChildren(Object.keys(tree), folder);
+  const run = (prompt: string, seed = 1) => expandPrompt(prompt, rng(seed), res);
+  const text = (prompt: string, seed = 1) => {
+    const r = run(prompt, seed);
+    expect(r.errors).toEqual([]);
+    return r.text;
+  };
+
+  it("takes named values in any order", () => {
+    const want = "Ann lvl 3: A sees Ann at 3, x Ann 3 a";
+    expect(text("__t(who: Ann, n: 3, pick: a)__")).toBe(want);
+    expect(text("__t(pick: a, n: 3, who: Ann)__")).toBe(want);
+  });
+
+  it("maps values by place through the declarations, at ',' or '|'", () => {
+    expect(text("__t(Ann, 3, b)__")).toBe("Ann lvl 3: B x Ann 9 b");
+    expect(text("__t(Ann | 3 | b)__")).toBe("Ann lvl 3: B x Ann 9 b");
+  });
+
+  it("mixes values by place and by name, and fills in defaults", () => {
+    expect(text("__t(Ann, pick: b)__")).toBe("Ann lvl 1: B x Ann 9 b");
+    expect(text("__t(Ann)__")).toBe("Ann lvl 1: A sees Ann at 1, x Ann 1 a");
+  });
+
+  it("stops on a required value that's missing, naming it", () => {
+    const r = run("__t(n: 2)__");
+    expect(r.errors).toEqual(["t: missing who"]);
+    expect(r.text).toBe("__t(n: 2)__");
+  });
+
+  it("builds paths from values, a value with '/' reaching a subfolder", () => {
+    expect(text("__t(Ann, pick: a/x)__")).toBe("Ann lvl 1: x Ann 1 a/x");
+  });
+
+  it("passes everything on with (*), and (*, k: v) changes one", () => {
+    // t/a passes who and n on with (*); t/b passes them with n set to 9.
+    expect(text("__t(Ann, 2, a)__")).toBe("Ann lvl 2: A sees Ann at 2, x Ann 2 a");
+    expect(text("__t(Ann, 2, b)__")).toBe("Ann lvl 2: B x Ann 9 b");
+  });
+
+  it("resolves a range once per call, for every file it reaches", () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 40; seed++) {
+      const m = /^Ann lvl (\d): A sees Ann at (\d), x Ann (\d) a$/.exec(
+        text("__t(Ann, 1:5)__", seed),
+      );
+      expect(m?.[1]).toBe(m?.[2]);
+      expect(m?.[2]).toBe(m?.[3]);
+      seen.add(m?.[1] as string);
+    }
+    expect(seen).toEqual(new Set(["1", "2", "3", "4", "5"]));
+  });
+
+  it("takes {a|b} as a value: one option, the same everywhere", () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 30; seed++) seen.add(text("__t(Ann, pick: {a|b})__", seed));
+    expect(seen).toEqual(
+      new Set(["Ann lvl 1: A sees Ann at 1, x Ann 1 a", "Ann lvl 1: B x Ann 9 b"]),
+    );
+  });
+
+  it("lists the options when a value has no file", () => {
+    const r = run("__t(Ann, pick: c)__");
+    expect(r.errors).toEqual(["t: pick 'c' is not one of: a, b"]);
+    expect(run("__t(Ann, pick: a/y)__").errors).toEqual(["t: pick 'a/y' is not one of: a/x"]);
+  });
+
+  it("keeps a comma in quotes or after a backslash", () => {
+    expect(text('__t("Ann, Bo", 2)__')).toBe("Ann, Bo lvl 2: A sees Ann, Bo at 2, x Ann, Bo 2 a");
+    expect(text("__t(Ann\\, Bo, 2)__")).toBe("Ann, Bo lvl 2: A sees Ann, Bo at 2, x Ann, Bo 2 a");
+  });
+
+  it("joins a part without a name to the named value before it", () => {
+    expect(text("__t(who: Ann, red hair, n: 2)__")).toBe(
+      "Ann, red hair lvl 2: A sees Ann, red hair at 2, x Ann, red hair 2 a",
+    );
+  });
+
+  it("keeps a value passed on whole, commas, parentheses and names inside", () => {
+    // t writes it into t/a's values (who: $who): it must not split there.
+    const who = "Ann (b), c: d, e";
+    expect(text(`__t("${who}", 2)__`)).toBe(`${who} lvl 2: A sees ${who} at 2, x ${who} 2 a`);
+  });
+
+  it("calls a $name nobody gave an error, where it's written", () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 20; seed++)
+      seen.add(run("__rest(scene: barn)__", seed).errors.join());
+    expect(seen).toEqual(new Set(["", "rest: unknown $scen"]));
+  });
+
+  it("names the values in the hint, with defaults", () => {
+    expect(wildcardParams("solo", res)).toEqual([
+      "Subject",
+      "Level=1",
+      "Naked=false",
+      "Style=any",
+      "Photo=auto",
+      "Focus=full",
+    ]);
+    expect(wildcardParams("t", res)).toEqual(["Who", "Level=1", "Pick=a"]);
+  });
+
+  it("picks a line that's there twice twice as often", () => {
+    let x = 0;
+    for (let seed = 0; seed < 600; seed++) if (text("__w__", seed) === "x") x++;
+    expect(x / 600).toBeGreaterThan(0.6);
+    expect(x / 600).toBeLessThan(0.73);
+  });
+
+  it("reads calls to files that name nothing as it always did", () => {
+    // One value with a comma, a ratio that looks like a range, a $word in text.
+    expect(text("__twice(1girl, solo)__")).toBe("1girl, solo and 1girl, solo");
+    expect(text("__twice(16:9)__")).toBe("16:9 and 16:9");
+    expect(text("__old(tea)__")).toBe("tea costs $price");
+    expect(text("__cash__")).toBe("$cash bill");
+  });
+
+  it("reads a leading 'word: ' as a named value, for files that use one undeclared", () => {
+    const texts = Array.from({ length: 20 }, (_, seed) => run("__rest(scene: barn)__", seed));
+    expect(texts.find((r) => !r.errors.length)?.text).toBe("at the barn");
+    expect(run("__twice(style: noir)__").unfilled).toEqual(["__twice__ $1"]);
+  });
+});
+
+describe("scanWildcards values", () => {
+  it("reads names, quotes and the joined parts", () => {
+    const [c] = scanWildcards('__w(a, "b, c", k: d, e, z: f\\, g)__');
+    expect(c?.args.map((a) => a.text)).toEqual(['a, "b, c", k: d, e, z: f\\, g']);
+    expect(c?.values.map((v) => [v.key ?? null, v.text])).toEqual([
+      [null, "a"],
+      [null, "b, c"],
+      ["k", "d, e"],
+      ["z", "f\\, g"],
+    ]);
+    expect(c?.seps.length).toBe(3);
+  });
+
+  it("finds paths built from values", () => {
+    expect(wildcardPattern("k2/pose/$focus/$level")).toEqual({
+      folder: "k2/pose",
+      pattern: /^k2\/pose\/.+\/.+$/,
+    });
+    expect(wildcardPattern("k2/pose")).toBeNull();
   });
 });
 

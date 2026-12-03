@@ -458,6 +458,12 @@ const GUIDE: Array<{ syntax: string; example: string; meaning: ReactNode }> = [
       "The same, with values: the line's $1 becomes the first, $2 the second. A line names them as $1(character), and passes them on as __other($1)__.",
   },
   {
+    syntax: "__wildcard(a, name: b)__",
+    example: "__k2/solo(a woman, level: 3:5, style: goth)__",
+    meaning:
+      "Values by name, for a file that declares them as $level(Level=1): any order, after the ones by place. Its lines use them as $level, in paths too (__k2/pose/$focus__), and pass them all on with (*). 3:5 picks one number for the whole call.",
+  },
+  {
     syntax: "{a|b|c}",
     example: "a {red|blue|green} dress",
     meaning: "One of the options, picked per image like a wildcard.",

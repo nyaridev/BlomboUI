@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { wildcardLines } from "../../shared/prompt/wildcards.ts";
+import { expandPrompt, wildcardLines } from "../../shared/prompt/wildcards.ts";
+import { rng } from "../../shared/random.ts";
 import {
   listWildcards,
   loadWildcards,
@@ -255,5 +256,44 @@ describe("renaming YAML wildcards and groups", () => {
     } finally {
       await fs.rm(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a .txt tree whose files pass values on", () => {
+  const pack = path.join(tmp, "pack");
+  const folders = new WildcardFolders([{ id: "pack", name: "Pack", path: pack }], trash);
+
+  beforeAll(async () => {
+    // t.txt beside the folder t/, and t/a.txt beside t/a/.
+    const files: Record<string, string> = {
+      "t.txt": "$who(Who) lvl $n(Level=1): __t/$pick(*)__ $pick(Pick=a)\n",
+      "t/a.txt": "A $who\nA $who\n",
+      "t/b.txt": "B __t/a/x(*, n: 9)__\n",
+      "t/a/x.txt": "x $who $n\n",
+    };
+    for (const [rel, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(pack, rel)), { recursive: true });
+      await fs.writeFile(path.join(pack, rel), text);
+    }
+  });
+
+  it("loads every name a path built from values can become, and lists its folder", async () => {
+    const resolve = await loadWildcards([pack], ["__t(Ann)__"]);
+    expect(resolve("t")).toHaveLength(1);
+    // Read from disk, a line that's there twice stays twice.
+    expect(resolve("t/a")).toEqual(["A $who", "A $who"]);
+    expect(resolve("t/a/x")).toEqual(["x $who $n"]);
+    expect(resolve.list?.("t")).toEqual(["a", "b"]);
+    const run = (prompt: string) => expandPrompt(prompt, rng(1), resolve);
+    expect(run("__t(Ann, pick: b)__").text).toBe("Ann lvl 1: B x Ann 9 b");
+    expect(run("__t(Ann, pick: a/x)__").text).toBe("Ann lvl 1: x Ann 1 a/x");
+    expect(run("__t(Ann, pick: c)__").errors).toEqual(["t: pick 'c' is not one of: a, b"]);
+  });
+
+  it("gives the hint a named file's values, without following paths built from values", async () => {
+    expect(await folders.info("t")).toMatchObject({
+      params: ["Who", "Level=1", "Pick=a"],
+      names: ["who", "n", "pick"],
+    });
   });
 });

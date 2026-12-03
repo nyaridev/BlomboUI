@@ -25,6 +25,7 @@ import {
   expandPrompt,
   unfilledMessage,
   type WildcardResolver,
+  wildcardErrorsMessage,
 } from "../../../shared/prompt/wildcards.ts";
 import { partWindow } from "../../../shared/videoparts.ts";
 import { frameSteps } from "../../../shared/workflow/frame.ts";
@@ -306,6 +307,8 @@ function stageText(raw: string, ctx: StageContext, where: string): { text: strin
       );
     if (expanded.unfilled.length)
       throw new CompileError(unfilledMessage(expanded.unfilled, ` in the ${where} prompt`));
+    if (expanded.errors.length)
+      throw new CompileError(wildcardErrorsMessage(expanded.errors, ` in the ${where} prompt`));
     text = expanded.text;
   }
   const tags = findLoraTags(text);

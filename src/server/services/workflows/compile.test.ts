@@ -47,7 +47,11 @@ describe("compile", () => {
 
   it("fills a wildcard's values, and stops when one is missing", () => {
     const { prompt, manifest, values } = setup("sd15-api");
-    const wall = (name: string) => (name === "wall" ? ["wallpaper of $1(character)"] : undefined);
+    const files: Record<string, string[]> = {
+      wall: ["wallpaper of $1(character)"],
+      solo: ["$subject(Subject) at $level(Level=1)"],
+    };
+    const wall = (name: string) => files[name];
     const run = (text: string) =>
       compile({
         manifest,
@@ -60,6 +64,8 @@ describe("compile", () => {
       });
     expect(run("__wall(Aqua)__").texts["prompt.positive"]).toBe("wallpaper of Aqua");
     expect(() => run("__wall__")).toThrow(/No value for __wall__ \$1 \(character\)/);
+    expect(run("__solo(Ann, level: 3)__").texts["prompt.positive"]).toBe("Ann at 3");
+    expect(() => run("__solo(level: 3)__")).toThrow(/^solo: missing subject\. /);
   });
 
   it("is deterministic per seed", () => {

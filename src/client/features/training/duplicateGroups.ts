@@ -26,7 +26,7 @@ export interface DuplicateGroup {
 
 const AS_COPY: Record<DuplicateKind, string> = {
   "same-file": "Exact copy",
-  "same-picture": "Resized or re-saved",
+  "same-picture": "Resized, re-saved or edited",
   mirrored: "Mirrored",
   crop: "Cut out of it",
 };
@@ -108,8 +108,9 @@ export function groupDuplicates(
 
 /**
  * What Remove all duplicates moves to the trash: the plain copies of each picture kept (exact,
- * resized or mirrored). Cut-outs stay, since a close-up can be worth keeping, and so do pictures
- * linked to the one kept only through another copy, as one wrong pair could link two groups.
+ * resized, edited or mirrored). Cut-outs stay, since a close-up can be worth keeping, and so do
+ * pictures linked to the one kept only through another copy, as one wrong pair could link two
+ * groups.
  */
 export function removableCopies(groups: DuplicateGroup[]): { file: string; keep: string }[] {
   return groups.flatMap((g) =>

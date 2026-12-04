@@ -61,7 +61,7 @@ describe("duplicate groups", () => {
             source: false,
           },
           { file: "flip.png", label: "Mirrored", ...direct("mirrored") },
-          { file: "small.png", label: "Resized or re-saved", ...direct("same-picture") },
+          { file: "small.png", label: "Resized, re-saved or edited", ...direct("same-picture") },
         ],
       },
       { keep: "x.png", others: [{ file: "y.png", label: "Exact copy", ...direct("same-file") }] },

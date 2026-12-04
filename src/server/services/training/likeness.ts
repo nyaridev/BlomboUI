@@ -24,11 +24,12 @@ export const COLOR_SIDE = 256;
  * The quick look's grid, and the share of the judgment's limit it may use: whole copies land under
  * 0.13 of it, pictures framed alike mostly far above (measured on 150 alike portraits: 2 pairs in
  * 11,000 under 0.25). A part's box, found on the gray copies, is first nudged a pixel and a few
- * percent in size (ROUGH_NUDGE) to line it up, and a small part gets a little more room.
+ * percent in size (ROUGH_NUDGE) to line it up, and gets more room: a copy trimmed and resized to
+ * another scale samples fine detail differently on these small copies, landing near 0.5.
  */
 const ROUGH = 16;
 const ROUGH_SHARE = 0.3;
-const ROUGH_SHARE_PART = 0.45;
+const ROUGH_SHARE_PART = 0.6;
 const ROUGH_NUDGE = { size: [1, 0.975, 1.025, 0.95, 1.05] };
 /**
  * The grids the fitting works on, coarse then fine, and the finest the peak is judged on. A
@@ -40,12 +41,17 @@ const COARSE = 12;
 const FINE = 48;
 const PEAK_GRID = 96;
 const PEAK_PIXELS = 3;
-/** How far each round of fitting looks (a share of the box: size and place) and its step. */
+/**
+ * How far each round of fitting looks (a share of the box: size and place), its step, and whether
+ * width and height move apart (every copy rounds its sides, so a box carried between them, or found
+ * in a window of a rounded shape, is a little off in shape too; on the first, coarsest grid that
+ * freedom fits the wrong box).
+ */
 const ROUNDS = [
-  { grid: COARSE, span: 0.06, step: 0.03 },
-  { grid: COARSE, span: 0.015, step: 0.015 },
-  { grid: 24, span: 0.0075, step: 0.0075 },
-  { grid: FINE, span: 0.003, step: 0.003 },
+  { grid: COARSE, span: 0.06, step: 0.03, shape: false },
+  { grid: COARSE, span: 0.015, step: 0.015, shape: true },
+  { grid: 24, span: 0.0075, step: 0.0075, shape: true },
+  { grid: FINE, span: 0.003, step: 0.003, shape: true },
 ] as const;
 /** The mean difference per cell and channel (0–255) copies may have: floor + share of spread. */
 const FLOOR = 2.5;
@@ -234,24 +240,29 @@ export function roughlySame(
   return ranked.slice(0, 3).some((r) => meanDiff(mine, cells(b, r.box, n)) <= limit);
 }
 
-/** The box around `box`, `span` of its size each way in steps of `step`, that fits `a` best. */
-function fitBox(a: Float32Array, n: number, b: Picture, box: Box, span: number, step: number) {
+/**
+ * The box around `box`, `span` of its size each way in steps of `step`, that fits `a` best; with
+ * `shape`, its width and height move apart.
+ */
+function fitBox(a: Float32Array, n: number, b: Picture, box: Box, round: (typeof ROUNDS)[number]) {
   let best = { diff: Number.POSITIVE_INFINITY, box };
-  const steps = Math.round(span / step);
-  for (let si = -steps; si <= steps; si++) {
-    const w = box.w * (1 + si * step);
-    const h = box.h * (1 + si * step);
-    for (let yi = -steps; yi <= steps; yi++)
-      for (let xi = -steps; xi <= steps; xi++) {
-        const x = box.x + (box.w - w) / 2 + xi * step * box.w;
-        const y = box.y + (box.h - h) / 2 + yi * step * box.h;
-        // A box past B's edges (beyond a pixel) shows what isn't there.
-        if (x < -1 || y < -1 || x + w > b.w + 1 || y + h > b.h + 1) continue;
-        const candidate = { x, y, w, h };
-        const diff = meanDiff(a, cells(b, candidate, n));
-        if (diff < best.diff) best = { diff, box: candidate };
-      }
-  }
+  const { step } = round;
+  const steps = Math.round(round.span / step);
+  for (let hi = -steps; hi <= steps; hi++)
+    for (let wi = round.shape ? -steps : hi; wi <= (round.shape ? steps : hi); wi++) {
+      const w = box.w * (1 + wi * step);
+      const h = box.h * (1 + hi * step);
+      for (let yi = -steps; yi <= steps; yi++)
+        for (let xi = -steps; xi <= steps; xi++) {
+          const x = box.x + (box.w - w) / 2 + xi * step * box.w;
+          const y = box.y + (box.h - h) / 2 + yi * step * box.h;
+          // A box past B's edges (beyond a pixel) shows what isn't there.
+          if (x < -1 || y < -1 || x + w > b.w + 1 || y + h > b.h + 1) continue;
+          const candidate = { x, y, w, h };
+          const diff = meanDiff(a, cells(b, candidate, n));
+          if (diff < best.diff) best = { diff, box: candidate };
+        }
+    }
   return best;
 }
 
@@ -266,14 +277,7 @@ export function measure(a: Picture, b: Picture, box: Box, mirrored: boolean) {
   const limit = FLOOR + SHARE * std;
   let best = { diff: Number.POSITIVE_INFINITY, box };
   for (const round of ROUNDS) {
-    best = fitBox(
-      wholeCells(a, round.grid, mirrored),
-      round.grid,
-      b,
-      best.box,
-      round.span,
-      round.step,
-    );
+    best = fitBox(wholeCells(a, round.grid, mirrored), round.grid, b, best.box, round);
     // A little room: the next round still moves the box.
     if (best.diff > 1.2 * limit) return null;
   }

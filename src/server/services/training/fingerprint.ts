@@ -336,13 +336,14 @@ export function windowsFor(b: Fingerprint, bucket: number): Windows {
   };
 }
 
-/** 0, step, 2·step… up to `room`, always ending on `room` itself. */
+/**
+ * From 0 to `room`, evenly, at most `step` apart: a window is nudged half a step each way
+ * (settle), so a wider gap could hide a match.
+ */
 function positions(room: number, step: number): number[] {
   if (room <= 0.5) return [0];
-  const out: number[] = [];
-  for (let p = 0; p < room - step / 2; p += step) out.push(p);
-  out.push(room);
-  return out;
+  const n = Math.ceil(room / step);
+  return Array.from({ length: n + 1 }, (_, i) => (i * room) / n);
 }
 
 /**

@@ -269,6 +269,17 @@ describe("the dataset library", () => {
       .extract({ left: 0, top: 0, width: 310, height: 240 })
       .jpeg({ quality: 80 })
       .toFile(path.join(ref.dir, "wide-trimmed.jpg"));
+    // Trimmed top and bottom (another shape) and resized; trimmed evenly all round (the same shape).
+    await photo(3)
+      .extract({ left: 0, top: 12, width: 320, height: 216 })
+      .resize(400)
+      .jpeg({ quality: 70 })
+      .toFile(path.join(ref.dir, "wide-band.jpg"));
+    await photo(3)
+      .extract({ left: 6, top: 5, width: 308, height: 230 })
+      .resize(500)
+      .jpeg({ quality: 85 })
+      .toFile(path.join(ref.dir, "wide-inset.jpg"));
 
     const progress: string[] = [];
     const off = datasets.on("duplicates", (name, state) => {
@@ -276,7 +287,7 @@ describe("the dataset library", () => {
     });
     const found = (await datasets.checkDuplicates(ref)) as DatasetDuplicates;
     off();
-    expect(found.files).toHaveLength(8);
+    expect(found.files).toHaveLength(10);
     expect(progress[0]).toBe("reading");
     expect(progress.at(-1)).toBe("done");
     expect(datasets.duplicateState(ref)).toMatchObject({ running: false, result: found });
@@ -294,11 +305,13 @@ describe("the dataset library", () => {
     expect(has("crop", "wide-part.png", "wide.png")).toBe(true);
     // A trimmed copy is a copy (Remove all takes it), not a cut-out.
     expect(has("same-picture", "wide.png", "wide-trimmed.jpg")).toBe(true);
+    expect(has("same-picture", "wide.png", "wide-band.jpg")).toBe(true);
+    expect(has("same-picture", "wide.png", "wide-inset.jpg")).toBe(true);
     expect(found.duplicates.some((d) => d.a === "other.png" || d.b === "other.png")).toBe(false);
 
     await datasets.trashImage(ref, "copy.png");
     const again = (await datasets.checkDuplicates(ref)) as DatasetDuplicates;
-    expect(again.files).toHaveLength(7);
+    expect(again.files).toHaveLength(9);
     expect(again.duplicates.some((d) => d.a === "copy.png" || d.b === "copy.png")).toBe(false);
   });
 

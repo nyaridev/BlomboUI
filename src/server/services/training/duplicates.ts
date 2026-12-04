@@ -90,10 +90,13 @@ export interface CheckProgress {
 }
 const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** Every other pixel's 2 × 2 average (an odd last row or column is left out). */
+/**
+ * Every other pixel's 2 × 2 average; an odd last row or column is averaged with itself, so the
+ * copy still covers the whole picture (boxes are carried onto it by its size).
+ */
 function half(w: number, h: number, rgb: ArrayLike<number>, channels: number): Picture {
-  const hw = Math.max(1, Math.floor(w / 2));
-  const hh = Math.max(1, Math.floor(h / 2));
+  const hw = Math.ceil(w / 2);
+  const hh = Math.ceil(h / 2);
   const out = new Uint8Array(hw * hh * 3);
   for (let y = 0; y < hh; y++)
     for (let x = 0; x < hw; x++)
@@ -278,15 +281,16 @@ export class DuplicateCheck {
       }
     const wholeLooks = wholeTries.length > 0;
     /**
-     * A part worth a look: not nearly all of the other when the whole pictures were looked at
-     * already (that look lines up a trimmed copy itself). Nudging such a part for every pair of
-     * pictures framed alike would cost more than all the rest.
+     * A part worth a look: not nearly all of the other when the whole pictures already passed
+     * their quick look (the judgment lines that copy up itself). A copy trimmed evenly all round
+     * keeps its shape, so the whole look didn't nudge it: the part's box has to. Every part gets
+     * a part's room: its box comes from a window of a rounded shape, carried between copies.
      */
     const part = (m: CropMatch | null, part: Picture, of: Picture, ofFp: Fingerprint) => {
       if (!m) return false;
       const nearWhole = (m.box.w * m.box.h) / (ofFp.w * ofFp.h) >= WHOLE_SHARE;
-      if (whole && nearWhole) return false;
-      return roughlySame(part, of, moveBox(m.box, ofFp, of), m.mirrored, true, !nearWhole);
+      if (wholeLooks && nearWhole) return false;
+      return roughlySame(part, of, moveBox(m.box, ofFp, of), m.mirrored, true, true);
     };
     const tries = [
       part(aInB, sa, sb, b.fp) ? { m: aInB as CropMatch, swap: false } : null,

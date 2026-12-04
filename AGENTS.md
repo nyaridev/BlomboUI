@@ -97,6 +97,7 @@ src/
 │   │   │                 duplicates (a dataset's duplicate check, on request: points kept per file,
 │   │   │                 only new pictures looked up, pairs judged once and remembered) ·
 │   │   │                 duplicateworker (its worker threads: points, lookups) ·
+│   │   │                 pngworker (Auto rename's PNG writer, a forked process with a thread pool of its own) ·
 │   │   │                 keypoints (pure: corners, descriptors, their index, lining up, agreement) ·
 │   │   │                 config (pure: job + preset + tier + LoRA type → OneTrainer config over its
 │   │   │                 defaults; a part's dataset settings → its concept, conceptEntry) ·

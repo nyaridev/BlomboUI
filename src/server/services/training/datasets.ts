@@ -19,8 +19,11 @@
  * in memory until the server restarts. It stops when asked, when the dataset is deleted, or when
  * another profile opens.
  */
+import { fork } from "node:child_process";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { salvage } from "../../../shared/salvage.ts";
 import {
@@ -203,11 +206,63 @@ const NO_CHECK: DuplicateCheckState = {
 };
 /** How often a running check's progress goes out. */
 const PROGRESS_MS = 150;
+/** Auto rename's converter, forked with a thread pool of its own (pngworker.ts says why). */
+const PNG_WORKER = new URL("./pngworker.ts", import.meta.url);
 /**
- * Images Auto rename writes as PNG at a time. One less than Node's four worker threads, which file
- * reads share: at four, every other file read waited 50–150 ms; at three, under 1 ms.
+ * Images it writes as PNG at a time: measured on 3 MP photos, 35 ms an image at three (the most the
+ * server's own four threads allow), 7.5 at sixteen, 5.6 at thirty. Capped for memory: each holds
+ * its image decoded.
  */
-const CONVERT_AT_ONCE = 3;
+const CONVERT_AT_ONCE = Math.max(1, Math.min(16, os.availableParallelism() - 1));
+/** Auto rename's file moves at a time. */
+const MOVE_AT_ONCE = 16;
+
+/** One image Auto rename moves: its name, its new name, the name it passes through. */
+interface Move {
+  file: string;
+  to: string;
+  temp: string;
+  convert: boolean;
+  caption: string | undefined;
+}
+
+/** Run `work` on every item, at most `limit` at a time. */
+async function eachAtOnce<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) await work(items[next++] as T);
+    }),
+  );
+}
+
+/**
+ * Write each `[from, to]` upright as a PNG, in the converter process. Resolves the first job (in
+ * order) that couldn't be converted, or -1, once the converter has closed every file.
+ */
+function writePngs(jobs: [string, string][]): Promise<number> {
+  if (!jobs.length) return Promise.resolve(-1);
+  return new Promise((resolve, reject) => {
+    let failed: number | null | undefined;
+    const child = fork(fileURLToPath(PNG_WORKER), [], {
+      execArgv: [],
+      env: { ...process.env, UV_THREADPOOL_SIZE: String(CONVERT_AT_ONCE + 2) },
+      stdio: ["ignore", "ignore", "inherit", "ipc"],
+    });
+    child.once("message", (answer) => {
+      failed = (answer as { failed: number | null }).failed;
+    });
+    child.once("error", reject);
+    child.once("exit", () => {
+      if (failed === undefined)
+        reject(
+          new HttpError(500, "Converting the images stopped halfway. Rename again.", "convert"),
+        );
+      else resolve(failed ?? -1);
+    });
+    child.send({ jobs, parallel: CONVERT_AT_ONCE });
+  });
+}
 
 interface Check {
   state: DuplicateCheckState;
@@ -577,7 +632,7 @@ export class TrainingDatasets extends Emitter<Events> {
    * Images pass through `renaming-…` names (two images may swap names), which are images too: one
    * that stops halfway leaves a dataset that works, and running it again finishes.
    *
-   * shortcut: one request, no progress or stop (measured: 10 s for 200 three-megapixel JPEGs); make
+   * shortcut: one request, no progress or stop (measured: 1.5 s for 200 three-megapixel JPEGs); make
    * it a background task on the live bus, like the duplicate check, if that gets too long.
    */
   async renumber(ref: DatasetRef): Promise<RenumberedDataset> {
@@ -600,13 +655,15 @@ export class TrainingDatasets extends Emitter<Events> {
     const images = files
       .filter((f) => DATASET_IMAGE.test(f))
       .sort(byName)
-      .map((file, i) => ({
-        file,
-        to: `${i + 1}.png`,
-        temp: `${run}-${i + 1}`,
-        convert: path.extname(file).toLowerCase() !== ".png",
-        caption: byLower.get(`${stemOf(file)}.txt`.toLowerCase()),
-      }));
+      .map(
+        (file, i): Move => ({
+          file,
+          to: `${i + 1}.png`,
+          temp: `${run}-${i + 1}`,
+          convert: path.extname(file).toLowerCase() !== ".png",
+          caption: byLower.get(`${stemOf(file)}.txt`.toLowerCase()),
+        }),
+      );
     const moves = images.filter((m) => m.file !== m.to);
     if (!moves.length) return { renamed: 0, converted: 0 };
     const converts = moves.filter((m) => m.convert);
@@ -626,57 +683,50 @@ export class TrainingDatasets extends Emitter<Events> {
       this.emit("duplicates", ref.name, NO_CHECK);
 
       // The slow part that can fail comes first, while every file still has its name.
-      for (let i = 0; i < converts.length; i += CONVERT_AT_ONCE) {
-        const batch = converts.slice(i, i + CONVERT_AT_ONCE);
-        const written = await Promise.allSettled(
-          batch.map((m) => sharp(at(m.file), { failOn: "none" }).rotate().png().toFile(part(m))),
+      const failed = converts[await writePngs(converts.map((m) => [at(m.file), part(m)]))];
+      if (failed)
+        throw new HttpError(
+          422,
+          `${failed.file} can't be read as an image. Remove it, then rename again.`,
+          "bad_image",
         );
-        const failed = batch[written.findIndex((w) => w.status === "rejected")];
-        if (failed)
-          throw new HttpError(
-            422,
-            `${failed.file} can't be read as an image. Remove it, then rename again.`,
-            "bad_image",
-          );
-      }
 
-      // Where each caption is now: two images of one stem (a.png, a.webp) share one, so the
-      // second takes a copy, and an image that keeps its name keeps its caption.
-      const captions = new Map(
-        images.flatMap((m) =>
-          m.file === m.to && m.caption ? [[m.caption, at(m.caption)] as const] : [],
-        ),
+      // A caption two images share (a.png, a.webp) goes with the first and is copied for the
+      // other; one an image that keeps its name has stays where it is. Copies first, while each
+      // caption is still in its place.
+      const kept = new Set(
+        images.flatMap((m) => (m.file === m.to && m.caption ? [m.caption] : [])),
       );
+      const owners = new Map<string, Move>();
+      for (const m of moves)
+        if (m.caption && !kept.has(m.caption) && !owners.has(m.caption)) owners.set(m.caption, m);
+      await eachAtOnce(moves, MOVE_AT_ONCE, async (m) => {
+        if (m.caption && owners.get(m.caption) !== m)
+          await fs.copyFile(at(m.caption), at(`${m.temp}.txt`), fs.constants.COPYFILE_EXCL);
+      });
       /** The converted originals' sizes: a crop is kept for the file it was made on. */
       const was = new Map<string, number>();
-      for (const m of moves) {
-        if (m.caption) {
-          const went = captions.get(m.caption);
-          const temp = at(`${m.temp}.txt`);
-          if (went) await fs.copyFile(went, temp, fs.constants.COPYFILE_EXCL);
-          else await movePath(at(m.caption), temp);
-          if (!went) captions.set(m.caption, temp);
-        }
+      await eachAtOnce(moves, MOVE_AT_ONCE, async (m) => {
+        if (m.caption && owners.get(m.caption) === m)
+          await movePath(at(m.caption), at(`${m.temp}.txt`));
         if (m.convert) {
           await movePath(part(m), at(`${m.temp}.png`));
           was.set(m.file, (await fs.stat(at(m.file))).size);
           // Only once its PNG is in the folder.
           await fs.rm(at(m.file), { maxRetries: 5, retryDelay: 50 });
         } else await movePath(at(m.file), at(`${m.temp}.png`));
-      }
+      });
 
       // A caption without an image under a name an image now takes isn't that image's.
       const taken = new Set(moves.map((m) => `${stemOf(m.to)}.txt`));
-      for (const f of await fs.readdir(ref.dir)) {
-        if (!taken.has(f.toLowerCase())) continue;
-        await fs.mkdir(trash, { recursive: true });
-        await movePath(at(f), path.join(trash, f));
-      }
+      const orphans = (await fs.readdir(ref.dir)).filter((f) => taken.has(f.toLowerCase()));
+      if (orphans.length) await fs.mkdir(trash, { recursive: true });
+      await eachAtOnce(orphans, MOVE_AT_ONCE, (f) => movePath(at(f), path.join(trash, f)));
 
-      for (const m of moves) {
+      await eachAtOnce(moves, MOVE_AT_ONCE, async (m) => {
         await movePath(at(`${m.temp}.png`), at(m.to));
         if (m.caption) await movePath(at(`${m.temp}.txt`), at(`${stemOf(m.to)}.txt`));
-      }
+      });
 
       await inCropQueue(ref.dir, async () => {
         const { crops } = await readCrops(ref.dir);

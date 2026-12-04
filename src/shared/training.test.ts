@@ -3,6 +3,7 @@ import {
   checkLoraName,
   DatasetName,
   DatasetSettings,
+  datasetCounts,
   epochImageCount,
   JobSettings,
   prepDatasetName,
@@ -54,6 +55,14 @@ describe("a saved LoRA's file name", () => {
       "steve_v1-e2-s250.safetensors",
     );
     expect(savedLoraFile("mine.safetensors", file, vars)).toBe("mine.safetensors");
+  });
+});
+
+describe("datasetCounts", () => {
+  it("shows repeats, or samples when balanced by samples", () => {
+    expect(datasetCounts({ images: 4, repeats: 25, samples: null })).toBe("4 images · 25 repeats");
+    expect(datasetCounts({ images: 1, repeats: 10, samples: 200 })).toBe("1 image · 200 samples");
+    expect(datasetCounts({ images: 0, repeats: 10, samples: 200 })).toBe("No images yet");
   });
 });
 

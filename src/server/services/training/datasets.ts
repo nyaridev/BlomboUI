@@ -317,12 +317,14 @@ export class TrainingDatasets extends Emitter<Events> {
         seen.add(key);
         const dir = path.join(root, e.name);
         const { images, captioned } = await countImages(dir);
+        const settings = await readDatasetSettings(dir);
         out.push({
           name: e.name,
           images: images.length,
           captioned,
           cover: images[0] ? this.urls(e.name, images[0]).thumb : null,
-          repeats: (await readDatasetSettings(dir)).repeats,
+          repeats: settings.repeats,
+          samples: settings.balance === "samples" ? settings.samples : null,
         });
       }
     }

@@ -5,6 +5,7 @@
 import { Icon } from "@client/icons/Icon";
 import { useTrainingDatasets } from "@client/lib/queries";
 import { Dialog, EmptyState, TextField } from "@client/ui";
+import { datasetCounts } from "@shared/training";
 import { useState } from "react";
 
 export function CopySettingsDialog({
@@ -68,9 +69,7 @@ export function CopySettingsDialog({
                     )}
                     <span className="truncate px-0.5 font-mono text-xs text-fg">{d.name}</span>
                     <span className="-mt-1 px-0.5 text-2xs text-fg-3 tabular">
-                      {d.images
-                        ? `${d.images} image${d.images === 1 ? "" : "s"} · ${d.repeats} repeats`
-                        : "No images yet"}
+                      {datasetCounts(d)}
                     </span>
                   </button>
                 </li>

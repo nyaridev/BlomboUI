@@ -38,7 +38,7 @@ import {
   removeGroup,
   visibleRows,
 } from "@shared/datasetgroups";
-import { DatasetName, type TrainingDataset } from "@shared/training";
+import { DatasetName, datasetCounts, type TrainingDataset } from "@shared/training";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DeleteDatasetDialog,
@@ -341,11 +341,7 @@ export function DatasetList({
                 )}
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate font-mono text-sm text-fg">{d.name}</span>
-                  <span className="text-2xs text-fg-3 tabular">
-                    {d.images
-                      ? `${d.images} image${d.images === 1 ? "" : "s"} · ${d.repeats} repeats`
-                      : "No images yet"}
-                  </span>
+                  <span className="text-2xs text-fg-3 tabular">{datasetCounts(d)}</span>
                 </span>
               </button>
             </li>

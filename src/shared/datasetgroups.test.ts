@@ -19,6 +19,7 @@ const ds = (name: string): TrainingDataset => ({
   captioned: 0,
   cover: null,
   repeats: 10,
+  samples: null,
 });
 const anime = { id: "aaaaaaaaaaaa", name: "Anime" };
 const styles = { id: "bbbbbbbbbbbb", name: "Styles" };

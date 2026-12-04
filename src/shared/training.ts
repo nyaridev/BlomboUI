@@ -1295,8 +1295,17 @@ export const TrainingDataset = z.object({
   cover: z.string().nullable(),
   /** Its settings' repeats: what a job part takes by default. */
   repeats: z.number().int(),
+  /** Its images per epoch when it's balanced by samples, else null. */
+  samples: z.number().int().nullable(),
 });
 export type TrainingDataset = z.infer<typeof TrainingDataset>;
+
+/** A dataset card's second line: its images and how it counts per epoch. */
+export function datasetCounts(d: Pick<TrainingDataset, "images" | "repeats" | "samples">): string {
+  if (!d.images) return "No images yet";
+  const per = d.samples === null ? `${d.repeats} repeats` : `${d.samples.toLocaleString()} samples`;
+  return `${d.images} image${d.images === 1 ? "" : "s"} · ${per}`;
+}
 
 /**
  * A crop of a dataset image, in pixels of the picture as training sees it (EXIF rotation applied).

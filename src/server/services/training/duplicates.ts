@@ -63,7 +63,8 @@ const MIN_MATCHES = 12;
  * the matches inside the overlap that fit the line-up, at least SAME_SHOT. A cut-out agrees nearly
  * everywhere; an edited copy (a new hairdo, redrawn) agrees in half to two thirds of it, but most
  * of its matches fit; another shot of the same scene agrees in under half and few of its matches
- * fit (measured: copies 0.95 and more, other shots 0.78 at most).
+ * fit (measured on real photos: pairs found 0.95 and more, other shots 0.78 at most; an edited
+ * pair with one side shrunk to 331 px scored 0.83 and was missed).
  */
 const MIN_AGREE = 0.4;
 const SAME_SHOT = 0.85;
@@ -113,20 +114,25 @@ async function readGray(file: string): Promise<Gray | null> {
   }
 }
 
-/** What `worker` answers to `job`. */
+/** What `worker` answers to `job`; an error if it fails or has stopped. */
 function ask<T>(worker: Worker, job: Job): Promise<T> {
   return new Promise((resolve, reject) => {
-    const fail = (e: Error) => {
-      worker.off("message", done);
-      reject(e);
+    const off = () => {
+      worker.off("message", done).off("error", fail).off("exit", gone);
     };
     const done = (answer: T) => {
-      worker.off("error", fail);
+      off();
       resolve(answer);
     };
-    worker.once("message", done);
-    worker.once("error", fail);
-    worker.postMessage(job);
+    const fail = (e: Error) => {
+      off();
+      reject(e);
+    };
+    const gone = () =>
+      fail(new Error("The duplicate check stopped halfway. Try Find duplicates again."));
+    worker.on("message", done).on("error", fail).on("exit", gone);
+    if (worker.threadId === -1) gone();
+    else worker.postMessage(job);
   });
 }
 
@@ -227,9 +233,10 @@ export class DuplicateCheck {
     const fresh = present.filter((f) => !f.known);
     // Pictures up to the last one not looked up before are looked up (a pair, from its first).
     const work = present.findLastIndex((f) => !f.known?.matched) + 1;
-    const workers = Array.from(
-      { length: Math.min(WORKERS, Math.ceil(work / PER_WORKER)) },
-      () => new Worker(WORKER),
+    // A worker that fails while no job is waiting fails the next job (an error with no listener
+    // would take the server down).
+    const workers = Array.from({ length: Math.min(WORKERS, Math.ceil(work / PER_WORKER)) }, () =>
+      new Worker(WORKER).on("error", () => {}),
     );
     /** `work` on each item, spread over the workers, until stopped. */
     const spread = async <T>(items: T[], work: (worker: Worker, item: T) => Promise<void>) => {

@@ -367,8 +367,8 @@ export class TrainingDatasets extends Emitter<Events> {
   }
 
   /**
-   * Look for duplicates in a dataset (the same file, the same picture resized or mirrored, or a
-   * part of another), or join the check that's running. Null when it was stopped.
+   * Look for duplicates in a dataset (the same file, the same picture resized, edited or
+   * mirrored, or a part of another), or join the check that's running. Null when it was stopped.
    */
   checkDuplicates(ref: DatasetRef): Promise<DatasetDuplicates | null> {
     const known = this.checks.get(ref.dir);

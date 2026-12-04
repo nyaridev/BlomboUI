@@ -16,6 +16,7 @@ import {
   JobModelBody,
   JobSettings,
   JobTriggerBody,
+  KeepDuplicatesBody,
   type PartsQueued,
   RenameDatasetBody,
   type RenumberedDataset,
@@ -465,6 +466,13 @@ export function trainingRoutes(deps: {
     const ref = await dataset(c);
     void datasets.checkDuplicates(ref);
     return c.json(datasets.duplicateState(ref));
+  });
+
+  /** Keep a duplicate group's pictures together, or stop (its Undo). */
+  r.post("/datasets/:name/duplicates/kept", async (c) => {
+    const ref = await dataset(c);
+    const { files, keep } = await readJson(c, KeepDuplicatesBody);
+    return c.json(await datasets.keepDuplicates(ref, files, keep));
   });
 
   r.delete("/datasets/:name/duplicates", async (c) => {

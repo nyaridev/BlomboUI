@@ -95,7 +95,7 @@ src/
 │   │   │                 settingspresets (training presets: job settings saved by name in the
 │   │   │                 profile's training-presets.json, exported and imported one at a time) ·
 │   │   │                 duplicates (a dataset's duplicate check, on request: points kept per file,
-│   │   │                 only new pictures looked up, pairs judged once and remembered) ·
+│   │   │                 only new pictures looked up, pairs judged once and remembered; groups kept together in the dataset's blombo-duplicates.json) ·
 │   │   │                 duplicateworker (its worker threads: points, lookups) ·
 │   │   │                 pngworker (Auto rename's PNG writer, a forked process with a thread pool of its own) ·
 │   │   │                 keypoints (pure: corners, descriptors, their index, lining up, agreement) ·

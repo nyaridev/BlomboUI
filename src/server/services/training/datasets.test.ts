@@ -4,6 +4,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  DATASET_KEPT_FILE,
   DATASET_SETTINGS_FILE,
   type DatasetDuplicates,
   DatasetSettings,
@@ -360,6 +361,35 @@ describe("the dataset library", () => {
     await datasets.stopDuplicates(ref);
     expect(await run).toBeNull();
     expect(datasets.duplicateState(ref)).toMatchObject({ running: false, result: before });
+  });
+
+  it("keeps a group's pictures together in later checks, undoes it, and renames them along", async () => {
+    const ref = await datasets.create("kept");
+    await photo(1).png().toFile(path.join(ref.dir, "base.png"));
+    await fs.copyFile(path.join(ref.dir, "base.png"), path.join(ref.dir, "copy.png"));
+    await photo(2).png().toFile(path.join(ref.dir, "other.png"));
+    await photo(2).resize(200).jpeg({ quality: 80 }).toFile(path.join(ref.dir, "small.jpg"));
+    await datasets.checkDuplicates(ref);
+    const pairs = () =>
+      (datasets.duplicateState(ref).result?.duplicates ?? []).map((d) => [d.a, d.b].sort());
+    expect(pairs()).toContainEqual(["base.png", "copy.png"]);
+
+    const kept = await datasets.keepDuplicates(ref, ["copy.png", "base.png"], true);
+    expect(kept.result?.duplicates.map((d) => [d.a, d.b].sort())).toEqual([
+      ["other.png", "small.jpg"],
+    ]);
+    await datasets.checkDuplicates(ref);
+    expect(pairs()).toEqual([["other.png", "small.jpg"]]);
+
+    await datasets.keepDuplicates(ref, ["base.png", "copy.png"], false);
+    expect(pairs()).toContainEqual(["base.png", "copy.png"]);
+
+    await datasets.keepDuplicates(ref, ["base.png", "copy.png"], true);
+    await datasets.renumber(ref);
+    const saved = JSON.parse(await fs.readFile(path.join(ref.dir, DATASET_KEPT_FILE), "utf8"));
+    expect(saved.kept).toEqual([["1.png", "2.png"]]);
+    await datasets.checkDuplicates(ref);
+    expect(pairs()).toEqual([["3.png", "4.png"]]);
   });
 
   it("copies a dataset into a job part, keeping what's there", async () => {

@@ -29,6 +29,7 @@ import { salvage } from "../../../shared/salvage.ts";
 import {
   DATASET_CROPS_FILE,
   DATASET_IMAGE,
+  DATASET_KEPT_FILE,
   DATASET_SETTINGS_FILE,
   DATASET_THUMB,
   DatasetCrops,
@@ -39,12 +40,14 @@ import {
   DatasetSettings,
   type DuplicateCheckState,
   type ImageCrop,
+  KeptDuplicates,
   type RemovedDatasetImage,
   RemovedImageId,
   type RenumberedDataset,
   SavedCrop,
   smallForTraining,
   type TrainingDataset,
+  withoutKept,
 } from "../../../shared/training.ts";
 import { Emitter } from "../../lib/emitter.ts";
 import {
@@ -134,16 +137,16 @@ async function readCrops(dir: string): Promise<DatasetCrops> {
 }
 
 /**
- * Changes to a dataset's crops file, one at a time per folder: each reads, changes and writes the
- * whole file, and auto-saved crops (with undo) come quickly.
+ * Changes to a dataset's own files (crops, kept duplicates), one at a time per folder: each reads,
+ * changes and writes a whole file, and auto-saved crops (with undo) come quickly.
  */
-const cropQueues = new Map<string, Promise<unknown>>();
-function inCropQueue<T>(dir: string, change: () => Promise<T>): Promise<T> {
-  const run = (cropQueues.get(dir) ?? Promise.resolve()).catch(() => undefined).then(change);
-  cropQueues.set(dir, run);
+const datasetQueues = new Map<string, Promise<unknown>>();
+function inDatasetQueue<T>(dir: string, change: () => Promise<T>): Promise<T> {
+  const run = (datasetQueues.get(dir) ?? Promise.resolve()).catch(() => undefined).then(change);
+  datasetQueues.set(dir, run);
   void run
     .finally(() => {
-      if (cropQueues.get(dir) === run) cropQueues.delete(dir);
+      if (datasetQueues.get(dir) === run) datasetQueues.delete(dir);
     })
     .catch(() => undefined);
   return run;
@@ -151,6 +154,23 @@ function inCropQueue<T>(dir: string, change: () => Promise<T>): Promise<T> {
 
 const writeCrops = (dir: string, crops: DatasetCrops["crops"]) =>
   writeJsonAtomic(path.join(dir, DATASET_CROPS_FILE), { version: 1, crops });
+
+/**
+ * A dataset's kept duplicates; none when its file is missing or can't be read.
+ * shortcut: kept by name only, so a removed image's name taken by a new one stays kept with the
+ * old one's group; remember each file's size, as crops do, if that ever shows.
+ */
+async function readKept(dir: string): Promise<string[][]> {
+  const text = await fs.readFile(path.join(dir, DATASET_KEPT_FILE), "utf8").catch(() => null);
+  try {
+    return salvage(KeptDuplicates, text === null ? {} : JSON.parse(text)).data.kept;
+  } catch {
+    return [];
+  }
+}
+
+const writeKept = (dir: string, kept: string[][]) =>
+  writeJsonAtomic(path.join(dir, DATASET_KEPT_FILE), { version: 1, kept });
 
 /** A saved crop, when it was made on this very file (same size and bytes) and still fits it. */
 function cropFor(
@@ -265,7 +285,10 @@ function writePngs(jobs: [string, string][]): Promise<number> {
 }
 
 interface Check {
+  /** `found` without the pairs kept together (`withoutKept`). */
   state: DuplicateCheckState;
+  /** The last answer, as the check found it. */
+  found: DatasetDuplicates | null;
   run: Promise<DatasetDuplicates | null> | null;
   stop: boolean;
 }
@@ -403,7 +426,7 @@ export class TrainingDatasets extends Emitter<Events> {
     const { width, height } = await trainingSize(abs);
     if (crop && (!width || !height || crop.x + crop.w > width || crop.y + crop.h > height))
       throw new HttpError(400, "That crop doesn't fit the picture. Draw it again.", "bad_crop");
-    await inCropQueue(ref.dir, async () => {
+    await inDatasetQueue(ref.dir, async () => {
       const { crops } = await readCrops(ref.dir);
       const { [file]: _old, ...rest } = crops;
       if (crop && width && height) rest[file] = { ...crop, width, height, bytes: stat.size };
@@ -432,6 +455,7 @@ export class TrainingDatasets extends Emitter<Events> {
     if (known?.run) return known.run;
     const check: Check = {
       state: { ...NO_CHECK, running: true, result: known?.state.result ?? null },
+      found: known?.found ?? null,
       run: null,
       stop: false,
     };
@@ -459,8 +483,14 @@ export class TrainingDatasets extends Emitter<Events> {
       });
     })()
       .then(
-        (result) => {
-          check.state = { ...check.state, running: false, result: result ?? check.state.result };
+        async (result) => {
+          if (result) check.found = result;
+          const kept = check.found ? await readKept(ref.dir) : [];
+          check.state = {
+            ...check.state,
+            running: false,
+            result: check.found && withoutKept(check.found, kept),
+          };
           return result;
         },
         (e: Error) => {
@@ -473,6 +503,31 @@ export class TrainingDatasets extends Emitter<Events> {
         send(true);
       });
     return check.run;
+  }
+
+  /**
+   * Keep a duplicate group's pictures together (a group's Keep all), or stop (its Undo): pairs
+   * among `files` leave the check's answer, now and in later checks.
+   */
+  async keepDuplicates(
+    ref: DatasetRef,
+    files: string[],
+    keep: boolean,
+  ): Promise<DuplicateCheckState> {
+    const set = new Set(files.map(imageName));
+    const same = (s: string[]) => s.length === set.size && s.every((f) => set.has(f));
+    const kept = await inDatasetQueue(ref.dir, async () => {
+      const others = (await readKept(ref.dir)).filter((s) => !same(s));
+      const next = keep ? [...others, [...set].sort(byName)] : others;
+      await writeKept(ref.dir, next);
+      return next;
+    });
+    const check = this.checks.get(ref.dir);
+    if (check?.found) {
+      check.state = { ...check.state, result: withoutKept(check.found, kept) };
+      this.emit("duplicates", ref.name, check.state);
+    }
+    return this.duplicateState(ref);
   }
 
   /** Stop a dataset's duplicate check, once it has stopped (within a moment); the last answer stays. */
@@ -554,7 +609,7 @@ export class TrainingDatasets extends Emitter<Events> {
     const caption = path.join(ref.dir, `${stemOf(name)}.txt`);
     if (await exists(caption)) await movePath(caption, path.join(dir, `${stemOf(name)}.txt`));
     // Its crop goes along, and comes back with it.
-    await inCropQueue(ref.dir, async () => {
+    await inDatasetQueue(ref.dir, async () => {
       const { crops } = await readCrops(ref.dir);
       const { [name]: crop, ...rest } = crops;
       if (!crop) return;
@@ -599,7 +654,7 @@ export class TrainingDatasets extends Emitter<Events> {
       .then((t) => SavedCrop.parse(JSON.parse(t)))
       .catch(() => null);
     if (crop)
-      await inCropQueue(ref.dir, async () => {
+      await inDatasetQueue(ref.dir, async () => {
         const { crops } = await readCrops(ref.dir);
         await writeCrops(ref.dir, { ...crops, [name]: crop });
       });
@@ -730,7 +785,7 @@ export class TrainingDatasets extends Emitter<Events> {
         if (m.caption) await movePath(at(`${m.temp}.txt`), at(`${stemOf(m.to)}.txt`));
       });
 
-      await inCropQueue(ref.dir, async () => {
+      await inDatasetQueue(ref.dir, async () => {
         const { crops } = await readCrops(ref.dir);
         const from = new Map(moves.map((m) => [m.file, m]));
         const targets = new Set(moves.map((m) => m.to));
@@ -747,6 +802,18 @@ export class TrainingDatasets extends Emitter<Events> {
             next[m.to] = { ...saved, bytes: (await fs.stat(at(m.to))).size };
         }
         await writeCrops(ref.dir, next);
+      });
+      // Kept duplicates follow their images, as crops do.
+      await inDatasetQueue(ref.dir, async () => {
+        const kept = await readKept(ref.dir);
+        if (!kept.length) return;
+        const from = new Map(moves.map((m) => [m.file, m.to]));
+        const targets = new Set(from.values());
+        const named = (f: string) => from.get(f) ?? (targets.has(f) ? [] : f);
+        await writeKept(
+          ref.dir,
+          kept.map((s) => s.flatMap(named)).filter((s) => s.length > 1),
+        );
       });
       return { renamed: moves.length, converted: converts.length };
     } finally {

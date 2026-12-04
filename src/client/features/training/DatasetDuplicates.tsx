@@ -5,7 +5,8 @@
  * and as the Duplicates view: each group (duplicateGroups.ts) as the picture to keep (green) and
  * every copy or cut-out of it (red), large enough to judge, with Keep, Compare and Remove. Remove
  * all duplicates and a group's Remove copies move all but the kept pictures to Removed
- * (removableCopies) after asking.
+ * (removableCopies) after asking; a group's Keep all (the check mark) keeps its pictures together,
+ * so the group leaves this check and later ones (Undo on the toast).
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -66,6 +67,11 @@ export function useDuplicateCheck(name: string) {
       }));
       void api.checkDatasetDuplicates(name).catch(fail);
     },
+    /** Keep pictures together (a group's Keep all), or stop (its Undo). */
+    keep: (files: string[], keep: boolean) =>
+      api.keepDatasetDuplicates(name, { files, keep }).then((s) => {
+        queryClient.setQueryData(key, s);
+      }),
     stop: () =>
       void api
         .stopDatasetDuplicates(name)
@@ -190,6 +196,7 @@ export function DuplicatesView({
   onKeep,
   onRemove,
   onRemoveCopies,
+  onKeepAll,
 }: {
   groups: DuplicateGroup[];
   images: DatasetImage[];
@@ -197,6 +204,7 @@ export function DuplicatesView({
   onKeep: (file: string) => void;
   onRemove: (image: DatasetImage) => void;
   onRemoveCopies: (group: DuplicateGroup) => void;
+  onKeepAll: (group: DuplicateGroup) => void;
 }) {
   const [comparing, setComparing] = useState<[DatasetImage, DatasetImage] | null>(null);
   const byFile = new Map(images.map((i) => [i.file, i]));
@@ -215,9 +223,20 @@ export function DuplicatesView({
                 <span className="font-mono">{g.keep}</span>
                 <span className="text-fg-3"> and {plural(g.others.length, "duplicate")}</span>
               </span>
-              <Button size="sm" variant="ghost" icon="trash" onClick={() => onRemoveCopies(g)}>
-                Remove copies ({g.others.length})
-              </Button>
+              <IconButton
+                icon="check"
+                size="sm"
+                variant="secondary"
+                label={`Keep all ${g.others.length + 1} pictures`}
+                onClick={() => onKeepAll(g)}
+              />
+              <IconButton
+                icon="trash"
+                size="sm"
+                variant="danger"
+                label={`Remove copies (${g.others.length})`}
+                onClick={() => onRemoveCopies(g)}
+              />
             </div>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 max-lg:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] max-lg:gap-2">
               <Tile

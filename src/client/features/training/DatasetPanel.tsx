@@ -217,6 +217,21 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     }
   };
 
+  /** Keep a group's pictures together: it leaves the duplicates, and Undo brings it back. */
+  const keepAll = async (g: DuplicateGroup) => {
+    const files = [g.keep, ...g.others.map((o) => o.file)];
+    try {
+      await duplicates.keep(files, true);
+      toast(`Kept ${g.keep} and ${plural(g.others.length, "duplicate")}.`, "success", {
+        label: "Undo",
+        run: () =>
+          void duplicates.keep(files, false).catch((e: Error) => toast(e.message, "error")),
+      });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   /** Remove the image the full-screen viewer shows, then show the next one (or close at none). */
   const [removingOne, setRemovingOne] = useState(false);
   const removeViewed = async (index: number) => {
@@ -570,6 +585,7 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
             onKeep={(file) => setPreferred((p) => [file, ...p.filter((f) => f !== file)])}
             onRemove={(image) => void remove(image)}
             onRemoveCopies={(g) => askRemove([g])}
+            onKeepAll={(g) => void keepAll(g)}
           />
         ) : all.length ? (
           !shown.length ? (

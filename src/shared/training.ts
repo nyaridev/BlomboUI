@@ -1467,6 +1467,34 @@ export const DuplicateCheckState = z.object({
 });
 export type DuplicateCheckState = z.infer<typeof DuplicateCheckState>;
 
+/**
+ * Pictures a dataset keeps together though the duplicate check pairs them (a group's Keep all), by
+ * image name, in `DATASET_KEPT_FILE` in its folder: a pair one set holds both of is left out of
+ * the check's answer, now and in later checks.
+ */
+export const KeptDuplicates = z.object({
+  version: z.literal(1).default(1),
+  kept: z.array(z.array(z.string()).min(2)).default([]),
+});
+export type KeptDuplicates = z.infer<typeof KeptDuplicates>;
+export const DATASET_KEPT_FILE = "blombo-duplicates.json";
+
+/** Keep a duplicate group's pictures together, or (`keep: false`, Undo) stop. */
+export const KeepDuplicatesBody = z.object({
+  files: z.array(z.string().min(1).max(255)).min(2).max(10_000),
+  keep: z.boolean(),
+});
+export type KeepDuplicatesBody = z.infer<typeof KeepDuplicatesBody>;
+
+/** The check's answer without the pairs a set of kept pictures holds. */
+export function withoutKept(found: DatasetDuplicates, kept: string[][]): DatasetDuplicates {
+  const sets = kept.map((k) => new Set(k));
+  return {
+    ...found,
+    duplicates: found.duplicates.filter((d) => !sets.some((s) => s.has(d.a) && s.has(d.b))),
+  };
+}
+
 export const CreateDatasetBody = z.object({ name: DatasetName });
 export type CreateDatasetBody = z.infer<typeof CreateDatasetBody>;
 

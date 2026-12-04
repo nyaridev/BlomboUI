@@ -145,6 +145,7 @@ import type {
   ImageCrop,
   JobModelBody,
   JobSettings,
+  KeepDuplicatesBody,
   PartsQueued,
   RemovedDatasetImage,
   RenumberedDataset,
@@ -765,6 +766,13 @@ export const api = {
     request<DuplicateCheckState>(
       "DELETE",
       `/training/datasets/${encodeURIComponent(name)}/duplicates`,
+    ),
+  /** Keep a duplicate group's pictures together, or stop (its Undo). */
+  keepDatasetDuplicates: (name: string, body: KeepDuplicatesBody) =>
+    request<DuplicateCheckState>(
+      "POST",
+      `/training/datasets/${encodeURIComponent(name)}/duplicates/kept`,
+      body,
     ),
   /** Auto rename: its images become 1.png, 2.png… (JPEG and WebP converted to PNG). */
   renumberDataset: (name: string) =>

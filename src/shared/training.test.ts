@@ -9,6 +9,7 @@ import {
   prepDatasetName,
   savedLoraFile,
   smallForTraining,
+  withoutKept,
 } from "./training.ts";
 
 describe("prepDatasetName", () => {
@@ -106,5 +107,24 @@ describe("minimum size", () => {
     ).toBe(true);
     expect(smallForTraining({ width: 100, height: 100 }, null)).toBe(false);
     expect(smallForTraining({ width: null, height: null }, 512)).toBe(false);
+  });
+});
+
+describe("withoutKept", () => {
+  it("leaves out only pairs that one kept set holds both of", () => {
+    const pair = (a: string, b: string) => ({ kind: "same-picture" as const, a, b, score: 1 });
+    const found = {
+      files: ["a.png", "b.png", "c.png", "d.png"],
+      duplicates: [pair("a.png", "b.png"), pair("b.png", "c.png"), pair("c.png", "d.png")],
+      seconds: 1,
+    };
+    const shown = withoutKept(found, [
+      ["a.png", "b.png"],
+      ["c.png", "x.png"],
+    ]);
+    expect(shown.duplicates.map((d) => [d.a, d.b])).toEqual([
+      ["b.png", "c.png"],
+      ["c.png", "d.png"],
+    ]);
   });
 });

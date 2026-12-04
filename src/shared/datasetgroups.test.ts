@@ -9,6 +9,7 @@ import {
   moveDataset,
   newGroupId,
   removeGroup,
+  sortGroup,
   visibleRows,
 } from "./datasetgroups.ts";
 import type { TrainingDataset } from "./training.ts";
@@ -122,6 +123,25 @@ describe("dataset groups", () => {
       version: 1,
       ungrouped: ["a", "b", "c"],
       groups: [],
+    });
+  });
+
+  it("sorts one group's datasets by name, numbers first", () => {
+    const file: DatasetGroupsFile = {
+      version: 1,
+      ungrouped: ["z", "a"],
+      groups: [
+        { id: "aaaaaaaaaaaa", name: "One", datasets: ["beta", "10 shots", "Alpha", "2 shots"] },
+        { id: "bbbbbbbbbbbb", name: "Two", datasets: ["y", "x"] },
+      ],
+    };
+    expect(sortGroup(file, "aaaaaaaaaaaa")).toEqual({
+      version: 1,
+      ungrouped: ["z", "a"],
+      groups: [
+        { id: "aaaaaaaaaaaa", name: "One", datasets: ["2 shots", "10 shots", "Alpha", "beta"] },
+        { id: "bbbbbbbbbbbb", name: "Two", datasets: ["y", "x"] },
+      ],
     });
   });
 

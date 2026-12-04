@@ -108,6 +108,18 @@ export function removeGroup(file: DatasetGroupsFile, groupId: string): DatasetGr
   };
 }
 
+/** A group's datasets by name, as a file browser sorts them: numbers first, `2` before `10`. */
+export function sortGroup(file: DatasetGroupsFile, groupId: string): DatasetGroupsFile {
+  const byName = (a: string, b: string) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+  return {
+    ...file,
+    groups: file.groups.map((g) =>
+      g.id === groupId ? { ...g, datasets: [...g.datasets].sort(byName) } : g,
+    ),
+  };
+}
+
 export type DatasetRow =
   | { kind: "group"; group: DatasetGroup }
   /** `dataset` is null for a stored name with no folder right now: kept, not shown. */

@@ -6,7 +6,7 @@
  * one run of group headers and datasets, so a dataset belongs to the header above it. Alt+arrows
  * do the same from the keyboard, and the right-click menu's Move to works on touch and while
  * searching (dragging is off then). A dataset's menu renames it (its folder; jobs still to copy it
- * in follow, started ones keep their copy). A group's menu renames, reorders or deletes it;
+ * in follow, started ones keep their copy). A group's menu renames, reorders, sorts or deletes it;
  * deleting a group only moves its datasets out of it.
  */
 import { Icon } from "@client/icons/Icon";
@@ -36,6 +36,7 @@ import {
   NO_GROUPS,
   newGroupId,
   removeGroup,
+  sortGroup,
   visibleRows,
 } from "@shared/datasetgroups";
 import { DatasetName, datasetCounts, type TrainingDataset } from "@shared/training";
@@ -214,6 +215,13 @@ export function DatasetList({
         icon: "arrow-down",
         disabled: at === groups.length - 1,
         onSelect: () => shift(1),
+      },
+      {
+        id: "sort",
+        label: "Sort by name",
+        icon: "sort-asc",
+        disabled: g.datasets.length < 2,
+        onSelect: () => save(sortGroup(file(), g.id)),
       },
       { type: "separator", id: "sep" },
       {

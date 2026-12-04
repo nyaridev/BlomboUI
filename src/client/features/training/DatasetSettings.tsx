@@ -17,6 +17,7 @@ import { cn } from "@client/lib/cn";
 import { qk, queryClient } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import {
+  Button,
   Chip,
   IconButton,
   NumberField,
@@ -36,6 +37,7 @@ import {
   type TAG_DROPOUT_MODES,
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
+import { CopySettingsDialog } from "./CopySettingsDialog";
 
 type BalanceMode = (typeof BALANCE_MODES)[number];
 
@@ -146,7 +148,45 @@ export function DatasetSettingsPanel({
         });
     }, 400);
   };
-  return <DatasetSettingsForm settings={settings} images={images} onChange={set} />;
+  const [copying, setCopying] = useState(false);
+  /** Every setting of `other`'s, with Undo on the toast. */
+  const copyFrom = async (other: string) => {
+    const before =
+      queryClient.getQueryData<DatasetDetail>(qk.trainingDataset(profileId, name))?.settings ??
+      settings;
+    try {
+      const source = await queryClient.fetchQuery({
+        queryKey: qk.trainingDataset(profileId, other),
+        queryFn: () => api.trainingDataset(other),
+      });
+      set(source.settings);
+      setCopying(false);
+      toast(`Copied the settings of ${other}.`, "success", {
+        label: "Undo",
+        run: () => set(before),
+      });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <DatasetSettingsForm settings={settings} images={images} onChange={set} />
+      <Section title="Copy settings" icon="copy">
+        <Row label="From another dataset" tip="Replace every setting here with another dataset's.">
+          <Button size="sm" variant="secondary" onClick={() => setCopying(true)}>
+            Pick…
+          </Button>
+        </Row>
+      </Section>
+      <CopySettingsDialog
+        open={copying}
+        current={name}
+        onClose={() => setCopying(false)}
+        onPick={(other) => void copyFrom(other)}
+      />
+    </div>
+  );
 }
 
 /** The settings as a form; `onChange` gets each change as a patch. */

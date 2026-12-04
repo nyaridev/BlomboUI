@@ -101,6 +101,8 @@ export class TrainingParts {
                   m.kind === part.kind && m.file.toLowerCase() === modelsName(part).toLowerCase(),
               ) ?? null)
             : null;
+        // The file list first: a download that lands while it's asked for is then seen whole.
+        const planned = await this.plan(part, key).catch((error) => error as Error);
         const downloaded =
           part.to === "models" && !found && (await this.present(modelsPath(part)))
             ? ({ root: TRAINER_ROOT, id: modelsId(part) } satisfies LocalFilePick)
@@ -113,19 +115,15 @@ export class TrainingParts {
           dest: part.to === "models" ? (found?.id ?? modelsPath(part)) : hubRepoFolder(part.repo),
           found: found ? ({ root: found.root, id: found.id } satisfies LocalFilePick) : downloaded,
         };
-        let planned: Planned;
-        try {
-          planned = await this.plan(part, key);
-        } catch (error) {
+        if (planned instanceof Error)
           return {
             ...base,
             size: null,
             have: found?.size ?? 0,
             files: 1,
             missing: found || downloaded ? 0 : 1,
-            error: (error as Error).message,
+            error: planned.message,
           };
-        }
         if (found) {
           const size = planned.files.reduce((n, f) => n + f.size, 0);
           return { ...base, size, have: size, files: 1, missing: 0, error: null };

@@ -159,11 +159,15 @@ export function DuplicateStatus({
               Show them
             </Button>
           )}
-          {removable ? (
-            <Button size="sm" variant="ghost" icon="trash" onClick={onRemoveAll}>
-              Remove all duplicates ({removable})
-            </Button>
-          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="trash"
+            disabled={!removable}
+            onClick={onRemoveAll}
+          >
+            Remove all duplicates ({removable})
+          </Button>
         </div>
       }
     />

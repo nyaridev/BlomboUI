@@ -1537,6 +1537,12 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
                 ADetailer · Face: pick a detector.
               </Notice>
               <Notice
+                tone="info"
+                icon="check-circle"
+                title="No duplicates in 24 images"
+                onClose={() => {}}
+              />
+              <Notice
                 tone="warning"
                 actions={
                   <>

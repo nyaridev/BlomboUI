@@ -28,7 +28,7 @@ import {
   type DuplicateCheckState,
   type DuplicatePhase,
 } from "@shared/training";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DuplicateGroup } from "./duplicateGroups";
 import { RemoveImagesDialog } from "./RemoveImagesDialog";
 
@@ -74,6 +74,9 @@ export function useDuplicateCheck(name: string) {
   };
 }
 
+/** How long a check runs before its progress shows; a quicker one keeps the last answer up. */
+const PROGRESS_AFTER_MS = 400;
+
 /** Under the panel's header: the check's progress, or what it found. */
 export function DuplicateStatus({
   check,
@@ -93,8 +96,18 @@ export function DuplicateStatus({
   onShow: () => void;
   onRemoveAll: () => void;
 }) {
+  const running = check?.running ?? false;
+  const [slow, setSlow] = useState(false);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!running) return;
+    setClosed(false);
+    const timer = setTimeout(() => setSlow(true), PROGRESS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [running]);
   if (!check) return null;
-  if (check.running) {
+  if (running && slow) {
     const now = DUPLICATE_PHASES.indexOf(check.phase);
     return (
       <Panel className="flex flex-col gap-2.5 p-3">
@@ -127,7 +140,7 @@ export function DuplicateStatus({
       </Panel>
     );
   }
-  if (check.error)
+  if (check.error && !running)
     return (
       <Notice tone="danger" title="The duplicate check stopped with an error">
         {check.error}
@@ -136,6 +149,7 @@ export function DuplicateStatus({
   const result = check.result;
   if (!result) return null;
   if (!groups.length) {
+    if (closed) return null;
     const checked = new Set(result.files);
     const count = images.filter((i) => checked.has(i.file)).length;
     return (
@@ -143,6 +157,7 @@ export function DuplicateStatus({
         tone="info"
         icon="check-circle"
         title={`No duplicates in ${plural(count, "image")}`}
+        onClose={() => setClosed(true)}
       />
     );
   }

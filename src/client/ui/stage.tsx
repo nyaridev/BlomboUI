@@ -27,6 +27,7 @@ export function Notice({
   children,
   actions,
   icon,
+  onClose,
   className,
 }: {
   tone?: keyof typeof NOTICE_TONE;
@@ -34,6 +35,8 @@ export function Notice({
   children?: ReactNode;
   actions?: ReactNode;
   icon?: IconName;
+  /** Shows an x that closes it. */
+  onClose?: () => void;
   className?: string;
 }) {
   const t = NOTICE_TONE[tone];
@@ -50,6 +53,15 @@ export function Notice({
         </div>
         {actions ? <div className="flex flex-wrap gap-1.5">{actions}</div> : null}
       </div>
+      {onClose ? (
+        <IconButton
+          icon="x"
+          size="xs"
+          label="Close"
+          onClick={onClose}
+          className="-my-0.5 shrink-0"
+        />
+      ) : null}
     </div>
   );
 }

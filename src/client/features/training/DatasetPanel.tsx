@@ -64,6 +64,11 @@ import { type DatasetView, useTrainingUi } from "./state";
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** The settings column's scroll: each dataset's view is new (keyed by name), the column stays put. */
+let settingsScroll = 0;
+const restoreSettingsScroll = (el: HTMLElement | null) => {
+  if (el) el.scrollTop = settingsScroll;
+};
 
 export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () => void }) {
   const detail = useTrainingDataset(name);
@@ -615,7 +620,13 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
         )}
       </div>
 
-      <aside className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0">
+      <aside
+        ref={restoreSettingsScroll}
+        onScroll={(e) => {
+          settingsScroll = e.currentTarget.scrollTop;
+        }}
+        className="scroll-quiet w-72 shrink-0 overflow-y-auto border-l border-line pl-6 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-lg:pt-5 max-lg:pl-0"
+      >
         <DatasetSettingsPanel name={name} settings={detail.data.settings} images={all.length} />
       </aside>
 

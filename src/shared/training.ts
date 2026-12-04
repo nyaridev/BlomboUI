@@ -1414,8 +1414,9 @@ export type RemovedDatasetImage = z.infer<typeof RemovedDatasetImage>;
 /* ── duplicates (services/training/duplicates.ts) ─────────────────────────── */
 
 /**
- * same-file: the same bytes · same-picture: resized, re-saved or a little edited · mirrored: the
- * same picture flipped · crop: `a` is a part of `b` (any size, mirrored or not).
+ * same-file: the same bytes · same-picture: resized, re-saved, regraded or edited in places ·
+ * mirrored: the same picture flipped · crop: `a` is a part of `b`, mirrored or not (found at half
+ * its width and height or more; smaller parts are often missed).
  */
 export const DUPLICATE_KINDS = ["same-file", "same-picture", "mirrored", "crop"] as const;
 export type DuplicateKind = (typeof DUPLICATE_KINDS)[number];
@@ -1424,7 +1425,7 @@ export const DatasetDuplicate = z.object({
   kind: z.enum(DUPLICATE_KINDS),
   a: z.string(),
   b: z.string(),
-  /** How alike their colors are once lined up, 0–1 (1 for the same file). */
+  /** The share of their detail that agrees once lined up, 0–1 (1 for the same file). */
   score: z.number(),
 });
 export type DatasetDuplicate = z.infer<typeof DatasetDuplicate>;

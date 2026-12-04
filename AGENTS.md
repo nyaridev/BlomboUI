@@ -94,11 +94,10 @@ src/
 │   │   │                 groups (the dataset list's groups and order, dataset-groups.json) ·
 │   │   │                 settingspresets (training presets: job settings saved by name in the
 │   │   │                 profile's training-presets.json, exported and imported one at a time) ·
-│   │   │                 duplicates (a dataset's duplicate check, on request: fingerprints and small
-│   │   │                 color copies kept per file, pairs remembered, compared in slices) ·
-│   │   │                 fingerprint (pure: pHash, mirror hash, crop windows: candidates by shape) ·
-│   │   │                 likeness (pure: candidates judged on their colors, lined up) ·
-│   │   │                 hashindex (pure: 64-bit hashes filed by quarters, close ones found fast) ·
+│   │   │                 duplicates (a dataset's duplicate check, on request: points kept per file,
+│   │   │                 only new pictures looked up, pairs judged once and remembered) ·
+│   │   │                 duplicateworker (its worker threads: points, lookups) ·
+│   │   │                 keypoints (pure: corners, descriptors, their index, lining up, agreement) ·
 │   │   │                 config (pure: job + preset + tier + LoRA type → OneTrainer config over its
 │   │   │                 defaults; a part's dataset settings → its concept, conceptEntry) ·
 │   │   │                 hub (the Hugging Face key: whoami, the repo access check before a start, a

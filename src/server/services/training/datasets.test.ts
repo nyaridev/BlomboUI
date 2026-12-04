@@ -11,6 +11,7 @@ import {
 } from "../../../shared/training.ts";
 import type { ProfileService } from "../profiles.ts";
 import { freeImageName, LIBRARY, TrainingDatasets } from "./datasets.ts";
+import { DuplicateCheck } from "./duplicates.ts";
 import { GROUPS_FILE } from "./groups.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-datasets-"));
@@ -44,54 +45,45 @@ function seeded(seed: number) {
   };
 }
 
+/** Value noise: seeded values `cell` pixels apart, blended smoothly in between. */
+function noise(rand: () => number, w: number, h: number, cell: number) {
+  const gw = Math.ceil(w / cell) + 2;
+  const grid = Float32Array.from({ length: gw * (Math.ceil(h / cell) + 2) }, () => rand() - 0.5);
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number) => {
+    const [x0, y0] = [Math.floor(x / cell), Math.floor(y / cell)];
+    const [u, v] = [ease(x / cell - x0), ease(y / cell - y0)];
+    const at = (i: number, j: number) => grid[(y0 + j) * gw + x0 + i] as number;
+    return (
+      at(0, 0) * (1 - u) * (1 - v) +
+      at(1, 0) * u * (1 - v) +
+      at(0, 1) * (1 - u) * v +
+      at(1, 1) * u * v
+    );
+  };
+}
+
 /**
- * A drawn head-and-shoulders shot, 300 × 400: dark hair around a face, eyes, lips and a white
- * collar, with seeded detail (freckles, strands) on top. Two seeds are two different shots
- * framed the same way.
+ * A seeded "photo", w × h: patches of color over fine detail, so any part of it looks like itself
+ * only. `bend` moves its content by up to that many pixels, unevenly: another shot of the same
+ * scene, where things moved and the camera didn't.
  */
-function portrait(o: {
-  seed: number;
-  light: number;
-  tint: number[];
-  shift?: number;
-  /** Lit from the front (no side light): left and right alike but for the detail. */
-  even?: boolean;
-  /** No freckles, and two cheeks of other colors but the same gray: alike left and right in gray. */
-  cheeks?: boolean;
-}) {
-  const w = 300;
-  const h = 400;
-  const rand = seeded(o.seed);
-  const dots = Array.from({ length: o.cheeks ? 0 : 160 }, () => ({
-    x: rand() * w,
-    y: rand() * h,
-    r: 1.5 + rand() * 6,
-    v: (rand() - 0.5) * 120,
-  }));
+function photo(seed: number, w = 320, h = 240, bend = 0) {
+  const rand = seeded(seed);
+  const colors = [0, 1, 2].map(() => noise(rand, w + 40, h + 40, 40));
+  const fine = noise(rand, w + 40, h + 40, 7);
   const px = Buffer.alloc(w * h * 3);
-  const cx = 150 + (o.shift ?? 0);
-  const inside = (x: number, y: number, ex: number, ey: number, rx: number, ry: number) =>
-    ((x - ex) / rx) ** 2 + ((y - ey) / ry) ** 2 <= 1;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      let c = [40, 32, 36];
-      if (y > 330) c = [235, 235, 230];
-      else if (inside(x, y, cx, 190, 105, 150)) c = [30, 22, 20];
-      if (inside(x, y, cx, 215, 68, 95)) c = [225, 180, 150];
-      if (inside(x, y, cx - 26, 195, 12, 7) || inside(x, y, cx + 26, 195, 12, 7)) c = [20, 15, 15];
-      if (inside(x, y, cx, 265, 22, 8)) c = [160, 40, 45];
-      if (o.cheeks && inside(x, y, cx - 38, 235, 14, 12)) c = [200, 140, 120];
-      if (o.cheeks && inside(x, y, cx + 38, 235, 14, 12)) c = [100, 150, 220];
-      let d = 0;
-      for (const p of dots) d += p.v * Math.exp(-((x - p.x) ** 2 + (y - p.y) ** 2) / p.r ** 2);
-      // Light from one side.
-      const side = o.even ? 1 : 0.75 + 0.5 * (x / w);
+      const sx = x + 20 + bend * Math.sin(y / 23 + seed);
+      const sy = y + 20 + bend * Math.sin(x / 29 + 2 * seed);
+      const detail = 120 * fine(sx, sy);
       for (let k = 0; k < 3; k++) {
-        const v = ((c[k] as number) + d) * o.light * (o.tint[k] as number) * side;
+        const v = 128 + 260 * (colors[k] as (x: number, y: number) => number)(sx, sy) + detail;
         px[(y * w + x) * 3 + k] = Math.max(0, Math.min(255, v));
       }
     }
-  return sharp(px, { raw: { width: w, height: h, channels: 3 } }).png();
+  return sharp(px, { raw: { width: w, height: h, channels: 3 } });
 }
 const upload = (data: Buffer) => (part: string) => fs.writeFile(part, data);
 
@@ -228,28 +220,8 @@ describe("the dataset library", () => {
     expect((await datasets.detail(ref)).settings).toEqual(DatasetSettings.parse({}));
   });
 
-  it("finds copies, mirror images and cut-outs, and forgets files that are gone", async () => {
+  it("finds copies, mirror images and cut-outs, forgets files that are gone, and finds a new copy", async () => {
     const ref = await datasets.create("dupes");
-    // A seeded "photo": waves and blobs, so any part of it looks like itself only.
-    const photo = (seed: number, w = 320, h = 240) => {
-      const rand = seeded(seed);
-      const blobs = Array.from({ length: 24 }, () => ({
-        x: rand() * w,
-        y: rand() * h,
-        r: 5 + rand() * 30,
-        c: [rand(), rand(), rand()].map((v) => (v - 0.5) * 300),
-      }));
-      const px = Buffer.alloc(w * h * 3);
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++)
-          for (let k = 0; k < 3; k++) {
-            let v = 128 + 40 * Math.sin(x * 0.05 * (k + 1) + y * 0.03);
-            for (const b of blobs)
-              v += (b.c[k] as number) * Math.exp(-((x - b.x) ** 2 + (y - b.y) ** 2) / b.r ** 2);
-            px[(y * w + x) * 3 + k] = Math.max(0, Math.min(255, v));
-          }
-      return sharp(px, { raw: { width: w, height: h, channels: 3 } });
-    };
     await photo(1).png().toFile(path.join(ref.dir, "base.png"));
     await fs.copyFile(path.join(ref.dir, "base.png"), path.join(ref.dir, "copy.png"));
     await photo(1).flop().jpeg({ quality: 60 }).toFile(path.join(ref.dir, "flipped.jpg"));
@@ -313,67 +285,75 @@ describe("the dataset library", () => {
     const again = (await datasets.checkDuplicates(ref)) as DatasetDuplicates;
     expect(again.files).toHaveLength(9);
     expect(again.duplicates.some((d) => d.a === "copy.png" || d.b === "copy.png")).toBe(false);
+
+    // A copy added since: only it is read and looked up, and the answer is the same as checking
+    // the folder from scratch.
+    await photo(2).resize(200).jpeg({ quality: 80 }).toFile(path.join(ref.dir, "a-small.jpg"));
+    const added = (await datasets.checkDuplicates(ref)) as DatasetDuplicates;
+    expect(added.duplicates).toContainEqual(
+      expect.objectContaining({ a: "a-small.jpg", b: "other.png" }),
+    );
+    const fresh = await new DuplicateCheck().check(ref.dir, added.files);
+    expect(fresh?.duplicates).toEqual(added.duplicates);
   });
 
-  it("tells apart pictures that are only framed alike", async () => {
+  it("tells another shot of the scene from an edited or regraded copy", async () => {
     const ref = await datasets.create("alike");
-    // Two shots of one character: the same framing, but other details, light and colors.
-    await portrait({ seed: 1, light: 0.35, tint: [0.8, 0.9, 1.1] }).toFile(
-      path.join(ref.dir, "dark.png"),
-    );
-    await portrait({ seed: 2, light: 1, tint: [1.1, 0.95, 0.85] }).toFile(
-      path.join(ref.dir, "bright.png"),
-    );
-    // The same light, other details, a little to the side.
-    await portrait({ seed: 3, light: 0.35, tint: [0.8, 0.9, 1.1], shift: 6 }).toFile(
-      path.join(ref.dir, "dark-2.png"),
-    );
-    const found = await datasets.checkDuplicates(ref);
-    expect(found?.files).toHaveLength(3);
-    expect(found?.duplicates).toEqual([]);
-  });
-
-  it("finds a half-size copy and a symmetric shot's mirror, not a near-identical other shot", async () => {
-    const ref = await datasets.create("portraits");
     const at = (file: string) => path.join(ref.dir, file);
-    const bright = { seed: 10, light: 1, tint: [1.1, 0.95, 0.85] };
-    await portrait(bright).toFile(at("bright.png"));
-    // Half the size, re-saved: blurrier than the original at every freckle.
-    await sharp(await portrait(bright).toBuffer())
-      .resize(150)
-      .jpeg({ quality: 70 })
-      .toFile(at("bright-small.jpg"));
-    // Lit from the front, so it and its mirror image are alike in shape either way round.
-    const front = { seed: 11, light: 0.8, tint: [1, 1, 1], even: true };
-    await portrait(front).toFile(at("front.png"));
-    await sharp(await portrait(front).toBuffer())
-      .flop()
+    await photo(7).png().toFile(at("base.png"));
+    // The same scene, its things moved by a few pixels here and there: another shot.
+    await photo(7, 320, 240, 6).png().toFile(at("moved.png"));
+    // Darker and grayer: brightness and color don't count.
+    await photo(7)
+      .modulate({ brightness: 0.5, saturation: 0.6 })
+      .jpeg({ quality: 75 })
+      .toFile(at("dark.jpg"));
+    // A third of it painted over with something else (a new hairdo, say).
+    const patch = await photo(8, 110, 240).png().toBuffer();
+    await photo(7)
+      .composite([{ input: patch, left: 210, top: 0 }])
       .png()
-      .toFile(at("front-flipped.png"));
-    // The same light and place as "front", other freckles: another shot.
-    await portrait({ ...front, seed: 12 }).toFile(at("front-other.png"));
-    // Alike left and right in gray, so its shape matches either way round: only the colors say
-    // it's mirrored.
-    const cheeks = { seed: 13, light: 1, tint: [1, 1, 1], even: true, cheeks: true };
-    await portrait(cheeks).toFile(at("cheeks.png"));
-    await sharp(await portrait(cheeks).toBuffer())
-      .flop()
-      .png()
-      .toFile(at("cheeks-flipped.png"));
+      .toFile(at("edited.png"));
 
     const found = (await datasets.checkDuplicates(ref)) as DatasetDuplicates;
+    expect(found.files).toHaveLength(4);
     const pairs = found.duplicates.map((d) => `${d.kind} ${[d.a, d.b].sort().join(" ")}`);
     expect(pairs.sort()).toEqual([
-      "mirrored cheeks-flipped.png cheeks.png",
-      "mirrored front-flipped.png front.png",
-      "same-picture bright-small.jpg bright.png",
+      "same-picture base.png dark.jpg",
+      "same-picture base.png edited.png",
+      "same-picture dark.jpg edited.png",
+    ]);
+  });
+
+  it("finds a half-size copy and a picture that's a mirrored panel of a collage", async () => {
+    const ref = await datasets.create("collage");
+    const at = (file: string) => path.join(ref.dir, file);
+    await photo(9).png().toFile(at("base.png"));
+    await photo(9).resize(160).jpeg({ quality: 70 }).toFile(at("small.jpg"));
+    await photo(10).png().toFile(at("beside.png"));
+    const panels = [
+      { input: await photo(9).flop().png().toBuffer(), left: 0, top: 0 },
+      { input: await photo(10).png().toBuffer(), left: 320, top: 0 },
+    ];
+    await sharp({ create: { width: 640, height: 240, channels: 3, background: "#ffffff" } })
+      .composite(panels)
+      .jpeg({ quality: 85 })
+      .toFile(at("collage.jpg"));
+
+    const found = (await datasets.checkDuplicates(ref)) as DatasetDuplicates;
+    const pairs = found.duplicates.map((d) => `${d.kind} ${d.a} ${d.b}`);
+    expect(pairs.sort()).toEqual([
+      "crop base.png collage.jpg",
+      "crop beside.png collage.jpg",
+      "crop small.jpg collage.jpg",
+      "same-picture base.png small.jpg",
     ]);
   });
 
   it("stops a check when asked, keeping the last answer", async () => {
     const ref = await datasets.find("alike");
     const before = datasets.duplicateState(ref).result;
-    await fs.copyFile(path.join(ref.dir, "dark.png"), path.join(ref.dir, "dark-copy.png"));
+    await fs.copyFile(path.join(ref.dir, "base.png"), path.join(ref.dir, "base-copy.png"));
     const run = datasets.checkDuplicates(ref);
     // Asking again joins the running check.
     expect(datasets.checkDuplicates(ref)).toBe(run);

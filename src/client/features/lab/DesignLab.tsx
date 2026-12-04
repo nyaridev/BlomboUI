@@ -83,6 +83,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChartLab } from "./ChartLab";
 import { CompareLab } from "./CompareLab";
 import { CropLab } from "./CropLab";
+import { ErrorLab } from "./ErrorLab";
 import { FramerLab } from "./FramerLab";
 import { MaskLab } from "./MaskLab";
 import { StripLab } from "./StripLab";
@@ -99,6 +100,7 @@ const SECTIONS = [
   ["nav", "Navigation"],
   ["overlays", "Overlays"],
   ["feedback", "Feedback"],
+  ["error-page", "Error page"],
   ["charts", "Charts"],
   ["surfaces", "Surfaces"],
   ["stages", "Stages"],
@@ -1365,6 +1367,14 @@ export function DesignLab({ standalone }: { standalone?: boolean }) {
             </Button>
             <span className="text-xs text-fg-3">The header badge hides when there are none.</span>
           </Row>
+        </Section>
+
+        <Section
+          id="error-page"
+          title="Error page"
+          text="What a page shows when something in it throws"
+        >
+          <ErrorLab />
         </Section>
 
         <Section id="charts" title="Charts" text="Learning curves: one metric per chart">

@@ -128,7 +128,8 @@ src/
 ├── client/       React 19 · Vite 8 · Tailwind 4 · TanStack Router/Query · Zustand · Motion ·
 │   │             Floating UI · CodeMirror 6
 │   ├── app/          router · Shell (keep-alive views) · header/ · theme · commands (actions the
-│   │                 palette and shortcuts run) · Palette (Ctrl+K) · useShortcuts
+│   │                 palette and shortcuts run) · Palette (Ctrl+K) · useShortcuts · ErrorPage (any
+│   │                 page that throws: the message, Copy error, Reload)
 │   ├── features/     profiles · generate · compare (Generate's sub-view) · gallery · fileinfo ·
 │   │                 models (local, civitai/, Manager) · scopes (view, scope bar, pick)
 │   │                 wildcards (Models → Wildcards: View, Editor) · settings (ApiKeyAccount: the

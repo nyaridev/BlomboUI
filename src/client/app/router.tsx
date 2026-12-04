@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { ProfileScreen } from "../features/profiles/ProfileScreen";
+import { ErrorPage } from "./ErrorPage";
 import { loadShell } from "./loadShell";
 
 // Its own chunk: the profile screen paints without Generate, Gallery and the prompt editor.
@@ -84,7 +85,11 @@ const routeTree = rootRoute.addChildren([
   profileRoute.addChildren([profileIndexRoute, profileViewRoute]),
 ]);
 
-export const router = createRouter({ routeTree, defaultPreload: false });
+export const router = createRouter({
+  routeTree,
+  defaultPreload: false,
+  defaultErrorComponent: ErrorPage,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

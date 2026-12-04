@@ -141,16 +141,9 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
   );
   const shownView = view === "duplicates" && !groups.length ? "grid" : view;
   /** Copies Remove all (or a group's Remove copies) would take, while it asks. */
-  const [removing, setRemoving] = useState<{
-    copies: { file: string; keep: string }[];
-    staying: number;
-  } | null>(null);
+  const [removing, setRemoving] = useState<{ file: string; keep: string }[] | null>(null);
   const [removingBusy, setRemovingBusy] = useState<"move" | "delete" | null>(null);
-  const askRemove = (from: DuplicateGroup[]) => {
-    const copies = removableCopies(from);
-    const others = from.reduce((n, g) => n + g.others.length, 0);
-    setRemoving({ copies, staying: others - copies.length });
-  };
+  const askRemove = (from: DuplicateGroup[]) => setRemoving(removableCopies(from));
   const duplicateOf = useMemo(() => {
     const out = new Map<string, string>();
     for (const g of groups)
@@ -658,11 +651,10 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
       />
 
       <RemoveCopiesDialog
-        copies={removing?.copies ?? null}
-        staying={removing?.staying ?? 0}
+        copies={removing}
         busy={removingBusy}
         onClose={() => setRemoving(null)}
-        onConfirm={(forever) => removing && void removeCopies(removing.copies, forever)}
+        onConfirm={(forever) => removing && void removeCopies(removing, forever)}
       />
 
       <Dialog

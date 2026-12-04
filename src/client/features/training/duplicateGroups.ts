@@ -107,17 +107,12 @@ export function groupDuplicates(
 }
 
 /**
- * What Remove all duplicates moves to the trash: the plain copies of each picture kept (exact,
- * resized, edited or mirrored). Cut-outs stay, since a close-up can be worth keeping, and so do
- * pictures linked to the one kept only through another copy, as one wrong pair could link two
- * groups.
+ * What Remove all duplicates (or a group's Remove copies) moves to the trash: every picture of a
+ * group but the one kept, whatever it was found as (copies, cut-outs, ones linked through another
+ * copy), by the owner's choice.
  */
 export function removableCopies(groups: DuplicateGroup[]): { file: string; keep: string }[] {
-  return groups.flatMap((g) =>
-    g.others
-      .filter((o) => o.kind !== null && o.kind !== "crop")
-      .map((o) => ({ file: o.file, keep: g.keep })),
-  );
+  return groups.flatMap((g) => g.others.map((o) => ({ file: o.file, keep: g.keep })));
 }
 
 /** What a picture's group says about it: for the one dataset view and the grid's mark. */

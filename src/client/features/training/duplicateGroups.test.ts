@@ -78,9 +78,11 @@ describe("duplicate groups", () => {
     });
   });
 
-  it("removes only plain copies of the one kept: not cut-outs, not ones linked through another", () => {
+  it("removes every picture of a group but the one kept", () => {
     expect(removableCopies(groups)).toEqual([
       { file: "base-copy.png", keep: "base.png" },
+      { file: "crop-big.png", keep: "base.png" },
+      { file: "crop-flip.png", keep: "base.png" },
       { file: "flip.png", keep: "base.png" },
       { file: "small.png", keep: "base.png" },
       { file: "y.png", keep: "x.png" },

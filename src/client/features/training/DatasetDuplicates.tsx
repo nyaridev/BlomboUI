@@ -3,9 +3,9 @@
  * starts it on the server; its progress (images read, then pairs compared) comes over the live bus
  * into `useDatasetDuplicates`, and Stop ends it. What it found shows as a notice above the images
  * and as the Duplicates view: each group (duplicateGroups.ts) as the picture to keep (green) and
- * every copy or cut-out of it, large enough to judge, with Keep, Compare and Remove; the copies
- * Remove all would take are red. Remove all duplicates and a group's Remove copies move the plain
- * copies of the kept pictures to Removed (removableCopies) after asking.
+ * every copy or cut-out of it (red), large enough to judge, with Keep, Compare and Remove. Remove
+ * all duplicates and a group's Remove copies move all but the kept pictures to Removed
+ * (removableCopies) after asking.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -29,7 +29,7 @@ import {
   type DuplicatePhase,
 } from "@shared/training";
 import { useState } from "react";
-import { type DuplicateGroup, removableCopies } from "./duplicateGroups";
+import type { DuplicateGroup } from "./duplicateGroups";
 import { RemoveImagesDialog } from "./RemoveImagesDialog";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -147,7 +147,6 @@ export function DuplicateStatus({
     );
   }
   const copies = groups.reduce((n, g) => n + g.others.length, 0);
-  const removable = removableCopies(groups).length;
   return (
     <Notice
       tone="warning"
@@ -159,14 +158,8 @@ export function DuplicateStatus({
               Show them
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="trash"
-            disabled={!removable}
-            onClick={onRemoveAll}
-          >
-            Remove all duplicates ({removable})
+          <Button size="sm" variant="ghost" icon="trash" onClick={onRemoveAll}>
+            Remove all duplicates ({copies})
           </Button>
         </div>
       }
@@ -197,7 +190,6 @@ export function DuplicatesView({
       {groups.map((g) => {
         const keep = byFile.get(g.keep);
         if (!keep) return null;
-        const removable = removableCopies([g]).length;
         return (
           <Panel
             key={g.keep}
@@ -208,11 +200,9 @@ export function DuplicatesView({
                 <span className="font-mono">{g.keep}</span>
                 <span className="text-fg-3"> and {plural(g.others.length, "duplicate")}</span>
               </span>
-              {removable ? (
-                <Button size="sm" variant="ghost" icon="trash" onClick={() => onRemoveCopies(g)}>
-                  Remove copies ({removable})
-                </Button>
-              ) : null}
+              <Button size="sm" variant="ghost" icon="trash" onClick={() => onRemoveCopies(g)}>
+                Remove copies ({g.others.length})
+              </Button>
             </div>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 max-lg:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] max-lg:gap-2">
               <Tile
@@ -229,7 +219,7 @@ export function DuplicatesView({
                     key={o.file}
                     image={image}
                     label={o.label}
-                    look={o.kind !== null && o.kind !== "crop" ? "remove" : "other"}
+                    look="remove"
                     alike={o.alike}
                     onOpen={() => onOpen(image.file)}
                     onKeep={() => onKeep(image.file)}
@@ -254,11 +244,10 @@ export function DuplicatesView({
   );
 }
 
-/** The tile's tint: the picture kept, a copy Remove all would take, or one that stays. */
+/** The tile's tint: the picture kept, or one Remove all would take. */
 const LOOKS = {
   keep: "bg-green/10 ring-1 ring-green/50",
   remove: "bg-red/8 ring-1 ring-red/40",
-  other: "bg-surface-2",
 } as const;
 
 function Tile({
@@ -335,15 +324,12 @@ function Tile({
 /** Asks before Remove all duplicates (or a group's Remove copies). */
 export function RemoveCopiesDialog({
   copies,
-  staying,
   busy,
   onClose,
   onConfirm,
 }: {
   /** The copies that would go, or null when closed. */
   copies: { file: string; keep: string }[] | null;
-  /** The other duplicates in those groups, which stay: cut-outs, and ones linked through another. */
-  staying: number;
   /** Which choice is under way, or null. */
   busy: "move" | "delete" | null;
   onClose: () => void;
@@ -360,14 +346,7 @@ export function RemoveCopiesDialog({
       onClose={onClose}
       onConfirm={onConfirm}
     >
-      <p>
-        The exact, resized and mirrored copies of {plural(keeps, "picture")}, with their captions.
-      </p>
-      {staying ? (
-        <p>
-          {plural(staying, "other duplicate")} {staying === 1 ? "stays" : "stay"}.
-        </p>
-      ) : null}
+      <p>Every duplicate of {plural(keeps, "picture")}, with their captions.</p>
     </RemoveImagesDialog>
   );
 }

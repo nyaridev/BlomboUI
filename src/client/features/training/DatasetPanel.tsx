@@ -5,7 +5,7 @@
  * the images removed from it (the Removed view: DatasetRemoved; a removal's toast has Undo), and
  * its training settings on the right (DatasetSettings). The header holds the dataset's actions
  * (Add, Auto caption, Auto rename, Find duplicates, and a menu for the rest); the row under it
- * picks the view. Auto rename names the images 1.png, 2.png… after asking (JPEG and WebP ones
+ * picks the view, kept when another dataset opens (the grid there while it isn't offered). Auto rename names the images 1.png, 2.png… after asking (JPEG and WebP ones
  * become PNG); what this view keeps by file name (picks, kept duplicates, crop undo) starts over.
  * Dropping files or folders anywhere on it, or Add, adds the images with their same-named .txt
  * captions, one at a time under a progress bar (`pairCaptions`). Auto caption opens Generate's
@@ -67,13 +67,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () => void }) {
   const detail = useTrainingDataset(name);
-  const kept = useTrainingUi((s) => s.datasetViews[name]);
-  const setDatasetView = useTrainingUi((s) => s.setDatasetView);
-  const view = kept?.view ?? "grid";
-  const setView = (v: DatasetView) => setDatasetView(name, { view: v });
+  const view = useTrainingUi((s) => s.datasetView);
+  const setView = useTrainingUi((s) => s.setDatasetView);
   /** The one-by-one view's image, by its place in what's shown. */
-  const at = kept?.at ?? 0;
-  const setAt = (i: number) => setDatasetView(name, { at: i });
+  const at = useTrainingUi((s) => s.datasetAt[name] ?? 0);
+  const setDatasetAt = useTrainingUi((s) => s.setDatasetAt);
+  const setAt = (i: number) => setDatasetAt(name, i);
   const [onlyUncaptioned, setOnlyUncaptioned] = useState(false);
   const [onlySmall, setOnlySmall] = useState(false);
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
@@ -139,7 +138,12 @@ export function DatasetPanel({ name, onDeleted }: { name: string; onDeleted: () 
     () => groupDuplicates(pairs ?? [], all, new Set(preferred)),
     [pairs, all, preferred],
   );
-  const shownView = view === "duplicates" && !groups.length ? "grid" : view;
+  // The view picked for every dataset, or the grid where it isn't offered.
+  const shownView =
+    (view === "duplicates" && !groups.length) ||
+    (view !== "grid" && !all.length && !detail.data?.removed)
+      ? "grid"
+      : view;
   /** Copies Remove all (or a group's Remove copies) would take, while it asks. */
   const [removing, setRemoving] = useState<{ file: string; keep: string }[] | null>(null);
   const [removingBusy, setRemovingBusy] = useState<"move" | "delete" | null>(null);

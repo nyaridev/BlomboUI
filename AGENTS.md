@@ -140,7 +140,7 @@ src/
 │   │                 what matters for training (DatasetViewer, imageFacts; its crop for training always on, saved as it changes, with undo and redo: DatasetCrop, ui/CropBox; shared smallForTraining marks the images under its minimum size), its duplicates
 │   │                 (Find duplicates, the Duplicates view and Remove all: DatasetDuplicates, RemoveImagesDialog,
 │   │                 duplicateGroups), its Auto rename (names 1.png, 2.png… after asking), its removed images (the Removed view: DatasetRemoved) and its training settings
-│   │                 (DatasetSettings; its last section copies another dataset's, picked from a
+│   │                 (DatasetSettings; Copy settings on top copies another dataset's, picked from a
 │   │                 gallery of datasets: CopySettingsDialog); Auto caption opens Generate's batch screen
 │   │                 filled in: generate/batch/handoff.ts)
 │   │                 errors · help (guide, playground) · lab (Design Lab, style only) ·

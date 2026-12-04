@@ -171,14 +171,16 @@ export function DatasetSettingsPanel({
   };
   return (
     <div className="flex flex-col gap-5">
+      <Button
+        variant="secondary"
+        icon="copy"
+        className="w-full"
+        title="Replace every setting here with another dataset's."
+        onClick={() => setCopying(true)}
+      >
+        Copy settings
+      </Button>
       <DatasetSettingsForm settings={settings} images={images} onChange={set} />
-      <Section title="Copy settings" icon="copy">
-        <Row label="From another dataset" tip="Replace every setting here with another dataset's.">
-          <Button size="sm" variant="secondary" onClick={() => setCopying(true)}>
-            Pick…
-          </Button>
-        </Row>
-      </Section>
       <CopySettingsDialog
         open={copying}
         current={name}

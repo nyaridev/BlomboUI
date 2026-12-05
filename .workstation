@@ -26,7 +26,7 @@
     { "name": "S4 Cover", "track": "Songs", "done": true, "description": "The yue2-cover preset, an audio input, the audio_encoders kind and a real cover." },
     { "name": "G1 The list and the scan", "track": "Global", "done": true, "description": "Shared items by exact path (ADR-0026): data/global.json, its service, shared models in every profile's list." },
     { "name": "G2 ComfyUI loads them", "track": "Global", "done": true, "description": "blombo-bridge wraps ComfyUI's file lookup for shared models; training sees them too." },
-    { "name": "G3 Share in the UI", "track": "Global", "done": false, "description": "Share globally and Stop sharing on a model's right-click menu, the Global sidebar section." },
+    { "name": "G3 Share in the UI", "track": "Global", "done": true, "description": "Share globally and Stop sharing on a model's right-click menu, the Global sidebar section." },
     { "name": "G4 Wildcards", "track": "Global", "done": false, "description": "Shared wildcard files in lists, compile, autocomplete and the Global section." }
   ]
 }

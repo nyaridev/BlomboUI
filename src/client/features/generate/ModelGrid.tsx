@@ -56,6 +56,7 @@ import {
 } from "@client/ui";
 import { groupBaseModels } from "@shared/basemodels";
 import type { ModelKind } from "@shared/constants";
+import { GLOBAL_ROOT } from "@shared/global";
 import type { LocalModel } from "@shared/models";
 import { INSTANT_LORAS, type InstantLora, readInstantLoras } from "@shared/prompt/instant";
 import {
@@ -79,7 +80,7 @@ import { useModelPicture } from "../scopes/pick";
 import { ScopeBar } from "../scopes/ScopeBar";
 import type { StripTarget } from "./blocks/ModelsStrip";
 import { FolderTree } from "./FolderTree";
-import { folderTree, inFolder } from "./folders";
+import { folderTree, GLOBAL_TREE, globalPath, inFolder } from "./folders";
 import { modelDisplayName, modelFolder } from "./labels";
 import { pickerOrder } from "./pickerOrder";
 import { RenameDialog, type RenameTarget } from "./RenameDialog";
@@ -315,7 +316,14 @@ export function ModelGrid({
 
   // Files from several profile models folders: one top folder per models folder, by its name.
   const roots = localList?.folders ?? [];
-  const multiRoot = new Set(items.map((i) => i.local?.root).filter(Boolean)).size > 1;
+  const multiRoot =
+    new Set(items.map((i) => i.local?.root).filter((r) => r && r !== GLOBAL_ROOT)).size > 1;
+  // Shared models (ADR-0026) are in the Global section, not in the profile's own folders.
+  const fromElsewhere = (i: Item) => i.local?.root === GLOBAL_ROOT;
+  const inTree = (i: Item) =>
+    folder?.startsWith(GLOBAL_TREE)
+      ? Boolean(i.local?.shared) && inFolder(globalPath(i.id), folder)
+      : !fromElsewhere(i) && inFolder(treeKey(i), folder);
   const treeKey = (i: Item) => {
     const root = multiRoot && i.local ? roots.find((r) => r.id === i.local?.root) : undefined;
     return root ? `${root.name}/${i.id.replace(/\\/g, "/")}` : i.id;
@@ -341,10 +349,22 @@ export function ModelGrid({
     );
   }, [items, q, baseModels, loaded, favoritesOnly, favorites]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: treeKey follows multiRoot and roots
-  const tree = useMemo(() => folderTree(found.map(treeKey)), [found, multiRoot, roots]);
+  const tree = useMemo(
+    () => folderTree(found.filter((i) => !fromElsewhere(i)).map(treeKey)),
+    [found, multiRoot, roots],
+  );
+  // Nothing shared any more (the last one was unshared): back to All.
+  const anyShared = items.some((i) => i.local?.shared);
+  useEffect(() => {
+    if (!anyShared && folder?.startsWith(GLOBAL_TREE)) setFolder(null);
+  }, [anyShared, folder]);
+  const globalNode = useMemo(
+    () => folderTree(found.filter((i) => i.local?.shared).map((i) => globalPath(i.id)))[0],
+    [found],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: treeKey follows multiRoot and roots
   const list = useMemo(() => {
-    const shown = found.filter((i) => inFolder(treeKey(i), folder));
+    const shown = found.filter((i) => !folder || inTree(i));
     let sorted: Item[];
     if (sort !== "suggested") {
       const compare = COMPARE[sort];
@@ -766,6 +786,7 @@ export function ModelGrid({
         {showTree && !loading && !unavailable ? (
           <FolderTree
             nodes={tree}
+            global={globalNode}
             total={found.length}
             folder={folder}
             onFolder={setFolder}

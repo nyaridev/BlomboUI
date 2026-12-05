@@ -75,6 +75,11 @@ export function RemoveModelDialog() {
             ? `${target.folder} · ${target.models} ${target.models === 1 ? "model" : "models"}`
             : null}
       </p>
+      {target?.type === "model" && target.model.shared ? (
+        <p className="mt-3 text-sm text-warning">
+          It's shared with every profile: they lose it too.
+        </p>
+      ) : null}
     </Dialog>
   );
 }

@@ -528,6 +528,9 @@ export const api = {
     request<{ ok: true }>("POST", "/models/open-folder", { kind, folder, root }),
   renameModelFolder: (kind: ModelKind, folder: string, name: string, root?: string) =>
     request<{ ok: true }>("POST", "/models/rename-folder", { kind, folder, name, root }),
+  /** Share one of this profile's models with every profile, or stop sharing one (ADR-0026). */
+  shareModel: (id: string) => request<{ ok: true }>("POST", "/global/models/share", { id }),
+  unshareModel: (id: string) => request<{ ok: true }>("POST", "/global/models/unshare", { id }),
   /** Into the profile's trash: a model with its sidecars, or a folder below a kind folder. */
   removeModel: (id: string) => request<{ ok: true }>("POST", "/models/remove", { id }),
   removeModelFolder: (kind: ModelKind, folder: string, root?: string) =>

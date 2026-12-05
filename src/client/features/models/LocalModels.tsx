@@ -48,12 +48,13 @@ import {
 } from "@client/ui";
 import { groupBaseModels } from "@shared/basemodels";
 import { MODEL_KINDS, type ModelKind } from "@shared/constants";
+import { GLOBAL_ROOT } from "@shared/global";
 import { comfyNameOf, type LocalModel, modelKey } from "@shared/models";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FolderTree } from "../generate/FolderTree";
-import { folderTree, inFolder } from "../generate/folders";
+import { folderTree, GLOBAL_TREE, globalPath, inFolder } from "../generate/folders";
 import { shownPicture, useScopePick } from "../scopes/pick";
 import { ScopeBar } from "../scopes/ScopeBar";
 import { openModelInfo, useModelMenu } from "./actions";
@@ -117,20 +118,24 @@ export function LocalModels() {
   const modelMenu = useModelMenu();
   const menuFor = (m: LocalModel) =>
     modelMenu(m, {
-      file: [
-        {
-          id: "rename",
-          label: "Rename…",
-          icon: "edit",
-          onSelect: () => setDialog({ type: "rename", model: m, open: true }),
-        },
-        {
-          id: "move",
-          label: "Move…",
-          icon: "move-to-folder",
-          onSelect: () => setDialog({ type: "move", model: m, open: true }),
-        },
-      ],
+      // A model shared from another profile is renamed and moved there.
+      file:
+        m.root === GLOBAL_ROOT
+          ? []
+          : [
+              {
+                id: "rename",
+                label: "Rename…",
+                icon: "edit",
+                onSelect: () => setDialog({ type: "rename", model: m, open: true }),
+              },
+              {
+                id: "move",
+                label: "Move…",
+                icon: "move-to-folder",
+                onSelect: () => setDialog({ type: "move", model: m, open: true }),
+              },
+            ],
     });
   // A renamed or moved model gets a new id: keep it selected if it was.
   const onMoved = (oldId: string, m: LocalModel) => setSelected((s) => (s === oldId ? m.id : s));
@@ -157,13 +162,20 @@ export function LocalModels() {
   );
   // Tree paths: the models folder's name first when there are several, then the kind folder
   // on All ("B-Models/loras/style"), then the folders below it.
-  const multiRoot = new Set(ofKind.map((m) => m.root)).size > 1;
+  const multiRoot = new Set(ofKind.map((m) => m.root).filter((r) => r !== GLOBAL_ROOT)).size > 1;
   const lead = (multiRoot ? 1 : 0) + (kind === "all" ? 1 : 0);
   const treeKey = (m: LocalModel) => {
     const rel = kind === "all" ? m.id : m.id.slice(m.id.indexOf("/") + 1);
     const root = multiRoot ? roots.find((r) => r.id === m.root) : undefined;
     return root ? `${root.name}/${rel}` : rel;
   };
+  // Shared models (ADR-0026) also sit in the Global section, by their path below the kind folder.
+  const sharedKey = (m: LocalModel) =>
+    globalPath(kind === "all" ? m.id : m.id.slice(m.id.indexOf("/") + 1));
+  const inTree = (m: LocalModel) =>
+    folder?.startsWith(GLOBAL_TREE)
+      ? Boolean(m.shared) && inFolder(sharedKey(m), folder)
+      : m.root !== GLOBAL_ROOT && inFolder(treeKey(m), folder);
   // Search, base models and favorites first; the tree counts what they leave, the folder
   // narrows further.
   const found = useMemo(() => {
@@ -180,12 +192,25 @@ export function LocalModels() {
     );
   }, [ofKind, query, baseModels, onlyFavorites, favorites]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: treeKey follows kind, multiRoot and roots
-  const tree = useMemo(() => folderTree(found.map(treeKey)), [found, kind, multiRoot, roots]);
+  const tree = useMemo(
+    () => folderTree(found.filter((m) => m.root !== GLOBAL_ROOT).map(treeKey)),
+    [found, kind, multiRoot, roots],
+  );
+  // Nothing shared any more (the last one was unshared): back to All.
+  const anyShared = ofKind.some((m) => m.shared);
+  useEffect(() => {
+    if (!anyShared && folder?.startsWith(GLOBAL_TREE)) setFolder(null);
+  }, [anyShared, folder]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sharedKey follows kind
+  const globalNode = useMemo(
+    () => folderTree(found.filter((m) => m.shared).map(sharedKey))[0],
+    [found, kind],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: treeKey follows kind, multiRoot and roots
   const shown = useMemo(() => {
     const compare = COMPARE[sort];
     return found
-      .filter((m) => inFolder(treeKey(m), folder))
+      .filter((m) => !folder || inTree(m))
       .sort(order === "asc" ? compare : (a, b) => compare(b, a));
   }, [found, folder, sort, order, kind, multiRoot, roots]);
 
@@ -365,6 +390,7 @@ export function LocalModels() {
           {showTree && models.length ? (
             <FolderTree
               nodes={tree}
+              global={globalNode}
               total={found.length}
               folder={folder}
               onFolder={setFolder}

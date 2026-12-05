@@ -1,13 +1,15 @@
 /**
  * What you can do with a local model from anywhere: the model info dialog, favorites, Explorer,
- * File Info and its Civitai page, a main model's generation settings, Move to trash, and the
- * right-click menu built from them (`useModelMenu`), shared by Models → Local and the Generate
- * pickers.
+ * File Info and its Civitai page, a main model's generation settings, sharing with every profile
+ * (ADR-0026), Move to trash, and the right-click menu built from them (`useModelMenu`), shared by
+ * Models → Local and the Generate pickers.
  */
 import { api } from "@client/lib/api";
 import { useGoToView } from "@client/lib/hooks";
+import { useLive } from "@client/lib/live";
 import { useModelMarks, useSetModelFavorite } from "@client/lib/queries";
 import { type MenuEntry, toast } from "@client/ui";
+import { GLOBAL_ROOT } from "@shared/global";
 import { comfyNameOf, type LocalModel, MAIN_MODEL_KINDS, modelKey } from "@shared/models";
 import { create } from "zustand";
 import { useFileInfoTarget } from "../fileinfo/state";
@@ -28,6 +30,7 @@ export function useModelActions() {
   const opener = useCivitaiOpener();
   const setTarget = useFileInfoTarget((s) => s.set);
   const setFavorite = useSetModelFavorite();
+  const external = useLive((s) => s.comfy?.mode === "external");
   return {
     reveal: (m: LocalModel) =>
       void api.revealModel(m.id).catch((e: Error) => toast(e.message, "error")),
@@ -43,6 +46,20 @@ export function useModelActions() {
     },
     favorite: (m: LocalModel, favorite: boolean) =>
       setFavorite.mutate({ kind: m.kind, name: comfyNameOf(m), favorite }),
+    /** Every profile lists it (the live bus refreshes the lists); the file stays where it is. */
+    share: (m: LocalModel, on: boolean) =>
+      void (on ? api.shareModel(m.id) : api.unshareModel(m.id)).then(
+        () =>
+          toast(
+            on
+              ? external
+                ? `Shared "${m.name}" with every profile. Your own ComfyUI loads it once it has blombo-bridge v7 (Settings → ComfyUI → Install bridge).`
+                : `Shared "${m.name}" with every profile.`
+              : `Stopped sharing "${m.name}".`,
+            "success",
+          ),
+        (e: Error) => toast(e.message, "error"),
+      ),
     /** Put the model and its generation settings into Generate's workflow, then show it. */
     applySettings: (m: LocalModel) => void applyModelSettings(m).then((ok) => ok && go("generate")),
   };
@@ -84,6 +101,19 @@ export function useModelMenu() {
         icon: "heart",
         onSelect: () => actions.favorite(m, !favorite),
       },
+      m.shared
+        ? {
+            id: "share",
+            label: "Stop sharing",
+            icon: "unlink",
+            onSelect: () => actions.share(m, false),
+          }
+        : {
+            id: "share",
+            label: "Share globally",
+            icon: "globe",
+            onSelect: () => actions.share(m, true),
+          },
       { type: "separator", id: "s1" },
       ...(extra.file ?? []),
       {
@@ -118,14 +148,19 @@ export function useModelMenu() {
             ?.writeText(comfyNameOf(m))
             .then(() => toast(`Copied "${comfyNameOf(m)}"`, "success")),
       },
-      { type: "separator", id: "s3" },
-      {
-        id: "remove",
-        label: "Move to trash…",
-        icon: "trash",
-        tone: "danger",
-        onSelect: () => askRemove({ type: "model", model: m }),
-      },
+      // A model shared from another profile goes to the trash from there.
+      ...(m.root === GLOBAL_ROOT
+        ? []
+        : ([
+            { type: "separator", id: "s3" },
+            {
+              id: "remove",
+              label: "Move to trash…",
+              icon: "trash",
+              tone: "danger",
+              onSelect: () => askRemove({ type: "model", model: m }),
+            },
+          ] satisfies MenuEntry[])),
     ];
   };
 }

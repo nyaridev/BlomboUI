@@ -58,6 +58,28 @@ const FAKE_MODELS: Record<string, string[]> = {
   controlnet: ["controlnet-openpose-sdxl.safetensors", "control_v11p_sd15_canny.pth"],
 };
 
+/**
+ * Models other profiles share (ADR-0026), as blombo-bridge adds them: the list named in the
+ * bridge's blombo.json, when the slot has the bridge (`--custom-nodes`).
+ */
+function sharedModels(customNodesDir: string | null, kind: string): string[] {
+  if (!customNodesDir) return [];
+  try {
+    const where = JSON.parse(
+      fs.readFileSync(path.join(customNodesDir, "blombo-bridge", "blombo.json"), "utf8"),
+    ) as { global?: unknown };
+    if (typeof where.global !== "string") return [];
+    const list = JSON.parse(fs.readFileSync(where.global, "utf8")) as {
+      models?: Array<{ kind?: unknown; name?: unknown }>;
+    };
+    return (list.models ?? [])
+      .filter((m) => m.kind === kind && typeof m.name === "string")
+      .map((m) => m.name as string);
+  } catch {
+    return [];
+  }
+}
+
 /** Node class → the custom_nodes folder of the pack that provides it (stages and batch presets). */
 function packClasses(): Map<string, string> {
   const out = new Map<string, string>();
@@ -381,7 +403,12 @@ export function startFakeComfy(
         });
       if (p === "/object_info") return json(res, 200, objectInfoFor(customNodesDir));
       if (p.startsWith("/models/"))
-        return json(res, 200, FAKE_MODELS[p.slice("/models/".length)] ?? []);
+        return json(res, 200, [
+          ...new Set([
+            ...(FAKE_MODELS[p.slice("/models/".length)] ?? []),
+            ...sharedModels(customNodesDir, p.slice("/models/".length)),
+          ]),
+        ]);
       if (p === "/prompt" && req.method === "POST") {
         const parsed = JSON.parse(body) as {
           prompt: FakeComfy["prompts"][number]["prompt"];

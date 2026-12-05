@@ -38,6 +38,15 @@ export function folderTree(files: string[]): FolderNode[] {
   return root.children;
 }
 
+/**
+ * The sidebar's Global section (ADR-0026): tree paths of shared items start with this, which no
+ * folder name can hold, so they never mix with the profile's own folders.
+ */
+export const GLOBAL_TREE = "\u0000global";
+
+/** A shared item's path in the Global section ("characters/x.safetensors" below it). */
+export const globalPath = (rel: string): string => `${GLOBAL_TREE}/${slashes(rel)}`;
+
 /** Inside `folder` or one of its subfolders; everything when there's no folder. */
 export function inFolder(file: string, folder: string | null): boolean {
   return !folder || slashes(file).startsWith(`${folder}/`);

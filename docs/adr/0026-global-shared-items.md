@@ -32,10 +32,10 @@ Every ComfyUI Blombo starts runs blombo-bridge (ADR-0009), which is Python insid
   `folder_paths.get_filename_list` and `get_full_path`: a shared name is added only when ComfyUI
   didn't find one of that name, and a shared name resolves to its path. A loader with its own
   folder name (GGUF's `unet_gguf`, `ultralytics_bbox`) gets the shared files of the kinds whose
-  folders it reads, filtered by its extensions. The bridge finds the list through the
-  `BLOMBO_GLOBAL_LIST` environment variable (managed slots) or the bridge's own `blombo.json`
-  (Install bridge for your own ComfyUI), and rereads it when it changes: sharing never restarts
-  ComfyUI.
+  folders it reads, filtered by its extensions. The bridge finds the list through `blombo.json`
+  beside its `__init__.py` (not served to the page), written wherever Blombo installs the bridge
+  (managed slots before every start, Install bridge for your own ComfyUI), and rereads the list
+  when it changes: sharing never restarts ComfyUI.
 - **The owner keeps control.** Renames, moves, folder renames and trash in the owning profile
   update or drop the entry (`ModelService` reports moved and removed paths). Other profiles can
   edit a shared model's info and pictures (written beside the real file) and stop sharing it, but

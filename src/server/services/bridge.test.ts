@@ -67,6 +67,7 @@ beforeAll(async () => {
     publish: (m) => published.push(m),
     apiOrigin: "http://blombo.test",
     source,
+    globalFile: "D:/blombo/data/global.json",
   });
   app = new Hono();
   app.onError((e, c) =>
@@ -91,15 +92,19 @@ const fromComfy = (url: string, init?: RequestInit) =>
 
 describe("installing the bridge", () => {
   it("copies the extension once and rewrites it when Blombo's address changes", async () => {
-    expect(await installBridge(customNodes, { source, api: "http://blombo.test" })).toBe(
-      "installed",
-    );
-    expect(await installBridge(customNodes, { source, api: "http://blombo.test" })).toBe("current");
-    expect(await installBridge(customNodes, { source, api: "http://other.test" })).toBe("updated");
-    await installBridge(customNodes, { source, api: "http://blombo.test" });
+    const opts = { source, api: "http://blombo.test", global: "D:/blombo/data/global.json" };
+    expect(await installBridge(customNodes, opts)).toBe("installed");
+    expect(await installBridge(customNodes, opts)).toBe("current");
+    expect(await installBridge(customNodes, { ...opts, api: "http://other.test" })).toBe("updated");
+    expect(await installBridge(customNodes, { ...opts, global: "E:/global.json" })).toBe("updated");
+    await installBridge(customNodes, opts);
     const dir = path.join(customNodes, "blombo-bridge");
     expect(fs.existsSync(path.join(dir, "__init__.py"))).toBe(true);
     expect(fs.existsSync(path.join(dir, "nodes_h3.py"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, "global_models.py"))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "blombo.json"), "utf8"))).toEqual({
+      global: "D:/blombo/data/global.json",
+    });
     expect(fs.existsSync(path.join(dir, "web", "blombo.js"))).toBe(true);
     expect(fs.existsSync(path.join(dir, "web", "blombo-core.d.ts"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(path.join(dir, "web", "config.json"), "utf8"))).toEqual({
@@ -190,6 +195,7 @@ describe("an edit session", () => {
       publish: () => undefined,
       apiOrigin: "http://blombo.test",
       source,
+      globalFile: "D:/blombo/data/global.json",
       compileView: async (id, values, stages) => {
         calls.push({ id, values, stages });
         return { prompt: ran, name: "SD 1.5", problems: ["Hires fix needs an upscale model."] };

@@ -128,6 +128,8 @@ export function createServices(config: ServerConfig): Services {
   // ComfyUI's page reaches this server here (the bridge's Save to Blombo, Send to Blombo).
   const apiOrigin = `http://${config.host}:${config.port}`;
   const bridgeSource = path.join(config.root, "src", "comfy-bridge");
+  // Models and wildcards shared with every profile (ADR-0026); the bridge reads it too.
+  const globalFile = path.join(config.dataDir, "global.json");
   const supervisor = new ComfySupervisor({
     runtimeDir: config.runtimeDir,
     keepAlive: config.dev,
@@ -136,7 +138,11 @@ export function createServices(config: ServerConfig): Services {
     // folder of the user's is left as it is).
     prepareSlot: async (layout) => {
       const customNodes = path.join(layout.comfyDir, "custom_nodes");
-      const result = await installBridge(customNodes, { source: bridgeSource, api: apiOrigin });
+      const result = await installBridge(customNodes, {
+        source: bridgeSource,
+        api: apiOrigin,
+        global: globalFile,
+      });
       const own = layout.slot === OWN_SLOT;
       const gguf = own ? null : await nodePacks.ensureBase(layout, [GGUF_PACK]);
       const packConfig = own
@@ -198,7 +204,7 @@ export function createServices(config: ServerConfig): Services {
   };
   // Shared models and wildcards (ADR-0026): a change refreshes every list, ComfyUI's too.
   const global = new GlobalService({
-    file: path.join(config.dataDir, "global.json"),
+    file: globalFile,
     onChanged: () => {
       models.invalidate();
       modelsChanged();
@@ -404,6 +410,7 @@ export function createServices(config: ServerConfig): Services {
       models.invalidate();
       modelsChanged();
     },
+    shared: () => global.models(),
   });
   const trainingHub = new TrainingHub({ profiles, api: config.huggingfaceUrl ?? undefined });
   const trainingParts = new TrainingParts({
@@ -519,6 +526,7 @@ export function createServices(config: ServerConfig): Services {
     publish: (msg) => bus.publish(null, msg),
     apiOrigin,
     source: bridgeSource,
+    globalFile,
     compileView: (id, values, stages) => jobs.compileView(id, values, stages),
   });
   const scripts = new ScriptService({

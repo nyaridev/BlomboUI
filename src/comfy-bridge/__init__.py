@@ -15,4 +15,11 @@ try:  # a node that fails to load must never take the bridge's editing down with
 except Exception as error:  # noqa: BLE001
     print(f"[blombo-bridge] MiniMax H3 nodes not loaded: {error}")
 
+try:  # models shared from other Blombo profiles (ADR-0026); never takes the bridge down either
+    from .global_models import install as _install_shared_models
+
+    _install_shared_models()
+except Exception as error:  # noqa: BLE001
+    print(f"[blombo-bridge] shared models not loaded: {error}")
+
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

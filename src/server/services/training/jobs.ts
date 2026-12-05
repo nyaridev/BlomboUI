@@ -24,6 +24,7 @@
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { GLOBAL_ROOT, type SharedModel } from "../../../shared/global.ts";
 import { folderIdFrom, mainFolder } from "../../../shared/profile.ts";
 import { salvage } from "../../../shared/salvage.ts";
 import {
@@ -152,6 +153,7 @@ export class TrainingJobs {
   private readonly presetsDir: string;
   private readonly runtimeDir: string;
   private readonly onLorasCopied: () => void;
+  private readonly shared: () => Promise<SharedModel[]>;
   private presetCache: TrainingPreset[] | null = null;
   private conceptCache: TrainingConcept[] | null = null;
   private readonly thumbs = new Map<string, ThumbCache>();
@@ -166,7 +168,10 @@ export class TrainingJobs {
     runtimeDir: string;
     /** A LoRA landed in the models folder: the model list reads it again. */
     onLorasCopied?: () => void;
+    /** Models shared from other profiles (ADR-0026): a pick with root `_global` is one. */
+    shared?: () => Promise<SharedModel[]>;
   }) {
+    this.shared = opts.shared ?? (async () => []);
     this.profiles = opts.profiles;
     this.presetsDir = opts.presetsDir;
     this.runtimeDir = opts.runtimeDir;
@@ -659,6 +664,16 @@ export class TrainingJobs {
     file: LocalFilePick,
     what: string,
   ): Promise<string> {
+    if (file.root === GLOBAL_ROOT) {
+      const shared = (await this.shared()).find((m) => m.id === file.id);
+      if (!shared || !(await exists(shared.path)))
+        throw new HttpError(
+          400,
+          `The ${what} isn't shared or isn't there any more: ${file.id}`,
+          "base",
+        );
+      return shared.path;
+    }
     // A file Get base model downloaded is in the trainer's models folder, not the profile's.
     const folder =
       file.root === TRAINER_ROOT

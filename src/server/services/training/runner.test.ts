@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
+import { GLOBAL_ROOT, type SharedModel } from "../../../shared/global.ts";
 import type { TrainingJob } from "../../../shared/training.ts";
 import {
   DatasetSettings,
@@ -56,7 +57,10 @@ const jobs = new TrainingJobs({
   presetsDir: path.join(root, "presets"),
   runtimeDir: runtime,
   onLorasCopied: () => lorasCopied++,
+  shared: async () => sharedModels,
 });
+/** Models other profiles share (ADR-0026). */
+let sharedModels: SharedModel[] = [];
 
 /** The profile's Hugging Face key, and one repo it can't read. */
 const HF_KEY = "hf_runner_test_key";
@@ -320,6 +324,33 @@ describe("training jobs", () => {
         baseModel: { kind: "local", root: TRAINER_ROOT, id: "../outside.safetensors" },
       }),
     ).rejects.toThrow(/outside the allowed folder/);
+    await jobs.trash(ref);
+  });
+
+  it("trains from a model another profile shares, by its path there", async () => {
+    const file = path.join(root, "elsewhere", "checkpoints", "shared.safetensors");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "fake");
+    const id = "checkpoints/shared.safetensors";
+    sharedModels = [
+      {
+        kind: "checkpoints",
+        root: path.join(root, "elsewhere"),
+        id,
+        name: "shared.safetensors",
+        path: file,
+        profile: "other",
+        at: "2026-12-05T00:00:00.000Z",
+      },
+    ];
+    const ref = await jobs.create({ name: "shared_v1", preset: "sd15", concept: "style" });
+    const same = { preset: "sd15", tier: (await jobs.read(ref.dir)).tier, concept: "style" };
+    await jobs.setModel(ref, { ...same, baseModel: { kind: "local", root: GLOBAL_ROOT, id } });
+    expect((await jobs.read(ref.dir)).baseModel).toMatchObject({ kind: "local", path: file });
+    sharedModels = [];
+    await expect(
+      jobs.setModel(ref, { ...same, baseModel: { kind: "local", root: GLOBAL_ROOT, id } }),
+    ).rejects.toThrow(/isn't shared/);
     await jobs.trash(ref);
   });
 

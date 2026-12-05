@@ -56,6 +56,8 @@ export interface BridgeDeps {
   apiOrigin: string;
   /** src/comfy-bridge. */
   source: string;
+  /** Blombo's list of shared models (ADR-0026), named in the bridge's blombo.json. */
+  globalFile: string;
   /** The graph a click would send now (JobQueue.compileView). */
   compileView?: (
     workflowId: string,
@@ -153,6 +155,7 @@ export class BridgeService {
     const result = await installBridge(customNodes, {
       source: this.deps.source,
       api: this.deps.apiOrigin,
+      global: this.deps.globalFile,
     });
     return { path: customNodes, result };
   }

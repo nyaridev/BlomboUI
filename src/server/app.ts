@@ -20,6 +20,7 @@ import { devRoutes } from "./routes/dev.ts";
 import { downloadRoutes } from "./routes/downloads.ts";
 import { fileInfoRoutes } from "./routes/fileinfo.ts";
 import { galleryRoutes } from "./routes/gallery.ts";
+import { globalRoutes } from "./routes/global.ts";
 import { historyRoutes } from "./routes/history.ts";
 import { jobRoutes } from "./routes/jobs.ts";
 import { leftoverRoutes } from "./routes/leftovers.ts";
@@ -118,6 +119,7 @@ export function createApp(services: Services) {
     }),
   );
   api.route("/models", modelRoutes(models, services.lookup));
+  api.route("/global", globalRoutes(services.global, models, profiles));
   api.route("/scopes", scopeRoutes(services.scopes));
   api.route("/civitai", civitaiRoutes(services.civitai));
   api.route("/downloads", downloadRoutes(services.downloads));

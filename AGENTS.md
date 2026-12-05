@@ -41,6 +41,7 @@ src/
 │                 gallery · imageinfo · fileinfo · safetensors · models · scopes · basemodels (groups) · wildcards · install
 │                 civitai · richtext (HTML → safe blocks) · downloads (destinations) · manager
 │                 autocomplete (tag CSV, prompt context, formatting) · bridge (edit sessions)
+│                 global (data/global.json: models and wildcards shared with every profile, ADR-0026)
 │                 dev (the Saved data view) · savepaths (Settings → Saving's path patterns) · onetrainer (OneTrainer's model types, its defaults for a job's settings, which settings each model takes: modelFacts, config paths)
 │                 scripts (matrix / XY planner, thumbnails without UI) · batch (runner shapes)
 │                 compare (saved comparisons: every combination of any number of axes)
@@ -61,6 +62,7 @@ src/
 │   │                 gallery · models · fileinfo · civitai · downloads · manager
 │   │                 stages · autocomplete · bridge (/api/bridge, CORS) · scripts · batch
 │   │                 compare · training (the trainer, training folders, jobs and their actions)
+│   │                 global (share and stop sharing a model)
 │   │                 history (job log, errors, prompts, stats, snippets, model marks)
 │   ├── services/     profiles · settings · system · window · live (bus) · jobs (queue)
 │   │                 wildcards · models · fileinfo · downloads (queue) · lookup (hash → Civitai)
@@ -74,6 +76,8 @@ src/
 │   │                 runs' images go) · modelthumbs (a model's pictures in <model>_data/thumbs/) · scopes (scopes.json) · wildcardpics (pictures you
 │   │                 set for wildcards) · leftovers (Settings → Leftovers) · trash (Settings → Trash) · history (job log, error log,
 │   │                 stats, model marks) · timing (RunClock: time and it/s per stage) · snippets
+│   │                 global (data/global.json: shared models and wildcards by exact path; follows the
+│   │                 owner's renames, moves and trash) · globalmodels (shared files in a profile's model list)
 │   │                 backup (profile export / import zip) · workflowcheck (what a workflow needs
 │                 that ComfyUI doesn't have, and the fixes) · nodemap (ComfyUI-Manager's
 │                 node → repository map) · devinfo (the Saved data view:

@@ -24,6 +24,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { CIVITAI_SITE_URLS } from "../../shared/civitai.ts";
 import { MODEL_KINDS, type ModelKind } from "../../shared/constants.ts";
+import { GLOBAL_ROOT, type SharedModel } from "../../shared/global.ts";
 import {
   comfyNameOf,
   DEFAULT_STRENGTH_RANGE,
@@ -50,6 +51,7 @@ import { exists, movePath, resolveInside, writeJsonAtomic } from "../lib/fsx.ts"
 import { HttpError } from "../lib/http.ts";
 import { readImageHead } from "../lib/imagemeta.ts";
 import { ThumbCache } from "../lib/thumbs.ts";
+import { addShared } from "./globalmodels.ts";
 import {
   DATA_SUFFIX,
   findPictures,
@@ -81,6 +83,12 @@ export interface ModelDeps {
     kind: ModelKind,
     changes: Array<{ from: string; to: string; folder: boolean }>,
   ) => void;
+  /** Models shared with every profile (ADR-0026), listed after the profile's own. */
+  shared?: () => Promise<SharedModel[]>;
+  /** Model files or folders moved or were renamed (full paths): shared entries follow. */
+  onPathsMoved?: (moves: Array<{ from: string; to: string }>) => void;
+  /** Model files or folders went to the trash (full paths): shared entries are dropped. */
+  onPathsRemoved?: (paths: string[]) => void;
 }
 
 interface Sidecars {
@@ -230,11 +238,17 @@ export class ModelService {
     this.deps = deps;
   }
 
-  private async folders(): Promise<{ profileId: string; folders: ProfileFolder[]; key: string }> {
+  private async folders(): Promise<{
+    profileId: string;
+    folders: ProfileFolder[];
+    shared: SharedModel[];
+    key: string;
+  }> {
     const profileId = this.deps.profiles.active;
     if (!profileId) throw new HttpError(409, "Open a profile first.", "no_profile");
     const folders = (await this.deps.profiles.get(profileId)).folders.models;
-    return { profileId, folders, key: JSON.stringify(folders) };
+    const shared = (await this.deps.shared?.()) ?? [];
+    return { profileId, folders, shared, key: JSON.stringify([folders, shared]) };
   }
 
   private thumbs(profileId: string): ThumbCache {
@@ -253,14 +267,14 @@ export class ModelService {
     // A scan already running may be for another profile or folder, or older than a change:
     // wait for it, then scan again unless the cache now matches.
     for (let attempt = 0; attempt < 4; attempt++) {
-      const { profileId, folders, key } = await this.folders();
+      const { profileId, folders, shared, key } = await this.folders();
       const cache = this.cache;
       if (cache?.profileId === profileId && cache.key === key) return cache.list;
       if (this.scanning) {
         await this.scanning.catch(() => undefined);
         continue;
       }
-      this.scanning = this.scan(profileId, folders, key, this.generation).finally(() => {
+      this.scanning = this.scan(profileId, folders, shared, key, this.generation).finally(() => {
         this.scanning = null;
       });
       await this.scanning;
@@ -275,6 +289,7 @@ export class ModelService {
   private async scan(
     profileId: string,
     folders: ProfileFolder[],
+    shared: SharedModel[],
     key: string,
     generation: number,
   ): Promise<void> {
@@ -292,6 +307,9 @@ export class ModelService {
             await this.scanFolder(profileId, { id: f.id, path: root }, base, kind, entries);
         }
     }
+    const sharedMissing = await addShared(shared, entries, listDir, (s, dir, file, listing) =>
+      this.readModel(profileId, { id: GLOBAL_ROOT, path: s.root }, s.kind, dir, file, listing),
+    );
     const models = [...entries.values()]
       .map((e) => e.model)
       .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
@@ -306,6 +324,7 @@ export class ModelService {
         folders: listed,
         models,
         totalSize: models.reduce((n, m) => n + m.size, 0),
+        sharedMissing,
         scannedAt: Date.now(),
       },
     };
@@ -320,112 +339,113 @@ export class ModelService {
     depth = 0,
   ): Promise<void> {
     if (depth > 12) return;
-    let items: Dirent[];
-    try {
-      items = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    const files = new Map<string, string>();
-    const dirs = new Map<string, string>();
-    for (const e of items)
-      if (e.isFile()) files.set(e.name.toLowerCase(), e.name);
-      else if (e.isDirectory()) dirs.set(e.name.toLowerCase(), e.name);
-    const stems = [...files.keys()]
-      .filter((low) => EXTENSIONS.has(path.extname(low)))
-      .map((low) => stemOf(low));
-    const root = from.path;
-    const kindRoot = kindFolderOf(root, dir);
-    for (const e of items) {
+    const listing = await listDir(dir);
+    if (!listing) return;
+    for (const e of listing.items) {
       if (e.name.startsWith(".")) continue;
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
         // A model's data folder holds its pictures, not more models.
-        if (isModelDataDir(e.name, stems)) continue;
+        if (isModelDataDir(e.name, listing.stems)) continue;
         await this.scanFolder(profileId, from, full, kind, out, depth + 1);
         continue;
       }
       if (!e.isFile() || !EXTENSIONS.has(path.extname(e.name).toLowerCase())) continue;
       // The same file in a higher folder wins (ComfyUI picks that one too).
-      const id = toRel(path.relative(root, full));
-      if (out.has(id)) continue;
-      let stat: import("node:fs").Stats;
-      try {
-        stat = await fs.stat(full);
-      } catch {
-        continue;
-      }
-      const stem = stemOf(e.name);
-      const sidecars = sidecarsFor(stem, files, dir, stems, dirs);
-      if (sidecars.dataDir) sidecars.pictures = await findPictures(sidecars.dataDir);
-      const civitai = await readJson<CivitaiInfo>(sidecars.civitai);
-      const a1111 = await readJson<A1111Info>(sidecars.json);
-      const pictures: ModelPicture[] = [];
-      let thumb: string | null = null;
-      let rawThumb: string | null = null;
-      for (const [key, pics] of sidecars.pictures) {
-        const urls = await pictureUrls(id, key, pics);
-        if (key === GLOBAL_KEY) [thumb, rawThumb] = [urls.thumb, urls.raw];
-        else if (urls.thumb) pictures.push({ key, ...urls, thumb: urls.thumb });
-      }
-      const ids = civitaiIds(civitai);
-      // Without a Civitai info file, what a lookup by hash found fills the gaps.
-      const found = ids
-        ? null
-        : (this.deps.lookup?.(profileId, id, stat.size, stat.mtimeMs) ?? null);
-      const trained = Array.isArray(civitai?.trainedWords)
-        ? civitai.trainedWords.filter((w): w is string => typeof w === "string" && w.trim() !== "")
-        : (found?.trainedWords ?? []);
-      const activation = str(a1111?.["activation text"]);
-      const weight = Number(a1111?.["preferred weight"]);
-      out.set(id, {
-        abs: full,
-        root,
-        sidecars,
-        lookup: found,
-        model: {
-          id,
-          root: from.id,
-          kind,
-          name: str(civitai?.model?.name) ?? found?.name ?? stem,
-          file: e.name,
-          folder: toRel(path.relative(kindRoot, dir)),
-          size: stat.size,
-          mtime: stat.mtimeMs,
-          ctime: stat.birthtimeMs,
-          thumb: thumb ?? found?.image ?? null,
-          rawThumb,
-          pictures,
-          baseModel: shortBaseModel(
-            str(civitai?.baseModel) ?? str(a1111?.["sd version"]) ?? found?.baseModel ?? null,
-          ),
-          // Your own words (A1111's activation text) win over Civitai's list.
-          triggerWords: activation
-            ? activation
-                .split(",")
-                .map((w) => w.trim())
-                .filter(Boolean)
-            : trained.map((w) => w.trim()),
-          weight: Number.isFinite(weight) && weight !== 0 ? weight : null,
-          strengthRange: readRange(a1111?.["strength range"]),
-          instant: a1111?.["instant lora"] !== false,
-          triggerAt: a1111?.["trigger position"] === "end" ? "end" : "start",
-          generation: MAIN_MODEL_KINDS.includes(kind)
-            ? readGeneration(a1111?.["generation settings"])
-            : null,
-          hasInfo: Boolean(civitai || a1111),
-          civitai: ids
-            ? { ...ids, lookup: false }
-            : found
-              ? { modelId: found.modelId, versionId: found.versionId, lookup: true }
-              : null,
-          sha256:
-            infoHash(civitai, e.name) ??
-            this.deps.hash?.(profileId, id, stat.size, stat.mtimeMs) ??
-            null,
-        },
-      });
+      if (out.has(toRel(path.relative(from.path, full)))) continue;
+      const entry = await this.readModel(profileId, from, kind, dir, e.name, listing);
+      if (entry) out.set(entry.model.id, entry);
     }
+  }
+
+  /** One model file and its sidecars, as the list shows it; null when it can't be read. */
+  private async readModel(
+    profileId: string,
+    from: { id: string; path: string },
+    kind: ModelKind,
+    dir: string,
+    fileName: string,
+    listing: DirListing,
+  ): Promise<Entry | null> {
+    const { files, dirs, stems } = listing;
+    const root = from.path;
+    const kindRoot = kindFolderOf(root, dir);
+    const full = path.join(dir, fileName);
+    const id = toRel(path.relative(root, full));
+    let stat: import("node:fs").Stats;
+    try {
+      stat = await fs.stat(full);
+    } catch {
+      return null;
+    }
+    const stem = stemOf(fileName);
+    const sidecars = sidecarsFor(stem, files, dir, stems, dirs);
+    if (sidecars.dataDir) sidecars.pictures = await findPictures(sidecars.dataDir);
+    const civitai = await readJson<CivitaiInfo>(sidecars.civitai);
+    const a1111 = await readJson<A1111Info>(sidecars.json);
+    const pictures: ModelPicture[] = [];
+    let thumb: string | null = null;
+    let rawThumb: string | null = null;
+    for (const [key, pics] of sidecars.pictures) {
+      const urls = await pictureUrls(id, key, pics);
+      if (key === GLOBAL_KEY) [thumb, rawThumb] = [urls.thumb, urls.raw];
+      else if (urls.thumb) pictures.push({ key, ...urls, thumb: urls.thumb });
+    }
+    const ids = civitaiIds(civitai);
+    // Without a Civitai info file, what a lookup by hash found fills the gaps.
+    const found = ids ? null : (this.deps.lookup?.(profileId, id, stat.size, stat.mtimeMs) ?? null);
+    const trained = Array.isArray(civitai?.trainedWords)
+      ? civitai.trainedWords.filter((w): w is string => typeof w === "string" && w.trim() !== "")
+      : (found?.trainedWords ?? []);
+    const activation = str(a1111?.["activation text"]);
+    const weight = Number(a1111?.["preferred weight"]);
+    return {
+      abs: full,
+      root,
+      sidecars,
+      lookup: found,
+      model: {
+        id,
+        root: from.id,
+        kind,
+        name: str(civitai?.model?.name) ?? found?.name ?? stem,
+        file: fileName,
+        folder: toRel(path.relative(kindRoot, dir)),
+        size: stat.size,
+        mtime: stat.mtimeMs,
+        ctime: stat.birthtimeMs,
+        thumb: thumb ?? found?.image ?? null,
+        rawThumb,
+        pictures,
+        baseModel: shortBaseModel(
+          str(civitai?.baseModel) ?? str(a1111?.["sd version"]) ?? found?.baseModel ?? null,
+        ),
+        // Your own words (A1111's activation text) win over Civitai's list.
+        triggerWords: activation
+          ? activation
+              .split(",")
+              .map((w) => w.trim())
+              .filter(Boolean)
+          : trained.map((w) => w.trim()),
+        weight: Number.isFinite(weight) && weight !== 0 ? weight : null,
+        strengthRange: readRange(a1111?.["strength range"]),
+        instant: a1111?.["instant lora"] !== false,
+        triggerAt: a1111?.["trigger position"] === "end" ? "end" : "start",
+        generation: MAIN_MODEL_KINDS.includes(kind)
+          ? readGeneration(a1111?.["generation settings"])
+          : null,
+        hasInfo: Boolean(civitai || a1111),
+        civitai: ids
+          ? { ...ids, lookup: false }
+          : found
+            ? { modelId: found.modelId, versionId: found.versionId, lookup: true }
+            : null,
+        sha256:
+          infoHash(civitai, fileName) ??
+          this.deps.hash?.(profileId, id, stat.size, stat.mtimeMs) ??
+          null,
+      },
+    };
   }
 
   private async entry(id: string): Promise<{ entry: Entry; root: string; profileId: string }> {
@@ -504,6 +524,7 @@ export class ModelService {
         "exists",
       );
     await movePath(dir, target);
+    this.deps.onPathsMoved?.([{ from: dir, to: target }]);
     const from = folder.replace(/\\/g, "/").replace(/\/+$/, "");
     const parent = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : "";
     this.deps.onRenamed?.(kind, [{ from, to: parent + parsed.data, folder: true }]);
@@ -530,6 +551,7 @@ export class ModelService {
       [{ from: dir, to: path.join(this.removed(profileId), path.relative(root.path, dir)) }],
       path.basename(dir),
     );
+    this.deps.onPathsRemoved?.([dir]);
     this.changed();
   }
 
@@ -696,9 +718,32 @@ export class ModelService {
     this.deps.onChanged();
   }
 
+  /** A model shared from another profile is that profile's file: it can only be unshared here. */
+  private ownEntry(entry: Entry): Entry {
+    if (entry.model.root === GLOBAL_ROOT)
+      throw new HttpError(
+        409,
+        "This model is shared from another profile. Rename, move or remove it there, or stop sharing it here.",
+        "shared_elsewhere",
+      );
+    return entry;
+  }
+
+  /** What the Global list keeps for one of the profile's own models (ADR-0026). */
+  async shareInfo(id: string): Promise<Omit<SharedModel, "profile" | "at">> {
+    const entry = this.ownEntry((await this.entry(id)).entry);
+    return {
+      kind: entry.model.kind,
+      root: entry.root,
+      id: entry.model.id,
+      name: comfyNameOf(entry.model),
+      path: entry.abs,
+    };
+  }
+
   /** Rename the model file and its sidecars ("foo.*" → "bar.*", "foo_data" → "bar_data"). */
   async rename(id: string, name: string): Promise<LocalModel> {
-    const { entry } = await this.entry(id);
+    const entry = this.ownEntry((await this.entry(id)).entry);
     const dir = path.dirname(entry.abs);
     const oldStem = stemOf(entry.model.file);
     const parsed = ModelFileStem.safeParse(name);
@@ -716,6 +761,7 @@ export class ModelService {
   /** Move the model and its sidecars to the profile's trash (`removed`), under the path it had. */
   async remove(id: string): Promise<void> {
     const { entry, profileId } = await this.entry(id);
+    this.ownEntry(entry);
     const dir = path.dirname(entry.abs);
     const to = path.join(this.removed(profileId), path.relative(entry.root, dir));
     await this.moveTogether(
@@ -725,6 +771,7 @@ export class ModelService {
       })),
       entry.model.file,
     );
+    this.deps.onPathsRemoved?.([entry.abs]);
     this.changed();
   }
 
@@ -739,6 +786,7 @@ export class ModelService {
   /** Move the model and its sidecars to another folder inside the same kind folder. */
   async move(id: string, folder: string): Promise<LocalModel> {
     const { entry, root } = await this.entry(id);
+    this.ownEntry(entry);
     const kindRoot = kindFolderOf(root, path.dirname(entry.abs));
     const target = folder.trim() ? resolveInside(kindRoot, folder.trim()) : kindRoot;
     const dir = path.dirname(entry.abs);
@@ -756,6 +804,7 @@ export class ModelService {
     newAbs: string,
   ): Promise<LocalModel> {
     await this.moveTogether(moves, entry.model.file);
+    this.deps.onPathsMoved?.([{ from: entry.abs, to: newAbs }]);
     this.invalidate();
     this.deps.onChanged();
     const list = await this.list();
@@ -840,6 +889,32 @@ async function isDir(p: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** One folder's entries, by lowercase name, and the stems of the model files in it. */
+export interface DirListing {
+  items: Dirent[];
+  files: Map<string, string>;
+  dirs: Map<string, string>;
+  stems: string[];
+}
+
+export async function listDir(dir: string): Promise<DirListing | null> {
+  let items: Dirent[];
+  try {
+    items = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  const files = new Map<string, string>();
+  const dirs = new Map<string, string>();
+  for (const e of items)
+    if (e.isFile()) files.set(e.name.toLowerCase(), e.name);
+    else if (e.isDirectory()) dirs.set(e.name.toLowerCase(), e.name);
+  const stems = [...files.keys()]
+    .filter((low) => EXTENSIONS.has(path.extname(low)))
+    .map((low) => stemOf(low));
+  return { items, files, dirs, stems };
 }
 
 /** The kind folder ("<root>/loras") that contains `dir`. */

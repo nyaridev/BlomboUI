@@ -37,6 +37,7 @@ import { DevInfoService } from "./services/devinfo.ts";
 import { DownloadQueue } from "./services/downloads.ts";
 import { ImportService } from "./services/gallery/imports.ts";
 import { GalleryService } from "./services/gallery/index.ts";
+import { GlobalService } from "./services/global.ts";
 import { HistoryService } from "./services/history.ts";
 import { JobQueue } from "./services/jobs.ts";
 import { LayoutService } from "./services/layouts.ts";
@@ -81,6 +82,7 @@ export interface Services {
   gallery: GalleryService;
   imports: ImportService;
   models: ModelService;
+  global: GlobalService;
   installer: ComfyInstaller;
   nodePacks: NodePackInstaller;
   /** Installs the pinned OneTrainer for LoRA training (ADR-0024). */
@@ -194,8 +196,21 @@ export function createServices(config: ServerConfig): Services {
     supervisor.refreshObjectInfo();
     bus.publish(null, { t: "models.changed" });
   };
+  // Shared models and wildcards (ADR-0026): a change refreshes every list, ComfyUI's too.
+  const global = new GlobalService({
+    file: path.join(config.dataDir, "global.json"),
+    onChanged: () => {
+      models.invalidate();
+      modelsChanged();
+    },
+  });
+  const followShared = (work: Promise<void>) =>
+    work.catch((error) => console.error("[global] couldn't update the shared list:", error));
   const models = new ModelService({
     profiles,
+    shared: () => global.models(),
+    onPathsMoved: (moves) => followShared(global.pathsMoved(moves)),
+    onPathsRemoved: (paths) => followShared(global.pathsRemoved(paths)),
     runtimeDir: config.runtimeDir,
     onChanged: () => {
       modelsChanged();
@@ -641,6 +656,7 @@ export function createServices(config: ServerConfig): Services {
     gallery,
     imports,
     models,
+    global,
     installer,
     nodePacks,
     trainer,

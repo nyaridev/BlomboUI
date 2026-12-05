@@ -123,8 +123,10 @@ export const LocalModel = z.object({
    * ComfyUI names it. Unique: a higher folder's file hides the same path in a lower one.
    */
   id: z.string(),
-  /** The id of the profile's model folder it's in. */
+  /** The id of the profile's model folder it's in; `_global` when another profile shares it. */
   root: z.string(),
+  /** Shared with every profile (ADR-0026): from this profile, or from another one. */
+  shared: z.boolean().optional(),
   kind: z.enum(MODEL_KINDS),
   /** Display name: Civitai's name when known, else the file name without extension. */
   name: z.string(),
@@ -210,6 +212,8 @@ export const ModelList = z.object({
   ),
   models: z.array(LocalModel),
   totalSize: z.number(),
+  /** Shared models whose file isn't there (an unplugged drive): left out of `models`. */
+  sharedMissing: z.number().default(0),
   scannedAt: z.number(),
 });
 export type ModelList = z.infer<typeof ModelList>;

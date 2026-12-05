@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0025 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer, 0025 is songs with YuE2)
+- `docs/adr/`: decisions and why (0001–0025 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer, 0025 is songs with YuE2; 0026, Global: models and wildcards shared with every profile by exact path, accepted and being built)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them

@@ -23,6 +23,10 @@
     { "name": "S1 Audio output", "track": "Songs", "done": true, "description": "Audio as a third medium (ADR-0025): results, saving, Generate's player, the fake ComfyUI." },
     { "name": "S2 Text to song", "track": "Songs", "done": true, "description": "The yue2 preset on ComfyUI's native YuE2 nodes, and a real song on the Dev profile." },
     { "name": "S3 Score editing", "track": "Songs", "done": true, "description": "The score a run sang shown under the song, Edit score and Use my score." },
-    { "name": "S4 Cover", "track": "Songs", "done": true, "description": "The yue2-cover preset, an audio input, the audio_encoders kind and a real cover." }
+    { "name": "S4 Cover", "track": "Songs", "done": true, "description": "The yue2-cover preset, an audio input, the audio_encoders kind and a real cover." },
+    { "name": "G1 The list and the scan", "track": "Global", "done": false, "description": "Shared items by exact path (ADR-0026): data/global.json, its service, shared models in every profile's list." },
+    { "name": "G2 ComfyUI loads them", "track": "Global", "done": false, "description": "blombo-bridge wraps ComfyUI's file lookup for shared models; training sees them too." },
+    { "name": "G3 Share in the UI", "track": "Global", "done": false, "description": "Share globally and Stop sharing on a model's right-click menu, the Global sidebar section." },
+    { "name": "G4 Wildcards", "track": "Global", "done": false, "description": "Shared wildcard files in lists, compile, autocomplete and the Global section." }
   ]
 }

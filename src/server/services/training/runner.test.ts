@@ -328,14 +328,14 @@ describe("training jobs", () => {
   });
 
   it("trains from a model another profile shares, by its path there", async () => {
-    const file = path.join(root, "elsewhere", "checkpoints", "shared.safetensors");
+    const file = path.join(tmp, "elsewhere", "checkpoints", "shared.safetensors");
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, "fake");
     const id = "checkpoints/shared.safetensors";
     sharedModels = [
       {
         kind: "checkpoints",
-        root: path.join(root, "elsewhere"),
+        root: path.join(tmp, "elsewhere"),
         id,
         name: "shared.safetensors",
         path: file,

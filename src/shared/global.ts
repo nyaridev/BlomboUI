@@ -52,6 +52,13 @@ export const SharedModelBody = z.object({ id: z.string().trim().min(1).max(1000)
 /** Share or stop sharing the file that defines a wildcard, by the wildcard's name. */
 export const SharedWildcardBody = z.object({ name: z.string().trim().min(1).max(400) });
 
+/** The file a wildcard share or unshare changed (a YAML file holds every wildcard in it). */
+export interface SharedWildcardResult {
+  /** In its wildcards folder ("outfits/fantasy.txt"). */
+  file: string;
+  format: "txt" | "yaml";
+}
+
 /**
  * A model's ComfyUI name from its id: the id without its kind folder
  * ("unet/flux/x.gguf" → "flux/x.gguf"); null when the id isn't inside one of the kind's folders.

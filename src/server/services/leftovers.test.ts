@@ -21,6 +21,7 @@ const profiles = new ProfileService(config);
 const models = path.join(tmp, "models");
 const wildcards = path.join(tmp, "wildcards");
 const pictures = new WildcardPictures(profiles);
+let shared: Array<{ path: string; files: string[] }> = [];
 let marks = [
   { kind: "loras", name: "style\\kept.safetensors" },
   { kind: "loras", name: "style\\gone.safetensors" },
@@ -42,6 +43,7 @@ const leftovers = new LeftoverService({
     },
   },
   pictures,
+  sharedWildcards: async () => shared,
 });
 
 async function put(file: string, text = "x") {
@@ -123,6 +125,22 @@ describe("leftovers", () => {
     expect(report.items.some((i) => i.kind === "wildcard-picture")).toBe(false);
     await fs.rename(`${wildcards}-away`, wildcards);
     await pictures.remove("orphan-while-away");
+  });
+});
+
+describe("shared wildcards (ADR-0026)", () => {
+  it("keeps a shared wildcard's picture, and judges nothing while a shared file is gone", async () => {
+    const other = path.join(tmp, "other-wildcards");
+    await put(path.join(other, "hat.txt"), "cap");
+    shared = [{ path: other, files: ["hat.txt"] }];
+    await pictures.set("hat", await png());
+    expect((await leftovers.scan()).items).toEqual([]);
+    await fs.rename(path.join(other, "hat.txt"), path.join(other, "hat-away.txt"));
+    const report = await leftovers.scan();
+    expect(report.skipped).toEqual([path.join(other, "hat.txt")]);
+    expect(report.items).toEqual([]);
+    shared = [];
+    await pictures.remove("hat");
   });
 });
 

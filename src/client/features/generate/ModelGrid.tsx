@@ -455,11 +455,13 @@ export function ModelGrid({
     void (on ? api.shareWildcard(name) : api.unshareWildcard(name)).then(
       (r) =>
         toast(
-          !on
-            ? `Stopped sharing "${name}".`
-            : "format" in r && r.format === "yaml"
+          r.format === "yaml"
+            ? on
               ? `Shared ${lastPart(r.file)} with every profile: every wildcard in it.`
-              : `Shared "${name}" with every profile.`,
+              : `Stopped sharing ${lastPart(r.file)}: every wildcard in it.`
+            : on
+              ? `Shared "${name}" with every profile.`
+              : `Stopped sharing "${name}".`,
           "success",
         ),
       (e: Error) => toast(e.message, "error"),

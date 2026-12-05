@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Hono } from "hono";
-import { SharedWildcardBody } from "../../shared/global.ts";
+import { SharedWildcardBody, type SharedWildcardResult } from "../../shared/global.ts";
 import { type RenameChange, RenameRefsBody } from "../../shared/prompt/renames.ts";
 import {
   CreateWildcardBody,
@@ -84,13 +84,15 @@ export function wildcardRoutes(
       throw new HttpError(409, "It's shared from another profile already.", "not_own");
     const file = path.relative(found.root, found.abs).split(path.sep).join("/");
     await global.shareWildcard({ root: found.root, file, path: found.abs }, profile);
-    return c.json({ file, format: found.format });
+    return c.json<SharedWildcardResult>({ file, format: found.format });
   });
 
   r.post("/unshare", async (c) => {
     const { name } = await readJson(c, SharedWildcardBody);
-    await global.unshareWildcard((await (await files()).locate(name)).abs);
-    return c.json({ ok: true });
+    const found = await (await files()).locate(name);
+    await global.unshareWildcard(found.abs);
+    const file = path.relative(found.root, found.abs).split(path.sep).join("/");
+    return c.json<SharedWildcardResult>({ file, format: found.format });
   });
 
   r.get("/tree", async (c) => c.json(await (await files()).tree()));

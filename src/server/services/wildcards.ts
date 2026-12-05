@@ -573,7 +573,7 @@ export class WildcardFolders {
     return {
       folders,
       entries,
-      names: await listWildcards(this.folders.map((f) => f.path)),
+      names: await listWildcards(this.roots),
       hidden,
     };
   }

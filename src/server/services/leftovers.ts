@@ -22,7 +22,7 @@ import type { ModelService } from "./models.ts";
 import { findPictures } from "./modelthumbs.ts";
 import type { ProfileService } from "./profiles.ts";
 import type { WildcardPictures } from "./wildcardpics.ts";
-import { listWildcards, type WildcardRoot } from "./wildcards.ts";
+import { listWildcards } from "./wildcards.ts";
 
 export interface LeftoverDeps {
   profiles: ProfileService;
@@ -30,7 +30,9 @@ export interface LeftoverDeps {
   history: Pick<HistoryService, "allMarks" | "removeMarks">;
   pictures: WildcardPictures;
   /** Files other profiles shared (ADR-0026), read after the profile's own wildcards folders. */
-  sharedWildcards?: (own: readonly string[]) => Promise<WildcardRoot[]>;
+  sharedWildcards?: (
+    own: readonly string[],
+  ) => Promise<Array<{ path: string; files: readonly string[] }>>;
 }
 
 /** What a scan found, with what clearing each item does (kept on the server). */
@@ -147,6 +149,14 @@ export class LeftoverService {
       }
     const own = profile.folders.wildcards.map((f) => f.path);
     const shared = wildcardsHere ? ((await this.deps.sharedWildcards?.(own)) ?? []) : [];
+    // A shared file that isn't there (another profile's unplugged drive) is never judged either.
+    for (const root of shared)
+      for (const file of root.files) {
+        const abs = path.join(root.path, ...file.split("/"));
+        if ((await fs.stat(abs).catch(() => null))?.isFile()) continue;
+        skipped.push(abs);
+        wildcardsHere = false;
+      }
     const names = wildcardsHere ? new Set(await listWildcards([...own, ...shared])) : null;
     if (names)
       for (const p of await this.deps.pictures.all(profileId))
@@ -161,7 +171,12 @@ export class LeftoverService {
           });
 
     // Favorites: hearts on models or wildcards that aren't there.
-    const list = modelsHere && profile.folders.models.length ? await this.deps.models.list() : null;
+    let list = modelsHere && profile.folders.models.length ? await this.deps.models.list() : null;
+    // Shared models that aren't on disk leave their names unknown: judge no model favorites.
+    if (list?.sharedMissing) {
+      skipped.push(`Global (${list.sharedMissing} shared not on disk)`);
+      list = null;
+    }
     const byKind = new Map<string, Set<string>>();
     for (const m of list?.models ?? []) {
       const set = byKind.get(m.kind) ?? new Set<string>();

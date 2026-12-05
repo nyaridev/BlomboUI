@@ -154,6 +154,10 @@ interface Item {
   stat?: WildcardStat;
   /** A wildcard's picture. */
   thumb?: string;
+  /** Shared with every profile (ADR-0026). */
+  shared?: boolean;
+  /** Shared by another profile: in the Global section, and it can't be renamed or edited here. */
+  elsewhere?: boolean;
 }
 
 /** "kind:style/foo.safetensors" (lowercase, forward slashes) for joining ComfyUI's names. */
@@ -240,7 +244,9 @@ export function ModelGrid({
   const setInstant = (list: InstantLora[]) => setValue(INSTANT_LORAS, list);
 
   const items: Item[] = useMemo(() => {
-    if (tab === "wildcards")
+    if (tab === "wildcards") {
+      const shared = new Set(wildcards.data?.shared);
+      const elsewhere = new Set(wildcards.data?.global);
       return (wildcards.data?.names ?? []).map((n) => ({
         id: n,
         name: n,
@@ -248,14 +254,22 @@ export function ModelGrid({
         folder: modelFolder(n),
         stat: wildcards.data?.stats[n],
         thumb: wildcards.data?.pictures[n],
+        shared: shared.has(n) || elsewhere.has(n),
+        elsewhere: elsewhere.has(n),
       }));
-    return (models.data?.names ?? []).map((n) => ({
-      id: n,
-      name: modelDisplayName(n),
-      kind: (kind ?? "checkpoints") as CardKind,
-      folder: modelFolder(n),
-      local: kind ? local.get(joinKey(kind, n)) : undefined,
-    }));
+    }
+    return (models.data?.names ?? []).map((n) => {
+      const m = kind ? local.get(joinKey(kind, n)) : undefined;
+      return {
+        id: n,
+        name: modelDisplayName(n),
+        kind: (kind ?? "checkpoints") as CardKind,
+        folder: modelFolder(n),
+        local: m,
+        shared: m?.shared,
+        elsewhere: m?.root === GLOBAL_ROOT,
+      };
+    });
   }, [tab, models.data, wildcards.data, kind, local]);
 
   const [query, setQuery] = useState("");
@@ -318,11 +332,11 @@ export function ModelGrid({
   const roots = localList?.folders ?? [];
   const multiRoot =
     new Set(items.map((i) => i.local?.root).filter((r) => r && r !== GLOBAL_ROOT)).size > 1;
-  // Shared models (ADR-0026) are in the Global section, not in the profile's own folders.
-  const fromElsewhere = (i: Item) => i.local?.root === GLOBAL_ROOT;
+  // Shared items (ADR-0026) are in the Global section, not in the profile's own folders.
+  const fromElsewhere = (i: Item) => Boolean(i.elsewhere);
   const inTree = (i: Item) =>
     folder?.startsWith(GLOBAL_TREE)
-      ? Boolean(i.local?.shared) && inFolder(globalPath(i.id), folder)
+      ? Boolean(i.shared) && inFolder(globalPath(i.id), folder)
       : !fromElsewhere(i) && inFolder(treeKey(i), folder);
   const treeKey = (i: Item) => {
     const root = multiRoot && i.local ? roots.find((r) => r.id === i.local?.root) : undefined;
@@ -354,12 +368,12 @@ export function ModelGrid({
     [found, multiRoot, roots],
   );
   // Nothing shared any more (the last one was unshared): back to All.
-  const anyShared = items.some((i) => i.local?.shared);
+  const anyShared = items.some((i) => i.shared);
   useEffect(() => {
     if (!anyShared && folder?.startsWith(GLOBAL_TREE)) setFolder(null);
   }, [anyShared, folder]);
   const globalNode = useMemo(
-    () => folderTree(found.filter((i) => i.local?.shared).map((i) => globalPath(i.id)))[0],
+    () => folderTree(found.filter((i) => i.shared).map((i) => globalPath(i.id)))[0],
     [found],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: treeKey follows multiRoot and roots
@@ -436,6 +450,20 @@ export function ModelGrid({
     const n = p.replace(/\\/g, "/");
     return n.includes("/") ? n.slice(0, n.lastIndexOf("/") + 1) : "";
   };
+  /** A wildcard's file, shared with every profile (the live bus refreshes the lists). */
+  const shareWildcard = (name: string, on: boolean) =>
+    void (on ? api.shareWildcard(name) : api.unshareWildcard(name)).then(
+      (r) =>
+        toast(
+          !on
+            ? `Stopped sharing "${name}".`
+            : "format" in r && r.format === "yaml"
+              ? `Shared ${lastPart(r.file)} with every profile: every wildcard in it.`
+              : `Shared "${name}" with every profile.`,
+          "success",
+        ),
+      (e: Error) => toast(e.message, "error"),
+    );
   const renameItem = (item: Item) => {
     const m = item.local;
     if (tab === "wildcards")
@@ -650,18 +678,27 @@ export function ModelGrid({
               icon: "image",
               onSelect: () => setWildcardInfo(item.id),
             },
+            ...(item.elsewhere
+              ? []
+              : [
+                  {
+                    id: "edit",
+                    label: "Open in the editor",
+                    icon: "wildcards",
+                    onSelect: () =>
+                      void api
+                        .wildcardInfo(item.id)
+                        .then((info) => editWildcard(info.path))
+                        .catch((e: Error) => toast(e.message, "error")),
+                  } satisfies MenuEntry,
+                ]),
             {
-              id: "edit",
-              label: "Open in the editor",
-              icon: "wildcards",
-              onSelect: () =>
-                void api
-                  .wildcardInfo(item.id)
-                  .then((info) => editWildcard(info.path))
-                  .catch((e: Error) => toast(e.message, "error")),
+              id: "share",
+              label: item.shared ? "Stop sharing" : "Share globally",
+              icon: item.shared ? "unlink" : "globe",
+              onSelect: () => shareWildcard(item.id, !item.shared),
             },
-            { type: "separator", id: "s-w" },
-            rename,
+            ...(item.elsewhere ? [] : [{ type: "separator", id: "s-w" } as const, rename]),
           ]
         : [];
     return [

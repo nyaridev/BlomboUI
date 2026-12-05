@@ -45,13 +45,15 @@ import type { OutputSaver } from "./outputs.ts";
 import type { ProfileService } from "./profiles.ts";
 import type { StageService } from "./stages.ts";
 import { RunClock } from "./timing.ts";
-import { loadWildcards } from "./wildcards.ts";
+import { loadWildcards, type WildcardRoot } from "./wildcards.ts";
 import { CompileError, compile } from "./workflows/compile.ts";
 import { modelsInGraph } from "./workflows/modeluse.ts";
 import { LORA_LOADER, TEXT_OUTPUT_KEYS } from "./workflows/nodes.ts";
 import type { WorkflowService } from "./workflows/store.ts";
 
 export interface QueueDeps {
+  /** Files other profiles shared (ADR-0026), read after the profile's own wildcards folders. */
+  sharedWildcards?: (own: readonly string[]) => Promise<WildcardRoot[]>;
   supervisor: ComfySupervisor;
   workflows: WorkflowService;
   profiles: ProfileService;
@@ -744,10 +746,9 @@ export class JobQueue extends Emitter<QueueEvents> {
     for (const s of [stages.hires, ...stages.adetailer.units])
       for (const field of ["prompt", "negative"] as const)
         if (s.unlinked.includes(field)) texts.push(s[field]);
-    const wildcards = await loadWildcards(
-      profile?.folders.wildcards.map((f) => f.path) ?? [],
-      texts,
-    );
+    const own = profile?.folders.wildcards.map((f) => f.path) ?? [];
+    const shared = (await this.deps.sharedWildcards?.(own)) ?? [];
+    const wildcards = await loadWildcards([...own, ...shared], texts);
     const source = sourceOn(stages.source);
     const anyStage =
       source ||

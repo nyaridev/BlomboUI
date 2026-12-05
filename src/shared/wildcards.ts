@@ -67,6 +67,10 @@ export const WildcardList = z.object({
   stats: z.record(z.string(), WildcardStat).default({}),
   /** name → the picture you set for it (its URL), for the ones that have one. */
   pictures: z.record(z.string(), z.string()).default({}),
+  /** Names this profile's own shared files define (ADR-0026). */
+  shared: z.array(z.string()).default([]),
+  /** Names only files other profiles shared define: the pickers' Global section. */
+  global: z.array(z.string()).default([]),
 });
 export type WildcardList = z.infer<typeof WildcardList>;
 

@@ -7,6 +7,7 @@ import { createConfig, parseFlags } from "../config.ts";
 import { GlobalService } from "./global.ts";
 import { ModelService } from "./models.ts";
 import { ProfileService } from "./profiles.ts";
+import { listWildcards, loadWildcards, WildcardFolders, wildcardStats } from "./wildcards.ts";
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "blombo-global-"));
 const rootA = path.join(tmp, "a-models");
@@ -176,5 +177,67 @@ describe("shared models", () => {
     await global.unshareModel(await models.filePath("unet/flux/Big.gguf"));
     expect((await global.models()).map((m) => m.id)).toEqual(["loras/Same.safetensors"]);
     expect((await models.list()).models.some((m) => m.id === "unet/flux/Big.gguf")).toBe(false);
+  });
+});
+
+describe("shared wildcards", () => {
+  const wa = path.join(tmp, "a-wildcards");
+  const wb = path.join(tmp, "b-wildcards");
+  let moving: Promise<void> = Promise.resolve();
+  const owner = () =>
+    new WildcardFolders([{ id: "main", name: "Main", path: wa }], path.join(tmp, "trash"), {
+      moved: (moves) => {
+        moving = global.pathsMoved(moves);
+      },
+      removed: (paths) => {
+        moving = global.pathsRemoved(paths);
+      },
+    });
+  const other = async () =>
+    new WildcardFolders([{ id: "main", name: "Main", path: wb }], path.join(tmp, "trash"), {
+      shared: await global.wildcardRoots([wb]),
+    });
+  const shareName = async (name: string) => {
+    const found = await owner().locate(name);
+    const file = path.relative(found.root, found.abs).split(path.sep).join("/");
+    await global.shareWildcard({ root: found.root, file, path: found.abs }, a);
+  };
+
+  beforeAll(async () => {
+    await put(wa, "outfits/fantasy.txt", ["cloak", "robe"].join("\n"));
+    await put(wa, "pack.yaml", ["pack:", "  hat: [beret, cap]", ""].join("\n"));
+    await put(wa, "private.txt", "secret");
+    await put(wb, "outfits/fantasy.txt", "armor");
+  });
+
+  it("lists only the shared files, after the profile's own", async () => {
+    await shareName("outfits/fantasy");
+    await shareName("pack/hat");
+    expect(await global.wildcardRoots([wa])).toEqual([]);
+    const f = await other();
+    const names = await listWildcards(f.roots);
+    expect(names).toEqual(["outfits/fantasy", "pack/hat"]);
+    expect(Object.keys(await wildcardStats(f.roots)).sort()).toEqual(names);
+    const resolve = await loadWildcards(f.roots, ["__outfits/fantasy__ __pack/hat__"]);
+    // B's own file wins its name; the YAML file's keys come from A.
+    expect(resolve("outfits/fantasy")).toEqual(["armor"]);
+    expect(resolve("pack/hat")).toEqual(["beret", "cap"]);
+    expect(resolve("private")).toBeUndefined();
+    expect(await f.locate("pack/hat")).toMatchObject({ own: false, folderName: "Global" });
+    await expect(f.locate("private")).rejects.toThrow(/No wildcard/);
+  });
+
+  it("follows the owner's moves and trash", async () => {
+    await owner().move("main/outfits/fantasy.txt", "main/outfits/epic.txt");
+    await moving;
+    expect((await global.get()).wildcards.map((w) => w.file).sort()).toEqual([
+      "outfits/epic.txt",
+      "pack.yaml",
+    ]);
+    await owner().remove("main/pack.yaml");
+    await moving;
+    expect(await listWildcards((await other()).roots)).toEqual(["outfits/epic", "outfits/fantasy"]);
+    await global.unshareWildcard(path.join(wa, "outfits", "epic.txt"));
+    expect(await global.wildcardRoots([wb])).toEqual([]);
   });
 });

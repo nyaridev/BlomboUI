@@ -51,11 +51,23 @@ import { HttpError } from "../lib/http.ts";
 
 const MAX_FILES = 20_000;
 
-function fileFor(root: string, name: string): string | null {
+/**
+ * A wildcards folder, or only some files in one: the files another profile shared (ADR-0026),
+ * paths relative to `path` with "/". Lookups after a profile's own folders read those files only.
+ */
+export type WildcardRoot = string | { path: string; files: readonly string[] };
+
+const rootPath = (r: WildcardRoot) => (typeof r === "string" ? r : r.path).trim();
+const listed = (r: WildcardRoot, rel: string) =>
+  typeof r === "string" || r.files.some((f) => f.toLowerCase() === rel.toLowerCase());
+
+function fileFor(r: WildcardRoot, name: string): string | null {
+  const root = rootPath(r);
   const rel = `${name.replace(/\\/g, "/")}.txt`;
   const target = path.resolve(root, rel);
   const inside = path.relative(root, target);
-  return inside.startsWith("..") || path.isAbsolute(inside) ? null : target;
+  if (inside.startsWith("..") || path.isAbsolute(inside)) return null;
+  return listed(r, rel) ? target : null;
 }
 
 const toRel = (p: string) => p.split(path.sep).join("/");
@@ -88,10 +100,23 @@ async function walkFiles(root: string, onFile: (abs: string, e: Dirent) => void)
   await walk(root, 0);
 }
 
-/** The YAML files under `root`, in the order their names win (by path). */
-async function yamlFiles(root: string): Promise<string[]> {
+/** The wildcard files under `dir` (the root itself by default); a limited root's listed ones. */
+async function walkRoot(r: WildcardRoot, onFile: (abs: string) => void, dir?: string) {
+  const root = rootPath(r);
+  const from = dir ?? root;
+  if (typeof r === "string") return walkFiles(from, onFile);
+  for (const rel of r.files) {
+    const abs = path.resolve(root, rel);
+    const inside = path.relative(from, abs);
+    if (inside.startsWith("..") || path.isAbsolute(inside) || !wildcardFormat(abs)) continue;
+    if ((await fs.stat(abs).catch(() => null))?.isFile()) onFile(abs);
+  }
+}
+
+/** The YAML files under a root, in the order their names win (by path). */
+async function yamlFiles(root: WildcardRoot): Promise<string[]> {
   const files: string[] = [];
-  await walkFiles(root, (abs) => {
+  await walkRoot(root, (abs) => {
     if (wildcardFormat(abs) === "yaml") files.push(abs);
   });
   return files.sort((a, b) => a.localeCompare(b));
@@ -154,7 +179,7 @@ export function renameYamlKey(
 }
 
 /** Every YAML-defined wildcard name under `root`. First file (by path) wins on duplicates. */
-export async function yamlWildcards(root: string): Promise<Map<string, string[]>> {
+export async function yamlWildcards(root: WildcardRoot): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   for (const file of await yamlFiles(root)) {
     const names = await yamlNames(file);
@@ -172,13 +197,13 @@ export async function yamlWildcards(root: string): Promise<Map<string, string[]>
  * runs get slow.
  */
 export async function loadWildcards(
-  folders: readonly string[],
+  folders: readonly WildcardRoot[],
   texts: string[],
   overrides: Record<string, string[]> = {},
   { values = true }: { values?: boolean } = {},
 ): Promise<WildcardResolver> {
   const found = new Map<string, string[]>(Object.entries(overrides));
-  const roots = folders.map((r) => r.trim()).filter(Boolean);
+  const roots = folders.filter((r) => rootPath(r));
   if (!roots.length) return (name) => found.get(name);
   const yaml: Array<Map<string, string[]> | null> = roots.map(() => null);
   /** Every name under a folder, in all the roots: .txt files and YAML keys. */
@@ -188,15 +213,20 @@ export async function loadWildcards(
     if (had) return had;
     const names = new Set<string>();
     for (let i = 0; i < roots.length; i++) {
-      const root = roots[i] as string;
+      const r = roots[i] as WildcardRoot;
+      const root = rootPath(r);
       const dir = path.resolve(root, folder);
       const inside = path.relative(root, dir);
       if (inside.startsWith("..") || path.isAbsolute(inside)) continue;
-      await walkFiles(dir, (abs) => {
-        if (wildcardFormat(abs) === "txt")
-          names.add(txtWildcardName(toRel(path.relative(root, abs))));
-      });
-      yaml[i] ??= await yamlWildcards(root);
+      await walkRoot(
+        r,
+        (abs) => {
+          if (wildcardFormat(abs) === "txt")
+            names.add(txtWildcardName(toRel(path.relative(root, abs))));
+        },
+        dir,
+      );
+      yaml[i] ??= await yamlWildcards(r);
       for (const key of yaml[i]?.keys() ?? [])
         if (!folder || key.startsWith(`${folder}/`)) names.add(key);
     }
@@ -232,7 +262,7 @@ export async function loadWildcards(
       let lines: string[] | null = null;
       // Each folder in order: its .txt file, then its YAML keys. The first that has it wins.
       for (let i = 0; i < roots.length && lines === null; i++) {
-        const root = roots[i] as string;
+        const root = roots[i] as WildcardRoot;
         const text = read.get(name)?.[i];
         if (text !== undefined && text !== null) lines = wildcardLines(text);
         if (lines === null) {
@@ -265,7 +295,7 @@ export async function loadWildcards(
  * shortcut: reads every .txt file on each call; cache by mtime like YAML if big packs get slow.
  */
 export async function wildcardStats(
-  folders: readonly string[],
+  folders: readonly WildcardRoot[],
 ): Promise<Record<string, WildcardStat>> {
   const out: Record<string, WildcardStat> = {};
   const stat = async (abs: string) => {
@@ -276,9 +306,10 @@ export async function wildcardStats(
       return null;
     }
   };
-  for (const root of folders.map((r) => r.trim()).filter(Boolean)) {
+  for (const r of folders.filter((f) => rootPath(f))) {
+    const root = rootPath(r);
     const txt: string[] = [];
-    await walkFiles(root, (abs) => {
+    await walkRoot(r, (abs) => {
       if (wildcardFormat(abs) === "txt") txt.push(abs);
     });
     for (const abs of txt) {
@@ -289,7 +320,7 @@ export async function wildcardStats(
       const lines = wildcardLines(await fs.readFile(abs, "utf8").catch(() => ""));
       out[name] = { ...s, entries: lines.length };
     }
-    for (const file of await yamlFiles(root)) {
+    for (const file of await yamlFiles(r)) {
       const names = await yamlNames(file);
       const s = names?.size ? await stat(file) : null;
       if (!names || !s) continue;
@@ -300,13 +331,14 @@ export async function wildcardStats(
 }
 
 /** Wildcard names in the folders ("outfits/fantasy"), from .txt files and YAML keys. */
-export async function listWildcards(folders: readonly string[]): Promise<string[]> {
+export async function listWildcards(folders: readonly WildcardRoot[]): Promise<string[]> {
   const out = new Set<string>();
-  for (const root of folders.map((r) => r.trim()).filter(Boolean)) {
-    await walkFiles(root, (abs) => {
+  for (const r of folders.filter((f) => rootPath(f))) {
+    const root = rootPath(r);
+    await walkRoot(r, (abs) => {
       if (wildcardFormat(abs) === "txt") out.add(txtWildcardName(toRel(path.relative(root, abs))));
     });
-    for (const name of (await yamlWildcards(root)).keys()) out.add(name);
+    for (const name of (await yamlWildcards(r)).keys()) out.add(name);
   }
   return [...out].sort((a, b) => a.localeCompare(b));
 }
@@ -449,13 +481,48 @@ export class WildcardFiles {
  * folder's id ("main/outfits.yaml"), so the client works with plain paths; each folder is a top
  * level folder of the tree. Moves stay inside one folder.
  */
+export interface WildcardFolderOptions {
+  /** Files other profiles shared (ADR-0026), looked up after the profile's own folders. */
+  shared?: readonly WildcardRoot[];
+  /** Files or folders moved or renamed on disk (full paths), so shared entries follow. */
+  moved?: (moves: Array<{ from: string; to: string }>) => void;
+  /** Files or folders moved to the trash (full paths). */
+  removed?: (paths: string[]) => void;
+}
+
+/** Where a wildcard is defined. */
+interface Definition {
+  /** Its file. */
+  abs: string;
+  /** The wildcards folder it's in. */
+  root: string;
+  format: "txt" | "yaml";
+  lines: string[];
+  /** In one of the profile's own folders (else in a shared file). */
+  own: boolean;
+  /** The Wildcard Manager's path ("main/outfits.yaml"); `_global/…` for a shared file. */
+  treePath: string;
+  folderName: string;
+}
+
 export class WildcardFolders {
   readonly folders: readonly ProfileFolder[];
   private readonly trashDir: string;
+  private readonly opts: WildcardFolderOptions;
 
-  constructor(folders: readonly ProfileFolder[], trashDir: string) {
+  constructor(
+    folders: readonly ProfileFolder[],
+    trashDir: string,
+    opts: WildcardFolderOptions = {},
+  ) {
     this.folders = folders;
     this.trashDir = trashDir;
+    this.opts = opts;
+  }
+
+  /** The profile's folders, then the shared files: the order names are looked up in. */
+  get roots(): WildcardRoot[] {
+    return [...this.folders.map((f) => f.path), ...(this.opts.shared ?? [])];
   }
 
   private split(p: string): { files: WildcardFiles; rel: string; folder: ProfileFolder } {
@@ -540,8 +607,10 @@ export class WildcardFolders {
         "Files move within one wildcard folder. Copy it in Explorer to use it in another.",
         "other_folder",
       );
-    const stat = await fs.stat(resolveInside(a.files.root, a.rel)).catch(() => null);
+    const src = resolveInside(a.files.root, a.rel);
+    const stat = await fs.stat(src).catch(() => null);
     await a.files.move(a.rel, b.rel);
+    this.opts.moved?.([{ from: src, to: resolveInside(b.files.root, b.rel) }]);
     if (stat?.isDirectory())
       return { kind: "wildcard", from: trimSlash(a.rel), to: trimSlash(b.rel), folder: true };
     if (wildcardFormat(a.rel) === "txt" && wildcardFormat(b.rel) === "txt")
@@ -556,7 +625,9 @@ export class WildcardFolders {
 
   async remove(p: string): Promise<string> {
     const { files, rel } = this.inside(p);
-    return files.remove(rel);
+    const dest = await files.remove(rel);
+    this.opts.removed?.([resolveInside(files.root, rel)]);
+    return dest;
   }
 
   /**
@@ -568,12 +639,7 @@ export class WildcardFolders {
     // The lines it picks from, and the ones those use, name its values ($1(character)); a file
     // that names its values ($level(Level=1)) says it all itself, so paths built from values
     // aren't followed.
-    const resolve = await loadWildcards(
-      this.folders.map((f) => f.path),
-      [`__${found.name}__`],
-      {},
-      { values: false },
-    );
+    const resolve = await loadWildcards(this.roots, [`__${found.name}__`], {}, { values: false });
     return {
       ...found,
       params: wildcardParams(found.name, resolve),
@@ -583,34 +649,46 @@ export class WildcardFolders {
 
   /** Where a wildcard is defined, its entry count and the first few. */
   private async definition(name: string): Promise<Omit<WildcardInfo, "params" | "names">> {
+    const found = await this.locate(name);
+    return {
+      name: name.replace(/\\/g, "/"),
+      path: found.treePath,
+      format: found.format,
+      folder: found.folderName,
+      count: found.lines.length,
+      sample: found.lines.slice(0, WILDCARD_SAMPLE),
+    };
+  }
+
+  /**
+   * The file that defines a wildcard, in lookup order: each of the profile's folders (its .txt
+   * file, then its YAML keys), then the shared files.
+   */
+  async locate(name: string): Promise<Definition> {
     const rel = name.replace(/\\/g, "/");
-    for (const f of this.folders) {
-      const root = f.path.trim();
+    const places = [
+      ...this.folders.map((f) => ({ r: f.path as WildcardRoot, id: f.id, label: f.name })),
+      ...(this.opts.shared ?? []).map((r) => ({ r, id: "_global", label: "Global" })),
+    ];
+    for (const { r, id, label } of places) {
+      const root = rootPath(r);
       if (!root) continue;
-      const file = fileFor(root, rel);
+      const own = id !== "_global";
+      const at = (abs: string, format: "txt" | "yaml", lines: string[]): Definition => ({
+        abs,
+        root,
+        format,
+        lines,
+        own,
+        treePath: `${id}/${toRel(path.relative(root, abs))}`,
+        folderName: label,
+      });
+      const file = fileFor(r, rel);
       const text = file ? await fs.readFile(file, "utf8").catch(() => null) : null;
-      if (file && text !== null) {
-        const lines = wildcardLines(text);
-        return {
-          name: rel,
-          path: `${f.id}/${toRel(path.relative(root, file))}`,
-          format: "txt",
-          folder: f.name,
-          count: lines.length,
-          sample: lines.slice(0, WILDCARD_SAMPLE),
-        };
-      }
-      for (const yaml of await yamlFiles(root)) {
+      if (file && text !== null) return at(file, "txt", wildcardLines(text));
+      for (const yaml of await yamlFiles(r)) {
         const lines = (await yamlNames(yaml))?.get(rel);
-        if (lines)
-          return {
-            name: rel,
-            path: `${f.id}/${toRel(path.relative(root, yaml))}`,
-            format: "yaml",
-            folder: f.name,
-            count: lines.length,
-            sample: lines.slice(0, WILDCARD_SAMPLE),
-          };
+        if (lines) return at(yaml, "yaml", lines);
       }
     }
     throw new HttpError(404, `No wildcard named "${rel}" in this profile's folders.`, "not_found");
@@ -680,6 +758,7 @@ export class WildcardFolders {
       );
     for (const m of moves) await movePath(m.from, m.to);
     for (const e of edits) await writeFileAtomic(e.file, e.text);
+    if (moves.length) this.opts.moved?.(moves);
     return change;
   }
 

@@ -11,6 +11,7 @@ import {
   nameInKind,
   readGlobalList,
   type SharedModel,
+  type SharedWildcard,
 } from "../../shared/global.ts";
 import { writeJsonAtomic } from "../lib/fsx.ts";
 import { HttpError } from "../lib/http.ts";
@@ -64,6 +65,59 @@ export class GlobalService {
 
   async models(): Promise<SharedModel[]> {
     return (await this.get()).models;
+  }
+
+  /**
+   * The shared wildcard files as lookup roots (one per wildcards folder, only its shared files),
+   * leaving out the folders in `own`: a profile already reads those whole.
+   */
+  async wildcardRoots(
+    own: readonly string[] = [],
+  ): Promise<Array<{ path: string; files: string[] }>> {
+    const mine = new Set(own.filter((p) => p.trim()).map(norm));
+    const roots = new Map<string, { path: string; files: string[] }>();
+    for (const w of (await this.get()).wildcards) {
+      if (mine.has(norm(w.root))) continue;
+      const root = roots.get(norm(w.root)) ?? { path: w.root, files: [] };
+      root.files.push(w.file);
+      roots.set(norm(w.root), root);
+    }
+    return [...roots.values()];
+  }
+
+  /** The shared wildcard files in these folders (the profile's own shares), as roots. */
+  async ownWildcardRoots(
+    own: readonly string[],
+  ): Promise<Array<{ path: string; files: string[] }>> {
+    const mine = new Set(own.filter((p) => p.trim()).map(norm));
+    const all = (await this.get()).wildcards.filter((w) => mine.has(norm(w.root)));
+    return own
+      .filter((p) => p.trim())
+      .map((p) => ({
+        path: p,
+        files: all.filter((w) => norm(w.root) === norm(p)).map((w) => w.file),
+      }))
+      .filter((r) => r.files.length);
+  }
+
+  /** Share one of a profile's wildcard files (a YAML file shares every wildcard in it). */
+  shareWildcard(entry: Omit<SharedWildcard, "profile" | "at">, profile: string): Promise<void> {
+    return this.update((list) => {
+      if (list.wildcards.some((w) => norm(w.path) === norm(entry.path))) return false;
+      list.wildcards.push({ ...entry, profile, at: new Date().toISOString() });
+      return true;
+    });
+  }
+
+  /** Stop sharing the wildcard file at this path. */
+  unshareWildcard(file: string): Promise<void> {
+    return this.update((list) => {
+      const before = list.wildcards.length;
+      list.wildcards = list.wildcards.filter((w) => norm(w.path) !== norm(file));
+      if (list.wildcards.length === before)
+        throw new HttpError(404, "That wildcard isn't shared.", "not_shared");
+      return true;
+    });
   }
 
   /** Run a change on the current list; `change` returns false when it changed nothing. */

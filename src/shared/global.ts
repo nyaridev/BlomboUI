@@ -49,6 +49,9 @@ export type GlobalList = z.infer<typeof GlobalList>;
 /** Share or stop sharing a model of the active profile's list, by its id there. */
 export const SharedModelBody = z.object({ id: z.string().trim().min(1).max(1000) });
 
+/** Share or stop sharing the file that defines a wildcard, by the wildcard's name. */
+export const SharedWildcardBody = z.object({ name: z.string().trim().min(1).max(400) });
+
 /**
  * A model's ComfyUI name from its id: the id without its kind folder
  * ("unet/flux/x.gguf" → "flux/x.gguf"); null when the id isn't inside one of the kind's folders.

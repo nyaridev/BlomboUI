@@ -208,8 +208,16 @@ export function createServices(config: ServerConfig): Services {
     onChanged: () => {
       models.invalidate();
       modelsChanged();
+      bus.publish(null, { t: "wildcards.changed" });
+      const active = profiles.active;
+      if (active)
+        void profiles
+          .get(active)
+          .then((p) => watchWildcards(p.folders.wildcards))
+          .catch(() => undefined);
     },
   });
+  const sharedWildcards = (own: readonly string[]) => global.wildcardRoots(own);
   const followShared = (work: Promise<void>) =>
     work.catch((error) => console.error("[global] couldn't update the shared list:", error));
   const models = new ModelService({
@@ -314,7 +322,13 @@ export function createServices(config: ServerConfig): Services {
   // Finished runs and errors are logged in the profile database (History, Errors, Overview).
   const history = new HistoryService({ profiles, dbs, gallery });
   const wildcardPictures = new WildcardPictures(profiles);
-  const leftovers = new LeftoverService({ profiles, models, history, pictures: wildcardPictures });
+  const leftovers = new LeftoverService({
+    profiles,
+    models,
+    history,
+    pictures: wildcardPictures,
+    sharedWildcards,
+  });
   const backup = new ProfileBackup({ profiles, dbs, runtimeDir: config.runtimeDir });
   const snippets = new SnippetService(profiles);
   const scopes = new ScopeService({
@@ -345,6 +359,7 @@ export function createServices(config: ServerConfig): Services {
     settings,
     dbs,
     models,
+    sharedWildcards,
   });
 
   const outputs = new OutputSaver({
@@ -354,6 +369,7 @@ export function createServices(config: ServerConfig): Services {
   });
 
   queue = new JobQueue({
+    sharedWildcards,
     outputs,
     supervisor,
     workflows,
@@ -583,8 +599,12 @@ export function createServices(config: ServerConfig): Services {
 
   // Wildcard files changed on disk (by Blombo or anything else) reach every window.
   const wildcardWatch = new WildcardWatcher(() => bus.publish(null, { t: "wildcards.changed" }));
-  const watchWildcards = (folders: readonly { path: string }[]) =>
-    wildcardWatch.watch(folders.map((f) => f.path));
+  // Shared files' folders too (ADR-0026), so another profile's edit to one reaches the pickers.
+  const watchWildcards = async (folders: readonly { path: string }[]) => {
+    const own = folders.map((f) => f.path);
+    const shared = await sharedWildcards(own).catch(() => []);
+    wildcardWatch.watch([...own, ...shared.map((r) => r.path)]);
+  };
 
   profiles.on("opened", (profile, previousId) => {
     void (async () => {
@@ -595,7 +615,7 @@ export function createServices(config: ServerConfig): Services {
         lookup.stop();
       }
       models.invalidate();
-      watchWildcards(profile.folders.wildcards);
+      await watchWildcards(profile.folders.wildcards);
       await gallery.open(profile.id);
       gallery.startSync();
       downloads.restore(profile.id);
@@ -624,7 +644,7 @@ export function createServices(config: ServerConfig): Services {
     if (profile.id !== profiles.active) return;
     void supervisor.applyProfile(profile, "flag").catch((error) => console.error(error));
     models.invalidate();
-    watchWildcards(profile.folders.wildcards);
+    void watchWildcards(profile.folders.wildcards);
     // An output folder whose id changed (same path) keeps its gallery rows and marks.
     const renamed = previous.folders.outputs.flatMap((before) => {
       const after = profile.folders.outputs.find((f) => f.path === before.path);

@@ -22,13 +22,15 @@ import type { ModelService } from "./models.ts";
 import { findPictures } from "./modelthumbs.ts";
 import type { ProfileService } from "./profiles.ts";
 import type { WildcardPictures } from "./wildcardpics.ts";
-import { listWildcards } from "./wildcards.ts";
+import { listWildcards, type WildcardRoot } from "./wildcards.ts";
 
 export interface LeftoverDeps {
   profiles: ProfileService;
   models: Pick<ModelService, "list">;
   history: Pick<HistoryService, "allMarks" | "removeMarks">;
   pictures: WildcardPictures;
+  /** Files other profiles shared (ADR-0026), read after the profile's own wildcards folders. */
+  sharedWildcards?: (own: readonly string[]) => Promise<WildcardRoot[]>;
 }
 
 /** What a scan found, with what clearing each item does (kept on the server). */
@@ -143,9 +145,9 @@ export class LeftoverService {
         skipped.push(folder.path);
         wildcardsHere = false;
       }
-    const names = wildcardsHere
-      ? new Set(await listWildcards(profile.folders.wildcards.map((f) => f.path)))
-      : null;
+    const own = profile.folders.wildcards.map((f) => f.path);
+    const shared = wildcardsHere ? ((await this.deps.sharedWildcards?.(own)) ?? []) : [];
+    const names = wildcardsHere ? new Set(await listWildcards([...own, ...shared])) : null;
     if (names)
       for (const p of await this.deps.pictures.all(profileId))
         if (!names.has(p.name))

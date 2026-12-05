@@ -83,7 +83,7 @@ export function createApp(services: Services) {
   api.route("/jobs", jobRoutes(queue, services.scripts, services.longVideo));
   api.route(
     "/wildcards",
-    wildcardRoutes(profiles, services.wildcardPictures, services.wildcardsRenamed),
+    wildcardRoutes(profiles, services.wildcardPictures, services.wildcardsRenamed, services.global),
   );
   api.route("/leftovers", leftoverRoutes(services.leftovers));
   api.route("/trash", trashRoutes(services.trash));

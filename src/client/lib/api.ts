@@ -386,6 +386,10 @@ export const api = {
 
   wildcards: () => request<WildcardList>("GET", "/wildcards"),
   wildcardTree: () => request<WildcardTree>("GET", "/wildcards/tree"),
+  /** Share the file that defines a wildcard with every profile (ADR-0026). */
+  shareWildcard: (name: string) =>
+    request<{ file: string; format: "txt" | "yaml" }>("POST", "/wildcards/share", { name }),
+  unshareWildcard: (name: string) => request<{ ok: true }>("POST", "/wildcards/unshare", { name }),
   wildcardInfo: (name: string) =>
     request<WildcardInfo>("GET", `/wildcards/info?name=${encodeURIComponent(name)}`),
   wildcardFile: (path: string) =>

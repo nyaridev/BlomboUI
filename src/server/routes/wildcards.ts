@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Hono } from "hono";
+import { SharedWildcardBody } from "../../shared/global.ts";
 import { type RenameChange, RenameRefsBody } from "../../shared/prompt/renames.ts";
 import {
   CreateWildcardBody,
@@ -13,19 +14,22 @@ import {
 } from "../../shared/wildcards.ts";
 import { HttpError, readBody, readJson } from "../lib/http.ts";
 import { IMMUTABLE, sendFile } from "../lib/send.ts";
+import type { GlobalService } from "../services/global.ts";
 import type { ProfileService } from "../services/profiles.ts";
 import { openInFileManager, revealInFileManager } from "../services/system.ts";
 import type { WildcardPictures } from "../services/wildcardpics.ts";
 import { listWildcards, WildcardFolders, wildcardStats } from "../services/wildcards.ts";
 
 /**
- * The wildcards folders: names, the tree, files, pictures. `renamed` hears every change to
- * wildcard names (renames, moves, YAML keys renamed in a save), so pictures and favorites follow.
+ * The wildcards folders: names, the tree, files, pictures, and sharing files with every profile
+ * (ADR-0026). `renamed` hears every change to wildcard names (renames, moves, YAML keys renamed
+ * in a save), so pictures and favorites follow.
  */
 export function wildcardRoutes(
   profiles: ProfileService,
   pictures: WildcardPictures,
   renamed: (changes: RenameChange[]) => Promise<void>,
+  global: GlobalService,
 ) {
   const r = new Hono();
   const name = (v: string | undefined) => {
@@ -38,22 +42,55 @@ export function wildcardRoutes(
     const id = profiles.active;
     if (!id) throw new HttpError(409, "Open a profile first.", "no_profile");
     const profile = await profiles.get(id);
+    const follow = (work: Promise<void>) =>
+      work.catch((error) => console.error("[global] couldn't update the shared list:", error));
     return new WildcardFolders(
       profile.folders.wildcards,
       path.join(profiles.dir(id), "trash", "wildcards"),
+      {
+        shared: await global.wildcardRoots(profile.folders.wildcards.map((w) => w.path)),
+        moved: (moves) => void follow(global.pathsMoved(moves)),
+        removed: (paths) => void follow(global.pathsRemoved(paths)),
+      },
     );
   };
 
   /** Names only (prompt autocomplete, pickers). */
   r.get("/", async (c) => {
     const f = await files();
-    const paths = f.folders.map((folder) => folder.path);
+    const own = f.folders.map((folder) => folder.path);
+    const mine = await listWildcards(own);
+    const have = new Set(mine);
+    const fromElsewhere = (await listWildcards(f.roots.slice(own.length))).filter(
+      (n) => !have.has(n),
+    );
     return c.json<WildcardList>({
       root: f.folders[0]?.path ?? "",
-      names: await listWildcards(paths),
-      stats: await wildcardStats(paths),
+      names: [...mine, ...fromElsewhere].sort((a, b) => a.localeCompare(b)),
+      stats: await wildcardStats(f.roots),
       pictures: await pictures.urls(),
+      shared: await listWildcards(await global.ownWildcardRoots(own)),
+      global: fromElsewhere,
     });
+  });
+
+  /** Share the file that defines a wildcard with every profile (a YAML file: all of it). */
+  r.post("/share", async (c) => {
+    const { name } = await readJson(c, SharedWildcardBody);
+    const profile = profiles.active;
+    if (!profile) throw new HttpError(409, "Open a profile first.", "no_profile");
+    const found = await (await files()).locate(name);
+    if (!found.own)
+      throw new HttpError(409, "It's shared from another profile already.", "not_own");
+    const file = path.relative(found.root, found.abs).split(path.sep).join("/");
+    await global.shareWildcard({ root: found.root, file, path: found.abs }, profile);
+    return c.json({ file, format: found.format });
+  });
+
+  r.post("/unshare", async (c) => {
+    const { name } = await readJson(c, SharedWildcardBody);
+    await global.unshareWildcard((await (await files()).locate(name)).abs);
+    return c.json({ ok: true });
   });
 
   r.get("/tree", async (c) => c.json(await (await files()).tree()));

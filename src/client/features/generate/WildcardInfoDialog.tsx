@@ -4,6 +4,7 @@
  * first few, its picture (set from a file or the latest result, or removed; it applies at once and
  * the old one goes to the profile's trash), and Open in the editor (Models → Wildcards → Editor).
  */
+
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { useGoToView } from "@client/lib/hooks";
@@ -11,6 +12,7 @@ import { useLive } from "@client/lib/live";
 import { qk, useWildcardInfo, useWildcards } from "@client/lib/queries";
 import { useSession } from "@client/lib/session";
 import { Button, Dialog, FallbackFace, Menu, Skeleton, toast } from "@client/ui";
+import { GLOBAL_ROOT } from "@shared/global";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { latestResult } from "../models/ModelInfoDialog";
@@ -54,18 +56,21 @@ export function WildcardInfoDialog({
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
-          <Button
-            variant="primary"
-            icon="edit"
-            disabled={!d}
-            onClick={() => {
-              if (!d) return;
-              onClose();
-              edit(d.path);
-            }}
-          >
-            Open in the editor
-          </Button>
+          {/* Another profile's shared file isn't in this profile's editor (ADR-0026). */}
+          {d?.path.startsWith(`${GLOBAL_ROOT}/`) ? null : (
+            <Button
+              variant="primary"
+              icon="edit"
+              disabled={!d}
+              onClick={() => {
+                if (!d) return;
+                onClose();
+                edit(d.path);
+              }}
+            >
+              Open in the editor
+            </Button>
+          )}
         </>
       }
     >

@@ -38,7 +38,7 @@ import { fetchFollow, readLimited } from "../lib/remote.ts";
 import type { ModelService } from "./models.ts";
 import type { ProfileService } from "./profiles.ts";
 import type { SettingsService } from "./settings.ts";
-import { listWildcards } from "./wildcards.ts";
+import { listWildcards, type WildcardRoot } from "./wildcards.ts";
 
 const MAX_LIST_BYTES = 64 * 1024 * 1024;
 const FREQUENT_MIN_USES = 2;
@@ -64,6 +64,8 @@ export interface AutocompleteDeps {
   settings: SettingsService;
   dbs: ProfileDbs;
   models: ModelService;
+  /** Files other profiles shared (ADR-0026), read after the profile's own wildcards folders. */
+  sharedWildcards?: (own: readonly string[]) => Promise<WildcardRoot[]>;
   /** GitHub's API and raw-file hosts for TAG_SOURCES (tests point them at a fake). */
   github?: { api: string; raw: string };
   fetch?: typeof fetch;
@@ -524,7 +526,9 @@ export class AutocompleteService {
 
   private async wildcards(q: string, limit: number): Promise<Suggestion[]> {
     const profile = await this.deps.profiles.get(this.profileId());
-    const names = await listWildcards(profile.folders.wildcards.map((f) => f.path)).catch(() => []);
+    const own = profile.folders.wildcards.map((f) => f.path);
+    const shared = (await this.deps.sharedWildcards?.(own).catch(() => [])) ?? [];
+    const names = await listWildcards([...own, ...shared]).catch(() => []);
     const lower = q.toLowerCase();
     return names
       .filter((n) => n.toLowerCase().includes(lower))

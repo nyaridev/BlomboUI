@@ -112,15 +112,17 @@ Both presets on ComfyUI **0.44.0** (RTX 5080) with the five model files in the D
 through the workflow check's offers. A ranger and a treasure chest were first drawn by the same
 graph without the angles LoRA, then each was turned with one seed and three prompts: the preset's
 (`<sks>`, camera words, the preset's text), `<sks>` and the camera words, and the camera words
-alone (ComfyUI's template).
+alone (ComfyUI's template). One subject and one seed each, so the comparisons are a sample, not a
+rule.
 
 | | Result |
 |---|---|
-| Character: 45°, 90°, 180°, 270° at eye level | Every angle right, same outfit, colors and proportions; the bow stays in the same hand from every side. 270° stops a little short of a full profile with every prompt, the preset's least |
-| Object: 45° elevated, 90°, 180°, front high-angle | Every angle right, shape and materials kept; the back has no lock. The preset's prompt lifts the camera most at 45° and 0°; the camera words alone added a side handle at 45° |
-| `<sks>` | No visible difference with or without it |
-| The preset's text | Never worse, slightly better on the object and at 270°: kept |
-| Through Blombo | XY plot on Camera · Horizontal angle `0, 90, 180, 270`, random seed: four right views and the labeled grid; the image's graph shows `<sks>`, the camera node's words and the typed prompt joined as designed |
+| Character: 45°, 90°, 180° at eye level | Right with every prompt: same outfit, colors and proportions, the quiver and bow where they belong |
+| Character: 270° | **Under-turned with every prompt:** a front-left three-quarter view, not a left profile; the quiver is gone and the bow moves to the near hand. The same in the Blombo run below |
+| Object: 45° elevated, 90°, 180°, front high-angle | Right with every prompt, shape and materials kept; the back has no lock. How high the camera sits differs a little between prompts with no clear winner; the camera words alone added a side handle at 45° |
+| `<sks>` | No visible difference with or without it in this sample |
+| The preset's text | Not worse than the others in this sample: kept |
+| Through Blombo | Character: XY plot on Camera · Horizontal angle `0, 90, 180, 270`, random seed: front, right and back right, 270° under-turned as above, and the labeled grid; the image's graph joins `<sks>`, the camera node's words and the typed prompt as designed. Object as shipped (45°, 30° above): the right view, design kept, plus a ring handle on the side it invented |
 | Time | About 18–20 s an angle once loaded (4 steps), 36 s for the first run with the model load |
 
 Nothing in the presets changed. One fix came out of it: the workflow check's catalog downloads went

@@ -5,12 +5,12 @@
   "kind": "generate",
   "family": "Qwen Image Edit",
   "category": null,
-  "description": "Qwen-Image-Edit-2511 with the multiple-angles LoRA: the character in your picture from another angle, 4 steps. For a turnaround, an XY plot on Camera · Horizontal angle: 0, 90, 180, 270.",
+  "description": "Qwen-Image-Edit-2511 with the multiple-angles LoRA: your character from another angle, 4 steps. Turnaround: an XY plot on Camera · Horizontal angle, 0, 90, 180. 270 alone is a three-quarter view; for the left profile, add \"full profile, the character faces the right edge of the image\" to the prompt.",
   "tags": [],
   "parentId": null,
   "preset": {
     "id": "qwen-edit-character",
-    "version": 1
+    "version": 2
   },
   "bindings": [
     {

@@ -125,7 +125,24 @@ rule.
 | Through Blombo | Character: XY plot on Camera · Horizontal angle `0, 90, 180, 270`, random seed: front, right and back right, 270° under-turned as above, and the labeled grid; the image's graph joins `<sks>`, the camera node's words and the typed prompt as designed. Object as shipped (45°, 30° above): the right view, design kept, plus a ring handle on the side it invented |
 | Time | About 18–20 s an angle once loaded (4 steps), 36 s for the first run with the model load |
 
-Nothing in the presets changed. One fix came out of it: the workflow check's catalog downloads went
+**The left side, followed up.** ComfyUI's camera node turns an angle into one of 8 directions:
+every value from 248° to 292° gives "left side view", so 250 or 260 draws exactly what 270 does,
+and 225°–247° gives "back-left quarter view". Three seeds on the ranger, the preset's prompt each
+time:
+
+| Prompt | Result (all three seeds alike) |
+|---|---|
+| "left side view" (248°–292°) | A front-left three-quarter view, never a profile; the quiver is hidden |
+| "back-left quarter view" (225°–247°) | Nearly from behind, quiver and bow right |
+| "left side view" + "full profile, facing left" | A right profile: the wrong side ("left" read as the face's direction) |
+| "left side view" + "the camera sees the character's left side, her left arm closest to the viewer" | A left profile, but two seeds added a huge arm in the foreground |
+| "left side view" + **"full profile, the character faces the right edge of the image"** | **A left profile** on every seed: the near arm her left, the bow in the far hand, the quiver on her back on two |
+
+The chest's "left side view" was already a left end with the lock just showing at the front edge,
+and its "back-left quarter view" came out as the plain end too. The character preset's advice now
+says to run 0, 90, 180 as the plot and 270 with that phrase added (preset version 2).
+
+One fix came out of the first round: the workflow check's catalog downloads went
 into the catalog's own subfolder (`vae/qwen-image/`), where the workflow doesn't look; they now go
 where the workflow names the file.
 

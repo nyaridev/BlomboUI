@@ -268,7 +268,7 @@ describe("built-in presets", async () => {
         const media = workflowMedia(preset.prompt, info);
         // A character swap takes its size, length and frame rate from the video it reads.
         const swap = roles.includes("video.input");
-        // An image edit (Qwen Edit angles) makes its picture at the size of the one it reads.
+        // An image edit (Qwen Edit angles) takes its size from the picture it reads.
         const edit = roles.includes("image.input");
         const needed =
           preset.manifest.kind === "batch"

@@ -106,6 +106,27 @@ written into the Dev profile's outputs. Measured from the files (ADR-0021 → Up
 Per-part brightness still falls and part 5 is softer, as the driving video does over the same
 windows (153.5 → 147.7, sharpness 33 → 28): that's the footage, not the chain.
 
+## Qwen Edit angle presets (2026-12-08)
+
+Both presets on ComfyUI **0.44.0** (RTX 5080) with the five model files in the Dev profile, fetched
+through the workflow check's offers. A ranger and a treasure chest were first drawn by the same
+graph without the angles LoRA, then each was turned with one seed and three prompts: the preset's
+(`<sks>`, camera words, the preset's text), `<sks>` and the camera words, and the camera words
+alone (ComfyUI's template).
+
+| | Result |
+|---|---|
+| Character: 45°, 90°, 180°, 270° at eye level | Every angle right, same outfit, colors and proportions; the bow stays in the same hand from every side. 270° stops a little short of a full profile with every prompt, the preset's least |
+| Object: 45° elevated, 90°, 180°, front high-angle | Every angle right, shape and materials kept; the back has no lock. The preset's prompt lifts the camera most at 45° and 0°; the camera words alone added a side handle at 45° |
+| `<sks>` | No visible difference with or without it |
+| The preset's text | Never worse, slightly better on the object and at 270°: kept |
+| Through Blombo | XY plot on Camera · Horizontal angle `0, 90, 180, 270`, random seed: four right views and the labeled grid; the image's graph shows `<sks>`, the camera node's words and the typed prompt joined as designed |
+| Time | About 18–20 s an angle once loaded (4 steps), 36 s for the first run with the model load |
+
+Nothing in the presets changed. One fix came out of it: the workflow check's catalog downloads went
+into the catalog's own subfolder (`vae/qwen-image/`), where the workflow doesn't look; they now go
+where the workflow names the file.
+
 ## Outside BlomboUI's folder
 
 Directory snapshots of `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` (and `.cache`) and every folder

@@ -1,0 +1,126 @@
+{
+  "format": "blombo.layout/1",
+  "id": "angles",
+  "name": "Angles",
+  "regions": {
+    "models": [
+      {
+        "type": "feature",
+        "feature": "loaded-models",
+        "id": "models"
+      }
+    ],
+    "prompt": [
+      {
+        "type": "feature",
+        "feature": "prompts",
+        "id": "prompts"
+      }
+    ],
+    "actions": [
+      {
+        "type": "feature",
+        "feature": "generate-actions",
+        "id": "actions"
+      }
+    ],
+    "params": [
+      {
+        "type": "card",
+        "id": "card-angle",
+        "title": "Angle",
+        "icon": "camera",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-image-input",
+            "bind": "role:image.input",
+            "span": 12
+          },
+          {
+            "type": "param",
+            "id": "p-turn",
+            "bind": "id:n12.horizontal_angle",
+            "control": "slider",
+            "title": "Horizontal angle · 0 front, 180 back",
+            "span": 12
+          },
+          {
+            "type": "param",
+            "id": "p-height",
+            "bind": "id:n12.vertical_angle",
+            "control": "slider",
+            "title": "Vertical angle · 0 eye level, 60 above",
+            "span": 12
+          },
+          {
+            "type": "param",
+            "id": "p-zoom",
+            "bind": "id:n12.zoom",
+            "control": "slider",
+            "title": "Zoom · 0 wide, 10 close-up",
+            "span": 12
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "id": "card-sampling",
+        "title": "Sampling",
+        "icon": "activity",
+        "children": [
+          {
+            "type": "param",
+            "id": "p-sampler",
+            "bind": "role:sampler.name",
+            "control": "select",
+            "span": 4
+          },
+          {
+            "type": "param",
+            "id": "p-scheduler",
+            "bind": "role:sampler.scheduler",
+            "control": "select",
+            "span": 4
+          },
+          {
+            "type": "param",
+            "id": "p-steps",
+            "bind": "role:sampler.steps",
+            "control": "slider",
+            "span": 4
+          },
+          {
+            "type": "param",
+            "id": "p-cfg",
+            "bind": "role:sampler.cfg",
+            "control": "slider",
+            "span": 12
+          },
+          {
+            "type": "feature",
+            "feature": "seed",
+            "id": "seed"
+          },
+          {
+            "type": "feature",
+            "feature": "scripts",
+            "id": "scripts"
+          }
+        ]
+      },
+      {
+        "type": "params-rest",
+        "id": "rest",
+        "title": "More from this workflow"
+      }
+    ],
+    "stage": [
+      {
+        "type": "feature",
+        "feature": "image-stage",
+        "id": "stage"
+      }
+    ]
+  }
+}

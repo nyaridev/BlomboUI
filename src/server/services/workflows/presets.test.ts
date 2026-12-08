@@ -59,6 +59,8 @@ describe("built-in presets", async () => {
       "anima-turbo": "image",
       noobai: "image",
       pony: "image",
+      "qwen-edit-character": "image",
+      "qwen-edit-object": "image",
       ltx25: "video",
       "wan22-5b": "video",
       "wan22-14b": "video",
@@ -266,6 +268,8 @@ describe("built-in presets", async () => {
         const media = workflowMedia(preset.prompt, info);
         // A character swap takes its size, length and frame rate from the video it reads.
         const swap = roles.includes("video.input");
+        // An image edit (Qwen Edit angles) makes its picture at the size of the one it reads.
+        const edit = roles.includes("image.input");
         const needed =
           preset.manifest.kind === "batch"
             ? ["image.input"]
@@ -273,13 +277,15 @@ describe("built-in presets", async () => {
               ? ["prompt.positive", "sampler.seed", "sampler.steps"]
               : swap
                 ? ["prompt.positive", "sampler.seed", "image.input", "video.input"]
-                : [
-                    "prompt.positive",
-                    "sampler.seed",
-                    "latent.width",
-                    // A distilled video model samples on a fixed schedule: no steps.
-                    ...(media === "video" ? ["latent.length", "video.fps"] : ["sampler.steps"]),
-                  ];
+                : edit
+                  ? ["prompt.positive", "sampler.seed", "image.input", "sampler.steps"]
+                  : [
+                      "prompt.positive",
+                      "sampler.seed",
+                      "latent.width",
+                      // A distilled video model samples on a fixed schedule: no steps.
+                      ...(media === "video" ? ["latent.length", "video.fps"] : ["sampler.steps"]),
+                    ];
         for (const role of needed) expect(roles).toContain(role);
         if (preset.manifest.kind === "generate")
           expect(roles.some((r) => r === "model.checkpoint" || r === "model.unet")).toBe(true);

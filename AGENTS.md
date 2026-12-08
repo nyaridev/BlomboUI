@@ -167,13 +167,13 @@ src-tauri/        Desktop shell: native window on --url, capability for localhos
                   the icon source (node tools/make-icons.ts)
 assets/brand/     README banners (light, dark) with the drawn wordmark
 presets/          workflows/ (sd15, sdxl, illustrious, noobai, pony, zimage-turbo, zimage, moss-image, krea2-turbo, anima, anima-turbo,
-                  chroma; video: ltx25, wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
+                  chroma; Qwen Image Edit 2511 angles: qwen-edit-character, qwen-edit-object; video: ltx25, wan22-5b, wan22-14b, ltx23, minimax-h3; swaps:
                   scail2-replace, minimax-h3-swap; songs: yue2, yue2-cover; batch: remove-background,
                   upscale, caption, dataset-prep: WD14 tags, or Qwen3-VL or JoyCaption GGUF captions) · stages/ (hires, adetailer, controlnet ×
                   checkpoint/diffusion; source, and source-wan22(-fun), source-wan22-14b(-flf), source-ltx2(-flf),
                   source-minimax-h3(-flf), source-*-extend and source-scail2-extend for video;
                   smooth (frame interpolation))
-                  · layouts/ (default, swap: the character swaps, captions: Caption images and Dataset prep, upscale: Upscale images) · tags/ (starter list)
+                  · layouts/ (default, angles: the Qwen Edit angle presets, swap: the character swaps, captions: Caption images and Dataset prep, upscale: Upscale images) · tags/ (starter list)
                   · training/models/ (LoRA training presets per model, from OneTrainer's own preset files: its VRAM
                   tiers and tuning per LoRA type in `concepts`, Krea 2's character the owner's recipe, ADR-0024)
                   and training/concepts.json (the LoRA types, character, style, concept: trigger word, the prompts a first sample takes)

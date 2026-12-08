@@ -173,6 +173,56 @@ describe("analyze: $-titled nodes", () => {
   });
 });
 
+describe("analyze: a prompt joined to text a node makes", () => {
+  it("binds the part you type, and the camera angle's settings (Qwen Edit angles)", () => {
+    const a = analyze(preset("qwen-edit-character"), info);
+    expect(a.kind).toBe("generate");
+    expect(byRole(a.bindings)).toMatchObject({
+      "prompt.positive": "14.string_b",
+      "prompt.negative": "16.prompt",
+      "model.unet": "1.unet_name",
+      "image.input": "10.image",
+      "sampler.steps": "20.steps",
+    });
+    expect(a.bindings.filter((b) => b.node === "12").map((b) => b.id)).toEqual([
+      "n12.horizontal_angle",
+      "n12.vertical_angle",
+      "n12.zoom",
+    ]);
+  });
+
+  it("takes the second part when both are typed", () => {
+    const a = analyze(
+      {
+        "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "a.safetensors" } },
+        "2": {
+          class_type: "StringConcatenate",
+          inputs: { string_a: "a cat", string_b: "watercolor", delimiter: ", " },
+        },
+        "3": { class_type: "CLIPTextEncode", inputs: { text: ["2", 0], clip: ["1", 1] } },
+        "4": { class_type: "EmptyLatentImage", inputs: { width: 512, height: 512, batch_size: 1 } },
+        "5": {
+          class_type: "KSampler",
+          inputs: {
+            seed: 1,
+            steps: 20,
+            cfg: 7,
+            sampler_name: "euler",
+            scheduler: "normal",
+            denoise: 1,
+            model: ["1", 0],
+            positive: ["3", 0],
+            negative: ["3", 0],
+            latent_image: ["4", 0],
+          },
+        },
+      },
+      info,
+    );
+    expect(byRole(a.bindings)["prompt.positive"]).toBe("2.string_b");
+  });
+});
+
 describe("findings", () => {
   it("reports missing custom nodes and models", () => {
     const prompt = load("sd15-api");

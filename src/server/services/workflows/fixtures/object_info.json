@@ -7289,5 +7289,202 @@
     "search_aliases": ["seed", "random"],
     "essentials_category": null,
     "has_intermediate_output": false
+  },
+  "TextEncodeQwenImageEditPlus": {
+    "input": {
+      "required": {
+        "clip": ["CLIP"],
+        "prompt": [
+          "STRING",
+          {
+            "multiline": true,
+            "dynamicPrompts": true
+          }
+        ]
+      },
+      "optional": {
+        "vae": ["VAE"],
+        "image1": ["IMAGE"],
+        "image2": ["IMAGE"],
+        "image3": ["IMAGE"]
+      }
+    },
+    "input_order": {
+      "required": ["clip", "prompt"],
+      "optional": ["vae", "image1", "image2", "image3"]
+    },
+    "output": ["CONDITIONING"],
+    "output_name": ["CONDITIONING"],
+    "output_node": false,
+    "name": "TextEncodeQwenImageEditPlus",
+    "display_name": "Text Encode Qwen Image Edit Plus",
+    "category": "model/conditioning/qwen image"
+  },
+  "FluxKontextMultiReferenceLatentMethod": {
+    "input": {
+      "required": {
+        "conditioning": ["CONDITIONING"],
+        "reference_latents_method": [
+          [
+            "offset",
+            "index",
+            "uxo/uno",
+            "index_timestep_zero",
+            "index_timestep_zero_isolated",
+            "index_timestep_zero_text_start"
+          ],
+          {
+            "advanced": true
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["conditioning", "reference_latents_method"]
+    },
+    "output": ["CONDITIONING"],
+    "output_name": ["CONDITIONING"],
+    "output_node": false,
+    "name": "FluxKontextMultiReferenceLatentMethod",
+    "display_name": "Edit Model Reference Method",
+    "category": "model/conditioning/flux"
+  },
+  "FluxKontextImageScale": {
+    "input": {
+      "required": {
+        "image": ["IMAGE"]
+      }
+    },
+    "input_order": {
+      "required": ["image"]
+    },
+    "output": ["IMAGE"],
+    "output_name": ["IMAGE"],
+    "output_node": false,
+    "name": "FluxKontextImageScale",
+    "display_name": "FluxKontextImageScale",
+    "category": "model/conditioning/flux"
+  },
+  "CFGNorm": {
+    "input": {
+      "required": {
+        "model": ["MODEL"],
+        "strength": [
+          "FLOAT",
+          {
+            "default": 1.0,
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          }
+        ]
+      },
+      "optional": {
+        "pre_cfg": [
+          "BOOLEAN",
+          {
+            "default": false
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["model", "strength"],
+      "optional": ["pre_cfg"]
+    },
+    "output": ["MODEL"],
+    "output_name": ["patched_model"],
+    "output_node": false,
+    "name": "CFGNorm",
+    "display_name": "CFGNorm",
+    "category": "advanced/guidance"
+  },
+  "CameraAngle": {
+    "input": {
+      "required": {
+        "horizontal_angle": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 360,
+            "step": 1
+          }
+        ],
+        "vertical_angle": [
+          "INT",
+          {
+            "default": 0,
+            "min": -30,
+            "max": 60,
+            "step": 1
+          }
+        ],
+        "zoom": [
+          "FLOAT",
+          {
+            "default": 5.0,
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          }
+        ]
+      },
+      "optional": {
+        "image": ["IMAGE"],
+        "view": [
+          "STRING",
+          {
+            "default": "",
+            "socketless": true,
+            "widgetType": "CAMERA_ANGLE_VIEW"
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["horizontal_angle", "vertical_angle", "zoom"],
+      "optional": ["image", "view"]
+    },
+    "output": ["LOAD3D_CAMERA", "STRING"],
+    "output_name": ["camera_info", "prompt"],
+    "output_node": false,
+    "name": "CameraAngle",
+    "display_name": "Compose Camera Angle Prompt",
+    "category": "3d"
+  },
+  "StringConcatenate": {
+    "input": {
+      "required": {
+        "string_a": [
+          "STRING",
+          {
+            "multiline": true
+          }
+        ],
+        "string_b": [
+          "STRING",
+          {
+            "multiline": true
+          }
+        ],
+        "delimiter": [
+          "STRING",
+          {
+            "multiline": false,
+            "default": ""
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["string_a", "string_b", "delimiter"]
+    },
+    "output": ["STRING"],
+    "output_name": ["STRING"],
+    "output_node": false,
+    "name": "StringConcatenate",
+    "display_name": "Concatenate Text",
+    "category": "text"
   }
 }

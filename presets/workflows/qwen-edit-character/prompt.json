@@ -1,0 +1,255 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "qwen_image_edit_2511_fp8mixed.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "Diffusion model",
+      "models": [
+        {
+          "name": "qwen_image_edit_2511_fp8mixed.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+          "directory": "diffusion_models"
+        }
+      ]
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "Text encoder",
+      "models": [
+        {
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "directory": "text_encoders"
+        }
+      ]
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    },
+    "_meta": {
+      "title": "VAE",
+      "models": [
+        {
+          "name": "qwen_image_vae.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+          "directory": "vae"
+        }
+      ]
+    }
+  },
+  "4": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "qwen-image-edit-2511-multiple-angles-lora.safetensors",
+      "strength_model": 1,
+      "model": ["1", 0]
+    },
+    "_meta": {
+      "title": "Multiple angles LoRA",
+      "models": [
+        {
+          "name": "qwen-image-edit-2511-multiple-angles-lora.safetensors",
+          "url": "https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors",
+          "directory": "loras"
+        }
+      ]
+    }
+  },
+  "5": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+      "strength_model": 1,
+      "model": ["4", 0]
+    },
+    "_meta": {
+      "title": "Lightning 4-step LoRA",
+      "models": [
+        {
+          "name": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+          "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+          "directory": "loras"
+        }
+      ]
+    }
+  },
+  "6": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3.1,
+      "sampling": "flow",
+      "model": ["5", 0]
+    },
+    "_meta": {
+      "title": "Shift"
+    }
+  },
+  "7": {
+    "class_type": "CFGNorm",
+    "inputs": {
+      "strength": 1,
+      "pre_cfg": false,
+      "model": ["6", 0]
+    },
+    "_meta": {
+      "title": "CFG norm"
+    }
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    },
+    "_meta": {
+      "title": "Picture"
+    }
+  },
+  "11": {
+    "class_type": "FluxKontextImageScale",
+    "inputs": {
+      "image": ["10", 0]
+    },
+    "_meta": {
+      "title": "Scale the picture"
+    }
+  },
+  "12": {
+    "class_type": "CameraAngle",
+    "inputs": {
+      "horizontal_angle": 90,
+      "vertical_angle": 0,
+      "zoom": 5,
+      "image": ["10", 0]
+    },
+    "_meta": {
+      "title": "$Camera"
+    }
+  },
+  "13": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_a": "<sks>",
+      "string_b": ["12", 1],
+      "delimiter": " "
+    },
+    "_meta": {
+      "title": "LoRA trigger and angle"
+    }
+  },
+  "14": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_a": ["13", 0],
+      "string_b": "same character, same outfit, colors and proportions, plain white background",
+      "delimiter": ", "
+    },
+    "_meta": {
+      "title": "Prompt"
+    }
+  },
+  "15": {
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "inputs": {
+      "prompt": ["14", 0],
+      "clip": ["2", 0],
+      "vae": ["3", 0],
+      "image1": ["11", 0]
+    },
+    "_meta": {
+      "title": "Encode prompt"
+    }
+  },
+  "16": {
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "inputs": {
+      "prompt": "",
+      "clip": ["2", 0],
+      "vae": ["3", 0],
+      "image1": ["11", 0]
+    },
+    "_meta": {
+      "title": "Negative prompt"
+    }
+  },
+  "17": {
+    "class_type": "FluxKontextMultiReferenceLatentMethod",
+    "inputs": {
+      "reference_latents_method": "index_timestep_zero",
+      "conditioning": ["15", 0]
+    },
+    "_meta": {
+      "title": "Reference method"
+    }
+  },
+  "18": {
+    "class_type": "FluxKontextMultiReferenceLatentMethod",
+    "inputs": {
+      "reference_latents_method": "index_timestep_zero",
+      "conditioning": ["16", 0]
+    },
+    "_meta": {
+      "title": "Negative reference method"
+    }
+  },
+  "19": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["11", 0],
+      "vae": ["3", 0]
+    },
+    "_meta": {
+      "title": "Encode picture"
+    }
+  },
+  "20": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 0,
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": ["7", 0],
+      "positive": ["17", 0],
+      "negative": ["18", 0],
+      "latent_image": ["19", 0]
+    },
+    "_meta": {
+      "title": "Sampler"
+    }
+  },
+  "21": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["20", 0],
+      "vae": ["3", 0]
+    },
+    "_meta": {
+      "title": "Decode"
+    }
+  },
+  "22": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": ["21", 0]
+    },
+    "_meta": {
+      "title": "Save"
+    }
+  }
+}

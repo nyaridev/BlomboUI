@@ -89,8 +89,22 @@ export const GGUF_LOADERS: Record<string, string> = {
 /** Inputs that hold a seed. */
 export const SEED_INPUTS = ["seed", "noise_seed"];
 
-/** Text inputs of prompt encoders, in preference order (CLIPTextEncodeSDXL has text_g/text_l). */
-export const TEXT_INPUTS = ["text", "text_g", "prompt", "positive", "string", "value", "style"];
+/**
+ * Text inputs of prompt encoders, in preference order (CLIPTextEncodeSDXL has text_g/text_l).
+ * Last, a joined text's parts (StringConcatenate), second part first: in the Qwen Edit angles
+ * presets the first is the LoRA trigger and camera words other nodes make, the second is typed.
+ */
+export const TEXT_INPUTS = [
+  "text",
+  "text_g",
+  "prompt",
+  "positive",
+  "string",
+  "value",
+  "style",
+  "string_b",
+  "string_a",
+];
 
 /** Inputs that pass conditioning through modifier nodes (ControlNet apply, combine, area…). */
 export const CONDITIONING_PASS = ["conditioning", "conditioning_to", "conditioning_1", "cond"];

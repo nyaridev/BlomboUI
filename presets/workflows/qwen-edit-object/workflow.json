@@ -1,0 +1,247 @@
+{
+  "format": "blombo.workflow/1",
+  "id": "qwen-edit-object",
+  "name": "Qwen Edit · Object angles",
+  "kind": "generate",
+  "family": "Qwen Image Edit",
+  "category": null,
+  "description": "Qwen-Image-Edit-2511 with the multiple-angles LoRA: the object or prop in your picture from another angle, 4 steps. For every side, an XY plot on Camera · Horizontal angle: 0-315 (+45).",
+  "tags": [],
+  "parentId": null,
+  "preset": {
+    "id": "qwen-edit-object",
+    "version": 1
+  },
+  "bindings": [
+    {
+      "id": "prompt.positive",
+      "node": "14",
+      "input": "string_b",
+      "type": "prompt",
+      "label": "Prompt",
+      "hidden": false,
+      "role": "prompt.positive"
+    },
+    {
+      "id": "prompt.negative",
+      "node": "16",
+      "input": "prompt",
+      "type": "prompt",
+      "label": "Negative prompt",
+      "hidden": false,
+      "role": "prompt.negative"
+    },
+    {
+      "id": "model.unet",
+      "node": "1",
+      "input": "unet_name",
+      "type": "model",
+      "label": "Diffusion model",
+      "hidden": false,
+      "role": "model.unet",
+      "modelKind": "diffusion_models"
+    },
+    {
+      "id": "model.clip",
+      "node": "2",
+      "input": "clip_name",
+      "type": "model",
+      "label": "Text encoder",
+      "hidden": false,
+      "role": "model.clip",
+      "modelKind": "text_encoders"
+    },
+    {
+      "id": "sampler.name",
+      "node": "20",
+      "input": "sampler_name",
+      "type": "enum",
+      "label": "Sampler",
+      "hidden": false,
+      "role": "sampler.name",
+      "options": [
+        "euler",
+        "euler_ancestral",
+        "heun",
+        "dpm_2",
+        "dpmpp_2m",
+        "dpmpp_2m_sde",
+        "dpmpp_3m_sde",
+        "uni_pc",
+        "res_multistep",
+        "er_sde"
+      ]
+    },
+    {
+      "id": "sampler.scheduler",
+      "node": "20",
+      "input": "scheduler",
+      "type": "enum",
+      "label": "Scheduler",
+      "hidden": false,
+      "role": "sampler.scheduler",
+      "options": [
+        "normal",
+        "karras",
+        "exponential",
+        "sgm_uniform",
+        "simple",
+        "beta"
+      ]
+    },
+    {
+      "id": "sampler.steps",
+      "node": "20",
+      "input": "steps",
+      "type": "int",
+      "label": "Steps",
+      "hidden": false,
+      "role": "sampler.steps",
+      "min": 1,
+      "max": 150,
+      "step": 1,
+      "presets": [
+        20,
+        25,
+        30,
+        40
+      ]
+    },
+    {
+      "id": "sampler.cfg",
+      "node": "20",
+      "input": "cfg",
+      "type": "float",
+      "label": "CFG scale",
+      "hidden": false,
+      "role": "sampler.cfg",
+      "min": 1,
+      "max": 20,
+      "step": 0.5,
+      "presets": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "sampler.seed",
+      "node": "20",
+      "input": "seed",
+      "type": "seed",
+      "label": "Seed",
+      "hidden": false,
+      "role": "sampler.seed"
+    },
+    {
+      "id": "sampler.denoise",
+      "node": "20",
+      "input": "denoise",
+      "type": "float",
+      "label": "Denoise",
+      "hidden": false,
+      "role": "sampler.denoise",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "presets": [
+        0.3,
+        0.5,
+        0.75,
+        1
+      ]
+    },
+    {
+      "id": "model.vae",
+      "node": "3",
+      "input": "vae_name",
+      "type": "model",
+      "label": "VAE",
+      "hidden": false,
+      "role": "model.vae",
+      "modelKind": "vae"
+    },
+    {
+      "id": "image.input",
+      "node": "10",
+      "input": "image",
+      "type": "image",
+      "label": "Picture",
+      "hidden": false,
+      "role": "image.input"
+    },
+    {
+      "id": "output.image",
+      "node": "22",
+      "input": "filename_prefix",
+      "type": "string",
+      "label": "Filename prefix",
+      "hidden": true,
+      "role": "output.image"
+    },
+    {
+      "id": "n12.horizontal_angle",
+      "node": "12",
+      "input": "horizontal_angle",
+      "type": "int",
+      "label": "Camera · Horizontal angle",
+      "hidden": false,
+      "min": 0,
+      "max": 360,
+      "step": 1,
+      "group": "Camera"
+    },
+    {
+      "id": "n12.vertical_angle",
+      "node": "12",
+      "input": "vertical_angle",
+      "type": "int",
+      "label": "Camera · Vertical angle",
+      "hidden": false,
+      "min": -30,
+      "max": 60,
+      "step": 1,
+      "group": "Camera"
+    },
+    {
+      "id": "n12.zoom",
+      "node": "12",
+      "input": "zoom",
+      "type": "float",
+      "label": "Camera · Zoom",
+      "hidden": false,
+      "min": 0,
+      "max": 10,
+      "step": 0.1,
+      "group": "Camera"
+    }
+  ],
+  "values": {
+    "prompt.positive": "same object, same shape, materials and colors, plain white background",
+    "prompt.negative": "",
+    "model.unet": "qwen_image_edit_2511_fp8mixed.safetensors",
+    "model.clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "sampler.name": "euler",
+    "sampler.scheduler": "simple",
+    "sampler.steps": 4,
+    "sampler.cfg": 1,
+    "sampler.seed": 0,
+    "sampler.denoise": 1,
+    "model.vae": "qwen_image_vae.safetensors",
+    "image.input": "",
+    "output.image": "ComfyUI",
+    "n12.horizontal_angle": 45,
+    "n12.vertical_angle": 30,
+    "n12.zoom": 5
+  },
+  "run": {
+    "seedMode": "random",
+    "count": 1
+  },
+  "stages": {},
+  "layout": "angles",
+  "packs": [],
+  "createdAt": "2026-12-08T00:00:00.000Z",
+  "updatedAt": "2026-12-08T00:00:00.000Z"
+}

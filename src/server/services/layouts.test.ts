@@ -35,6 +35,7 @@ describe("layouts", () => {
   it("ships the built-in layouts with the default first", async () => {
     expect((await layouts.builtins()).map((l) => l.id)).toEqual([
       "default",
+      "angles",
       "captions",
       "swap",
       "song",

@@ -34,6 +34,7 @@ const info = {
 function make(
   saved: { bindings: unknown[]; values: Record<string, unknown> } = { bindings: [], values: {} },
   workflow: { prompt: ApiPrompt; graph: unknown; info: ObjectInfo } = { prompt, graph, info },
+  entries: unknown[] = [],
 ) {
   const installs: { urls: string[]; confirmed: NodePack[] }[] = [];
   const downloads: unknown[] = [];
@@ -50,7 +51,7 @@ function make(
       },
     },
     downloads: { enqueue: async (b: unknown) => downloads.push(b) },
-    catalog: { catalog: async () => ({ entries: [] }) },
+    catalog: { catalog: async () => ({ entries }) },
     nodeMap: {
       entries: async () =>
         parseNodeMap({ "https://github.com/m/mapped": [["MappedNode"], { title_aux: "Mapped" }] }),
@@ -129,5 +130,22 @@ describe("WorkflowCheck", () => {
         kind: "upscale_models",
       },
     ]);
+  });
+
+  it("downloads a catalog file into the folder the workflow names it in", async () => {
+    const entry = { id: "e1", filename: "linked.pth", kind: "upscale_models", size: 1, host: "h" };
+    for (const [file, folder] of [
+      ["linked.pth", ""],
+      ["sub/linked.pth", "sub"],
+    ] as const) {
+      const { check, downloads } = make(
+        undefined,
+        { prompt: { "3": { class_type: "Loader", inputs: { model_name: file } } }, graph, info },
+        [entry],
+      );
+      await check.download("w", file);
+      // Not the catalog's own subfolder ("upscale_models/x"): the workflow wouldn't find it there.
+      expect(downloads).toEqual([{ source: "manager", entryId: "e1", folder }]);
+    }
   });
 });

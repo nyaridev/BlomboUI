@@ -127,7 +127,13 @@ export class WorkflowCheck {
     const m: MissingModel | undefined = h.models.find((x) => x.file === file);
     if (!m?.download) throw new HttpError(409, AGAIN, "changed");
     if (m.download.source === "manager")
-      await this.deps.downloads.enqueue({ source: "manager", entryId: m.download.entryId });
+      // Into the folder the workflow names the file in, not the catalog's own subfolder, so the
+      // workflow finds it there ("qwen_image_vae.safetensors", not "qwen-image/…").
+      await this.deps.downloads.enqueue({
+        source: "manager",
+        entryId: m.download.entryId,
+        folder: m.file.replace(/\\/g, "/").split("/").slice(0, -1).join("/"),
+      });
     else if (m.kind) {
       const name = decodeURIComponent(new URL(m.download.url).pathname).split("/").pop() ?? "";
       await this.deps.downloads.enqueue({

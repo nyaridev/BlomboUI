@@ -136,11 +136,15 @@ time:
 | "back-left quarter view" (225°–247°) | Nearly from behind, quiver and bow right |
 | "left side view" + "full profile, facing left" | A right profile: the wrong side ("left" read as the face's direction) |
 | "left side view" + "the camera sees the character's left side, her left arm closest to the viewer" | A left profile, but two seeds added a huge arm in the foreground |
-| "left side view" + **"full profile, the character faces the right edge of the image"** | **A left profile** on every seed: the near arm her left, the bow in the far hand, the quiver on her back on two |
+| "left side view" + **"full profile, the character faces the right edge of the image"** | **A left profile** on every seed (face, chest and feet side-on, the face toward the image's right); the quiver shows on two |
 
 The chest's "left side view" was already a left end with the lock just showing at the front edge,
-and its "back-left quarter view" came out as the plain end too. The character preset's advice now
-says to run 0, 90, 180 as the plot and 270 with that phrase added (preset version 2).
+and its "back-left quarter view" came out as the plain end too, so only the character preset
+changed: its **Left profile** node (ComfyUI's Replace Text (Regex), preset version 3) adds that
+phrase to the end of a prompt that starts with `<sks> left side view`, so a `0, 90, 180, 270` plot
+needs nothing typed. Installed fresh in the Dev profile and run as that plot through Blombo (seed
+424242): front, right and back as before, and 270° now a left profile, nearly the same picture as
+the phrase typed by hand (mean pixel difference 1.4 of 255: run-to-run noise).
 
 One fix came out of the first round: the workflow check's catalog downloads went
 into the catalog's own subfolder (`vae/qwen-image/`), where the workflow doesn't look; they now go

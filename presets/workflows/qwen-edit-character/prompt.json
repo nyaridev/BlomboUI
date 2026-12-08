@@ -163,7 +163,7 @@
   "15": {
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
-      "prompt": ["14", 0],
+      "prompt": ["23", 0],
       "clip": ["2", 0],
       "vae": ["3", 0],
       "image1": ["11", 0]
@@ -250,6 +250,21 @@
     },
     "_meta": {
       "title": "Save"
+    }
+  },
+  "23": {
+    "class_type": "RegexReplace",
+    "inputs": {
+      "string": ["14", 0],
+      "regex_pattern": "^<sks> left side view.*",
+      "replace": "\\g<0>, full profile, the character faces the right edge of the image",
+      "case_insensitive": true,
+      "multiline": false,
+      "dotall": true,
+      "count": 1
+    },
+    "_meta": {
+      "title": "Left profile"
     }
   }
 }

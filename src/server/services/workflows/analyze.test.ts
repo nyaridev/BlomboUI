@@ -174,7 +174,7 @@ describe("analyze: $-titled nodes", () => {
 });
 
 describe("analyze: a prompt joined to text a node makes", () => {
-  it("binds the part you type, and the camera angle's settings (Qwen Edit angles)", () => {
+  it("binds the part you type through a regex replace, and the camera angle's settings (Qwen Edit angles)", () => {
     const a = analyze(preset("qwen-edit-character"), info);
     expect(a.kind).toBe("generate");
     expect(byRole(a.bindings)).toMatchObject({
@@ -189,6 +189,25 @@ describe("analyze: a prompt joined to text a node makes", () => {
       "n12.vertical_angle",
       "n12.zoom",
     ]);
+  });
+
+  it("adds the left-profile words only after the camera's own left side view", () => {
+    const node = preset("qwen-edit-character")["23"];
+    expect(node?.class_type).toBe("RegexReplace");
+    const { regex_pattern, replace } = node?.inputs ?? {};
+    if (typeof regex_pattern !== "string" || typeof replace !== "string")
+      throw new Error("no regex");
+    // ComfyUI runs Python's re.sub (IGNORECASE, DOTALL); \g<0> is JavaScript's $&.
+    const run = (s: string) =>
+      s.replace(
+        new RegExp(regex_pattern, "is"),
+        replace.replace("\\g<0>", () => "$&"),
+      );
+    expect(run("<sks> left side view eye-level shot medium shot, a ranger\nin green")).toBe(
+      "<sks> left side view eye-level shot medium shot, a ranger\nin green, full profile, the character faces the right edge of the image",
+    );
+    const typed = "<sks> front view eye-level shot medium shot, left side view of a ranger";
+    expect(run(typed)).toBe(typed);
   });
 
   it("takes the second part when both are typed", () => {

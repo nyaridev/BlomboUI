@@ -7486,5 +7486,30 @@
     "name": "StringConcatenate",
     "display_name": "Concatenate Text",
     "category": "text"
+  },
+  "RegexReplace": {
+    "input": {
+      "required": {
+        "string": ["STRING", { "multiline": true }],
+        "regex_pattern": ["STRING", { "multiline": true }],
+        "replace": ["STRING", { "multiline": true }]
+      },
+      "optional": {
+        "case_insensitive": ["BOOLEAN", { "default": true, "advanced": true }],
+        "multiline": ["BOOLEAN", { "default": false, "advanced": true }],
+        "dotall": ["BOOLEAN", { "default": false, "advanced": true }],
+        "count": ["INT", { "default": 0, "min": 0, "max": 100, "advanced": true }]
+      }
+    },
+    "input_order": {
+      "required": ["string", "regex_pattern", "replace"],
+      "optional": ["case_insensitive", "multiline", "dotall", "count"]
+    },
+    "output": ["STRING"],
+    "output_name": ["STRING"],
+    "output_node": false,
+    "name": "RegexReplace",
+    "display_name": "Replace Text (Regex)",
+    "category": "text"
   }
 }

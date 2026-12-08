@@ -1,6 +1,6 @@
 {
-  "last_node_id": 22,
-  "last_link_id": 26,
+  "last_node_id": 23,
+  "last_link_id": 27,
   "nodes": [
     {
       "id": 1,
@@ -503,7 +503,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            10
+            27
           ],
           "slot_index": 0
         }
@@ -522,15 +522,15 @@
       "id": 15,
       "type": "TextEncodeQwenImageEditPlus",
       "pos": [
-        1360,
-        158
+        1700,
+        0
       ],
       "size": [
         300,
         214
       ],
       "flags": {},
-      "order": 4,
+      "order": 5,
       "mode": 0,
       "inputs": [
         {
@@ -648,7 +648,7 @@
       "id": 17,
       "type": "FluxKontextMultiReferenceLatentMethod",
       "pos": [
-        1700,
+        2040,
         0
       ],
       "size": [
@@ -656,7 +656,7 @@
         94
       ],
       "flags": {},
-      "order": 5,
+      "order": 6,
       "mode": 0,
       "inputs": [
         {
@@ -768,7 +768,7 @@
       "id": 20,
       "type": "KSampler",
       "pos": [
-        2040,
+        2380,
         0
       ],
       "size": [
@@ -776,7 +776,7 @@
         310
       ],
       "flags": {},
-      "order": 6,
+      "order": 7,
       "mode": 0,
       "inputs": [
         {
@@ -828,7 +828,7 @@
       "id": 21,
       "type": "VAEDecode",
       "pos": [
-        2380,
+        2720,
         0
       ],
       "size": [
@@ -836,7 +836,7 @@
         94
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "inputs": [
         {
@@ -870,7 +870,7 @@
       "id": 22,
       "type": "SaveImage",
       "pos": [
-        2720,
+        3060,
         0
       ],
       "size": [
@@ -878,7 +878,7 @@
         94
       ],
       "flags": {},
-      "order": 8,
+      "order": 9,
       "mode": 0,
       "inputs": [
         {
@@ -895,6 +895,54 @@
         "ComfyUI"
       ],
       "title": "Save"
+    },
+    {
+      "id": 23,
+      "type": "RegexReplace",
+      "pos": [
+        1360,
+        158
+      ],
+      "size": [
+        300,
+        238
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "string",
+          "type": "STRING",
+          "link": 27,
+          "widget": {
+            "name": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            10
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RegexReplace"
+      },
+      "widgets_values": [
+        null,
+        "^<sks> left side view.*",
+        "\\g<0>, full profile, the character faces the right edge of the image",
+        true,
+        false,
+        true,
+        1
+      ],
+      "title": "Left profile"
     }
   ],
   "links": [
@@ -972,7 +1020,7 @@
     ],
     [
       10,
-      14,
+      23,
       0,
       15,
       1,
@@ -1105,6 +1153,14 @@
       22,
       0,
       "IMAGE"
+    ],
+    [
+      27,
+      14,
+      0,
+      23,
+      0,
+      "STRING"
     ]
   ],
   "groups": [],

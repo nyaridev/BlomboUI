@@ -298,7 +298,10 @@ function traceText(g: GraphView, link: ApiLink | null, side: "positive" | "negat
   return null;
 }
 
-/** A text input fed through switches and previews: the text widget it starts at. */
+/**
+ * A text input fed through switches, previews and nodes that edit text (a regex replace): the text
+ * widget it starts at.
+ */
 function traceString(g: GraphView, link: ApiLink | null): Ref | null {
   let cur = link;
   for (let i = 0; cur && i < 16; i++) {
@@ -307,7 +310,7 @@ function traceString(g: GraphView, link: ApiLink | null): Ref | null {
       const ref = g.widgetRef(id, name);
       if (ref && typeof g.inputs(ref.node)[ref.input] === "string") return ref;
     }
-    cur = firstLink(g, id, PASS_INPUTS);
+    cur = firstLink(g, id, PASS_INPUTS) ?? firstLink(g, id, TEXT_INPUTS);
   }
   return null;
 }

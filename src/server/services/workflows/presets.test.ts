@@ -61,6 +61,8 @@ describe("built-in presets", async () => {
       pony: "image",
       "qwen-edit-character": "image",
       "qwen-edit-object": "image",
+      ideogram46: "image",
+      "ideogram46-edit": "image",
       ltx25: "video",
       "wan22-5b": "video",
       "wan22-14b": "video",

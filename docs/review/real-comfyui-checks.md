@@ -150,6 +150,36 @@ One fix came out of the first round: the workflow check's catalog downloads went
 into the catalog's own subfolder (`vae/qwen-image/`), where the workflow doesn't look; they now go
 where the workflow names the file.
 
+## Ideogram 4.6 presets (2026-12-11)
+
+Both presets through Blombo's queue in the Dev profile on a new managed slot, ComfyUI **0.48.0**
+(PyTorch 2.14.1 cu130, the first release with Ideogram 4.6's nodes), RTX 5080 16 GB. The four files
+(int8 backbone and Qwen3-VL-8B, the magic prompt LoRA, the FLUX.2 VAE, 18.7 GB) came through the
+workflow check's offers; the two from the gated `ideogram-ai/Ideogram-4.6-dev-Comfy` repo needed the
+profile's Hugging Face key, which these downloads didn't send before (now any Hugging Face link
+does). The graphs follow ComfyUI's two Ideogram 4.6 templates.
+
+| | Result |
+|---|---|
+| Text to image, magic prompt on, 1152 × 1728 | Passed: 51 s with the model loads, 14 s sampling (12 steps). "BLOMBO" and "LIVE IN KYOTO" spelled right. The rewriter's JSON caption (kept as the run's text) added two lines of copy nobody asked for and made the night street a day street |
+| The same seed, magic prompt off | Passed: 21 s. The prompt as written: night street, both lines exact, nothing added. The umbrella's pole crosses her face |
+| Edit: a studio portrait into "a warm bookstore" | Passed: 64 s, 1360 × 768 kept. Background replaced; snapback kept the face, hair and sweater (mean difference 0.8 of 255 on the face), so "adjust the light" barely shows on him |
+| Edit: the second poster's headline to "IDEOGRAM" | Passed: 47 s. Same cream condensed letters; below the headline a mean difference of 1.3 of 255, 1.8 % of pixels moved more than 15 levels |
+| VRAM | Peak 15.2 GB of 16.3 on the card (about 2.8 GB of it other apps'); ComfyUI offloads, nothing ran out |
+
+Not checked: Hires fix, ADetailer and ControlNet on Ideogram (no test either), LoRAs on a real
+Ideogram LoRA (the compile test only), the bf16 pair.
+
+Found on the way:
+
+- A profile with SageAttention on, switched to a fresh slot, stops ComfyUI at start: the new slot
+  hasn't got the `sageattention` package. The Dev profile now runs on default attention.
+- Importing ComfyUI's own Ideogram 4.6 Image Edit template drops ComfyUI's newer dynamic inputs
+  (`images.image0`, the resize node's `resize_type`), so the imported edit graph loses its
+  references and its resize node. The presets are API graphs and aren't affected.
+- The size block's "Above ~1.5 MP, SDXL-family models often duplicate subjects" note shows on
+  Ideogram's 2 MP default, which it is made for.
+
 ## Outside BlomboUI's folder
 
 Directory snapshots of `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` (and `.cache`) and every folder

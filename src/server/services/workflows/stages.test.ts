@@ -1382,6 +1382,80 @@ describe("controlnet", () => {
   });
 });
 
+describe("Ideogram 4.6", () => {
+  it("rewrites the prompt with its magic prompt LoRA, or samples the prompt as typed", () => {
+    const on = run("preset:ideogram46", {}, {});
+    expectValidGraph(on.prompt);
+    one(on.prompt, "Ideogram46MagicPrompt");
+    // Switched off, the rewriter and its LoRA never reach ComfyUI.
+    const s = setup("preset:ideogram46", {});
+    const off = compile({
+      manifest: s.manifest,
+      prompt: s.prompt,
+      values: { ...s.values, "n8.switch": false },
+      seed: 42,
+      wildcards: () => undefined,
+      loraFiles: LORAS,
+      filenamePrefix: "x",
+      objectInfo: info,
+    });
+    expectValidGraph(off.prompt);
+    expect(byClass(off.prompt, "Ideogram46MagicPrompt")).toHaveLength(0);
+    expect(byClass(off.prompt, "LoraLoader")).toHaveLength(0);
+    expect(byClass(off.prompt, "ComfySwitchNode")).toHaveLength(0);
+    expect(off.prompt["52"]?.inputs.source).toEqual(["5", 0]);
+  });
+
+  it("chains a <lora:> tag after the model and text encoder, and Size reaches every node", () => {
+    const s = setup("preset:ideogram46", {});
+    const out = compile({
+      manifest: s.manifest,
+      prompt: s.prompt,
+      values: {
+        ...s.values,
+        "prompt.positive": "a poster <lora:detail_tweaker:0.8>",
+        "latent.width": 1024,
+        "latent.height": 1536,
+      },
+      seed: 42,
+      wildcards: () => undefined,
+      loraFiles: LORAS,
+      filenamePrefix: "x",
+      objectInfo: info,
+    });
+    expectValidGraph(out.prompt);
+    const [lora] = byClass(out.prompt, "LoraLoader").filter(([id]) => id !== "4");
+    if (!lora) throw new Error("no LoRA");
+    expect(lora[1].inputs).toMatchObject({ model: ["1", 0], clip: ["2", 0] });
+    // The guider samples with it, the caption is encoded with it, and the rewriter's LoRA sits on top.
+    expect(out.prompt["12"]?.inputs.model).toEqual([lora[0], 0]);
+    expect(out.prompt["9"]?.inputs.clip).toEqual([lora[0], 1]);
+    expect(out.prompt["4"]?.inputs.clip).toEqual([lora[0], 1]);
+    expect([out.prompt["16"]?.inputs.value, out.prompt["19"]?.inputs.value]).toEqual([1024, 1536]);
+    for (const id of ["7", "15", "17"])
+      expect(out.prompt[id]?.inputs).toMatchObject({ width: ["16", 0], height: ["19", 0] });
+  });
+
+  it("edits a picture: referenced, rewritten from it, and snapped back to it", () => {
+    const s = setup("preset:ideogram46-edit", {});
+    const out = compile({
+      manifest: s.manifest,
+      prompt: s.prompt,
+      values: { ...s.values, "image.input": "blombo/portrait.png" },
+      seed: 42,
+      wildcards: () => undefined,
+      loraFiles: LORAS,
+      filenamePrefix: "x",
+      objectInfo: info,
+    });
+    expectValidGraph(out.prompt);
+    expect(out.prompt["55"]?.inputs.image).toBe("blombo/portrait.png");
+    expect(out.prompt["59"]?.inputs).toMatchObject({ vae: ["3", 0], "images.image0": ["56", 0] });
+    expect(out.prompt["7"]?.inputs["images.image1"]).toEqual(["55", 0]);
+    expect(out.prompt["61"]?.inputs).toMatchObject({ image: ["14", 0], reference: ["55", 0] });
+  });
+});
+
 describe("newer image models (Z-Image, MOSS-Image, Krea 2, Anima)", () => {
   const unit = {
     id: "pose",

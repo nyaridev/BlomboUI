@@ -7511,5 +7511,538 @@
     "name": "RegexReplace",
     "display_name": "Replace Text (Regex)",
     "category": "text"
+  },
+  "Ideogram46MagicPrompt": {
+    "input": {
+      "required": {
+        "clip": [
+          "CLIP",
+          {
+            "tooltip": "Qwen3-VL-8B with the magic prompt LoRA applied. Encode the caption with the text encoder without the LoRA."
+          }
+        ],
+        "prompt": [
+          "STRING",
+          {
+            "default": "",
+            "multiline": true,
+            "dynamicPrompts": true
+          }
+        ],
+        "seed": [
+          "INT",
+          {
+            "default": 0,
+            "min": 0,
+            "max": 18446744073709551615,
+            "control_after_generate": true
+          }
+        ],
+        "max_length": [
+          "INT",
+          {
+            "advanced": true,
+            "default": 2048,
+            "min": 1,
+            "max": 32768
+          }
+        ],
+        "temperature": [
+          "FLOAT",
+          {
+            "tooltip": "0 is greedy decoding. The defaults are the LoRA's sampling settings.",
+            "advanced": true,
+            "default": 0.7,
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          }
+        ],
+        "top_k": [
+          "INT",
+          {
+            "advanced": true,
+            "default": 20,
+            "min": 0,
+            "max": 1000
+          }
+        ],
+        "top_p": [
+          "FLOAT",
+          {
+            "advanced": true,
+            "default": 0.8,
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          }
+        ]
+      },
+      "optional": {
+        "width": [
+          "INT",
+          {
+            "tooltip": "Output size, only its aspect ratio is used and only without reference images. Without width and height the magic prompt picks the framing itself, so changing the output size doesn't rerun it.",
+            "forceInput": true,
+            "min": 16,
+            "max": 16384,
+            "step": 16
+          }
+        ],
+        "height": [
+          "INT",
+          {
+            "forceInput": true,
+            "min": 16,
+            "max": 16384,
+            "step": 16
+          }
+        ],
+        "images": [
+          "COMFY_AUTOGROW_V3",
+          {
+            "tooltip": "Reference images, the first is the image being edited. Same order as the ReferenceLatent chain.",
+            "template": {
+              "input": {
+                "required": {
+                  "image": ["IMAGE", {}]
+                }
+              },
+              "names": [
+                "image1",
+                "image2",
+                "image3",
+                "image4",
+                "image5",
+                "image6",
+                "image7",
+                "image8",
+                "image9",
+                "image10",
+                "image11",
+                "image12",
+                "image13",
+                "image14",
+                "image15",
+                "image16",
+                "image17",
+                "image18",
+                "image19",
+                "image20",
+                "image21",
+                "image22",
+                "image23",
+                "image24",
+                "image25",
+                "image26",
+                "image27",
+                "image28",
+                "image29",
+                "image30",
+                "image31",
+                "image32",
+                "image33",
+                "image34",
+                "image35",
+                "image36",
+                "image37",
+                "image38",
+                "image39",
+                "image40",
+                "image41",
+                "image42",
+                "image43",
+                "image44",
+                "image45",
+                "image46",
+                "image47",
+                "image48",
+                "image49",
+                "image50"
+              ],
+              "min": 0
+            }
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["clip", "prompt", "seed", "max_length", "temperature", "top_k", "top_p"],
+      "optional": ["width", "height", "images"]
+    },
+    "is_input_list": false,
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["caption"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "Ideogram46MagicPrompt",
+    "display_name": "Ideogram 4.6 Magic Prompt",
+    "description": "Expands a prompt into the JSON caption Ideogram 4.6 reads, prompted the way the magic prompt LoRA was trained. With reference images it writes an edit instruction caption.",
+    "python_module": "comfy_extras.nodes_ideogram4",
+    "category": "text",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "Ideogram46Snapback": {
+    "input": {
+      "required": {
+        "image": [
+          "IMAGE",
+          {
+            "tooltip": "The decoded edit."
+          }
+        ],
+        "reference": [
+          "IMAGE",
+          {
+            "tooltip": "The image being edited (the first reference)."
+          }
+        ],
+        "change_threshold": [
+          "FLOAT",
+          {
+            "tooltip": "Mean RGB difference (0-255), after blurring, from which a pixel counts as changed.",
+            "advanced": true,
+            "default": 15.0,
+            "min": 0.0,
+            "max": 255.0,
+            "step": 0.5
+          }
+        ],
+        "blur": [
+          "FLOAT",
+          {
+            "tooltip": "Gaussian sigma of the difference before the threshold.",
+            "advanced": true,
+            "default": 8.0,
+            "min": 0.0,
+            "max": 64.0,
+            "step": 0.5
+          }
+        ],
+        "feather": [
+          "FLOAT",
+          {
+            "tooltip": "Width in pixels of the blend from the changed areas to the reference.",
+            "advanced": true,
+            "default": 60.0,
+            "min": 0.0,
+            "max": 512.0,
+            "step": 1.0
+          }
+        ],
+        "shade_match": [
+          "BOOLEAN",
+          {
+            "tooltip": "Shift the edit's colors to match the reference just outside the changed areas.",
+            "advanced": true,
+            "default": true
+          }
+        ]
+      },
+      "optional": {
+        "mask": [
+          "MASK",
+          {
+            "tooltip": "Areas that always keep the edited pixels."
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["image", "reference", "change_threshold", "blur", "feather", "shade_match"],
+      "optional": ["mask"]
+    },
+    "is_input_list": false,
+    "output": ["IMAGE"],
+    "output_is_list": [false],
+    "output_name": ["IMAGE"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "Ideogram46Snapback",
+    "display_name": "Ideogram 4.6 Snapback",
+    "description": "Restores the pixels an edit did not change from the reference, so they don't drift over repeated edits. An edit that changes the whole image only slightly, such as a subtle restyle, can be partly reverted. An image generated at the reference size floored to multiples of 32 is first resized back to the reference size; images of any other size pass through unchanged.",
+    "python_module": "comfy_extras.nodes_ideogram4",
+    "category": "image/postprocessing",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "Ideogram4Scheduler": {
+    "input": {
+      "required": {
+        "steps": [
+          "INT",
+          {
+            "tooltip": "20 for Ideogram 4, 12 for Ideogram 4.6.",
+            "default": 20,
+            "min": 1,
+            "max": 200
+          }
+        ],
+        "width": [
+          "INT",
+          {
+            "default": 1024,
+            "min": 256,
+            "max": 8192,
+            "step": 16
+          }
+        ],
+        "height": [
+          "INT",
+          {
+            "default": 1024,
+            "min": 256,
+            "max": 8192,
+            "step": 16
+          }
+        ],
+        "mu": [
+          "FLOAT",
+          {
+            "tooltip": "0.0 for Ideogram 4, 1.25 for Ideogram 4.6.",
+            "default": 0.0,
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.05
+          }
+        ],
+        "std": [
+          "FLOAT",
+          {
+            "tooltip": "1.75 for Ideogram 4, 2.25 for Ideogram 4.6.",
+            "default": 1.75,
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.05
+          }
+        ]
+      },
+      "optional": {
+        "alpha": [
+          "FLOAT",
+          {
+            "tooltip": "Resolution shift of the schedule mean: mu + alpha * log(pixels / 512^2). 0.5 for Ideogram 4, 0.25 for Ideogram 4.6.",
+            "default": 0.5,
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.05
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["steps", "width", "height", "mu", "std"],
+      "optional": ["alpha"]
+    },
+    "is_input_list": false,
+    "output": ["SIGMAS"],
+    "output_is_list": [false],
+    "output_name": ["SIGMAS"],
+    "output_tooltips": [null],
+    "output_matchtypes": null,
+    "name": "Ideogram4Scheduler",
+    "display_name": "Ideogram 4 Scheduler",
+    "description": "",
+    "python_module": "comfy_extras.nodes_ideogram4",
+    "category": "model/sampling/schedulers",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "ResolutionSelector": {
+    "input": {
+      "required": {
+        "aspect_ratio": [
+          "COMBO",
+          {
+            "tooltip": "The aspect ratio for the output dimensions.",
+            "default": "1:1 (Square)",
+            "multiselect": false,
+            "options": [
+              "1:1 (Square)",
+              "2:3 (Portrait Photo)",
+              "3:2 (Photo)",
+              "3:4 (Portrait Standard)",
+              "4:3 (Standard)",
+              "9:16 (Portrait Widescreen)",
+              "16:9 (Widescreen)",
+              "21:9 (Ultrawide)"
+            ]
+          }
+        ],
+        "megapixels": [
+          "FLOAT",
+          {
+            "tooltip": "Target total megapixels. 1.0 MP ≈ 1024x1024 for square.",
+            "default": 1.0,
+            "min": 0.1,
+            "max": 16.0,
+            "step": 0.01
+          }
+        ],
+        "multiple": [
+          "INT",
+          {
+            "tooltip": "Nearest multiple of the result to set the selected resolution to.",
+            "advanced": true,
+            "default": 8,
+            "min": 8,
+            "max": 128,
+            "step": 4
+          }
+        ]
+      },
+      "optional": {
+        "preview": [
+          "RESOLUTION_PREVIEW",
+          {
+            "tooltip": "Live preview of the calculated output resolution.",
+            "socketless": true,
+            "ratio_widget": "aspect_ratio",
+            "megapixels_widget": "megapixels",
+            "multiple_widget": "multiple"
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["aspect_ratio", "megapixels", "multiple"],
+      "optional": ["preview"]
+    },
+    "is_input_list": false,
+    "output": ["INT", "INT"],
+    "output_is_list": [false, false],
+    "output_name": ["width", "height"],
+    "output_tooltips": [
+      "Calculated width in pixels multiplied by the selected multiple.",
+      "Calculated height in pixels multiplied by the selected multiple."
+    ],
+    "output_matchtypes": null,
+    "name": "ResolutionSelector",
+    "display_name": "Resolution Selector",
+    "description": "Calculate width and height from aspect ratio and megapixel target. Useful for setting up Empty Latent Image dimensions.",
+    "python_module": "comfy_extras.nodes_resolution",
+    "category": "utilities",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "ReferenceMultiLatent": {
+    "input": {
+      "required": {
+        "positive": ["CONDITIONING", {}],
+        "resolution": [
+          "COMFY_DYNAMICCOMBO_V3",
+          {
+            "options": [
+              {
+                "key": "keep resolution",
+                "inputs": {
+                  "required": {}
+                }
+              },
+              {
+                "key": "resize",
+                "inputs": {
+                  "required": {
+                    "megapixels": [
+                      "FLOAT",
+                      {
+                        "tooltip": "Target size of each reference image, preserving aspect ratio. 1.0 is about 1024 x 1024 pixels.",
+                        "default": 1.0,
+                        "min": 0.01,
+                        "max": 16.0,
+                        "step": 0.01
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "optional": {
+        "negative": ["CONDITIONING", {}],
+        "vae": [
+          "VAE",
+          {
+            "tooltip": "Reference images are ignored when no VAE is connected."
+          }
+        ],
+        "images": [
+          "COMFY_AUTOGROW_V3",
+          {
+            "template": {
+              "input": {
+                "required": {},
+                "optional": {
+                  "image": ["IMAGE", {}]
+                }
+              },
+              "prefix": "image",
+              "min": 1,
+              "max": 100
+            }
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": ["positive", "resolution"],
+      "optional": ["negative", "vae", "images"]
+    },
+    "is_input_list": false,
+    "output": ["CONDITIONING", "CONDITIONING", "LATENT"],
+    "output_is_list": [false, false, false],
+    "output_name": ["positive", "negative", "empty_latent"],
+    "output_tooltips": [
+      null,
+      "Returns the positive output when negative conditioning is not connected.",
+      "First reference latent multiplied by 0.0, or a square empty latent at the selected resolution."
+    ],
+    "output_matchtypes": null,
+    "name": "ReferenceMultiLatent",
+    "display_name": "Set Reference Multi Latent",
+    "description": "Encodes reference images and appends their latents to positive and optional negative conditioning for edit models.",
+    "python_module": "comfy_extras.nodes_edit_model",
+    "category": "model/conditioning",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
   }
 }

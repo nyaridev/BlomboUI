@@ -44,6 +44,57 @@ describe("apiToUi → uiToApi", () => {
   });
 });
 
+describe("growing inputs and dynamic combos (ComfyUI's V3 nodes)", () => {
+  const edit = ApiPrompt.parse(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(dir, "../../../../../presets/workflows/ideogram46-edit/prompt.json"),
+        "utf8",
+      ),
+    ),
+  );
+  const ui = apiToUi(edit, info) as {
+    nodes: Array<{ id: number; inputs: Array<{ name: string; link: number | null }> }>;
+  };
+  const sockets = (id: number) =>
+    ui.nodes.find((n) => n.id === id)?.inputs.map((i) => [i.name, i.link !== null]);
+
+  it("opens each entry as a socket, with an empty one after, as ComfyUI saves them", () => {
+    // Named entries (image1, image2…) and numbered ones (image0, image1…).
+    expect(sockets(7)?.slice(-3)).toEqual([
+      ["images", false],
+      ["images.image1", true],
+      ["images.image2", false],
+    ]);
+    expect(sockets(59)?.slice(-3)).toEqual([
+      ["images", false],
+      ["images.image0", true],
+      ["images.image1", false],
+    ]);
+  });
+
+  it("comes back with every link and the combo's own values", () => {
+    const back = uiToApi(UiGraph.parse(ui), info);
+    expect(back.findings).toEqual([]);
+    const v3 = (p: ApiPrompt) =>
+      Object.fromEntries(
+        Object.entries(strip(p)).filter(([id]) => ["7", "56", "59", "60", "61"].includes(id)),
+      );
+    expect(v3(back.prompt)).toEqual(v3(edit));
+    expect(back.prompt["56"]?.inputs["resize_type.multiple"]).toBe(32);
+  });
+
+  it("passes a bypassed node through a socket that takes several types", () => {
+    const graph = UiGraph.parse(structuredClone(ui));
+    const resize = graph.nodes.find((n) => n.id === 56);
+    if (resize) resize.mode = 4;
+    const { prompt } = uiToApi(graph, info);
+    expect(prompt["56"]).toBeUndefined();
+    expect(prompt["59"]?.inputs["images.image0"]).toEqual(["55", 0]);
+    expect(prompt["60"]?.inputs.image).toEqual(["55", 0]);
+  });
+});
+
 describe("uiToApi", () => {
   // Checkpoint → Reroute → (bypassed) ModelSamplingDiscrete → KSampler, seed from a primitive.
   const graph = UiGraph.parse({

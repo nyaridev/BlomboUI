@@ -228,7 +228,7 @@
       ],
       "size": [
         300,
-        334
+        358
       ],
       "flags": {},
       "order": 2,
@@ -260,6 +260,11 @@
         {
           "name": "images",
           "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "images.image1",
+          "type": "IMAGE",
           "link": null
         }
       ],

@@ -35,7 +35,7 @@ import type { ComfySupervisor } from "./comfy/supervisor.ts";
 import type { ProfileService } from "./profiles.ts";
 import { analyze } from "./workflows/analyze.ts";
 import { freeName } from "./workflows/bundle.ts";
-import { apiToUi, applyWidgetValues } from "./workflows/convert.ts";
+import { apiToUi, applyWidgetValues, canvasLacksLinks } from "./workflows/convert.ts";
 import { resync } from "./workflows/resync.ts";
 import type { WorkflowService } from "./workflows/store.ts";
 
@@ -249,9 +249,11 @@ export class BridgeService {
         problems: s.view.problems,
       };
     const manifest = await this.deps.workflows.get(s.workflowId);
+    const prompt = await this.deps.workflows.prompt(s.workflowId);
     let graph = await this.deps.workflows.graph(s.workflowId);
-    if (!graph || !UiGraph.safeParse(graph).success)
-      graph = apiToUi(await this.deps.workflows.prompt(s.workflowId), info);
+    const ui = UiGraph.safeParse(graph);
+    // A canvas made before the converter knew some inputs is made again, so it keeps their links.
+    if (!ui.success || canvasLacksLinks(ui.data, prompt)) graph = apiToUi(prompt, info);
     // The canvas shows the workflow's current values, not the ones it was imported with.
     graph = applyWidgetValues(
       graph,

@@ -9,7 +9,9 @@
  *  - apiToUi: a simple left-to-right canvas for an API graph, so it can be opened in ComfyUI.
  */
 import {
+  type ApiLink,
   type ApiPrompt,
+  growSlot,
   type InputInfo,
   isApiLink,
   isWidgetType,
@@ -120,6 +122,14 @@ export function uiToApi(
       } else if (linked !== undefined) {
         inputs[name] = linked;
       }
+      // shortcut: a growing input's sockets carry links only (widget ones, GLSL uniforms, are
+      // dropped); carry values too if such a node is ever imported.
+      if (inp.grow)
+        for (const s of node.inputs ?? []) {
+          if (!s.name.startsWith(`${name}.`) || s.link === null || s.link === undefined) continue;
+          const v = resolve(`${prefix}${s.link}`);
+          if (v !== undefined) inputs[s.name] = v;
+        }
     }
     if (LORA_STACK_CLASSES.has(node.type) && Array.isArray(wv)) {
       let n = 0;
@@ -195,29 +205,30 @@ export function apiToUi(prompt: ApiPrompt, info: ObjectInfo): Record<string, unk
     const slots: Array<Record<string, unknown>> = [];
     const widgets: unknown[] = [];
     const placed = layout(info, node.class_type, (name) => node.inputs[name]);
+    const linkSlot = (name: string, type: string, v: ApiLink, widget: boolean) => {
+      const src = String(v[0]);
+      const lid = ++linkId;
+      slots.push({ name, type, link: lid, ...(widget ? { widget: { name } } : {}) });
+      links.push([lid, uiId.get(src) ?? 0, v[1], uiId.get(id) ?? 0, slots.length - 1, type]);
+      outputsByNode.get(src)?.[v[1]]?.links.push(lid);
+    };
     for (const { inp, name, at, upload } of placed) {
       const v = node.inputs[name];
       const widget = at !== undefined;
-      if (isApiLink(v)) {
-        const src = String(v[0]);
-        const lid = ++linkId;
-        slots.push({
-          name,
-          type: slotType(inp),
-          link: lid,
-          ...(widget ? { widget: { name } } : {}),
-        });
-        links.push([
-          lid,
-          uiId.get(src) ?? 0,
-          v[1],
-          uiId.get(id) ?? 0,
-          slots.length - 1,
-          slotType(inp),
-        ]);
-        outputsByNode.get(src)?.[v[1]]?.links.push(lid);
-      } else if (!widget) {
-        slots.push({ name, type: slotType(inp), link: null });
+      if (isApiLink(v)) linkSlot(name, slotType(inp), v, widget);
+      else if (!widget) slots.push({ name, type: slotType(inp), link: null });
+      if (inp.grow) {
+        // ComfyUI's frontend saves a growing input as its own socket, then one per entry and an
+        // empty one to connect the next.
+        let used = 0;
+        for (let i = 0; i < inp.grow.max; i++)
+          if (node.inputs[`${name}.${growSlot(inp.grow, i)}`] !== undefined) used = i + 1;
+        for (let i = 0; i < Math.min(used + 1, inp.grow.max); i++) {
+          const slot = `${name}.${growSlot(inp.grow, i)}`;
+          const sv = node.inputs[slot];
+          if (isApiLink(sv)) linkSlot(slot, inp.grow.type, sv, false);
+          else slots.push({ name: slot, type: inp.grow.type, link: null });
+        }
       }
       if (widget) {
         widgets.push(isApiLink(v) || v === undefined ? (inp.default ?? null) : v);
@@ -265,6 +276,25 @@ export function apiToUi(prompt: ApiPrompt, info: ObjectInfo): Record<string, unk
     extra: {},
     version: 0.4,
   };
+}
+
+/**
+ * Whether a canvas has no socket for an input the API graph links: one converted before the
+ * converter knew that input (ComfyUI's growing inputs, `images.image0`), which opens and saves
+ * without the link. A canvas ComfyUI saved always has the socket.
+ */
+export function canvasLacksLinks(graph: UiGraph, prompt: ApiPrompt): boolean {
+  const byId = new Map(graph.nodes.map((n) => [String(n.id), n]));
+  return Object.entries(prompt).some(([id, node]) => {
+    const ui = byId.get(id);
+    return (
+      ui?.type === node.class_type &&
+      Object.entries(node.inputs).some(
+        ([name, v]) =>
+          isApiLink(v) && !ui.inputs?.some((s) => s.name === name || s.widget?.name === name),
+      )
+    );
+  });
 }
 
 /**

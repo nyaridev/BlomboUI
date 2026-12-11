@@ -141,6 +141,13 @@ export interface InputInfo {
   forceInput: boolean;
   /** A dynamic combo (`COMFY_DYNAMICCOMBO_V3`): the inputs each choice adds, as "<input>.<sub>". */
   choices: Record<string, InputInfo[]> | undefined;
+  /** A growing list of sockets (`COMFY_AUTOGROW_V3`), each "<input>.<slot>": see `growSlot`. */
+  grow?: { type: string; names: string[] | undefined; prefix: string; max: number };
+}
+
+/** The name of a growing input's i-th socket: from its list of names, else prefix + index. */
+export function growSlot(grow: NonNullable<InputInfo["grow"]>, i: number): string | undefined {
+  return grow.names ? grow.names[i] : `${grow.prefix}${i}`;
 }
 
 const WIDGET_TYPES = new Set(["INT", "FLOAT", "STRING", "BOOLEAN", "COMBO"]);
@@ -151,6 +158,26 @@ export function isWidgetType(type: string): boolean {
 }
 
 const DYNAMIC_COMBO = "COMFY_DYNAMICCOMBO_V3";
+const AUTOGROW = "COMFY_AUTOGROW_V3";
+
+/** A growing input's template: one input, repeated as sockets named by `names` or `prefix`. */
+function readGrow(opts: Record<string, unknown>): InputInfo["grow"] {
+  const t = (opts.template ?? {}) as {
+    input?: NodeDef["input"];
+    names?: unknown;
+    prefix?: unknown;
+    max?: unknown;
+  };
+  const [inner] = groupInputs(
+    NodeDef.shape.input.safeParse(t.input ?? {}).data ?? {},
+    undefined,
+    true,
+  );
+  if (!inner) return undefined;
+  const names = Array.isArray(t.names) ? t.names.map(String) : undefined;
+  const max = names?.length ?? (typeof t.max === "number" ? t.max : 100);
+  return { type: inner.type, names, prefix: typeof t.prefix === "string" ? t.prefix : "", max };
+}
 
 /** `nested`: an input a dynamic combo adds; only an explicit flag gives those a control widget. */
 function readSpec(name: string, spec: InputSpec, required: boolean, nested = false): InputInfo {
@@ -191,6 +218,7 @@ function readSpec(name: string, spec: InputSpec, required: boolean, nested = fal
     required,
     forceInput: opts.forceInput === true,
     choices,
+    ...(type === AUTOGROW ? { grow: readGrow(opts) } : {}),
   };
 }
 

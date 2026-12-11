@@ -1,6 +1,6 @@
 {
   "last_node_id": 39,
-  "last_link_id": 54,
+  "last_link_id": 56,
   "nodes": [
     {
       "id": 1,
@@ -349,7 +349,7 @@
           "name": "VIDEO",
           "type": "VIDEO",
           "links": [
-            54
+            56
           ],
           "slot_index": 0
         }
@@ -1564,7 +1564,9 @@
         {
           "name": "BOOLEAN",
           "type": "BOOLEAN",
-          "links": [],
+          "links": [
+            54
+          ],
           "slot_index": 0
         }
       ],
@@ -1595,7 +1597,9 @@
         {
           "name": "FLOAT",
           "type": "FLOAT",
-          "links": [],
+          "links": [
+            55
+          ],
           "slot_index": 0
         }
       ],
@@ -1616,7 +1620,7 @@
       ],
       "size": [
         300,
-        142
+        166
       ],
       "flags": {},
       "order": 1,
@@ -1625,6 +1629,21 @@
         {
           "name": "values",
           "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "values.a",
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 54
+        },
+        {
+          "name": "values.b",
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 55
+        },
+        {
+          "name": "values.c",
+          "type": "FLOAT,INT,BOOLEAN",
           "link": null
         }
       ],
@@ -1696,7 +1715,7 @@
       "type": "Video Slice",
       "pos": [
         340,
-        1034
+        1058
       ],
       "size": [
         300,
@@ -1709,7 +1728,7 @@
         {
           "name": "video",
           "type": "VIDEO",
-          "link": 54
+          "link": 56
         }
       ],
       "outputs": [
@@ -2160,6 +2179,22 @@
     ],
     [
       54,
+      35,
+      0,
+      37,
+      1,
+      "FLOAT,INT,BOOLEAN"
+    ],
+    [
+      55,
+      36,
+      0,
+      37,
+      2,
+      "FLOAT,INT,BOOLEAN"
+    ],
+    [
+      56,
       9,
       0,
       39,

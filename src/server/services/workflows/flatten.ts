@@ -167,7 +167,11 @@ export function flatten(graph: Pick<UiGraph, "nodes" | "links" | "definitions">)
       // Bypassed: pass through the first linked input of the same type as this output.
       const outType = (node.outputs?.[l.fromSlot] as { type?: unknown } | undefined)?.type;
       const through = node.inputs?.find(
-        (i) => i.link !== null && i.link !== undefined && i.type === outType,
+        (i) =>
+          i.link !== null &&
+          i.link !== undefined &&
+          // A socket can take several types ("IMAGE,MASK").
+          String(i.type).split(",").includes(String(outType)),
       );
       return through?.link === null || through?.link === undefined
         ? NONE

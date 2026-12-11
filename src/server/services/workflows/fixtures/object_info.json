@@ -5005,6 +5005,23 @@
                     ]
                   }
                 }
+              },
+              {
+                "key": "stretch to multiple",
+                "inputs": {
+                  "required": {
+                    "multiple": [
+                      "INT",
+                      {
+                        "tooltip": "Resize down to the nearest width and height divisible by this number, stretching slightly instead of cropping so the whole image is kept.",
+                        "default": 8,
+                        "min": 1,
+                        "max": 16384,
+                        "step": 1
+                      }
+                    ]
+                  }
+                }
               }
             ]
           }

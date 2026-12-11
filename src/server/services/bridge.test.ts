@@ -177,6 +177,30 @@ describe("an edit session", () => {
     expect(copied.values["sampler.steps"]).toBe(37);
   });
 
+  it("makes a canvas again when it lacks sockets the run graph links", async () => {
+    const wf = await installPreset(config.presetsDir, workflows, "ideogram46-edit");
+    type Canvas = {
+      nodes: Array<{ id: number; inputs?: Array<{ name: string; link: number | null }> }>;
+    };
+    const sockets = (g: unknown, id: number) =>
+      (g as Canvas).nodes
+        .find((n) => n.id === id)
+        ?.inputs?.filter((i) => i.name.startsWith("images."));
+    // A canvas from before the converter knew growing inputs: no images.* sockets.
+    const old = structuredClone(await workflows.graph(wf.id)) as Canvas;
+    for (const n of old.nodes) n.inputs = n.inputs?.filter((i) => !i.name.startsWith("images."));
+    await fsp.writeFile(path.join(workflows.root(), wf.id, "graph.json"), JSON.stringify(old));
+    const loaded = await bridge.session((await bridge.createSession(wf.id)).token);
+    expect(sockets(loaded.graph, 59)?.[0]).toMatchObject({
+      name: "images.image0",
+      link: expect.any(Number),
+    });
+    expect(sockets(loaded.graph, 7)?.[0]).toMatchObject({
+      name: "images.image1",
+      link: expect.any(Number),
+    });
+  });
+
   it("a view of what runs opens read-only and never saves back", async () => {
     const wf = await workflows.get("sd15");
     const ran: ApiPrompt = {

@@ -1,6 +1,6 @@
 {
   "last_node_id": 16,
-  "last_link_id": 17,
+  "last_link_id": 19,
   "nodes": [
     {
       "id": 1,
@@ -23,7 +23,7 @@
           "type": "IMAGE",
           "links": [
             5,
-            15
+            17
           ],
           "slot_index": 0
         },
@@ -31,7 +31,7 @@
           "name": "MASK",
           "type": "MASK",
           "links": [
-            16
+            18
           ],
           "slot_index": 1
         }
@@ -76,7 +76,7 @@
           "name": "output",
           "type": "COMFY_MATCHTYPE_V3",
           "links": [
-            17
+            19
           ],
           "slot_index": 0
         }
@@ -285,7 +285,7 @@
           "name": "SEEDVR2_DIT",
           "type": "SEEDVR2_DIT",
           "links": [
-            12
+            14
           ],
           "slot_index": 0
         }
@@ -338,7 +338,7 @@
           "name": "SEEDVR2_VAE",
           "type": "SEEDVR2_VAE",
           "links": [
-            13
+            15
           ],
           "slot_index": 0
         }
@@ -386,13 +386,17 @@
         {
           "name": "width",
           "type": "INT",
-          "links": [],
+          "links": [
+            11
+          ],
           "slot_index": 0
         },
         {
           "name": "height",
           "type": "INT",
-          "links": [],
+          "links": [
+            12
+          ],
           "slot_index": 1
         },
         {
@@ -417,7 +421,7 @@
       ],
       "size": [
         300,
-        142
+        166
       ],
       "flags": {},
       "order": 4,
@@ -426,6 +430,21 @@
         {
           "name": "values",
           "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "values.a",
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 11
+        },
+        {
+          "name": "values.b",
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 12
+        },
+        {
+          "name": "values.c",
+          "type": "FLOAT,INT,BOOLEAN",
           "link": null
         }
       ],
@@ -440,7 +459,7 @@
           "name": "INT",
           "type": "INT",
           "links": [
-            14
+            16
           ],
           "slot_index": 1
         },
@@ -477,22 +496,22 @@
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 11
+          "link": 13
         },
         {
           "name": "dit",
           "type": "SEEDVR2_DIT",
-          "link": 12
+          "link": 14
         },
         {
           "name": "vae",
           "type": "SEEDVR2_VAE",
-          "link": 13
+          "link": 15
         },
         {
           "name": "resolution",
           "type": "INT",
-          "link": 14,
+          "link": 16,
           "widget": {
             "name": "resolution"
           }
@@ -580,12 +599,12 @@
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 15
+          "link": 17
         },
         {
           "name": "alpha",
           "type": "MASK",
-          "link": 16
+          "link": 18
         }
       ],
       "outputs": [
@@ -594,7 +613,7 @@
           "type": "IMAGE",
           "links": [
             3,
-            11
+            13
           ],
           "slot_index": 0
         }
@@ -622,7 +641,7 @@
         {
           "name": "images",
           "type": "IMAGE",
-          "link": 17
+          "link": 19
         }
       ],
       "outputs": [],
@@ -716,6 +735,22 @@
     ],
     [
       11,
+      9,
+      0,
+      10,
+      1,
+      "FLOAT,INT,BOOLEAN"
+    ],
+    [
+      12,
+      9,
+      1,
+      10,
+      2,
+      "FLOAT,INT,BOOLEAN"
+    ],
+    [
+      13,
       15,
       0,
       11,
@@ -723,7 +758,7 @@
       "IMAGE"
     ],
     [
-      12,
+      14,
       7,
       0,
       11,
@@ -731,7 +766,7 @@
       "SEEDVR2_DIT"
     ],
     [
-      13,
+      15,
       8,
       0,
       11,
@@ -739,7 +774,7 @@
       "SEEDVR2_VAE"
     ],
     [
-      14,
+      16,
       10,
       1,
       11,
@@ -747,7 +782,7 @@
       "INT"
     ],
     [
-      15,
+      17,
       1,
       0,
       15,
@@ -755,7 +790,7 @@
       "IMAGE"
     ],
     [
-      16,
+      18,
       1,
       1,
       15,
@@ -763,7 +798,7 @@
       "MASK"
     ],
     [
-      17,
+      19,
       2,
       0,
       16,

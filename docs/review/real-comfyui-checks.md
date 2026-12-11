@@ -175,11 +175,13 @@ Found on the way:
 
 - A profile with SageAttention on, switched to a fresh slot, stops ComfyUI at start: the new slot
   hasn't got the `sageattention` package. The Dev profile now runs on default attention.
-- The converter doesn't know ComfyUI's newer dynamic inputs (`images.image0`, the resize node's
-  `resize_type.multiple`) in either direction. Importing ComfyUI's own Image Edit template loses
-  its references and its resize node, and the edit preset's canvas (`graph.json`) has no picture
-  links, so Edit in ComfyUI and Save would cut the picture out. Runs use `prompt.json` and are
-  right.
+- The converter didn't know ComfyUI's growing inputs (`images.image0`) or a resize option newer
+  than the fake ComfyUI's node list, so Edit in ComfyUI opened the edit preset without its picture
+  links (and the shipped MiniMax H3 swap without its references, and the math nodes' `values.a`…
+  in three presets). Fixed: both directions carry them, and the bridge makes a canvas again when it
+  lacks a socket its run graph links. Checked on 0.48.0's frontend: the links show, and Save to
+  Blombo stored a run graph the same as the preset's, node for node. A UI file with these nodes
+  imported before the fix lost the links in its run graph: import it again.
 - The size block's "Above ~1.5 MP, SDXL-family models often duplicate subjects" note shows on
   Ideogram's 2 MP default, which it is made for.
 

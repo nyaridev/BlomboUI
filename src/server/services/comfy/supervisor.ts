@@ -307,7 +307,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     if (target.outputs.trim()) args.push("--output-directory", target.outputs.trim());
     // A CPU-only PyTorch makes ComfyUI crash looking for CUDA unless it's told.
     if (layout.torch === "cpu") args.push("--cpu");
-    else args.push(...launchArgs(target.launch));
+    else args.push(...launchArgs(target.launch, { headroom: await knowsHeadroom(layout) }));
     await ensureSlotTemp(this.opts.runtimeDir);
 
     const spec = this.opts.launch
@@ -905,4 +905,12 @@ export async function findFreePort(start: number, attempts = 50): Promise<number
     if (free) return port;
   }
   throw new Error(`No free port between ${start} and ${start + attempts}.`);
+}
+
+/** Whether this ComfyUI takes `--vram-headroom` (dynamic VRAM's; older versions lack it). */
+async function knowsHeadroom(layout: SlotLayout): Promise<boolean> {
+  const cli = await fs
+    .readFile(path.join(layout.comfyDir, "comfy", "cli_args.py"), "utf8")
+    .catch(() => "");
+  return cli.includes('"--vram-headroom"');
 }

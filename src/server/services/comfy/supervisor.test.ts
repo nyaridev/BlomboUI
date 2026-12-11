@@ -194,6 +194,27 @@ describe("managed slot", () => {
     expect(s.status()).toMatchObject({ state: "stopped", pid: null });
   });
 
+  it("keeps VRAM free only on a ComfyUI whose flags include --vram-headroom", async () => {
+    await makeSlot("old");
+    await makeSlot("new");
+    const cli = path.join(runtimeDir, "comfyui", "new", "ComfyUI", "comfy", "cli_args.py");
+    await fs.mkdir(path.dirname(cli), { recursive: true });
+    await fs.writeFile(cli, 'parser.add_argument("--vram-headroom", type=float, default=0)\n');
+    const seen: string[][] = [];
+    const s = await supervisor({
+      launch: (layout, args) => {
+        seen.push(args);
+        return { command: process.execPath, args: [fake, ...args.slice(2)], cwd: layout.dir };
+      },
+    });
+    await s.applyProfile(profile({ mode: "managed", slot: "old" }));
+    await until(s, "running");
+    await s.applyProfile(profile({ mode: "managed", slot: "new" }));
+    await until(s, "running");
+    expect(seen[0]).not.toContain("--vram-headroom");
+    expect(seen.at(-1)?.join(" ")).toContain("--vram-headroom 1");
+  });
+
   it("notices a crash", async () => {
     await makeSlot("crashy");
     const s = await supervisor();

@@ -1,6 +1,7 @@
 /**
  * How Blombo starts a ComfyUI it runs (a managed slot or your own folder): which attention it
- * uses and whether Comfy Kitchen's Triton kernels are on (ComfyUI's launch flags). Saved on the
+ * uses, whether Comfy Kitchen's Triton kernels are on and how much VRAM it keeps free (ComfyUI's
+ * launch flags). Saved on the
  * profile (`profile.launch`); changing it restarts that ComfyUI. SageAttention isn't part of a
  * slot, so it's a pip-only pack the custom node installer can add (`SAGE_PACK`, pinned wheels).
  */
@@ -25,15 +26,28 @@ export const ATTENTION_MODULES: Record<Attention, string | null> = {
   flash: "flash_attn",
 };
 
+/** The VRAM headroom choices in GB; 0 is ComfyUI's own (a few hundred MB). */
+export const VRAM_HEADROOMS = [0, 1, 2, 3, 4] as const;
+
 export const ComfyLaunch = z.object({
   attention: z.enum(ATTENTIONS).default("default"),
   /** Comfy Kitchen's Triton kernels (`--enable-triton-backend`); needs triton in the slot. */
   triton: z.boolean().default(false),
+  /**
+   * GB of VRAM that ComfyUI's dynamic VRAM keeps free, other apps' use counted
+   * (`--vram-headroom`). With its own thin margin, runs with new prompts or sizes go over Windows'
+   * VRAM budget and step several times slower; 1 GB kept an Ideogram 4.6 batch on a 16 GB card at
+   * its first run's speed, also with 3 GB taken by another app halfway through.
+   */
+  vramHeadroom: z.number().min(0).max(16).default(1),
 });
 export type ComfyLaunch = z.infer<typeof ComfyLaunch>;
 
-/** ComfyUI's flags for these choices. */
-export function launchArgs(launch: ComfyLaunch): string[] {
+/**
+ * ComfyUI's flags for these choices. `headroom`: this ComfyUI knows `--vram-headroom` (older
+ * ones refuse to start on a flag they don't know).
+ */
+export function launchArgs(launch: ComfyLaunch, { headroom = false } = {}): string[] {
   const flag: Record<Attention, string | null> = {
     default: null,
     kitchen: "--use-ck-attention",
@@ -41,7 +55,13 @@ export function launchArgs(launch: ComfyLaunch): string[] {
     flash: "--use-flash-attention",
   };
   const attention = flag[launch.attention];
-  return [...(attention ? [attention] : []), ...(launch.triton ? ["--enable-triton-backend"] : [])];
+  return [
+    ...(attention ? [attention] : []),
+    ...(launch.triton ? ["--enable-triton-backend"] : []),
+    ...(headroom && launch.vramHeadroom > 0
+      ? ["--vram-headroom", String(launch.vramHeadroom)]
+      : []),
+  ];
 }
 
 /** Which of the modules above (and triton) the slot's Python can import (`GET /api/comfy/speed`). */

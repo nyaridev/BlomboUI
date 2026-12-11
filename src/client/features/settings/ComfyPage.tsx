@@ -52,6 +52,7 @@ import {
   type Attention,
   type ComfyLaunch,
   SAGE_PACK,
+  VRAM_HEADROOMS,
 } from "@shared/speed";
 import { useEffect, useState } from "react";
 import { NodesNotice } from "../generate/blocks/stages/NodesNotice";
@@ -186,6 +187,16 @@ export function ComfyPage({ profile }: { profile: Profile | undefined }) {
         </Field>
       ) : null}
 
+      {profile && profile.comfy.mode !== "external" ? (
+        <Field
+          label="Free VRAM"
+          layout="left"
+          hint="How much VRAM ComfyUI keeps free, other apps counted. Too little, and runs with a new prompt or size spill into RAM and get several times slower. Changing it restarts ComfyUI."
+        >
+          <HeadroomRow profile={profile} />
+        </Field>
+      ) : null}
+
       {profile?.comfy.mode === "managed" && installed.includes(profile.comfy.slot) ? (
         <Field
           label="PyTorch"
@@ -288,6 +299,33 @@ function SpeedRow({ profile }: { profile: Profile }) {
         />
       ) : null}
     </div>
+  );
+}
+
+/** How much VRAM ComfyUI's dynamic VRAM keeps free (`--vram-headroom`). */
+function HeadroomRow({ profile }: { profile: Profile }) {
+  const update = useUpdateProfile();
+  return (
+    <Select
+      value={String(profile.launch.vramHeadroom)}
+      onChange={(v) =>
+        update.mutate(
+          { id: profile.id, body: { launch: { ...profile.launch, vramHeadroom: Number(v) } } },
+          {
+            onSuccess: () => toast("Saved. ComfyUI restarts with it.", "success"),
+            onError: (e) => toast(e.message, "error"),
+          },
+        )
+      }
+      className="w-64"
+      aria-label="Free VRAM"
+      disabled={update.isPending}
+      options={VRAM_HEADROOMS.map((gb) => ({
+        value: String(gb),
+        label: gb ? `${gb} GB` : "ComfyUI's own",
+        hint: gb === 1 ? "Default" : gb ? undefined : "A few hundred MB",
+      }))}
+    />
   );
 }
 

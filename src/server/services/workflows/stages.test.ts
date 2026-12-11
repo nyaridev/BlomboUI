@@ -1475,6 +1475,7 @@ describe("newer image models (Z-Image, MOSS-Image, Krea 2, Anima)", () => {
     "anima-turbo",
     "noobai",
     "pony",
+    "ideogram46",
   ])
     it(`${id}: Hires fix, ADetailer and ControlNet splice into it`, () => {
       const out = run(`preset:${id}`, {

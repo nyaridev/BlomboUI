@@ -167,16 +167,19 @@ does). The graphs follow ComfyUI's two Ideogram 4.6 templates.
 | Edit: the second poster's headline to "IDEOGRAM" | Passed: 47 s. Same cream condensed letters; below the headline a mean difference of 1.3 of 255, 1.8 % of pixels moved more than 15 levels |
 | VRAM | Peak 15.2 GB of 16.3 on the card (about 2.8 GB of it other apps'); ComfyUI offloads, nothing ran out |
 
-Not checked: Hires fix, ADetailer and ControlNet on Ideogram (no test either), LoRAs on a real
-Ideogram LoRA (the compile test only), the bf16 pair.
+Not checked on the real model: Hires fix, ADetailer and ControlNet (they splice into a valid graph
+in tests; their KSampler doesn't use Ideogram's scheduler), LoRAs (the compile test only), the bf16
+pair. The edit also ran once from the Generate screen: 30 s with the models loaded.
 
 Found on the way:
 
 - A profile with SageAttention on, switched to a fresh slot, stops ComfyUI at start: the new slot
   hasn't got the `sageattention` package. The Dev profile now runs on default attention.
-- Importing ComfyUI's own Ideogram 4.6 Image Edit template drops ComfyUI's newer dynamic inputs
-  (`images.image0`, the resize node's `resize_type`), so the imported edit graph loses its
-  references and its resize node. The presets are API graphs and aren't affected.
+- The converter doesn't know ComfyUI's newer dynamic inputs (`images.image0`, the resize node's
+  `resize_type.multiple`) in either direction. Importing ComfyUI's own Image Edit template loses
+  its references and its resize node, and the edit preset's canvas (`graph.json`) has no picture
+  links, so Edit in ComfyUI and Save would cut the picture out. Runs use `prompt.json` and are
+  right.
 - The size block's "Above ~1.5 MP, SDXL-family models often duplicate subjects" note shows on
   Ideogram's 2 MP default, which it is made for.
 

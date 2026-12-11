@@ -35,8 +35,8 @@ export const ComfyLaunch = z.object({
   triton: z.boolean().default(false),
   /**
    * GB of VRAM that ComfyUI's dynamic VRAM keeps free, other apps' use counted
-   * (`--vram-headroom`). With its own thin margin, runs with new prompts or sizes go over Windows'
-   * VRAM budget and step several times slower; 1 GB kept an Ideogram 4.6 batch on a 16 GB card at
+   * (`--vram-headroom`). With its own thin margin, runs with new prompts or sizes work within a few
+   * hundred MB of Windows' VRAM budget and step up to twice as slow; 1 GB kept an Ideogram 4.6 batch on a 16 GB card at
    * its first run's speed, also with 3 GB taken by another app halfway through.
    */
   vramHeadroom: z.number().min(0).max(16).default(1),

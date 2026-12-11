@@ -407,7 +407,8 @@ export class DownloadQueue {
           preview: null,
           lookup: null,
           root: body.training ? "training" : "models",
-          hfAuth: body.hfAuth === true,
+          // Gated Hugging Face repos (Ideogram 4.6) need the key for any file, not only training's.
+          hfAuth: body.hfAuth === true || this.onHub(body.url),
         },
       };
     }
@@ -742,6 +743,12 @@ export class DownloadQueue {
       item.run = null;
       this.pump();
     }
+  }
+
+  /** A link on Hugging Face, where the profile's key goes along when it has one. */
+  private onHub(link: string): boolean {
+    const hub = this.deps.training?.hfOrigin;
+    return hub !== undefined && URL.canParse(link) && new URL(link).origin === hub;
   }
 
   private request(

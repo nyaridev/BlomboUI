@@ -5,7 +5,7 @@ import path from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Download } from "../../shared/downloads.ts";
-import { FAKE_KEY } from "./civitai/fixtures/fake-civitai.ts";
+import { FAKE_HF_KEY, FAKE_KEY } from "./civitai/fixtures/fake-civitai.ts";
 import { type Online, setupOnline, waitFor } from "./civitai/fixtures/setup.ts";
 import { onSite, unpackModels } from "./downloads.ts";
 
@@ -347,6 +347,28 @@ describe("Manager installs", () => {
     expect((await q().plan({ source: "manager", entryId: custom?.id ?? "" })).blocked).toMatch(
       /ComfyUI Manager/,
     );
+  });
+});
+
+describe("Hugging Face links", () => {
+  it("sends the profile's key with a workflow's link to a gated repo, and only there", async () => {
+    // A gated repo's file, pinned to the commit the fake Hugging Face names for it.
+    const sha = createHash("sha1").update("krea/Krea-2-Raw").digest("hex");
+    const link = {
+      source: "url",
+      url: `${o.fake.url}/krea/Krea-2-Raw/resolve/${sha}/model_index.json`,
+      file: "gated_index.json",
+      kind: "diffusion_models",
+    } as const;
+    const refused = await finished((await q().enqueue(link)).id);
+    expect(refused.error).toMatch(/needs your key/);
+    await o.services.profiles.updateSecrets(o.profileId, {
+      huggingface: { key: FAKE_HF_KEY, username: null, checkedAt: null },
+    });
+    await q().resume(refused.id);
+    expect((await finished(refused.id)).state).toBe("done");
+    const fetched = o.fake.requests.filter((r) => r.path.endsWith("/model_index.json"));
+    expect(fetched.at(-1)?.auth).toBe(`Bearer ${FAKE_HF_KEY}`);
   });
 });
 

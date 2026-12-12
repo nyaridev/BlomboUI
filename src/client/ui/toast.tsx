@@ -69,7 +69,8 @@ export function Toaster() {
             >
               <Icon name={icon} size={16} className={cn("mt-0.5 shrink-0", color)} />
               <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 py-px">
-                <span className="text-sm leading-snug text-fg">{t.message}</span>
+                {/* File names have no spaces to wrap at. */}
+                <span className="text-sm leading-snug text-fg wrap-anywhere">{t.message}</span>
                 {t.action ? (
                   <button
                     type="button"

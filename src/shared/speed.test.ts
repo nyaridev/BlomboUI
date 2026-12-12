@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TORCH_BUILDS } from "./install.ts";
 import { Profile } from "./profile.ts";
-import { ComfyLaunch, launchArgs, SAGE_PACK } from "./speed.ts";
+import { ComfyLaunch, launchArgs, SAGE_PACK, vramFlagOf } from "./speed.ts";
 import { NodePack, pipLines } from "./workflow/packs.ts";
 
 describe("launch options", () => {
@@ -19,11 +19,27 @@ describe("launch options", () => {
     ]);
   });
 
-  it("keeps VRAM free only on a ComfyUI that knows the flag, and not at 0", () => {
+  it("keeps VRAM free with the flag this ComfyUI takes, and not at 0", () => {
     const launch = ComfyLaunch.parse({});
-    expect(launchArgs(launch, { headroom: true })).toEqual(["--vram-headroom", "1"]);
-    expect(launchArgs({ ...launch, vramHeadroom: 0 }, { headroom: true })).toEqual([]);
-    expect(launchArgs(launch, { headroom: false })).toEqual([]);
+    expect(launchArgs(launch, { vram: "headroom" })).toEqual(["--vram-headroom", "1"]);
+    expect(launchArgs(launch, { vram: "reserve" })).toEqual(["--reserve-vram", "1"]);
+    expect(launchArgs(launch, { vram: "none" })).toEqual([]);
+    expect(launchArgs(launch)).toEqual([]);
+    expect(launchArgs({ ...launch, vramHeadroom: 0 }, { vram: "headroom" })).toEqual([]);
+  });
+
+  it("reads which flag a ComfyUI takes from its cli_args.py", () => {
+    // Lines as ComfyUI 0.25, 0.24, 0.15 and a much older one have them.
+    const reserve = `parser.add_argument("--reserve-vram", type=float, default=None, help="…")\n`;
+    const headroom = `parser.add_argument("--vram-headroom", type=float, default=0, help="…")\n`;
+    const dynamic = `parser.add_argument("--disable-dynamic-vram", action="store_true", help="…")\n`;
+    expect(vramFlagOf(reserve + headroom + dynamic)).toBe("headroom");
+    expect(vramFlagOf(reserve + dynamic)).toBe("none");
+    expect(vramFlagOf(reserve)).toBe("reserve");
+    expect(vramFlagOf(`parser.add_argument("--lowvram", action="store_true")\n`)).toBe("none");
+    expect(vramFlagOf("")).toBe("none");
+    // A help text that names the flag isn't the flag.
+    expect(vramFlagOf(`${reserve}# see --vram-headroom in newer versions\n`)).toBe("reserve");
   });
 
   it("reads a profile saved before the launch options with the defaults", () => {

@@ -194,25 +194,37 @@ describe("managed slot", () => {
     expect(s.status()).toMatchObject({ state: "stopped", pid: null });
   });
 
-  it("keeps VRAM free only on a ComfyUI whose flags include --vram-headroom", async () => {
-    await makeSlot("old");
-    await makeSlot("new");
-    const cli = path.join(runtimeDir, "comfyui", "new", "ComfyUI", "comfy", "cli_args.py");
-    await fs.mkdir(path.dirname(cli), { recursive: true });
-    await fs.writeFile(cli, 'parser.add_argument("--vram-headroom", type=float, default=0)\n');
-    const seen: string[][] = [];
+  it("keeps VRAM free with the flag each ComfyUI takes, and says which in its speed info", async () => {
+    const flags = {
+      new: 'parser.add_argument("--reserve-vram")\nparser.add_argument("--vram-headroom")\n',
+      old: 'parser.add_argument("--reserve-vram")\n',
+      between:
+        'parser.add_argument("--reserve-vram")\nparser.add_argument("--disable-dynamic-vram")\n',
+    };
+    for (const [slot, cli] of Object.entries(flags)) {
+      await makeSlot(slot);
+      const file = path.join(runtimeDir, "comfyui", slot, "ComfyUI", "comfy", "cli_args.py");
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, cli);
+    }
+    await makeSlot("bare");
+    const seen: string[] = [];
     const s = await supervisor({
       launch: (layout, args) => {
-        seen.push(args);
+        seen.push(args.join(" "));
         return { command: process.execPath, args: [fake, ...args.slice(2)], cwd: layout.dir };
       },
     });
-    await s.applyProfile(profile({ mode: "managed", slot: "old" }));
-    await until(s, "running");
-    await s.applyProfile(profile({ mode: "managed", slot: "new" }));
-    await until(s, "running");
-    expect(seen[0]).not.toContain("--vram-headroom");
-    expect(seen.at(-1)?.join(" ")).toContain("--vram-headroom 1");
+    const vram: Record<string, unknown> = {};
+    for (const slot of ["new", "old", "between", "bare"]) {
+      await s.applyProfile(profile({ mode: "managed", slot }));
+      await until(s, "running");
+      vram[slot] = (await s.speedInfo()).vram;
+    }
+    expect(seen[0]).toContain("--vram-headroom 1");
+    expect(seen[1]).toContain("--reserve-vram 1");
+    for (const args of seen.slice(2)) expect(args).not.toMatch(/--vram-headroom|--reserve-vram/);
+    expect(vram).toEqual({ new: "headroom", old: "reserve", between: "none", bare: "none" });
   });
 
   it("notices a crash", async () => {

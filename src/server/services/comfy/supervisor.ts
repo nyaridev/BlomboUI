@@ -28,6 +28,8 @@ import {
   type ComfyLaunch,
   launchArgs,
   type SpeedInfo,
+  type VramFlag,
+  vramFlagOf,
 } from "../../../shared/speed.ts";
 import { NodeDef, type ObjectInfo } from "../../../shared/workflow/graph.ts";
 import { stripAnsi } from "../../lib/ansi.ts";
@@ -307,7 +309,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     if (target.outputs.trim()) args.push("--output-directory", target.outputs.trim());
     // A CPU-only PyTorch makes ComfyUI crash looking for CUDA unless it's told.
     if (layout.torch === "cpu") args.push("--cpu");
-    else args.push(...launchArgs(target.launch, { headroom: await knowsHeadroom(layout) }));
+    else args.push(...launchArgs(target.launch, { vram: await readVramFlag(layout.comfyDir) }));
     await ensureSlotTemp(this.opts.runtimeDir);
 
     const spec = this.opts.launch
@@ -626,7 +628,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
    */
   async speedInfo(): Promise<SpeedInfo> {
     const t = this.target;
-    if (!t || t.mode === "external") return { managed: false, modules: {} };
+    if (!t || t.mode === "external") return { managed: false, modules: {}, vram: null };
     const key = `${t.slot}\u0000${t.dir}`;
     if (this.speedCache?.key !== key) this.speedCache = { key, info: this.readModules(t) };
     return this.speedCache.info;
@@ -640,7 +642,8 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     const lookup = t.dir
       ? await findLocal(this.opts.runtimeDir, t.dir)
       : await findSlot(this.opts.runtimeDir, t.slot ?? "latest");
-    if (!lookup.ok) return { managed: true, modules: {} };
+    if (!lookup.ok) return { managed: true, modules: {}, vram: null };
+    const vram = await readVramFlag(lookup.layout.comfyDir);
     const names = [
       ...Object.values(ATTENTION_MODULES).filter((m): m is string => m !== null),
       "triton",
@@ -656,14 +659,19 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       "        return False",
       `print(json.dumps({m: ok(m) for m in ${JSON.stringify(names)}}))`,
     ].join("\n");
-    const out = await new Promise<string>((resolve) =>
-      execFile(
-        lookup.layout.python,
-        ["-c", code],
-        { cwd: lookup.layout.comfyDir, timeout: 60_000, windowsHide: true },
-        (_error, stdout) => resolve(String(stdout ?? "")),
-      ),
-    );
+    // A Python that isn't a program (a broken install) throws instead of calling back: none found.
+    const out = await new Promise<string>((resolve) => {
+      try {
+        execFile(
+          lookup.layout.python,
+          ["-c", code],
+          { cwd: lookup.layout.comfyDir, timeout: 60_000, windowsHide: true },
+          (_error, stdout) => resolve(String(stdout ?? "")),
+        );
+      } catch {
+        resolve("");
+      }
+    });
     let last: unknown = {};
     try {
       last = JSON.parse(out.trim().split("\n").at(-1) || "{}");
@@ -671,7 +679,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       // A Python that can't run reports nothing installed.
     }
     const parsed = z.record(z.string(), z.boolean()).safeParse(last);
-    return { managed: true, modules: parsed.success ? parsed.data : {} };
+    return { managed: true, modules: parsed.success ? parsed.data : {}, vram };
   }
 
   /** ComfyUI's node definitions, cached until the connection changes. */
@@ -907,10 +915,10 @@ export async function findFreePort(start: number, attempts = 50): Promise<number
   throw new Error(`No free port between ${start} and ${start + attempts}.`);
 }
 
-/** Whether this ComfyUI takes `--vram-headroom` (dynamic VRAM's; older versions lack it). */
-async function knowsHeadroom(layout: SlotLayout): Promise<boolean> {
+/** How the ComfyUI in this folder keeps VRAM free (`vramFlagOf` on its flags). */
+async function readVramFlag(comfyDir: string): Promise<VramFlag> {
   const cli = await fs
-    .readFile(path.join(layout.comfyDir, "comfy", "cli_args.py"), "utf8")
+    .readFile(path.join(comfyDir, "comfy", "cli_args.py"), "utf8")
     .catch(() => "");
-  return cli.includes('"--vram-headroom"');
+  return vramFlagOf(cli);
 }

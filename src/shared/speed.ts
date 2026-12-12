@@ -29,6 +29,28 @@ export const ATTENTION_MODULES: Record<Attention, string | null> = {
 /** The VRAM headroom choices in GB; 0 is ComfyUI's own (a few hundred MB). */
 export const VRAM_HEADROOMS = [0, 1, 2, 3, 4] as const;
 
+/**
+ * How a ComfyUI keeps VRAM free, read from its flags (`vramFlagOf`). `headroom`: dynamic VRAM's
+ * `--vram-headroom` (0.25 and newer). `reserve`: `--reserve-vram`, which the model loader before
+ * dynamic VRAM honors (older than 0.16). `none`: dynamic VRAM from 0.16 to 0.24 ignores
+ * --reserve-vram and has no other flag for it, and a ComfyUI older than both flags has neither.
+ */
+export const VRAM_FLAGS = ["headroom", "reserve", "none"] as const;
+export type VramFlag = (typeof VRAM_FLAGS)[number];
+
+/**
+ * Which of those a ComfyUI takes, from its `comfy/cli_args.py` (an older one refuses to start on a
+ * flag it doesn't know).
+ * shortcut: a ComfyUI 0.25+ without dynamic VRAM (not NVIDIA, WSL, PyTorch before 2.8) ignores
+ * --vram-headroom and keeps its own margin; pass --reserve-vram there if one needs it.
+ */
+export function vramFlagOf(cliArgs: string): VramFlag {
+  const has = (flag: string) => new RegExp(`add_argument\\(\\s*["']${flag}["']`).test(cliArgs);
+  if (has("--vram-headroom")) return "headroom";
+  if (has("--disable-dynamic-vram")) return "none";
+  return has("--reserve-vram") ? "reserve" : "none";
+}
+
 export const ComfyLaunch = z.object({
   attention: z.enum(ATTENTIONS).default("default"),
   /** Comfy Kitchen's Triton kernels (`--enable-triton-backend`); needs triton in the slot. */
@@ -43,11 +65,12 @@ export const ComfyLaunch = z.object({
 });
 export type ComfyLaunch = z.infer<typeof ComfyLaunch>;
 
-/**
- * ComfyUI's flags for these choices. `headroom`: this ComfyUI knows `--vram-headroom` (older
- * ones refuse to start on a flag they don't know).
- */
-export function launchArgs(launch: ComfyLaunch, { headroom = false } = {}): string[] {
+/** ComfyUI's flags for these choices. `vram`: how this ComfyUI keeps VRAM free (`vramFlagOf`). */
+export function launchArgs(
+  launch: ComfyLaunch,
+  { vram = "none" }: { vram?: VramFlag } = {},
+): string[] {
+  const free = launch.vramHeadroom > 0 && vram !== "none";
   const flag: Record<Attention, string | null> = {
     default: null,
     kitchen: "--use-ck-attention",
@@ -58,8 +81,8 @@ export function launchArgs(launch: ComfyLaunch, { headroom = false } = {}): stri
   return [
     ...(attention ? [attention] : []),
     ...(launch.triton ? ["--enable-triton-backend"] : []),
-    ...(headroom && launch.vramHeadroom > 0
-      ? ["--vram-headroom", String(launch.vramHeadroom)]
+    ...(free
+      ? [vram === "headroom" ? "--vram-headroom" : "--reserve-vram", String(launch.vramHeadroom)]
       : []),
   ];
 }
@@ -69,6 +92,8 @@ export const SpeedInfo = z.object({
   /** False for a ComfyUI Blombo doesn't start (an address): nothing here applies. */
   managed: z.boolean(),
   modules: z.record(z.string(), z.boolean()),
+  /** How it keeps VRAM free (Settings → Free VRAM); null when Blombo couldn't read it. */
+  vram: z.enum(VRAM_FLAGS).nullable(),
 });
 export type SpeedInfo = z.infer<typeof SpeedInfo>;
 

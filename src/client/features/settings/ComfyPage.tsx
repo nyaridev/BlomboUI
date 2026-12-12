@@ -187,13 +187,17 @@ export function ComfyPage({ profile }: { profile: Profile | undefined }) {
         </Field>
       ) : null}
 
-      {profile && profile.comfy.mode !== "external" ? (
+      {profile ? (
         <Field
           label="Free VRAM"
           layout="left"
-          hint="How much VRAM ComfyUI keeps free, other apps counted. Too little, and runs with a new prompt or size spill into RAM and get several times slower. Changing it restarts ComfyUI."
+          hint={
+            profile.comfy.mode === "external"
+              ? "Blombo doesn't start this ComfyUI, so it can't pass this. If runs get slower when the prompt or size changes, start it with --vram-headroom 1 (ComfyUI 0.25 or newer) or --reserve-vram 1 (older than 0.16)."
+              : "How much VRAM ComfyUI keeps free, other apps counted. Too little, and runs with a new prompt or size get up to twice as slow. Changing it restarts ComfyUI."
+          }
         >
-          <HeadroomRow profile={profile} />
+          {profile.comfy.mode === "external" ? null : <HeadroomRow profile={profile} />}
         </Field>
       ) : null}
 
@@ -305,27 +309,37 @@ function SpeedRow({ profile }: { profile: Profile }) {
 /** How much VRAM ComfyUI's dynamic VRAM keeps free (`--vram-headroom`). */
 function HeadroomRow({ profile }: { profile: Profile }) {
   const update = useUpdateProfile();
+  const speed = useComfySpeed();
   return (
-    <Select
-      value={String(profile.launch.vramHeadroom)}
-      onChange={(v) =>
-        update.mutate(
-          { id: profile.id, body: { launch: { ...profile.launch, vramHeadroom: Number(v) } } },
-          {
-            onSuccess: () => toast("Saved. ComfyUI restarts with it.", "success"),
-            onError: (e) => toast(e.message, "error"),
-          },
-        )
-      }
-      className="w-64"
-      aria-label="Free VRAM"
-      disabled={update.isPending}
-      options={VRAM_HEADROOMS.map((gb) => ({
-        value: String(gb),
-        label: gb ? `${gb} GB` : "ComfyUI's own",
-        hint: gb === 1 ? "Default" : gb ? undefined : "A few hundred MB",
-      }))}
-    />
+    <div className="flex max-w-[560px] flex-col gap-3">
+      <Select
+        value={String(profile.launch.vramHeadroom)}
+        onChange={(v) =>
+          update.mutate(
+            { id: profile.id, body: { launch: { ...profile.launch, vramHeadroom: Number(v) } } },
+            {
+              onSuccess: () => toast("Saved. ComfyUI restarts with it.", "success"),
+              onError: (e) => toast(e.message, "error"),
+            },
+          )
+        }
+        className="w-64"
+        aria-label="Free VRAM"
+        disabled={update.isPending}
+        options={VRAM_HEADROOMS.map((gb) => ({
+          value: String(gb),
+          label: gb ? `${gb} GB` : "ComfyUI's own",
+          hint: gb === 1 ? "Default" : gb ? undefined : "A few hundred MB",
+        }))}
+      />
+      {speed.data?.vram === "none" ? (
+        <span className="flex items-center gap-1.5 text-xs text-orange-ink">
+          <Icon name="info" size={13} className="shrink-0" />
+          This ComfyUI has no flag for it (dynamic VRAM from 0.16 to 0.24 ignores --reserve-vram).
+          Update it to 0.25 or newer to keep VRAM free.
+        </span>
+      ) : null}
+    </div>
   );
 }
 

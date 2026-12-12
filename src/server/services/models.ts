@@ -61,6 +61,7 @@ import {
   saveModelThumbs,
 } from "./modelthumbs.ts";
 import type { ProfileService } from "./profiles.ts";
+import { isSvdquantHeader } from "./workflows/svdquant.ts";
 
 export const MODEL_THUMB_MAX = 480;
 const EXTENSIONS = new Set<string>(MODEL_EXTENSIONS);
@@ -223,6 +224,7 @@ export function sidecarsFor(
 
 export class ModelService {
   private readonly deps: ModelDeps;
+  private readonly svdquantSeen = new Map<string, { stamp: string; svdquant: boolean }>();
   private cache: {
     profileId: string;
     /** The folders it was scanned from (a change means a new scan). */
@@ -553,6 +555,29 @@ export class ModelService {
     );
     this.deps.onPathsRemoved?.([dir]);
     this.changed();
+  }
+
+  /**
+   * Which of these diffusion models (ComfyUI names) are Krea 2 SVDQuant files (ADR-0027), from
+   * their headers; each file is read again only once its size or date changes.
+   */
+  async svdquantFiles(names: string[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (const name of new Set(names)) {
+      if (!/\.(safetensors|sft)$/i.test(name)) continue;
+      const file = await this.fileFor("diffusion_models", name);
+      const stat = file ? await fs.stat(file).catch(() => null) : null;
+      if (!file || !stat) continue;
+      const stamp = `${stat.size}:${stat.mtimeMs}`;
+      let seen = this.svdquantSeen.get(file);
+      if (seen?.stamp !== stamp) {
+        const svdquant = await readHeaderJson(file).then(isSvdquantHeader, () => false);
+        seen = { stamp, svdquant };
+        this.svdquantSeen.set(file, seen);
+      }
+      if (seen.svdquant) out.add(name);
+    }
+    return out;
   }
 
   /** The file of a local model by kind and ComfyUI name, or null when it isn't in the folder. */
@@ -956,6 +981,11 @@ async function subfolders(
 
 /** Parse a safetensors file's header without reading its tensors. */
 export async function readSafetensorsHeader(file: string) {
+  return parseSafetensorsHeader(await readHeaderJson(file));
+}
+
+/** A safetensors file's header JSON, read without its tensors. */
+async function readHeaderJson(file: string): Promise<string> {
   const handle = await fs.open(file, "r");
   try {
     const first = new Uint8Array(8);
@@ -964,7 +994,7 @@ export async function readSafetensorsHeader(file: string) {
     if (n === null) throw new Error("not a safetensors file");
     const json = new Uint8Array(n);
     await handle.read(json, 0, n, 8);
-    return parseSafetensorsHeader(new TextDecoder("utf-8").decode(json));
+    return new TextDecoder("utf-8").decode(json);
   } finally {
     await handle.close();
   }

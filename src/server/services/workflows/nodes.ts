@@ -23,6 +23,24 @@ export const MODEL_INPUTS: Record<string, ModelKind> = {
   audio_encoder_name: "audio_encoders",
 };
 
+/**
+ * Inputs whose folder isn't the one MODEL_INPUTS guesses from the name: the Krea 2 SVDQuant
+ * loader's `model_name` is a diffusion model, not an upscaler.
+ */
+const CLASS_MODEL_INPUTS: Record<string, Record<string, ModelKind>> = {
+  Krea2SVDQuantW4A4Loader: { model_name: "diffusion_models" },
+};
+
+/** The models folder a node's input picks from, or undefined when it isn't a model input. */
+export function modelKindOf(classType: string, input: string): ModelKind | undefined {
+  return CLASS_MODEL_INPUTS[classType]?.[input] ?? MODEL_INPUTS[input];
+}
+
+/** Krea 2 SVDQuant files load through these instead of UNETLoader and LoRA loaders (svdquant.ts). */
+export const UNET_LOADER = "UNETLoader";
+export const SVDQ_MODEL_LOADER = "Krea2SVDQuantW4A4Loader";
+export const SVDQ_LORA_LOADER = "Krea2SVDQuantLoraLoader";
+
 /** ComfyUI's If/Else Switch: one set to a value is decided before the run (`switches.ts`). */
 export const SWITCH_NODE = "ComfySwitchNode";
 

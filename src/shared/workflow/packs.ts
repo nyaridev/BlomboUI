@@ -68,3 +68,16 @@ export const GGUF_PACK: NodePack = {
     "QuadrupleCLIPLoaderGGUF",
   ],
 };
+
+/**
+ * The Krea 2 SVDQuant loaders (ADR-0027): a Krea 2 file with SVDQuant's low-rank branch
+ * (`*.svdq_l1` / `*.svdq_l2` tensors) only works through them; the core loader drops the branch
+ * and the run makes noise. The server swaps them in at run time, and the workflow check offers
+ * this pack when such a file is picked.
+ */
+export const SVDQUANT_PACK: NodePack = {
+  name: "Krea 2 SVDQuant",
+  url: "https://github.com/alperktt/Krea-2-SVDQuant-ComfyUI",
+  ref: "56adad3ae84085039d0397da2d289f51e39b1c76",
+  nodes: ["Krea2SVDQuantW4A4Loader", "Krea2SVDQuantLoraLoader"],
+};

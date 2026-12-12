@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ObjectInfo, UiGraph } from "../../../../shared/workflow/graph.ts";
-import { GGUF_PACK } from "../../../../shared/workflow/packs.ts";
+import { GGUF_PACK, SVDQUANT_PACK } from "../../../../shared/workflow/packs.ts";
 import { uiToApi } from "../../workflows/convert.ts";
 
 export interface FakeComfy {
@@ -85,6 +85,8 @@ function packClasses(): Map<string, string> {
   const out = new Map<string, string>();
   // ComfyUI-GGUF isn't listed by a package: every Blombo slot gets it (context.ts).
   for (const cls of GGUF_PACK.nodes) out.set(cls, "ComfyUI-GGUF");
+  // Nor is the Krea 2 SVDQuant pack: the workflow check offers it for an SVDQuant model.
+  for (const cls of SVDQUANT_PACK.nodes) out.set(cls, "Krea-2-SVDQuant-ComfyUI");
   const files = [
     ...fs
       .readdirSync(path.join(presetsDir, "stages"))

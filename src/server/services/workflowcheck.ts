@@ -24,6 +24,7 @@ import { type CatalogFile, checkHealth } from "./workflows/health.ts";
 import { readPreset } from "./workflows/presets.ts";
 import { resync } from "./workflows/resync.ts";
 import type { WorkflowService } from "./workflows/store.ts";
+import { swapSvdquant, unetFiles } from "./workflows/svdquant.ts";
 import { foldSwitches } from "./workflows/switches.ts";
 
 export interface WorkflowCheckDeps {
@@ -34,6 +35,8 @@ export interface WorkflowCheckDeps {
   catalog: ManagerCatalog;
   nodeMap: NodeMap;
   known: () => Promise<NodePack[]>;
+  /** Which of these diffusion models are Krea 2 SVDQuant files (ADR-0027). */
+  svdquantFiles?: (names: string[]) => Promise<ReadonlySet<string>>;
   /** The Hugging Face origin (the fake one in checks); huggingface.co is always allowed. */
   huggingface: string | null;
   presetsDir: string;
@@ -74,6 +77,10 @@ export class WorkflowCheck {
     // either (its nodes share the prompt's ids).
     const ids = Object.keys(prompt);
     const folded = foldSwitches(prompt);
+    // An SVDQuant model needs its pack's loaders, as a run would swap them in.
+    const unets = unetFiles(folded);
+    if (unets.length && this.deps.svdquantFiles)
+      swapSvdquant(folded, await this.deps.svdquantFiles(unets), null);
     const dropped = new Set(ids.filter((n) => !folded[n]));
     const graph = (await workflows.graph(id)) as { nodes?: { id?: unknown }[] } | null;
     // An installed preset keeps the canvas it was added with; links added to it later count too.

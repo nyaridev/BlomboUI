@@ -14,7 +14,7 @@ import type { RenameChange } from "../shared/prompt/renames.ts";
 import { loraWeights } from "../shared/scripts.ts";
 import { ModelSettings, type Settings } from "../shared/settings.ts";
 import { SAGE_PACK } from "../shared/speed.ts";
-import { GGUF_PACK } from "../shared/workflow/packs.ts";
+import { GGUF_PACK, SVDQUANT_PACK } from "../shared/workflow/packs.ts";
 import type { ServerConfig } from "./config.ts";
 import { ProfileDbs } from "./db/profileDb.ts";
 import { AutocompleteService } from "./services/autocomplete.ts";
@@ -377,6 +377,7 @@ export function createServices(config: ServerConfig): Services {
     stages,
     recordPrompts: (texts) => void autocomplete.record(texts),
     localModels: async () => (await models.list()).models,
+    svdquantFiles: (names) => models.svdquantFiles(names),
     publish: (topic, msg) => {
       bus.publish(topic, msg);
       // New outputs appear in the gallery as they land, without a rescan.
@@ -491,6 +492,7 @@ export function createServices(config: ServerConfig): Services {
   const knownPacks = async () => [
     SAGE_PACK,
     GGUF_PACK,
+    SVDQUANT_PACK,
     ...(await stages.packages()).flatMap((s) => s.pkg.packs),
     ...(await listPresets(config.presetsDir)).flatMap((p) => p.manifest.packs),
   ];
@@ -667,6 +669,7 @@ export function createServices(config: ServerConfig): Services {
     catalog,
     nodeMap: new NodeMap({ catalogUrl: config.catalogUrl, cacheDir: cache("manager") }),
     known: () => knownPacks(),
+    svdquantFiles: (names) => models.svdquantFiles(names),
     huggingface: config.huggingfaceUrl,
     presetsDir: config.presetsDir,
   });

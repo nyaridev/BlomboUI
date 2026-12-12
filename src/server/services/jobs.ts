@@ -50,6 +50,7 @@ import { CompileError, compile } from "./workflows/compile.ts";
 import { modelsInGraph } from "./workflows/modeluse.ts";
 import { LORA_LOADER, TEXT_OUTPUT_KEYS } from "./workflows/nodes.ts";
 import type { WorkflowService } from "./workflows/store.ts";
+import { swapSvdquant, unetFiles } from "./workflows/svdquant.ts";
 
 export interface QueueDeps {
   /** Files other profiles shared (ADR-0026), read after the profile's own wildcards folders. */
@@ -65,6 +66,8 @@ export interface QueueDeps {
   recordPrompts?: (texts: string[]) => void;
   /** The profile's local models: instant LoRAs' trigger words, the models an image records. */
   localModels?: () => Promise<LocalModel[]>;
+  /** Which of these diffusion models are Krea 2 SVDQuant files (ADR-0027). */
+  svdquantFiles?: (names: string[]) => Promise<ReadonlySet<string>>;
   /** Where images are saved and what happens to them after (Settings → Saving). */
   outputs?: Pick<OutputSaver, "prefix" | "process">;
 }
@@ -804,6 +807,15 @@ export class JobQueue extends Emitter<QueueEvents> {
       },
       ...(report ? { report } : {}),
     });
+    // Krea 2 SVDQuant files load through their pack's loaders (svdquant.ts).
+    const names = unetFiles(compiled.prompt);
+    const svdquant =
+      names.length && this.deps.svdquantFiles ? await this.deps.svdquantFiles(names) : null;
+    const problem = svdquant?.size ? swapSvdquant(compiled.prompt, svdquant, info) : null;
+    if (problem) {
+      if (!report) throw new CompileError(problem);
+      report(problem);
+    }
     return { compiled, local };
   }
 

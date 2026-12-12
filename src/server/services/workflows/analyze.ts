@@ -35,11 +35,12 @@ import {
   IMAGE_OUTPUT_CLASSES,
   LATENT_PASS,
   LORA_STACK_CLASSES,
-  MODEL_INPUTS,
+  modelKindOf,
   OWN_MODEL_LIST_CLASSES,
   PASS_INPUTS,
   ROLE_RANGES,
   SEED_INPUTS,
+  SVDQ_MODEL_LOADER,
   TEXT_INPUTS,
   VIDEO_INPUT_CLASSES,
   VIDEO_OUTPUT_CLASSES,
@@ -538,7 +539,7 @@ function bindingType(
   if (role === "video.input") return "video";
   if (role === "audio.input") return "audio";
   if (
-    MODEL_INPUTS[ref.input] &&
+    modelKindOf(g.classOf(ref.node), ref.input) &&
     !OWN_MODEL_LIST_CLASSES.has(g.classOf(ref.node)) &&
     (!info || info.type === "COMBO")
   )
@@ -592,7 +593,7 @@ function makeBinding(
   }
   if ((type === "enum" || type === "model") && info?.options) b.options = info.options;
   if (type === "model") {
-    const kind = MODEL_INPUTS[ref.input];
+    const kind = modelKindOf(g.classOf(ref.node), ref.input);
     if (kind) b.modelKind = kind;
   }
   if (type === "string" && info?.multiline) b.multiline = true;
@@ -639,6 +640,8 @@ export function analyze(prompt: ApiPrompt, objectInfo: ObjectInfo | null): Analy
       if ("ckpt_name" in g.inputs(loader))
         add(g.widgetRef(loader, "ckpt_name"), "model.checkpoint");
       else if ("unet_name" in g.inputs(loader)) add(g.widgetRef(loader, "unet_name"), "model.unet");
+      else if (g.classOf(loader) === SVDQ_MODEL_LOADER)
+        add(g.widgetRef(loader, "model_name"), "model.unet");
     }
     // A second pass on its own model (Wan 2.2 14B: high noise, then low noise).
     const end = chainEnd(g, sid);

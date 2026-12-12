@@ -7,7 +7,7 @@ This file is the source of truth for every coding agent (Claude Code, Cursor, Co
 - `docs/architecture.md`: the map (start here)
 - `docs/design-system.md`: tokens, type, motion, icons, components, copy
 - `docs/workflows.md`: workflow packages, roles, import, stages, compile
-- `docs/adr/`: decisions and why (0001–0026 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer, 0025 is songs with YuE2, 0026 is Global: models and wildcards shared with every profile by exact path)
+- `docs/adr/`: decisions and why (0001–0027 accepted and built; 0023 is LoRA training, 0024 moves it to OneTrainer, 0025 is songs with YuE2, 0026 is Global: models and wildcards shared with every profile by exact path, 0027 is Krea 2 SVDQuant files through their pack's loaders)
 - `docs/review/features.html`: the feature inventory with the owner's keep / later / drop decisions
 - `docs/status.md`: what's built, what was verified and how, and the phase roadmap
 - `docs/performance.md`: measured numbers (20k-image gallery, startup bundle) and how to repeat them
@@ -120,6 +120,7 @@ src/
 │   │   └── workflows/    store · analyze (roles, ports) · convert · flatten (subgraphs) · import · compile · switches · loras · health
 │   │                     stages (the splicer) · presets · nodes · summary · resync · bundle (.blombo)
 │   │                     gguf (.gguf files through ComfyUI-GGUF's loaders, ADR-0022)
+│   │                     svdquant (Krea 2 SVDQuant files, told by their header, through their pack's model and LoRA loaders, ADR-0027)
 │   ├── db/           profileDb (node:sqlite, migrations, FTS5 trigram) · ProfileDbs (shared connections)
 │   └── lib/          fsx (atomic, queued writes; movePath; resolveInside; part files) · saveformat
 │                     (PNG / JPEG / WebP with the generation data as EXIF strings) · http (readJson,

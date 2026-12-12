@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ApiPrompt, ObjectInfo } from "../../shared/workflow/graph.ts";
-import type { NodePack } from "../../shared/workflow/packs.ts";
+import { type NodePack, SVDQUANT_PACK } from "../../shared/workflow/packs.ts";
 import { parseNodeMap } from "./nodemap.ts";
 import { WorkflowCheck, type WorkflowCheckDeps } from "./workflowcheck.ts";
 
@@ -35,6 +35,7 @@ function make(
   saved: { bindings: unknown[]; values: Record<string, unknown> } = { bindings: [], values: {} },
   workflow: { prompt: ApiPrompt; graph: unknown; info: ObjectInfo } = { prompt, graph, info },
   entries: unknown[] = [],
+  extra: Partial<WorkflowCheckDeps> = {},
 ) {
   const installs: { urls: string[]; confirmed: NodePack[] }[] = [];
   const downloads: unknown[] = [];
@@ -58,6 +59,7 @@ function make(
     },
     known: async () => [],
     huggingface: null,
+    ...extra,
   } as unknown as WorkflowCheckDeps;
   return { check: new WorkflowCheck(deps), installs, downloads };
 }
@@ -95,6 +97,24 @@ describe("WorkflowCheck", () => {
     const unsaved = make({ bindings, values: { up: "linked.pth" } });
     expect((await unsaved.check.check("w", { up: "other.pth" })).models).toEqual([]);
     expect((await unsaved.check.check("w")).models.map((m) => m.file)).toEqual(["linked.pth"]);
+  });
+
+  it("offers the Krea 2 SVDQuant pack for an SVDQuant diffusion model, as a run swaps loaders", async () => {
+    const unet: ApiPrompt = {
+      "1": { class_type: "UNETLoader", inputs: { unet_name: "krea.safetensors" } },
+    };
+    const unetInfo = {
+      UNETLoader: { input: { required: { unet_name: [["krea.safetensors"]] } }, output: ["MODEL"] },
+    } as unknown as ObjectInfo;
+    const check = (svdquant: string[]) =>
+      make({ bindings: [], values: {} }, { prompt: unet, graph: null, info: unetInfo }, [], {
+        known: async () => [SVDQUANT_PACK],
+        svdquantFiles: async () => new Set(svdquant),
+      }).check.check("w");
+    expect((await check(["krea.safetensors"])).packs.map((p) => p.url)).toEqual([
+      SVDQUANT_PACK.url,
+    ]);
+    expect((await check([])).packs).toEqual([]);
   });
 
   it("checks only the side a switch picks", async () => {

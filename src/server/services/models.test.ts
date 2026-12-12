@@ -317,6 +317,34 @@ describe("sidecarsFor", () => {
     expect(long.all.sort()).toEqual(["detail.xl.civitai.info", "detail.xl.preview.png"]);
   });
 
+  it("tells Krea 2 SVDQuant diffusion models by their header, reading a changed file again", async () => {
+    const header = (names: string[]) => {
+      const json = new TextEncoder().encode(
+        JSON.stringify(
+          Object.fromEntries(
+            names.map((n) => [n, { dtype: "BF16", shape: [1], data_offsets: [0, 2] }]),
+          ),
+        ),
+      );
+      const out = new Uint8Array(8 + json.byteLength + 2);
+      new DataView(out.buffer).setBigUint64(0, BigInt(json.byteLength), true);
+      out.set(json, 8);
+      return out;
+    };
+    const svdq = [
+      "blocks.0.attn.wq.weight",
+      "blocks.0.attn.wq.svdq_l1",
+      "blocks.0.attn.wq.svdq_l2",
+    ];
+    await put("diffusion_models/krea/svdq.safetensors", header(svdq));
+    await put("diffusion_models/plain.safetensors", header(["blocks.0.attn.wq.weight"]));
+    await models.list(true);
+    const names = ["krea\\svdq.safetensors", "plain.safetensors", "gone.safetensors"];
+    expect([...(await models.svdquantFiles(names))]).toEqual(["krea\\svdq.safetensors"]);
+    await put("diffusion_models/krea/svdq.safetensors", header(["blocks.0.attn.wq.weight", "x"]));
+    expect((await models.svdquantFiles(names)).size).toBe(0);
+  });
+
   it("renames a folder below a kind folder and refuses a taken name", async () => {
     await put("vae/old/a.safetensors", "x");
     await put("vae/taken/b.safetensors", "x");

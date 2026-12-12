@@ -106,11 +106,20 @@ describe("Krea 2 SVDQuant models", () => {
     expect(swapSvdquant(p, SVDQ, null)).toBeNull();
     expect(p["1"]?.class_type).toBe("Krea2SVDQuantW4A4Loader");
 
+    // An empty stack (or one with its LoRAs off) is fine; one with a LoRA on stops the run.
     const stacked = krea("a cat");
     stacked["50"] = {
       class_type: "Power Lora Loader (rgthree)",
-      inputs: { model: ["1", 0], clip: ["2", 0] },
+      inputs: {
+        model: ["1", 0],
+        clip: ["2", 0],
+        lora_1: { on: false, lora: "detail_tweaker.safetensors", strength: 1 },
+      },
     };
+    const empty = structuredClone(stacked);
+    expect(swapSvdquant(empty, SVDQ, info)).toBeNull();
+    expect(empty["50"]?.class_type).toBe("Power Lora Loader (rgthree)");
+    (stacked["50"]?.inputs.lora_1 as { on: boolean }).on = true;
     expect(swapSvdquant(stacked, SVDQ, info)).toBe(SVDQ_STACK);
     expect(stacked["1"]?.class_type).toBe("UNETLoader");
   });

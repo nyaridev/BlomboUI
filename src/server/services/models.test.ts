@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { comfyNameOf } from "../../shared/models.ts";
 import { createConfig, parseFlags } from "../config.ts";
 import { realPng } from "../lib/test-images.ts";
 import { infoHash, ModelService, sidecarsFor } from "./models.ts";
@@ -343,6 +344,34 @@ describe("sidecarsFor", () => {
     expect([...(await models.svdquantFiles(names))]).toEqual(["krea\\svdq.safetensors"]);
     await put("diffusion_models/krea/svdq.safetensors", header(["blocks.0.attn.wq.weight", "x"]));
     expect((await models.svdquantFiles(names)).size).toBe(0);
+
+    // A file another profile shared, by the name this profile's list gives it.
+    const other = path.join(tmp, "other-models");
+    const file = path.join(other, "diffusion_models", "Krea", "shared svdq.safetensors");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, header(svdq));
+    const withShared = new ModelService({
+      profiles,
+      runtimeDir: config.runtimeDir,
+      onChanged: () => {},
+      shared: async () => [
+        {
+          kind: "diffusion_models",
+          root: other,
+          id: "diffusion_models/Krea/shared svdq.safetensors",
+          name: "Krea/shared svdq.safetensors",
+          path: file,
+          profile: "someone-else",
+          at: "2026-12-12T00:00:00.000Z",
+        },
+      ],
+    });
+    const listed = (await withShared.list()).models.find(
+      (m) => m.file === "shared svdq.safetensors",
+    );
+    expect(listed?.shared).toBe(true);
+    const name = comfyNameOf(listed as NonNullable<typeof listed>);
+    expect([...(await withShared.svdquantFiles([name]))]).toEqual([name]);
   });
 
   it("renames a folder below a kind folder and refuses a taken name", async () => {

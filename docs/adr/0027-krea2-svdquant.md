@@ -12,8 +12,7 @@ comfy_kitchen runs on its CUDA kernels on a cu130 slot) plus a full-precision lo
 stored as extra tensors, `<layer>.svdq_l1` and `<layer>.svdq_l2`. ComfyUI has no code for the
 branch: UNETLoader logs them as unexpected keys and drops them. In this format the 4-bit part only
 holds what the branch leaves over, so the run makes noise. Same seed on the 0.44.0 slot: noise
-through UNETLoader, a clean image through the pack's `Krea2SVDQuantW4A4Loader`, in half the time
-of the stock path.
+through UNETLoader, a clean image through the pack's `Krea2SVDQuantW4A4Loader`.
 
 The pack's `Krea2SVDQuantLoraLoader` attaches a LoRA to those 4-bit layers as a parallel branch;
 a core LoRA loader skips them (the author: about 32 of 256 layers matched, with no warning). The
@@ -29,8 +28,8 @@ pack has no Python requirements and patches nothing when it's imported.
   of such a file becomes `Krea2SVDQuantW4A4Loader`, and every `LoraLoader` / `LoraLoaderModelOnly`
   on its model chain becomes `Krea2SVDQuantLoraLoader`. A LoraLoader's CLIP output goes back to
   its CLIP input, since Krea 2 LoRAs patch only the diffusion model and the pack's loader takes
-  no CLIP. A LoRA stack node (rgthree) on that chain stops the run: its LoRAs would be skipped
-  without a word.
+  no CLIP. A LoRA stack node (rgthree) on that chain stops the run when a LoRA in it is on:
+  its LoRAs would be skipped without a word. An empty stack is fine.
 - **The pack is installed on demand, not into every slot.** It's pinned (`SVDQUANT_PACK`,
   `shared/workflow/packs.ts`) and listed with Blombo's known packs. The workflow check swaps the
   loaders the same way before it looks, so picking such a file offers the pack there; a run without

@@ -38,7 +38,16 @@ export function unetFiles(prompt: ApiPrompt): string[] {
 export const SVDQ_MISSING =
   "This diffusion model is a Krea 2 SVDQuant file, which needs the Krea 2 SVDQuant custom nodes. Install them from the workflow check above the prompt; in a ComfyUI you run yourself, install github.com/alperktt/Krea-2-SVDQuant-ComfyUI.";
 export const SVDQ_STACK =
-  "A Krea 2 SVDQuant model can't take LoRAs from a LoRA stack node. Use <lora:…> tags in the prompt instead.";
+  "A Krea 2 SVDQuant model can't take LoRAs from a LoRA stack node: they would do nothing. Use a workflow without a LoRA stack, like the Krea 2 Turbo preset, for LoRAs on this model.";
+
+/** A stack node's LoRAs that are on (its lora_<n> entries). */
+function stackHasLoras(inputs: Record<string, unknown>): boolean {
+  return Object.entries(inputs).some(([k, v]) => {
+    if (!/^lora_\d+$/i.test(k) || !v || typeof v !== "object" || isApiLink(v)) return false;
+    const e = v as { on?: unknown; lora?: unknown };
+    return e.on !== false && typeof e.lora === "string" && e.lora !== "None";
+  });
+}
 
 /**
  * Swaps the loaders for `files` (SVDQuant diffusion models, by ComfyUI name). Returns what stops
@@ -78,13 +87,15 @@ export function swapSvdquant(
       isApiLink(n.inputs.model) &&
       fromSvdquant(String(n.inputs.model[0])),
   );
-  if (loras.some(([, n]) => LORA_STACK_CLASSES.has(n.class_type))) return SVDQ_STACK;
+  if (loras.some(([, n]) => LORA_STACK_CLASSES.has(n.class_type) && stackHasLoras(n.inputs)))
+    return SVDQ_STACK;
 
   for (const [, node] of loaders) {
     node.class_type = SVDQ_MODEL_LOADER;
     node.inputs = { model_name: node.inputs.unet_name };
   }
   for (const [id, node] of loras) {
+    if (LORA_STACK_CLASSES.has(node.class_type)) continue;
     const { model, clip, lora_name, strength_model } = node.inputs;
     if (isApiLink(clip))
       for (const other of Object.values(prompt))

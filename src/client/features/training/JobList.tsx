@@ -1,7 +1,8 @@
 /**
  * The Jobs view's list in its fixed groups, only those with jobs (jobFacts' jobGroups: the one
  * training, then Waiting, Not started, Failed, Stopped and Done, each newest first; the named
- * ones fold away like the dataset list's groups): each row its cover, name, status, the steps it
+ * ones fold away like the dataset list's groups; a search box on top, like the dataset list's,
+ * matches job and group names and opens folded groups while it's on): each row its cover, name, status, the steps it
  * trains (and what they come to in epochs, or how far a run got) and when it was made. Right-click a
  * row for Start / Continue, Restart or Stop, Open folder, Clone and Delete. Delete's question is
  * DeleteJobDialog, which the job panel's menu opens too.
@@ -10,7 +11,7 @@ import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
 import { cn } from "@client/lib/cn";
 import { queryClient } from "@client/lib/queries";
-import { Button, Dialog, type MenuEntry, openContextMenu, toast } from "@client/ui";
+import { Button, Dialog, type MenuEntry, openContextMenu, TextField, toast } from "@client/ui";
 import type { TrainingJob } from "@shared/training";
 import { Fragment, useState } from "react";
 import { GroupHeader } from "./GroupHeader";
@@ -46,6 +47,19 @@ export function JobList({
   const toggleGroup = useTrainingUi((s) => s.toggleGroup);
   const [stopping, setStopping] = useState<TrainingJob | null>(null);
   const [restarting, setRestarting] = useState<TrainingJob | null>(null);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  // A group whose name matches keeps all its jobs; a group with none left is hidden.
+  const shown = groups
+    .map((g) => ({
+      ...g,
+      jobs:
+        !q || g.label?.toLowerCase().includes(q)
+          ? g.jobs
+          : g.jobs.filter((j) => j.name.toLowerCase().includes(q)),
+    }))
+    .filter((g) => g.jobs.length);
+  const folded = (g: JobGroup) => !q && collapsed[`jobs:${g.id}`];
   const menu = (j: TrainingJob): MenuEntry[] => {
     const { status } = j.job;
     const held = status === "running" || status === "queued";
@@ -108,20 +122,32 @@ export function JobList({
 
   return (
     <>
+      {groups.length ? (
+        <TextField
+          icon="search"
+          size="sm"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={() => setQuery("")}
+          placeholder="Search jobs"
+          aria-label="Search jobs"
+          className="shrink-0"
+        />
+      ) : null}
       {/* Room around the rows, so the picked row's focus outline isn't cut off by the scrolling. */}
       <ul className="scroll-quiet -m-1 flex min-h-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto p-1">
-        {groups.map((g) => (
+        {shown.map((g) => (
           <Fragment key={g.id}>
             {g.label ? (
               <li className="pt-2">
                 <GroupHeader
                   name={g.label}
-                  open={!collapsed[`jobs:${g.id}`]}
+                  open={!folded(g)}
                   onToggle={() => toggleGroup(`jobs:${g.id}`)}
                 />
               </li>
             ) : null}
-            {(collapsed[`jobs:${g.id}`] ? [] : g.jobs).map((j) => {
+            {(folded(g) ? [] : g.jobs).map((j) => {
               const { status } = j.job;
               const p = j.progress;
               const place = status === "queued" ? placeOf(j.name) : null;
@@ -174,6 +200,11 @@ export function JobList({
             })}
           </Fragment>
         ))}
+        {q && !shown.length ? (
+          <li className="px-2 py-6 text-center text-xs text-fg-3">
+            No job or group matches "{query.trim()}".
+          </li>
+        ) : null}
       </ul>
       <StopJobDialog job={stopping} onClose={() => setStopping(null)} />
       <RestartJobDialog job={restarting} onClose={() => setRestarting(null)} />

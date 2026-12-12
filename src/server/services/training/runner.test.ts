@@ -1002,6 +1002,45 @@ describe("training jobs", () => {
     await expect(jobs.removePart(ref, "kim_2")).rejects.toThrow(/no dataset part/);
   });
 
+  it("replaces a part with another dataset, with its settings or the part's", async () => {
+    for (const name of ["ana", "lee", "max"]) {
+      const lib = await jobs.datasets.create(name);
+      await fs.writeFile(path.join(lib.dir, "a.png"), PNG);
+      await jobs.datasets.saveSettings(lib, DatasetSettings.parse({ repeats: 5, lossWeight: 0.5 }));
+    }
+    const ref = await jobs.create({
+      name: "replace_v1",
+      preset: "sd15",
+      baseModel: pick,
+      triggerWord: "ana",
+      settings: { epochs: 1, samples: [] },
+    });
+    // Still to copy in, with the new dataset's settings: only the row changes.
+    await jobs.addPart(ref, { dataset: "ana", repeats: 3 });
+    await jobs.replacePart(ref, "ana_3", { dataset: "lee", settings: true });
+    expect(await jobs.parts(ref.dir)).toMatchObject([
+      { folder: "lee_5", dataset: "lee", own: false },
+    ]);
+    // Copied in, keeping the part's own settings: its copy goes to the trash, they carry over.
+    await jobs.copyIn(ref);
+    await jobs.setPartSettings(ref, "lee_5", DatasetSettings.parse({ repeats: 2, lossWeight: 2 }));
+    await jobs.addPart(ref, { dataset: "max" });
+    // A dataset another part trains is refused, and nothing moves.
+    await expect(
+      jobs.replacePart(ref, "lee_2", { dataset: "max", settings: true }),
+    ).rejects.toThrow(/already trains/);
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual(["lee_2"]);
+    await jobs.replacePart(ref, "lee_2", { dataset: "ana", settings: false });
+    expect(await fs.readdir(path.join(ref.dir, "dataset"))).toEqual([]);
+    expect(
+      await fs.readdir(path.join(tmp, "profile", "trash", "training", "replace_v1", "lee_2")),
+    ).toContain("a.png");
+    const parts = await jobs.parts(ref.dir);
+    expect(parts.map((p) => p.folder)).toEqual(["ana_2", "max_5"]);
+    expect(parts[0]).toMatchObject({ own: true, settings: { repeats: 2, lossWeight: 2 } });
+    expect((await jobs.read(ref.dir)).partSettings).not.toHaveProperty("lee");
+  });
+
   it("keeps a job's own part settings through the first start, and renames a part for new repeats", async () => {
     const lib = await jobs.datasets.create("alex");
     await fs.writeFile(path.join(lib.dir, "a.png"), PNG);

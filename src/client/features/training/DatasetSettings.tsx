@@ -37,7 +37,7 @@ import {
   type TAG_DROPOUT_MODES,
 } from "@shared/training";
 import { type ReactNode, useRef, useState } from "react";
-import { CopySettingsDialog } from "./CopySettingsDialog";
+import { DatasetPickDialog } from "./DatasetPickDialog";
 
 type BalanceMode = (typeof BALANCE_MODES)[number];
 
@@ -181,9 +181,10 @@ export function DatasetSettingsPanel({
         Copy settings
       </Button>
       <DatasetSettingsForm settings={settings} images={images} onChange={set} />
-      <CopySettingsDialog
+      <DatasetPickDialog
         open={copying}
-        current={name}
+        title="Copy settings from a dataset"
+        exclude={[name]}
         onClose={() => setCopying(false)}
         onPick={(other) => void copyFrom(other)}
       />

@@ -150,6 +150,7 @@ import type {
   PartsQueued,
   RemovedDatasetImage,
   RenumberedDataset,
+  ReplaceJobPartBody,
   RevealJobBody,
   SaveSettingsPresetBody,
   SettingsPreset,
@@ -747,6 +748,13 @@ export const api = {
     request<TrainingJob>(
       "DELETE",
       `/training/jobs/${encodeURIComponent(job)}/parts/${encodeURIComponent(folder)}`,
+    ),
+  /** Puts a library dataset in a part's place; the part goes as removeJobPart takes it. */
+  replaceJobPart: (job: string, folder: string, body: ReplaceJobPartBody) =>
+    request<TrainingJob>(
+      "PUT",
+      `/training/jobs/${encodeURIComponent(job)}/parts/${encodeURIComponent(folder)}`,
+      body,
     ),
   /** A job part's own settings (new repeats rename its folder). */
   setJobPartSettings: (job: string, folder: string, settings: DatasetSettings) =>

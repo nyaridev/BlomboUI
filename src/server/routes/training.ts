@@ -20,6 +20,7 @@ import {
   type PartsQueued,
   RenameDatasetBody,
   type RenumberedDataset,
+  ReplaceJobPartBody,
   RevealJobBody,
   SAMPLE_THUMB,
   SaveSettingsPresetBody,
@@ -269,6 +270,13 @@ export function trainingRoutes(deps: {
   r.delete("/jobs/:name/parts/:folder", async (c) => {
     const ref = await editPart(c.req.param("name"));
     await jobs.removePart(ref, c.req.param("folder"));
+    return c.json(await changed(ref));
+  });
+
+  /** Another library dataset in the part's place; the part goes as DELETE takes it. */
+  r.put("/jobs/:name/parts/:folder", async (c) => {
+    const ref = await editPart(c.req.param("name"));
+    await jobs.replacePart(ref, c.req.param("folder"), await readJson(c, ReplaceJobPartBody));
     return c.json(await changed(ref));
   });
 

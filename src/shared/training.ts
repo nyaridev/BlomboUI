@@ -1344,6 +1344,16 @@ export const AddJobPartBody = z.object({
 });
 export type AddJobPartBody = z.infer<typeof AddJobPartBody>;
 
+/**
+ * Put another library dataset in a part's place. `settings`: it takes the new dataset's settings
+ * and repeats; without it, the part's own carry over to it.
+ */
+export const ReplaceJobPartBody = z.object({
+  dataset: DatasetName,
+  settings: z.boolean().default(true),
+});
+export type ReplaceJobPartBody = z.infer<typeof ReplaceJobPartBody>;
+
 /** Stop a job; `save` first saves a checkpoint (and its optimizer state), so Continue picks up there. */
 export const StopJobBody = z.object({ save: z.boolean().default(false) });
 export type StopJobBody = z.infer<typeof StopJobBody>;

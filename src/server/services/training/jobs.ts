@@ -49,6 +49,7 @@ import {
   partFolderName,
   pickTier,
   presetForJob,
+  type ReplaceJobPartBody,
   SAMPLE_THUMB,
   SHAPE_SETTINGS,
   sameSetting,
@@ -650,6 +651,32 @@ export class TrainingJobs {
       datasets: job.datasets.filter((row) => partFolderName(row.part, row.repeats) !== part.folder),
       partSettings,
       partBases,
+    });
+  }
+
+  /**
+   * Put a library dataset in the place of the part in `folder`: the part goes as `removePart`
+   * takes it out, and the dataset comes in as `addPart` adds it, with the dataset's settings, or
+   * (`settings` false) the part's settings and repeats as the job's own. Everything is checked
+   * before the part goes. The caller makes sure the job isn't running or queued.
+   */
+  async replacePart(ref: JobRef, folder: string, body: ReplaceJobPartBody): Promise<void> {
+    const parts = await this.parts(ref.dir);
+    const part = parts.find((p) => p.folder === folder);
+    if (!part)
+      throw new HttpError(404, `The job has no dataset part "${folder}". Reload it.`, "no_part");
+    const lib = await this.datasets.find(body.dataset);
+    const name = lib.name;
+    if (parts.some((p) => p !== part && p.name.toLowerCase() === name.toLowerCase()))
+      throw new HttpError(409, `This job already trains "${name}".`, "part_taken");
+    const repeats = body.settings
+      ? (await readDatasetSettings(lib.dir)).repeats
+      : part.settings.repeats;
+    await this.removePart(ref, folder);
+    const job = await this.read(ref.dir);
+    await this.patch(ref.dir, {
+      datasets: [...job.datasets, { dataset: name, part: name, repeats }],
+      ...(body.settings ? {} : { partSettings: { ...job.partSettings, [name]: part.settings } }),
     });
   }
 

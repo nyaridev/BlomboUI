@@ -3,8 +3,9 @@
  * with their first pictures (JobPart.previews; a click picks the one whose settings show on the
  * right), the model it trains, and its settings (JobSettingsForm; Presets saves, applies, exports
  * and imports them: SettingsPresetsDialog). Datasets are added from the
- * library (copied in on the job's next start) and taken out here (the job's copy goes to the
- * profile's trash); while it runs or waits, both wait. A job without images can't start.
+ * library (copied in on the job's next start; picked in DatasetPickDialog), replaced by another
+ * one (with its settings, or keeping the part's) and taken out here (the job's copy goes to the
+ * profile's trash); while it runs or waits, all wait. A job without images can't start.
  */
 import { Icon } from "@client/icons/Icon";
 import { api } from "@client/lib/api";
@@ -13,9 +14,9 @@ import { queryClient, useTrainingDatasets } from "@client/lib/queries";
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   IconButton,
-  Menu,
   type MenuEntry,
   openContextMenu,
   Panel,
@@ -30,6 +31,7 @@ import {
   type TrainingPreset,
 } from "@shared/training";
 import { useState } from "react";
+import { DatasetPickDialog } from "./DatasetPickDialog";
 import { JobModelCard } from "./JobModelCard";
 import { JobSettingsForm } from "./JobSettingsForm";
 import { jobDate, jobSteps } from "./jobFacts";
@@ -59,11 +61,13 @@ export function JobOverview({
   const lockHint = held ? "Stop it first" : done ? "The job is done" : undefined;
   const library = useTrainingDatasets().data ?? [];
   const [removing, setRemoving] = useState<JobPart | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [replacing, setReplacing] = useState<JobPart | null>(null);
+  const [replaceSettings, setReplaceSettings] = useState(true);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const images = job.parts.reduce((n, p) => n + p.images, 0);
-  const has = (name: string) => job.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
 
   const change = async (run: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
@@ -85,27 +89,34 @@ export function JobOverview({
   // A dataset still to copy in only leaves the list; the job's own copy asks first.
   const askRemove = (p: JobPart) => (p.dataset ? void remove(p) : setRemoving(p));
 
-  const addItems: MenuEntry[] = library.length
-    ? library.map((d) => ({
-        id: d.name,
-        label: d.name,
-        icon: "image",
-        hint: has(d.name) ? "In the job" : `${d.images} image${d.images === 1 ? "" : "s"}`,
-        disabled: has(d.name),
-        onSelect: () => void change(() => api.addJobPart(job.name, { dataset: d.name })),
-      }))
-    : [{ id: "none", label: "No datasets in the library yet", disabled: true, onSelect: () => {} }];
-  // The empty card's button sits centered, so its menu opens centered under it.
+  const add = (dataset: string) =>
+    change(() => api.addJobPart(job.name, { dataset })).then((ok) => {
+      if (ok) setAdding(false);
+    });
+  const askReplace = (p: JobPart) => {
+    setReplaceSettings(true);
+    setReplacing(p);
+  };
+  const replace = (p: JobPart, dataset: string) =>
+    change(() =>
+      api.replaceJobPart(job.name, p.folder, { dataset, settings: replaceSettings }),
+    ).then((ok) => {
+      if (!ok) return;
+      setReplacing(null);
+      // The new part takes the old one's place on the right too.
+      if (p.name === picked?.name) onPick(dataset);
+    });
   const addButton = (variant: "ghost" | "primary") => (
-    <Menu
-      placement={variant === "primary" ? "bottom" : "bottom-end"}
-      trigger={
-        <Button size="sm" variant={variant} icon="plus" disabled={held} loading={busy}>
-          Add dataset
-        </Button>
-      }
-      items={addItems}
-    />
+    <Button
+      size="sm"
+      variant={variant}
+      icon="plus"
+      disabled={held}
+      loading={busy}
+      onClick={() => setAdding(true)}
+    >
+      Add dataset
+    </Button>
   );
   const showDataset = useTrainingUi((s) => s.setDataset);
   const setMode = useTrainingUi((s) => s.setMode);
@@ -126,6 +137,14 @@ export function JobOverview({
             { id: "sep", type: "separator" as const },
           ]
         : []),
+      {
+        id: "replace",
+        label: "Replace…",
+        icon: "swap-horizontal",
+        disabled: held || done,
+        hint: lockHint,
+        onSelect: () => askReplace(p),
+      },
       {
         id: "remove",
         label: p.dataset ? "Remove from the job" : "Remove from the job…",
@@ -193,7 +212,15 @@ export function JobOverview({
               >
                 <PartCard part={p} picked={p === picked} onPick={() => onPick(p.name)} />
                 {done ? null : (
-                  <span className="absolute top-1.5 right-1.5 opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                  <span className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                    <IconButton
+                      icon="swap-horizontal"
+                      size="xs"
+                      variant="overlay"
+                      label={`Replace ${p.name} with another dataset`}
+                      disabled={held || busy}
+                      onClick={() => askReplace(p)}
+                    />
                     <IconButton
                       icon="trash"
                       size="xs"
@@ -220,6 +247,32 @@ export function JobOverview({
           </p>
         ) : null}
       </section>
+
+      <DatasetPickDialog
+        open={adding}
+        title="Add a dataset"
+        exclude={job.parts.map((p) => p.name)}
+        busy={busy}
+        onClose={() => setAdding(false)}
+        onPick={(name) => void add(name)}
+      />
+      <DatasetPickDialog
+        open={replacing !== null}
+        title={`Replace ${replacing?.name ?? "the dataset"}`}
+        // The part's own name stays in: a copied-in part can take its dataset again.
+        exclude={job.parts.filter((p) => p !== replacing).map((p) => p.name)}
+        confirm="Replace"
+        busy={busy}
+        footer={
+          <Checkbox
+            checked={replaceSettings}
+            onCheckedChange={setReplaceSettings}
+            label="Also replace the dataset settings"
+          />
+        }
+        onClose={() => setReplacing(null)}
+        onPick={(name) => replacing && void replace(replacing, name)}
+      />
 
       <Dialog
         open={removing !== null}

@@ -2,9 +2,10 @@
  * Generate scripts (ADR-0014, shared/scripts.ts): a click with a script queues one job per cell
  * through the normal queue, as one group with the same seed. This service follows the group:
  *
- * Seeds: one for the whole group, except a seed axis's own values (-1: random), a matrix line's
- * repeats (moved on like the seed mode says) and an XY plot with random seeds on. An XY plot that
- * doesn't keep its images runs the cells as previews, so only the grid is saved.
+ * Seeds: one for the whole group, except a seed axis's own values (-1: random, one per row or
+ * column of an XY plot), a matrix line's repeats (moved on like the seed mode says) and an XY
+ * plot with random seeds on. An XY plot that doesn't keep its images runs the cells as previews,
+ * so only the grid is saved.
  *
  *   matrix / xy  when the last cell is done, the images are fetched from ComfyUI and put into one
  *                labeled grid (lib/grid.ts), saved in the outputs folder by day
@@ -30,7 +31,13 @@ import type { ServerMessage } from "../../shared/live.ts";
 import { mainFolder } from "../../shared/profile.ts";
 import { randomSeed } from "../../shared/random.ts";
 import { timeVars } from "../../shared/savepaths.ts";
-import { planScript, type Script, ScriptError, type ScriptPlan } from "../../shared/scripts.ts";
+import {
+  type AxisSpec,
+  planScript,
+  type Script,
+  ScriptError,
+  type ScriptPlan,
+} from "../../shared/scripts.ts";
 import type { PictureSettings } from "../../shared/settings.ts";
 import { bindingFor, type WorkflowManifest } from "../../shared/workflow/manifest.ts";
 import { freePath, writeFileIfAbsent } from "../lib/fsx.ts";
@@ -128,9 +135,21 @@ export class ScriptService {
     // One seed for every cell, so only what's compared changes.
     const seed = saved.run.seedMode === "random" ? randomSeed() : this.deps.queue.baseSeed(saved);
     const seedId = bindingFor(saved.bindings, "sampler.seed")?.id;
+    // A -1 on an XY plot's seed axis is one random seed for its whole row or column.
+    const xy = body.script.kind === "xy" ? body.script : null;
+    const seedAxis = (axis: AxisSpec | null | undefined) =>
+      axis?.type === "binding" && axis.binding === seedId;
+    const picked = new Map<number, number>();
+    const randomFor = (cell: ScriptPlan["cells"][number]): number => {
+      const at = seedAxis(xy?.x) ? cell.col : seedAxis(xy?.y) ? cell.row : null;
+      if (at === null) return randomSeed();
+      const seed = picked.get(at) ?? randomSeed();
+      picked.set(at, seed);
+      return seed;
+    };
     const cellSeed = (cell: ScriptPlan["cells"][number]): number => {
       const own = seedId !== undefined ? Number(cell.overrides[seedId]) : Number.NaN;
-      if (Number.isFinite(own)) return own < 0 ? randomSeed() : own;
+      if (Number.isFinite(own)) return own < 0 ? randomFor(cell) : own;
       if (plan.randomSeeds) return randomSeed();
       return cell.repeat ? nextSeed(saved.run.seedMode, seed, cell.repeat) : seed;
     };

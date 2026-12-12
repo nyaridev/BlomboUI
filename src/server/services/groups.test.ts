@@ -174,6 +174,36 @@ describe("scripts", () => {
     expect(cfgs.filter((v) => v !== undefined).length).toBeGreaterThan(0);
   });
 
+  it("gives a -1 on a seed axis one random seed for its whole row or column", async () => {
+    const run = (axis: "x" | "y") =>
+      scripts.run({
+        workflowId: "sd15",
+        values: { "sampler.steps": 2, "sampler.seed": 77 },
+        count: 1,
+        seedMode: "fixed",
+        loop: false,
+        script: Script.parse({
+          kind: "xy",
+          [axis]: { type: "binding", binding: "sampler.seed", values: [-1, -1, 5] },
+          [axis === "x" ? "y" : "x"]: { type: "binding", binding: "sampler.cfg", values: [4, 6] },
+          keepImages: false,
+        }),
+      });
+    for (const axis of ["x", "y"] as const) {
+      const res = await run(axis);
+      const seeds = new Map<number, Set<number>>();
+      res.jobs.forEach((job, i) => {
+        const at = axis === "x" ? i % 3 : Math.floor(i / 2);
+        seeds.set(at, (seeds.get(at) ?? new Set()).add(job.seed ?? -1));
+      });
+      for (const s of seeds.values()) expect(s.size).toBe(1);
+      const [a, b, c] = [0, 1, 2].map((at) => [...(seeds.get(at) ?? [])][0]);
+      expect(a).not.toBe(b);
+      expect(c).toBe(5);
+      await gridJob(res.jobs[0]?.group?.id as string);
+    }
+  });
+
   it("saves each model's image as its picture, the old one going to the trash", async () => {
     const data = path.join(tmp, "models", "checkpoints", "sd15", "dreamshaper_8_data");
     await fs.mkdir(path.join(data, "thumbs"), { recursive: true });

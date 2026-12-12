@@ -1,8 +1,8 @@
 /**
  * Compare (shared/compare.ts): saved comparisons, one file each in the profile's compare/ folder.
  * Starting one queues a run per combination through the normal queue (one group, the
- * comparison's id), with the comparison's own values and stages and one shared seed, and follows
- * them: each combination's result is saved as it starts and finishes, with the gallery's record
+ * comparison's id), with the comparison's own values and stages and one shared seed (a -1 in a
+ * seed row: one random seed for its images), and follows them: each combination's result is saved as it starts and finishes, with the gallery's record
  * of its image (context.ts hands over each new image as the gallery indexes it).
  *
  * After a restart nothing of a comparison is running anymore: combinations that were queued or
@@ -267,10 +267,25 @@ export class CompareService {
 
     const seed = task.seed ?? randomSeed();
     const seedId = bindingFor(manifest.bindings, "sampler.seed")?.id;
+    const ownSeed = (overrides: Record<string, unknown>) =>
+      seedId !== undefined ? Number(overrides[seedId]) : Number.NaN;
+    // A -1 in the seed row is one random seed for every image that has it; Run missing keeps
+    // the one its images were made with, Run all again picks a new one.
+    const picked = new Map<number, number>();
+    if (mode === "missing")
+      for (const cell of plan.cells) {
+        const own = ownSeed(cell.overrides);
+        const made = task.results.find((r) => r.key === cell.key && r.state === "done")?.seed;
+        if (own < 0 && made != null && !picked.has(own)) picked.set(own, made);
+      }
     const cellSeed = (overrides: Record<string, unknown>): number => {
-      // A seed row's own value wins (-1: random).
-      const own = seedId !== undefined ? Number(overrides[seedId]) : Number.NaN;
-      if (Number.isFinite(own)) return own < 0 ? randomSeed() : own;
+      const own = ownSeed(overrides);
+      if (own < 0) {
+        const random = picked.get(own) ?? randomSeed();
+        picked.set(own, random);
+        return random;
+      }
+      if (Number.isFinite(own)) return own;
       return task.randomSeeds ? randomSeed() : seed;
     };
     const seeds = cells.map((c) => cellSeed(c.overrides));

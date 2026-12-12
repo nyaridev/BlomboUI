@@ -162,6 +162,32 @@ describe("CompareService", () => {
     expect(done.results.every((r) => r.state === "done")).toBe(true);
   });
 
+  it("gives a -1 seed one random seed for every image, kept for new combinations", {
+    timeout: 30_000,
+  }, async () => {
+    const seeds = [{ type: "sampler.seed", text: "-1, 7", picks: [] }];
+    const task = await compare.create({
+      workflowId: "sd15",
+      values: {},
+      name: "",
+      axes: [...seeds, { ...rows[1], text: "4, 6" }] as typeof rows,
+    });
+    const random = (t: CompareTask) => t.results.filter((r) => r.key.includes("=-1"));
+    const first = await compare.start(task.id, "missing");
+    expect(new Set(first.results.map((r) => r.seed)).size).toBe(2);
+    const [shared] = random(first).map((r) => r.seed);
+    expect(new Set(random(first).map((r) => r.seed))).toEqual(new Set([shared]));
+    expect(first.results.filter((r) => r.seed === 7)).toHaveLength(2);
+    await settled(task.id);
+    await compare.update(task.id, {
+      axes: [...seeds, { ...rows[1], text: "4, 6, 8" }] as typeof rows,
+    });
+    const more = await compare.start(task.id, "missing");
+    expect(more.results.filter((r) => r.state === "queued")).toHaveLength(2);
+    expect(new Set(random(more).map((r) => r.seed))).toEqual(new Set([shared]));
+    await settled(task.id);
+  });
+
   it("clones without images, and stops", { timeout: 30_000 }, async () => {
     const task = (await compare.list())[0] as CompareTask;
     const copy = await compare.clone(task.id);

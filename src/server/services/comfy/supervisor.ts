@@ -26,9 +26,9 @@ import { mainFolder, type Profile } from "../../../shared/profile.ts";
 import {
   ATTENTION_MODULES,
   type ComfyLaunch,
-  launchArgs,
+  comfyArgs,
+  flagsOf,
   type SpeedInfo,
-  type VramFlag,
   vramFlagOf,
 } from "../../../shared/speed.ts";
 import { NodeDef, type ObjectInfo } from "../../../shared/workflow/graph.ts";
@@ -286,30 +286,24 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
 
     const port = await findFreePort(this.opts.preferredPort ?? PORTS.comfy);
     const url = `http://127.0.0.1:${port}`;
-    const args = [
-      "-s",
-      layout.main,
-      "--listen",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--disable-auto-launch",
-      "--preview-method",
-      "auto",
-      // A long video's next part uploads the whole video so far (100 MB is ComfyUI's default).
-      "--max-upload-size",
-      "2048",
+    const fixed = [
+      ["--listen", "127.0.0.1"],
+      ["--port", String(port)],
     ];
     const yaml = extraModelPathsYaml(target.models);
     if (yaml) {
       const file = path.join(layout.stateDir, "extra_model_paths.yaml");
       await writeFileAtomic(file, yaml);
-      args.push("--extra-model-paths-config", file);
+      fixed.push(["--extra-model-paths-config", file]);
     }
-    if (target.outputs.trim()) args.push("--output-directory", target.outputs.trim());
-    // A CPU-only PyTorch makes ComfyUI crash looking for CUDA unless it's told.
-    if (layout.torch === "cpu") args.push("--cpu");
-    else args.push(...launchArgs(target.launch, { vram: await readVramFlag(layout.comfyDir) }));
+    if (target.outputs.trim()) fixed.push(["--output-directory", target.outputs.trim()]);
+    const flags = comfyArgs(target.launch, {
+      fixed,
+      vram: vramFlagOf(await readCliArgs(layout.comfyDir)),
+      // A CPU-only PyTorch makes ComfyUI crash looking for CUDA unless it's told.
+      cpu: layout.torch === "cpu",
+    });
+    const args = ["-s", layout.main, ...flags];
     await ensureSlotTemp(this.opts.runtimeDir);
 
     const spec = this.opts.launch
@@ -317,6 +311,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       : { command: layout.python, args, cwd: layout.comfyDir };
 
     this.log("sys", `Starting ComfyUI (${target.dir ?? `slot ${layout.slot}`}) on ${url}`);
+    this.log("sys", `Startup flags: ${flags.join(" ")}`);
     this.setStatus({
       state: "starting",
       mode: "managed",
@@ -628,7 +623,8 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
    */
   async speedInfo(): Promise<SpeedInfo> {
     const t = this.target;
-    if (!t || t.mode === "external") return { managed: false, modules: {}, vram: null };
+    if (!t || t.mode === "external")
+      return { managed: false, modules: {}, vram: null, flags: null };
     const key = `${t.slot}\u0000${t.dir}`;
     if (this.speedCache?.key !== key) this.speedCache = { key, info: this.readModules(t) };
     return this.speedCache.info;
@@ -642,8 +638,10 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
     const lookup = t.dir
       ? await findLocal(this.opts.runtimeDir, t.dir)
       : await findSlot(this.opts.runtimeDir, t.slot ?? "latest");
-    if (!lookup.ok) return { managed: true, modules: {}, vram: null };
-    const vram = await readVramFlag(lookup.layout.comfyDir);
+    if (!lookup.ok) return { managed: true, modules: {}, vram: null, flags: null };
+    const cli = await readCliArgs(lookup.layout.comfyDir);
+    const vram = vramFlagOf(cli);
+    const flags = cli ? flagsOf(cli) : null;
     const names = [
       ...Object.values(ATTENTION_MODULES).filter((m): m is string => m !== null),
       "triton",
@@ -679,7 +677,7 @@ export class ComfySupervisor extends Emitter<SupervisorEvents> {
       // A Python that can't run reports nothing installed.
     }
     const parsed = z.record(z.string(), z.boolean()).safeParse(last);
-    return { managed: true, modules: parsed.success ? parsed.data : {}, vram };
+    return { managed: true, modules: parsed.success ? parsed.data : {}, vram, flags };
   }
 
   /** ComfyUI's node definitions, cached until the connection changes. */
@@ -915,10 +913,7 @@ export async function findFreePort(start: number, attempts = 50): Promise<number
   throw new Error(`No free port between ${start} and ${start + attempts}.`);
 }
 
-/** How the ComfyUI in this folder keeps VRAM free (`vramFlagOf` on its flags). */
-async function readVramFlag(comfyDir: string): Promise<VramFlag> {
-  const cli = await fs
-    .readFile(path.join(comfyDir, "comfy", "cli_args.py"), "utf8")
-    .catch(() => "");
-  return vramFlagOf(cli);
+/** The ComfyUI's flag definitions (`comfy/cli_args.py`), "" when it has none Blombo can read. */
+function readCliArgs(comfyDir: string): Promise<string> {
+  return fs.readFile(path.join(comfyDir, "comfy", "cli_args.py"), "utf8").catch(() => "");
 }

@@ -1,8 +1,8 @@
 /**
  * How Blombo starts a ComfyUI it runs (a managed slot or your own folder): which attention it
- * uses, whether Comfy Kitchen's Triton kernels are on and how much VRAM it keeps free (ComfyUI's
- * launch flags). Saved on the
- * profile (`profile.launch`); changing it restarts that ComfyUI. SageAttention isn't part of a
+ * uses, whether Comfy Kitchen's Triton kernels are on, how much VRAM it keeps free, and the
+ * profile's own startup flags (`comfyArgs` builds the command line). Saved on the profile
+ * (`profile.launch`); changing it restarts that ComfyUI. SageAttention isn't part of a
  * slot, so it's a pip-only pack the custom node installer can add (`SAGE_PACK`, pinned wheels).
  */
 import { z } from "zod";
@@ -62,8 +62,106 @@ export const ComfyLaunch = z.object({
    * its first run's speed, also with 3 GB taken by another app halfway through.
    */
   vramHeadroom: z.number().min(0).max(16).default(1),
+  /** The profile's own startup flags, as typed (`splitArgs`); they win over Blombo's. */
+  extraArgs: z.string().max(4000).default(""),
+  /** `DEFAULT_FLAGS` the profile turned off. */
+  off: z.array(z.string()).default([]),
 });
 export type ComfyLaunch = z.infer<typeof ComfyLaunch>;
+
+/** Flags Blombo passes by default that a profile can turn off, and why each is there. */
+export const DEFAULT_FLAGS = [
+  {
+    flag: "--disable-auto-launch",
+    values: [],
+    why: "Keeps ComfyUI from opening a browser tab every time it starts.",
+  },
+  { flag: "--preview-method", values: ["auto"], why: "Live previews while a run samples." },
+  {
+    flag: "--max-upload-size",
+    values: ["2048"],
+    why: "Lets a long video upload the video so far (ComfyUI's own limit is 100 MB).",
+  },
+] as const;
+
+/** Flags only Blombo sets: it picks the port, connects at 127.0.0.1 and indexes the outputs. */
+export const LOCKED_FLAGS = ["--listen", "--port", "--output-directory"] as const;
+
+/** Startup flags as a command line has them: spaces split, "double" or 'single' quotes keep. */
+export function splitArgs(text: string): string[] {
+  return [...text.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
+}
+
+/** The flag a token names (`--port=8188` → `--port`), or null for a value. */
+export function flagName(token: string): string | null {
+  return /^--?[A-Za-z]/.test(token) ? (token.split("=")[0] ?? token) : null;
+}
+
+/** Tokens grouped as flag + its values; values before any flag stay a group of their own. */
+function groupArgs(tokens: readonly string[]): string[][] {
+  const out: string[][] = [];
+  for (const token of tokens) {
+    const last = out.at(-1);
+    if (flagName(token) || !last) out.push([token]);
+    else last.push(token);
+  }
+  return out;
+}
+
+const isAttention = (flag: string | null) => !!flag && /^--use-[a-z-]*attention$/.test(flag);
+
+/** The first locked flag in a profile's own flags, or null. */
+export function lockedFlagIn(extraArgs: string): string | null {
+  for (const token of splitArgs(extraArgs)) {
+    const name = flagName(token);
+    if (name && (LOCKED_FLAGS as readonly string[]).includes(name)) return name;
+  }
+  return null;
+}
+
+/** The launch options as a request sends them: a locked flag is refused with what to do. */
+export const ComfyLaunchBody = ComfyLaunch.superRefine((launch, ctx) => {
+  const locked = lockedFlagIn(launch.extraArgs);
+  if (locked)
+    ctx.addIssue({
+      code: "custom",
+      path: ["extraArgs"],
+      message: `Blombo sets ${locked} itself: take it out of the startup flags.`,
+    });
+});
+
+/**
+ * ComfyUI's whole command line after `main.py`: the flags Blombo needs (`fixed`: address, port,
+ * model and output folders), the defaults the profile kept, the choices above (or `--cpu` for a
+ * CPU-only PyTorch), then the profile's own flags. One of those replaces Blombo's flag of the same
+ * name, and any attention flag replaces Blombo's attention, since ComfyUI takes only one; locked
+ * flags in them are dropped.
+ */
+export function comfyArgs(
+  launch: ComfyLaunch,
+  {
+    fixed = [],
+    vram = "none",
+    cpu = false,
+  }: { fixed?: string[][]; vram?: VramFlag; cpu?: boolean } = {},
+): string[] {
+  const locked: readonly string[] = LOCKED_FLAGS;
+  const own = groupArgs(splitArgs(launch.extraArgs)).filter(
+    (g) => !locked.includes(flagName(g[0] ?? "") ?? ""),
+  );
+  const named = new Set(own.map((g) => flagName(g[0] ?? "")));
+  const ownAttention = [...named].some(isAttention);
+  const blombo = [
+    ...DEFAULT_FLAGS.filter((d) => !launch.off.includes(d.flag)).map((d) => [d.flag, ...d.values]),
+    ...groupArgs(cpu ? ["--cpu"] : launchArgs(launch, { vram })),
+  ].filter((g) => !named.has(g[0] ?? "") && !(ownAttention && isAttention(g[0] ?? null)));
+  return [...fixed, ...blombo, ...own].flat();
+}
+
+/** Every flag a ComfyUI takes, from its `comfy/cli_args.py` (a flag it doesn't know stops it). */
+export function flagsOf(cliArgs: string): string[] {
+  return [...cliArgs.matchAll(/add_argument\(\s*["'](--?[\w-]+)["']/g)].map((m) => m[1] ?? "");
+}
 
 /** ComfyUI's flags for these choices. `vram`: how this ComfyUI keeps VRAM free (`vramFlagOf`). */
 export function launchArgs(
@@ -94,6 +192,8 @@ export const SpeedInfo = z.object({
   modules: z.record(z.string(), z.boolean()),
   /** How it keeps VRAM free (Settings → Free VRAM); null when Blombo couldn't read it. */
   vram: z.enum(VRAM_FLAGS).nullable(),
+  /** The flags it takes (`flagsOf`), to warn about a typo before it restarts; null when unread. */
+  flags: z.array(z.string()).nullable(),
 });
 export type SpeedInfo = z.infer<typeof SpeedInfo>;
 

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ComfyLaunch } from "../../shared/speed.ts";
 import { createApp } from "../app.ts";
 import { createConfig } from "../config.ts";
 import { createServices, type Services } from "../context.ts";
@@ -143,9 +144,12 @@ describe("the dev profile", () => {
         theme: "blombo",
         paths: { models: "", outputs: "", wildcards: "" },
         comfy: { mode: "managed", slot: "latest" },
+        launch: ComfyLaunch.parse({ extraArgs: "--lowvram" }),
         presets: [],
       });
       expect(named.id).toBe("dev-2");
+      // The wizard's startup flags are saved on the new profile.
+      expect(named.launch.extraArgs).toBe("--lowvram");
       expect((await dev.list()).map((p) => p.id)).toEqual(["dev-2", "dev"]);
 
       expect((await plain.list()).map((p) => p.id)).toEqual(["dev-2"]);

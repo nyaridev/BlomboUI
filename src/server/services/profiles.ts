@@ -163,6 +163,7 @@ export class ProfileService extends Emitter<ProfileEvents> {
       theme: body.theme,
       folders: foldersFromPaths(body.paths),
       comfy: body.comfy,
+      launch: body.launch,
       createdAt: new Date().toISOString(),
     });
     // Folders that don't exist yet are made (an existing one is used as it is, never touched).

@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ACCENTS, THEMES } from "./constants.ts";
 import { slugId } from "./settings.ts";
-import { ComfyLaunch } from "./speed.ts";
+import { ComfyLaunch, ComfyLaunchBody } from "./speed.ts";
 
 export const ProfileId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "Invalid profile id");
 
@@ -192,6 +192,8 @@ export const CreateProfileBody = z.object({
   theme: z.enum(THEMES).default("blombo"),
   paths: ProfilePaths,
   comfy: ComfyTarget.default({ mode: "managed", slot: "latest" }),
+  /** How Blombo starts its ComfyUI: attention, Free VRAM, startup flags. */
+  launch: ComfyLaunchBody.optional(),
   /** Preset workflow ids to install into the new profile. */
   presets: z.array(z.string()).default([]),
 });
@@ -216,7 +218,7 @@ export const UpdateProfileBody = z.object({
     .partial()
     .optional(),
   comfy: ComfyTarget.optional(),
-  launch: ComfyLaunch.optional(),
+  launch: ComfyLaunchBody.optional(),
 });
 export type UpdateProfileBody = z.infer<typeof UpdateProfileBody>;
 

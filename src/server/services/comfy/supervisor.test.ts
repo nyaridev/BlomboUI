@@ -227,6 +227,28 @@ describe("managed slot", () => {
     expect(vram).toEqual({ new: "headroom", old: "reserve", between: "none", bare: "none" });
   });
 
+  it("starts ComfyUI with the profile's own startup flags, and lists the flags it takes", async () => {
+    await makeSlot("own");
+    const file = path.join(runtimeDir, "comfyui", "own", "ComfyUI", "comfy", "cli_args.py");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, 'parser.add_argument("--lowvram")\nparser.add_argument("--port")\n');
+    let seen: string[] = [];
+    const s = await supervisor({
+      launch: (layout, args) => {
+        seen = args;
+        return { command: process.execPath, args: [fake, ...args.slice(2)], cwd: layout.dir };
+      },
+    });
+    const own = profile({ mode: "managed", slot: "own" });
+    own.launch = { ...own.launch, extraArgs: "--lowvram", off: ["--disable-auto-launch"] };
+    await s.applyProfile(own);
+    await until(s, "running");
+    expect(seen.at(-1)).toBe("--lowvram");
+    expect(seen).not.toContain("--disable-auto-launch");
+    expect(seen).toContain("--preview-method");
+    expect((await s.speedInfo()).flags).toEqual(["--lowvram", "--port"]);
+  });
+
   it("notices a crash", async () => {
     await makeSlot("crashy");
     const s = await supervisor();

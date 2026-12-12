@@ -58,6 +58,7 @@ import { useEffect, useState } from "react";
 import { NodesNotice } from "../generate/blocks/stages/NodesNotice";
 import { FolderField } from "../profiles/FolderField";
 import { OwnComfyNotice } from "../profiles/OwnComfyNotice";
+import { StartupFlags } from "../profiles/StartupFlags";
 import { InstallProgress } from "./InstallProgress";
 
 type ComfyMode = Profile["comfy"]["mode"];
@@ -201,6 +202,12 @@ export function ComfyPage({ profile }: { profile: Profile | undefined }) {
         </Field>
       ) : null}
 
+      {profile && profile.comfy.mode !== "external" ? (
+        <Field label="Startup flags" layout="left" hint="Changing them restarts ComfyUI.">
+          <FlagsRow profile={profile} />
+        </Field>
+      ) : null}
+
       {profile?.comfy.mode === "managed" && installed.includes(profile.comfy.slot) ? (
         <Field
           label="PyTorch"
@@ -303,6 +310,29 @@ function SpeedRow({ profile }: { profile: Profile }) {
         />
       ) : null}
     </div>
+  );
+}
+
+/** The profile's startup flags, saved as they change. */
+function FlagsRow({ profile }: { profile: Profile }) {
+  const update = useUpdateProfile();
+  const speed = useComfySpeed();
+  return (
+    <StartupFlags
+      launch={profile.launch}
+      known={speed.data?.flags}
+      vram={speed.data?.vram ?? undefined}
+      disabled={update.isPending}
+      onChange={(launch) =>
+        update.mutate(
+          { id: profile.id, body: { launch } },
+          {
+            onSuccess: () => toast("Saved. ComfyUI restarts with it.", "success"),
+            onError: (e) => toast(e.message, "error"),
+          },
+        )
+      }
+    />
   );
 }
 

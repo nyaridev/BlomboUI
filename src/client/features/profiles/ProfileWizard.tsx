@@ -1,7 +1,8 @@
 /**
  * Create-profile wizard (ADR-0006): profile → folders → ComfyUI → look & workflows.
  * Folders come from one folder (Models, Output and Wildcards inside it, made when missing) or
- * one by one; only the three paths are saved. ComfyUI is a managed install or your own folder.
+ * one by one; only the three paths are saved. ComfyUI is a managed install or your own folder,
+ * with startup flags of the profile's own.
  */
 import { useTheme } from "@client/app/theme";
 import { Icon, type IconName } from "@client/icons/Icon";
@@ -14,6 +15,7 @@ import {
   Avatar,
   Button,
   Checkbox,
+  Collapsible,
   Dialog,
   Field,
   IconButton,
@@ -24,12 +26,14 @@ import {
 } from "@client/ui";
 import { ACCENTS, type AccentId, THEME_LABELS, THEMES, type ThemeId } from "@shared/constants";
 import type { Profile } from "@shared/profile";
+import { ComfyLaunch } from "@shared/speed";
 import { WORKFLOW_KIND_LABELS, WORKFLOW_KINDS } from "@shared/workflow/manifest";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { FolderField } from "./FolderField";
 import { OwnComfyNotice } from "./OwnComfyNotice";
+import { StartupFlags } from "./StartupFlags";
 
 const STEPS: Array<{ id: string; title: string; icon: IconName }> = [
   { id: "you", title: "Profile", icon: "user" },
@@ -74,6 +78,7 @@ export function ProfileWizard({
   const [training, setTraining] = useState("");
   const [comfyMode, setComfyMode] = useState<"managed" | "local">("managed");
   const [comfyDir, setComfyDir] = useState("");
+  const [launch, setLaunch] = useState(() => ComfyLaunch.parse({}));
   const [presets, setPresets] = useState<string[]>(["illustrious", "sdxl"]);
   const available = usePresets().data ?? [];
   const fileRef = useRef<HTMLInputElement>(null);
@@ -100,6 +105,7 @@ export function ProfileWizard({
     setStep(0);
     setName("");
     setAvatar(null);
+    setLaunch(ComfyLaunch.parse({}));
     previewTheme({ accent: "blue", theme: "blombo" });
   };
 
@@ -137,6 +143,7 @@ export function ProfileWizard({
           comfyMode === "managed"
             ? { mode: "managed", slot: "latest" }
             : { mode: "local", dir: comfyDir.trim() },
+        launch,
         presets,
       });
       let final = profile;
@@ -470,6 +477,13 @@ export function ProfileWizard({
                         <OwnComfyNotice />
                       </>
                     )}
+                    <Collapsible title="Startup flags" icon="settings">
+                      <StartupFlags
+                        launch={launch}
+                        onChange={setLaunch}
+                        vram={comfyMode === "managed" ? "headroom" : undefined}
+                      />
+                    </Collapsible>
                   </>
                 ) : null}
 
